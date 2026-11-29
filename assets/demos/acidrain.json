@@ -1,0 +1,15 @@
+{
+  "heroes": {"blue": "water", "red": "fire"},
+  "view": [300, 80, 420, 210],
+  "length": 5.8,
+  "setup": {
+    "blue": {"x": 360, "y": 180},
+    "red": {"x": 600, "y": 180}
+  },
+  "script": [
+    {"t": 0.0, "do": "aim", "who": "blue", "at": "red"},
+    {"t": 0.0, "do": "aim", "who": "red", "at": "blue"},
+    {"t": 0.5, "do": "cast", "who": "blue", "item": "acidrain"},
+    {"t": [1.4, 4.6], "do": "move", "who": "red", "dir": [0, 1]}
+  ]
+}

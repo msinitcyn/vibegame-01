@@ -1,6 +1,6 @@
 """Водяной герой: лужи, кислотный дождь, промахи и замедление."""
 from duel.commands import Command
-from duel.config import FOE_LAND_SLOW, MONEY_DROP, TOP, WATER_DPS, WATER_SLOW
+from duel.config import ACID_TICK, FOE_LAND_SLOW, MONEY_DROP, TOP, WATER_DPS, WATER_SLOW
 from duel.entities import Bullet, Mob, WaterPuddle
 from tests.conftest import DT, new_match
 
@@ -41,6 +41,10 @@ def test_puddle_is_enemy_water_and_landswap_converts_only_old_puddles():
     assert m.enemy_water(r) is puddle
     assert m.ground_slow(r) == FOE_LAND_SLOW
     assert m.danger(r) == (WATER_DPS, "water")
+    b.x, b.y = r.x, r.y                         # хозяин лужи на своей же луже — не горит
+    assert m.danger(b) == (0, None) and m.ground_slow(b) == 1
+    b.x, b.y = 200, TOP + 120
+    r.x, r.y = puddle.x, puddle.y
     r.effects["icewalk"] = 2
     assert m.ground_slow(r) == 1 and m.danger(r)[0] == 0
     del r.effects["icewalk"]
@@ -62,7 +66,10 @@ def test_acid_rain_damages_heroes_and_mobs():
     hp = (r.hp, mob.hp)
     m.apply_item(b, "acidrain")
     assert m.acid
-    assert r.hp == hp[0] - 6 and mob.hp == hp[1] - 6
+    m.age_terrain(ACID_TICK)                    # дождь капает, а не бьёт один раз
+    assert r.hp == hp[0] - 2 and mob.hp == hp[1] - 2
+    m.age_terrain(ACID_TICK)
+    assert r.hp == hp[0] - 4 and mob.hp == hp[1] - 4
 
 
 def test_evasion_blocks_a_ranged_hit(monkeypatch):
@@ -116,3 +123,49 @@ def test_water_field_draws(game):
     g.refresh_snap()
     g.draw()
     g.start()
+
+
+def test_water_lmb_uses_three_charges_without_ammo():
+    m = new_match()
+    b, r = m.blue, m.red
+    b.x, b.y, r.x, r.y = 200, TOP + 120, 600, TOP + 120
+    b.aim, b.reach = 0.0, 300
+    b.ammo = 20
+    b.water_shots = 3
+    for _ in range(3):
+        b.cooldown = 0
+        m.step(DT, {"blue": Command(fire=True)})
+        assert b.ammo == 20
+        for _ in range(60):
+            m.step(DT)
+    assert b.water_shots == 0 and len(m.water) >= 1
+
+
+def test_water_shot_does_not_bounce():
+    from duel.field import F
+    from duel.entities import Bullet
+    m = new_match()
+    b = m.blue
+    bul = Bullet(F().right - 20, b.y, 500, 0, b)
+    bul.water = True
+    bul.water_range = 650
+    m.bullets = [bul]
+    m.update_bullets(0.2)
+    assert not bul.alive and bul.bounces == 0 and m.water
+
+
+def test_evasion_blocks_mob_shot():
+    from duel.entities import MobShot
+    m = new_match()
+    b, r = m.blue, m.red
+    r.x, r.y = b.x + 120, b.y
+    r.apply("evasion")
+    class Always:
+        def random(self):
+            return 0.0
+    r.rng = Always()
+    shot = MobShot(r.x, r.y, r)
+    m.mob_shots = [shot]
+    hp = r.hp
+    m.update_mob_shots(DT)
+    assert r.hp == hp and not shot.alive

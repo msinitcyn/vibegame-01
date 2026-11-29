@@ -12,7 +12,6 @@ from ..config import (
     LASSO_SPEED,
     LASSO_R,
     WATER_SHOTS,
-    ACID_DAMAGE,
     BEAR_HP,
     MOB_HIT_COOLDOWN,
     MOB_REACH_EXTRA,
@@ -208,18 +207,9 @@ class ItemsRules:
         p.water_shots = WATER_SHOTS
         self.give(p, "watertrio")
 
-    def use_acidrain(self, p, foe):       # кислотный дождь: урон всем в области сразу
+    def use_acidrain(self, p, foe):       # кислотный дождь: облако, которое капает и жжёт всех под ним
         x, y = self.acid_spot(p)
         self.acid.append(AcidRain(p, x, y))
-        for q in list(self.players) + list(self.clones):
-            if getattr(q, "dead_at", None) is not None or getattr(q, "out", False):
-                continue
-            if math.hypot(q.x - x, q.y - y) <= self.acid[-1].r + q.radius:
-                if not q.shield_absorb(ACID_DAMAGE):
-                    self.hurt_unit(q, ACID_DAMAGE)
-        for m in self.mobs:
-            if m.alive and math.hypot(m.x - x, m.y - y) <= self.acid[-1].r + m.radius:
-                m.hurt(p, ACID_DAMAGE)
 
     def use_landswap(self, p, foe):       # обмен земель: уже лежащие лужи становятся землёй Земли
         for w in self.water:

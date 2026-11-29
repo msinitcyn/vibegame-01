@@ -32,6 +32,7 @@ from .config import (
     WATER_TIME,
     ACID_R,
     ACID_TIME,
+    ACID_TICK,
     WATER_SLOW,
     HERO_FADE,
     ICE_LIFE,
@@ -518,6 +519,8 @@ class Bullet:
         self.wave_phase = 0.0
         self.bounces = 0              # сколько раз отскочила от стенок поля (колонны и зеркало — не в счёт)
         self.water = False            # «Водяной залп»: в месте падения оставит лужу
+        self.travelled = 0.0          # сколько пролетела (для водяного предела)
+        self.water_range = None       # докуда летит водяной выстрел
 
     def bounce(self):
         """Отскок от стенки поля; сверх BULLET_WALL_BOUNCES — пуля гаснет."""
@@ -529,6 +532,7 @@ class Bullet:
         self.px, self.py = self.x, self.y
         self.x += self.vx * dt
         self.y += self.vy * dt
+        self.travelled += math.hypot(self.vx, self.vy) * dt
         if self.wave_amp:
             # добавка поперёк полёта: смещение A·sin(ωt + φ), берём его приращение
             old = math.sin(self.wave_w * self.t + self.wave_phase)
@@ -536,6 +540,12 @@ class Bullet:
             new = math.sin(self.wave_w * self.t + self.wave_phase)
             self.x += self.wave_amp * (new - old) * self.wave_nx
             self.y += self.wave_amp * (new - old) * self.wave_ny
+        if self.water:                        # вода не отскакивает: долетела до края/курсора — упала
+            if (self.y - BULLET_R < TOP or self.y + BULLET_R > F().bottom
+                    or self.x - BULLET_R < F().left or self.x + BULLET_R > F().right
+                    or (self.water_range is not None and self.travelled >= self.water_range)):
+                self.alive = False
+            return
         # отскок от всех четырёх стенок поля — не больше BULLET_WALL_BOUNCES раз
         if self.y - BULLET_R < TOP:
             self.y = TOP + BULLET_R
@@ -913,6 +923,7 @@ class AcidRain:
         self.y = max(TOP + ACID_R, min(F().bottom - ACID_R, y))
         self.r = ACID_R
         self.life = ACID_TIME
+        self.tick = ACID_TICK
 
     def under(self, x, y, r=0.0):
         return math.hypot(x - self.x, y - self.y) <= self.r + r

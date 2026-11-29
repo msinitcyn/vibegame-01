@@ -22,6 +22,10 @@ from ..config import (
     MISS_CHANCE,
     HIT_SHOW,
     BULLET_R,
+    BULLET_SPEED,
+    SHOT_FLASH,
+    WATER_RANGE,
+    WATER_CAST_CD,
     FAST_BULLET_FACTOR,
     MELEE_COOLDOWN,
     MELEE_DAMAGE,
@@ -34,7 +38,7 @@ from ..config import (
     TOP,
 )
 from ..items import ALLY, FOE, ITEM_RANGE, ITEM_TARGETS, LAND, MOB
-from ..entities import WaterPuddle
+from ..entities import Bullet, WaterPuddle
 
 from .common import ALLY_PICK, NO_AMMO_EVERY
 
@@ -47,6 +51,10 @@ class CombatRules:
     def fire(self, p):
         if self.bullets_held(p):
             return
+        if p.water_shots > 0:
+            if p.can_fire and p.cooldown <= 0:
+                self.water_fire(p)
+            return
         if p.ammo <= 0 and p.can_fire:
             if self.match_time - self.no_ammo_at[p] >= NO_AMMO_EVERY:
                 self.no_ammo_at[p] = self.match_time
@@ -57,11 +65,24 @@ class CombatRules:
             self.stats[p.id]["shots"] += 1
             p.expose(EXPOSE_SHOT)             # невидимку выдаёт выстрел — ненадолго
             self.emit("shot", p.id)
-            if p.water_shots > 0:             # «Водяной залп»: следующие выстрелы оставят лужу
-                for b in shots:
-                    b.water = True
-                p.water_shots -= 1
             self.bullets.extend(shots)
+
+    def water_fire(self, p):
+        """ЛКМ в «Водяном залпе»: водяной выстрел к курсору, без патронов и без отскока."""
+        p.water_shots -= 1
+        p.cooldown = WATER_CAST_CD
+        p.shot_flash = SHOT_FLASH
+        p.expose(EXPOSE_SHOT)
+        rng = WATER_RANGE if p.reach is None else min(WATER_RANGE, max(0.0, p.reach))
+        dx, dy = math.cos(p.aim), math.sin(p.aim)
+        start_x = p.x + dx * (p.radius + 2)
+        start_y = p.y + dy * (p.radius + 2)
+        b = Bullet(start_x, start_y, dx * BULLET_SPEED, dy * BULLET_SPEED, p)
+        b.water = True
+        b.water_range = rng
+        self.bullets.append(b)
+        self.stats[p.id]["shots"] += 1
+        self.emit("shot", p.id)
 
     def melee(self, p):
         """Ближний удар: MELEE_DAMAGE всем мобам и магу-сопернику рядом (щит гасит), двойники

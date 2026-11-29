@@ -16,6 +16,8 @@ from .config import (
     LASSO_RANGE,
     ACID_R,
     ACID_RANGE,
+    WATER_R,
+    WATER_RANGE,
     WALL_H,
     WALL_MIN,
     WALL_RANGE,
@@ -641,6 +643,13 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
         y = max(TOP + LASSO_R, min(F().bottom - LASSO_R, p["y"] + math.sin(p["aim"] or 0.0) * rng))
         return x, y
 
+    def water_spot(self, p, pid):
+        """Куда упадёт водяной выстрел (и лужа) на экране — как Match.water_fire."""
+        rng = min(WATER_RANGE, self.reach_for(pid))
+        x = max(F().left + WATER_R, min(F().right - WATER_R, p["x"] + math.cos(p["aim"] or 0.0) * rng))
+        y = max(TOP + WATER_R, min(F().bottom - WATER_R, p["y"] + math.sin(p["aim"] or 0.0) * rng))
+        return x, y
+
     def acid_spot(self, p, pid):
         """Куда падает кислотный дождь на экране — как Match.acid_spot."""
         rng = min(ACID_RANGE, self.reach_for(pid))
@@ -714,6 +723,16 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
             t = pygame.time.get_ticks() / 1000
             if kind in ITEM_TARGETS:              # целевой артефакт: зона у курсора, цель в ней, круг дальности
                 self.draw_target_zone(s, p, pid, kind, aim, color, t)
+            if kind == "watertrio":             # водяной выстрел: ренж и будущая лужа
+                cx, cy = self.water_spot(p, pid)
+                pygame.draw.circle(s, (*color,), (int(p["x"]), int(p["y"])), int(WATER_RANGE), 1)
+                n = 22
+                for i in range(0, n, 2):
+                    a0 = (i + t * 4) * 2 * math.pi / n
+                    a1 = a0 + 2 * math.pi / n
+                    pts = [(cx + math.cos(a) * WATER_R, cy + math.sin(a) * WATER_R) for a in (a0, (a0 + a1) / 2, a1)]
+                    pygame.draw.lines(s, (16, 12, 20), False, pts, 4)
+                    pygame.draw.lines(s, (120, 225, 255), False, pts, 2)
             if kind == "firering":
                 pygame.draw.circle(s, (*color,), (int(p["x"]), int(p["y"])), int(FIRE_RING_RANGE), 1)
                 reach = self.reach_for(pid)

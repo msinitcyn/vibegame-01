@@ -20,6 +20,7 @@ from ..config import (
     MOB_WAVE_PLAN,
     SHIELD_GAP,
     SLOW_BULLET_FACTOR,
+    MISS_CHANCE,
 )
 from ..entities import Mob
 
@@ -111,6 +112,10 @@ class MobsRules:
                 guard = SHIELD_GAP if "shield" in p.effects else 0
                 if math.hypot(s.x - p.x, s.y - p.y) < p.radius + guard + MOB_SHOT_R:
                     s.alive = False
+                    if "evasion" in getattr(p, "effects", {}) and getattr(p, "rng", None) is not None \
+                            and p.rng.random() < MISS_CHANCE:
+                        p.evade_flash = 0.45       # «Промахи» работают и против выстрелов мобов
+                        break
                     dmg = SENTRY_DAMAGE if s.owner is not None else s.damage   # семя стража — заклинание, снаряд крипа — свой урон
                     if not p.shield_absorb(dmg):
                         self.hurt_unit(p, dmg)

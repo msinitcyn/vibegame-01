@@ -1,0 +1,14 @@
+{
+  "heroes": {"blue": "water", "red": "fire"},
+  "view": [300, 80, 420, 210],
+  "length": 4.4,
+  "setup": {
+    "blue": {"x": 400, "y": 180},
+    "red": {"x": 650, "y": 180}
+  },
+  "script": [
+    {"t": 0.0, "do": "aim", "who": "red", "at": "blue"},
+    {"t": 0.3, "do": "cast", "who": "blue", "item": "evasion"},
+    {"t": [0.8, 3.4], "every": 0.45, "do": "fire", "who": "red"}
+  ]
+}

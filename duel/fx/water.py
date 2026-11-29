@@ -13,11 +13,16 @@ def draw_puddle(surf, w, time):
         body, edge, shine = (96, 70, 42, 150), (170, 128, 76, 220), (220, 184, 120)
     else:
         body, edge, shine = (30, 120, 170, 135), (110, 225, 255, 210), (210, 250, 255)
-    size = int(2 * r + 12)
+    size = int(2 * r + 24)
     layer = pygame.Surface((size, size), pygame.SRCALPHA)
     c = size // 2
-    pygame.draw.ellipse(layer, body, (c - r, c - r * 0.72, 2 * r, 1.44 * r))
-    pygame.draw.ellipse(layer, edge, (c - r, c - r * 0.72, 2 * r, 1.44 * r), 2)
+    pts = []
+    for i in range(40):
+        a = i * 2 * math.pi / 40
+        wob = 1 + 0.07 * math.sin(a * 3 + time * 1.3) + 0.035 * math.sin(a * 7 - time * 0.9)
+        pts.append((c + math.cos(a) * r * wob, c + math.sin(a) * r * 0.72 * wob))
+    pygame.draw.polygon(layer, body, pts)
+    pygame.draw.lines(layer, edge, True, pts, 2)
     for i in range(3):
         q = (time * 0.55 + i / 3) % 1.0
         rr = r * (0.35 + 0.55 * q)
@@ -37,11 +42,16 @@ def draw_acid(surf, a, time):
     """Кислотный дождь: зелёное облако, падающие капли и всплески."""
     x, y, r = float(a["x"]), float(a["y"]), float(a.get("r", 90))
     life = float(a.get("life", 1))
-    size = int(2 * r + 30)
+    size = int(2 * r + 36)
     layer = pygame.Surface((size, size), pygame.SRCALPHA)
     c = size // 2
-    pygame.draw.circle(layer, (80, 180, 70, 55), (c, c), int(r))
-    pygame.draw.circle(layer, (150, 240, 100, 190), (c, c), int(r), 2)
+    pts = []
+    for i in range(48):
+        a = i * 2 * math.pi / 48
+        wob = 1 + 0.10 * math.sin(a * 5 + time * 1.7) + 0.045 * math.sin(a * 9 - time * 2.2)
+        pts.append((c + math.cos(a) * r * wob, c + math.sin(a) * r * wob))
+    pygame.draw.polygon(layer, (80, 180, 70, 55), pts)
+    pygame.draw.lines(layer, (150, 240, 100, 190), True, pts, 2)
     for i in range(12):
         q = (time * 1.7 + i * 0.137) % 1.0
         sx = c + math.sin(i * 2.1) * r * 0.85
