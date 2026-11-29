@@ -113,6 +113,7 @@ class Room:
         self.seats = self.fresh_seats()
         self.spectators = []          # соединения зрителей: получают снимки, ничего не меняют
         self.bot = bot
+        self.test_mode = False       # чекбокс «Тестовый режим»: команды консоли и против людей
         self.rng = random.Random()
         self.bot_level = bot_level if isinstance(bot_level, str) else "normal"
         if callable(bot_levels):
@@ -484,11 +485,13 @@ class Room:
                 s.stats = clean_stats(msg.get("stats"))
             elif kind == "chat":              # чат: пересылаем обоим игрокам и зрителям
                 self.chat(pid, s, msg.get("text"), now)
-            elif kind == "test":              # тестовые команды — если в партии есть бот
-                bots = self.bot_seats()
-                bot = self.bots.get(bots[0]) if bots else None
-                if self.phase == "play" and not self.match.winner and bot is not None \
-                        and testcmd.run(self.match, bot, pid, msg):
+            elif kind == "test_mode":         # чекбокс «Тестовый режим» — на всю комнату
+                self.test_mode = bool(msg.get("on"))
+                self.log(f"{pid}: тестовый режим {'вкл' if self.test_mode else 'выкл'}")
+            elif kind == "test":              # тестовые команды — с чекбоксом или если в партии есть бот
+                bots = {p: self.bots[p] for p in self.bot_seats()}
+                if self.phase == "play" and not self.match.winner \
+                        and (self.test_mode or bots) and testcmd.run(self.match, bots, pid, msg):
                     self.rec().action(pid, {k: v for k, v in msg.items() if k != "type"})
                     self.log(f"{pid} тест: {msg.get('do')} {msg.get('kind') or msg.get('mode') or msg.get('use') or msg.get('on')}")
             elif kind == "menu":              # открыл/закрыл меню — игра у него идёт
@@ -621,7 +624,7 @@ class Room:
                    "stats": {pid: s.stats for pid, s in self.seats.items() if s.conn and s.stats},
                    "seats": self.seats_info(), "spectators": len(self.spectators),
                    "mode": self.mode, "captains": dict(self.captain),
-                   "bot_level": self.bot_level, "bots": self.bot_levels(),
+                   "bot_level": self.bot_level, "bots": self.bot_levels(), "test_mode": self.test_mode,
                    "snap": snapshot(self.match), "events": self.events}
             self.events = []
             line = Conn.encode(msg)           # снимок — в JSON один раз на всю комнату, а не каждому

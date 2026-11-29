@@ -181,8 +181,8 @@ class InputMixin:
         else:
             self.state = "menu"
 
-    PAUSE_ROWS = ("resume", "settings", "quit")
-    NET_PAUSE_ROWS = ("resume", "hold", "settings", "quit")
+    PAUSE_ROWS = ("resume", "test", "settings", "quit")
+    NET_PAUSE_ROWS = ("resume", "hold", "test", "settings", "quit")
 
     def net_match(self):
         """Партия по сети за игрока (не разминка, не зритель) — есть общая пауза."""
@@ -219,6 +219,12 @@ class InputMixin:
                 self.net.send({"type": "resume"})
             elif self.net_can_hold.get(self.me):
                 self.net.send({"type": "pause"})
+        elif row == "test":               # чекбокс «Тестовый режим» — на всю комнату
+            if self.net_match():
+                self.net_test_mode = not self.net_test_mode
+                self.net.send({"type": "test_mode", "on": self.net_test_mode})
+            else:
+                self.test_mode = not self.test_mode
         elif row == "resume":
             self.paused = False
             self.held.clear()

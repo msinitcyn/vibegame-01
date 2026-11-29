@@ -537,6 +537,7 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
         quit_label = ("pause.quit_warm" if getattr(self, "warmup", False) else
                       "pause.quit_net" if self.net else "pause.quit")
         labels = {"resume": tr("pause.resume_net" if net else "pause.resume"), "settings": tr("pause.settings"),
+                  "test": tr("pause.test_on" if self.test_mode_on() else "pause.test_off"),
                   "quit": tr(quit_label)}
         dim = set()
         if net:

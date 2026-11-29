@@ -570,7 +570,7 @@ def test_pause_stops_local_match_and_settings_return(game):
     assert game.pending["blue"].use_slot is None
     game.hits = []
     game.draw()                                    # пауза рисуется
-    assert len([h for h in game.hits if h[0].w == 300]) == 3
+    assert len([h for h in game.hits if h[0].w == 300]) == 4
     game.pause_select("settings")
     assert game.state == "settings"
     game.on_key(pygame.KSCAN_ESCAPE)               # из настроек — обратно в партию, на паузу

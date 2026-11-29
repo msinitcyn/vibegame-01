@@ -3,7 +3,7 @@ import math
 
 import pygame
 
-from duel import config, testcmd
+from duel import config, i18n, testcmd
 from duel.bot import Bot
 from duel.i18n import set_lang
 from duel.match import Match
@@ -122,7 +122,7 @@ def test_commands_need_a_bot(game):
     game.on_key(pygame.KSCAN_T)                                      # два человека за одним компьютером: чата нет
     assert not game.chat_typing
     game.chat_command("give lasso")
-    assert "lasso" not in game.match.blue.items and "bot" in game.chat_lines[-1][2]
+    assert "lasso" not in game.match.blue.items and game.chat_lines[-1][2] == i18n.t("cmd.test_off")
 
 
 def test_pick_in_test_mode_bot_row_by_click_and_keys(game):
@@ -303,7 +303,7 @@ def test_console_opens_without_bots_and_test_commands_are_locked(game):
         game.on_key(pygame.KSCAN_GRAVE)
         assert game.chat_typing and game.console
         game.chat_command("give lasso")
-        assert "lasso" not in game.match.blue.items and "bot" in game.chat_lines[-1][2]
+        assert "lasso" not in game.match.blue.items and game.chat_lines[-1][2] == i18n.t("cmd.test_off")
         game.on_key(pygame.KSCAN_GRAVE)
         assert not game.chat_typing and not game.console
     finally:
@@ -322,3 +322,94 @@ def test_console_test_commands_work_when_local_2v2_has_bots(game):
     finally:
         game.on_key(pygame.KSCAN_ESCAPE)
         game.start()
+
+
+def test_parse_targets_side_and_seat():
+    pids = ["blue", "red", "blue2", "red2"]
+    bots = {"blue2", "red2"}
+    assert testcmd.parse_targets(["right", "first", "lasso"], pids, bots, "blue") == (["red"], ["lasso"])
+    assert testcmd.parse_targets(["left", "second", "lasso"], pids, bots, "blue") == (["blue2"], ["lasso"])
+    assert testcmd.parse_targets(["red2", "lasso"], pids, bots, "blue") == (["red2"], ["lasso"])
+    assert testcmd.parse_targets(["all", "lasso"], pids, bots, "blue") == (pids, ["lasso"])
+    assert testcmd.parse_targets(["bots", "lasso"], pids, bots, "blue") == (["blue2", "red2"], ["lasso"])
+    assert testcmd.parse_targets(["lasso"], pids, bots, "blue") == (["blue"], ["lasso"])
+
+
+def test_give_and_hp_to_any_human_in_2v2():
+    m = Match(mode="2v2")
+    assert testcmd.run(m, {}, "blue", {"do": "give", "kind": "lasso", "targets": ["red2"]})
+    assert "lasso" in m.player("red2").items
+    assert testcmd.run(m, {}, "blue", {"do": "hp", "n": 77, "targets": ["blue2", "red2"]})
+    assert m.player("blue2").hp == m.player("red2").hp == 77
+
+
+def test_test_mode_allows_commands_without_bots(game):
+    set_lang("en")
+    game.start(config.TEST_HP, {"blue": "fire", "red": "frost"}, bot=False)
+    game.countdown = 0
+    try:
+        game.chat_command("give right lasso")
+        assert "lasso" not in game.match.red.items          # без тестового режима — нельзя
+        game.test_mode = True
+        game.chat_command("give right lasso")
+        assert "lasso" in game.match.red.items
+        game.chat_command("hp left 55")
+        assert game.match.blue.hp == 55
+        game.chat_command("ammo right 33")
+        assert game.match.red.ammo >= 33
+        game.chat_command("bot stop")                        # ботов нет
+        assert game.chat_lines[-1][2] == i18n.t("cmd.bot_none")
+    finally:
+        game.start()
+
+
+def test_test_mode_only_on_bots_for_bot_commands(game):
+    set_lang("en")
+    game.start(config.TEST_HP, {"blue": "fire", "red": "frost"}, bot=True)
+    game.countdown = 0
+    try:
+        game.test_mode = True
+        game.chat_command("bot right stop")                  # right здесь человек? нет — красный бот
+        assert game.test_bot.mode == "stop"
+        game.chat_command("bot left stop")                   # человек
+        assert game.chat_lines[-1][2] == i18n.t("cmd.bot_only")
+    finally:
+        game.start()
+
+
+def test_console_history_up_and_down(game):
+    set_lang("en")
+    game.start(config.TEST_HP, {"blue": "fire", "red": "frost"}, bot=False)
+    game.countdown = 0
+    try:
+        game.test_mode = True
+        game.chat_send("/give blue lasso")
+        game.on_key(pygame.KSCAN_GRAVE)                      # открыть консоль
+        assert game.console
+        game.on_key(pygame.KSCAN_UP)
+        assert game.chat_text == "/give blue lasso"
+        game.on_key(pygame.KSCAN_DOWN)
+        assert game.chat_text == ""
+        game.on_key(pygame.KSCAN_ESCAPE)
+    finally:
+        game.start()
+
+
+def test_server_test_mode_allows_human_targets(monkeypatch):
+    monkeypatch.setattr(config, "COUNTDOWN", 0.0)
+    srv = make_server()
+    try:
+        a, b = Client(srv), Client(srv)
+        playing(srv, a, b)
+        a.conn.send({"type": "test", "do": "give", "kind": "lasso", "targets": [b.you]})
+        for _ in range(20):
+            a.cmd()
+            b.cmd()
+            srv.step()
+        assert "lasso" not in srv.room.match.player(b.you).items
+        a.conn.send({"type": "test_mode", "on": True})
+        wait(srv, lambda: srv.room.test_mode, clients=(a, b))
+        a.conn.send({"type": "test", "do": "give", "kind": "lasso", "targets": [b.you]})
+        wait(srv, lambda: "lasso" in srv.room.match.player(b.you).items, clients=(a, b))
+    finally:
+        srv.close()

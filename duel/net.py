@@ -28,7 +28,7 @@
      "spectators": N, "snap": {...}, "events": [[...], ...],
      "countdown": сек (перед партией или после снятия паузы), "hold": "blue"|"red"|null (кто поставил паузу),
      "menus": {"blue": bool}, "pauses": {"blue": осталось}, "can_hold": {"blue": bool},
-     "bot_level": "normal", "bots": ["easy", "normal", "hard", "ai:имя"]}
+     "bot_level": "normal", "bots": ["easy", "normal", "hard", "ai:имя"], "test_mode": bool}
     {"type": "bye"}                                      сервер закрывается
 В комнате, клиент -> сервер:
     {"type": "cmd", "move": [dx, dy], "fire": bool, "melee": bool, "slot": int|null, "aim": float, "reach": float}
@@ -40,7 +40,8 @@
     {"type": "leave"}                                    вышел из комнаты — снова в лобби сервера
     {"type": "menu", "open": bool}                       открыл/закрыл меню (игра идёт, сопернику видно)
     {"type": "pause"}   {"type": "resume"}               общая пауза; снять может любой — потом отсчёт 3-2-1
-    {"type": "test", "do": "give"|"bot", ...}            тестовая команда против бота (см. testcmd.py)
+    {"type": "test_mode", "on": bool}                     чекбокс «Тестовый режим» на комнату
+    {"type": "test", "do": "give"|"bot", "targets": [...], ...}   тестовая команда (см. testcmd.py)
     {"type": "chat", "text": "…"}                        чат; сервер всем в комнате -> {"type": "chat", "from", "name", "text"}
 В лобби сервера: {"type": "lobby_chat", "text"} -> всем в лобби {"type": "lobby_chat", "from": номер, "name", "text"};
     войдя в лобби, клиент получает {"type": "lobby_chat_log", "lines": [{"from", "name", "text"}, ...]}

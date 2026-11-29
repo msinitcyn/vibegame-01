@@ -139,6 +139,9 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
         self.net_room = None
         self.warmup = False           # разминка против бота, пока ждём соперника в лобби комнаты
         self.test_bot = None          # тестовый режим: бот за красного (за одним компьютером)
+        self.test_mode = False        # чекбокс «Тестовый режим»: команды консоли в любой партии
+        self.net_test_mode = False    # то же для сетевой комнаты (приходит в state)
+        self.console_hist, self.console_hist_i = [], 0   # история команд консоли (↑/↓)
         self.countdown = 0.0          # отсчёт перед партией за этим компьютером (хотсит, разминка), сек
         self.net_countdown = 0.0      # отсчёт с сервера (сетевая партия)
         self.go_flash = 0.0           # сколько ещё показывать «В бой!»

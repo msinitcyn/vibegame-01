@@ -96,7 +96,7 @@ def test_client_menu_rows_and_hold(game):
     game.net_can_hold = {"blue": True}
     game.net_pauses = {"blue": 3}
     try:
-        assert game.pause_rows() == ("resume", "hold", "settings", "quit")
+        assert game.pause_rows() == ("resume", "hold", "test", "settings", "quit")
         game.pause_select("hold")
         assert sent[-1] == {"type": "pause"}
         game.net_hold = "red"
@@ -154,3 +154,20 @@ def test_warmup_pause_is_drawn(game, monkeypatch):
     finally:
         game.warmup, game.lobby_conn, game.paused = False, None, False
         game.state = "menu"
+
+
+def test_test_mode_checkbox_in_net_pause(game):
+    sent = []
+
+    class Fake:
+        def send(self, msg):
+            sent.append(msg)
+
+    game.net, game.me, game.state = Fake(), "blue", "play"
+    game.warmup = False
+    game.net_test_mode = False
+    game.pause_select("test")
+    assert game.net_test_mode is True and sent[-1] == {"type": "test_mode", "on": True}
+    game.pause_select("test")
+    assert game.net_test_mode is False and sent[-1] == {"type": "test_mode", "on": False}
+    game.net = None

@@ -1,7 +1,7 @@
 """Чат двух игроков по сети: T — написать, Enter — отправить, Esc — отмена.
 
-В игре с ботом (тестовый режим, разминка, сетевая партия против бота) — ещё и тестовые команды:
-/give, /items, /bot (см. testcmd.py); в тестовом режиме и разминке чат только для себя.
+В тестовом режиме (чекбокс в паузе) — команды консоли /give, /ammo, /hp, /bot, /drops, /items
+(см. testcmd.py); они работают и в 2×2, и против людей, а /bot — только на ботов.
 
 Пока игрок пишет, его маг стоит (серверу — пустые команды). Сообщения видят оба игрока и зрители:
 внизу слева — последние строки (гаснут), над магом — пузырь (у невидимки сопернику не показывается).
@@ -54,6 +54,41 @@ class ChatMixin:
         self.chat_lines = []          # [(цвет | "sys" | "cmd", имя, текст, когда пришло)]
         self.console = False          # открыта консоль (~): ввод не закрывается после Enter
         self.console_scroll = 0       # на сколько строк консоль пролистана назад
+        self.console_hist_i = len(getattr(self, "console_hist", []))
+
+    def test_mode_on(self):
+        """Включён ли чекбокс «Тестовый режим» в этой партии."""
+        if self.net_match():
+            return bool(getattr(self, "net_test_mode", False))
+        return bool(getattr(self, "test_mode", False))
+
+    def local_bots(self):
+        """Боты своего матча: {цвет: бот} (2×2 — напарники, тест — красный, разминка)."""
+        bots = dict(getattr(self, "mates", {}) or {})
+        if getattr(self, "test_bot", None):
+            bots["red"] = self.test_bot
+        if self.warmup and getattr(self, "warm_bot", None):
+            bots["red" if self.me == "blue" else "blue"] = self.warm_bot
+        return bots
+
+    def test_pids(self):
+        if self.net:
+            return [p["id"] for p in self.snap.get("players", []) if p.get("id")]
+        return [p.id for p in getattr(self.match, "players", ())]
+
+    def test_bot_pids(self):
+        if self.net:
+            return {pid for pid, seat in (self.net_seats or {}).items() if (seat or {}).get("who") == "bot"}
+        if self.warmup:
+            return {"red" if self.me == "blue" else "blue"}
+        return set(self.local_bots())
+
+    def test_targets(self, args):
+        """(цели, остаток слов) — цели ищутся только в начале команды."""
+        return testcmd.parse_targets(args, self.test_pids(), self.test_bot_pids(), self.me or "blue")
+
+    def test_target_label(self, targets):
+        return ", ".join(targets) if targets else "—"
 
     def can_chat(self):
         """Писать может игрок сетевой партии (не зритель) — в бою, при выборе героя, после;
@@ -87,18 +122,13 @@ class ChatMixin:
         return bool(getattr(self, "mates", {}) or getattr(self, "test_bot", None))
 
     def test_context(self):
-        """Где выполнять тестовую команду: ("local", бот, мой цвет) — свой матч, ("net", None, мой цвет) —
-        сервер; None — в партии нет ботов."""
-        if not self.has_bots():
-            return None
-        if self.warmup:
-            return "local", self.warm_bot, self.me
-        if self.local_test():
-            return "local", self.test_bot, "blue"
+        """Где выполнять тестовую команду: ("local", None, мой цвет) — свой матч, ("net", None, мой цвет) —
+        сервер; None — не в партии."""
         if self.net and not self.watching and self.me in ("blue", "red", "blue2", "red2"):
             return "net", None, self.me
-        # 2×2 за одним компьютером: команды идут от синего, бот — любой из напарников
-        return "local", next(iter(getattr(self, "mates", {}).values()), None), "blue"
+        if self.state == "play" and not self.replay and not self.watching:
+            return "local", None, self.me or "blue"
+        return None
 
     def chat_key(self, sc):
         """Клавиша, пока открыт чат или консоль. True — клавиша съедена.
@@ -109,6 +139,7 @@ class ChatMixin:
             if console or chat:
                 self.chat_typing, self.chat_text, self.chat_swallow = True, "", True
                 self.console, self.console_scroll = console, 0
+                self.console_hist_i = len(getattr(self, "console_hist", []))
                 self.held.clear()
                 return True
             return False
@@ -125,6 +156,16 @@ class ChatMixin:
             self.console, self.chat_swallow = True, True
         elif sc == pygame.KSCAN_BACKSPACE:
             self.chat_text = self.chat_text[:-1]
+        elif sc == pygame.KSCAN_UP and self.console:
+            hist = getattr(self, "console_hist", [])
+            if hist:
+                self.console_hist_i = max(0, self.console_hist_i - 1)
+                self.chat_text = hist[self.console_hist_i]
+        elif sc == pygame.KSCAN_DOWN and self.console:
+            hist = getattr(self, "console_hist", [])
+            if hist:
+                self.console_hist_i = min(len(hist), self.console_hist_i + 1)
+                self.chat_text = hist[self.console_hist_i] if self.console_hist_i < len(hist) else ""
         elif sc == pygame.KSCAN_PAGEUP and self.console:
             self.console_scroll = min(len(self.chat_lines) - 1, self.console_scroll + 5)
         elif sc == pygame.KSCAN_PAGEDOWN and self.console:
@@ -137,6 +178,10 @@ class ChatMixin:
         if text.startswith("/"):
             log.info("команда: %s", text)
             self.chat_lines.append(("cmd", "", text, time.monotonic()))     # что ввели — в историю
+            hist = getattr(self, "console_hist", [])
+            if not hist or hist[-1] != text:
+                self.console_hist = (hist + [text])[-50:]
+            self.console_hist_i = len(self.console_hist)
             self.chat_command(text[1:])
         elif text and self.net and not self.warmup:
             self.net.send({"type": "chat", "text": text[:CHAT_MAX]})
@@ -170,7 +215,7 @@ class ChatMixin:
                 self.net.close()                  # как пропала сеть: дальше — переподключение
         elif cmd == "help":
             self.chat_system(tr("cmd.help"))
-            if self.test_context():
+            if self.test_context() and (self.test_mode_on() or self.has_bots()):
                 self.chat_system(tr("cmd.help_test"))
         elif cmd == "give":
             self.test_give(args)
@@ -198,82 +243,111 @@ class ChatMixin:
             self.chat_system(tr("cmd.unknown", cmd="/" + word))
 
     def test_give(self, args):
-        """/give <артефакт> [me|bot]: артефакт по коду или части названия."""
-        to = "me"
-        if args and args[-1] in testcmd.FOE_WORDS:
-            to, args = "foe", args[:-1]
-        elif args and args[-1] in testcmd.ME_WORDS:
-            args = args[:-1]
-        if not args:
+        """/give [кому] <артефакт>: кому — side seat, all, bots, me или цвет."""
+        targets, rest = self.test_targets(args)
+        if len(rest) == len(args):                       # старый хвост: /give lasso bot
+            if rest and rest[-1] in testcmd.FOE_WORDS:
+                targets, rest = sorted(self.test_bot_pids()), rest[:-1]
+            elif rest and rest[-1] in testcmd.ME_WORDS:
+                targets, rest = [self.me or "blue"], rest[:-1]
+        if not targets:
+            self.chat_system(tr("cmd.no_target"))
+            return
+        if not rest:
             self.chat_system(tr("cmd.give_usage"))
             return
-        kind = testcmd.find_item(" ".join(args))
+        kind = testcmd.find_item(" ".join(rest))
         if kind is None:
-            self.chat_system(tr("cmd.no_item", name=" ".join(args)))
+            self.chat_system(tr("cmd.no_item", name=" ".join(rest)))
             return
-        if self.test_send({"do": "give", "kind": kind, "to": to}):
-            self.chat_system(tr("cmd.gave_" + to, item=item_name(kind)))
+        if self.test_send({"do": "give", "kind": kind, "targets": targets}):
+            self.chat_system(tr("cmd.gave_target", item=item_name(kind), targets=self.test_target_label(targets)))
 
     def test_ammo(self, args):
-        """/ammo [N] [bot]: патроны себе или боту (по умолчанию — пачка)."""
-        to = "me"
-        if args and args[-1] in testcmd.FOE_WORDS:
-            to, args = "foe", args[:-1]
-        elif args and args[-1] in testcmd.ME_WORDS:
-            args = args[:-1]
-        n = args[0] if args else str(AMMO_PACK)
-        if len(args) > 1 or not n.isdigit() or not 1 <= int(n) <= testcmd.AMMO_MAX_GIVE:
+        """/ammo [кому] [N]: патроны цели (по умолчанию — себе)."""
+        targets, rest = self.test_targets(args)
+        if len(rest) == len(args):
+            if rest and rest[-1] in testcmd.FOE_WORDS:
+                targets, rest = sorted(self.test_bot_pids()), rest[:-1]
+            elif rest and rest[-1] in testcmd.ME_WORDS:
+                targets, rest = [self.me or "blue"], rest[:-1]
+        if not targets:
+            self.chat_system(tr("cmd.no_target"))
+            return
+        n = rest[0] if rest else str(AMMO_PACK)
+        if len(rest) > 1 or not n.isdigit() or not 1 <= int(n) <= testcmd.AMMO_MAX_GIVE:
             self.chat_system(tr("cmd.ammo_usage"))
             return
-        if self.test_send({"do": "ammo", "n": int(n), "to": to}):
-            self.chat_system(tr("cmd.ammo_" + to, n=n))
+        if self.test_send({"do": "ammo", "n": int(n), "targets": targets}):
+            self.chat_system(tr("cmd.ammo_target", n=n, targets=self.test_target_label(targets)))
 
     def test_hp(self, args):
-        """/hp N [bot]: жизни себе или боту — столько и есть, и максимум."""
-        to = "me"
-        if args and args[-1] in testcmd.FOE_WORDS:
-            to, args = "foe", args[:-1]
-        elif args and args[-1] in testcmd.ME_WORDS:
-            args = args[:-1]
-        if len(args) != 1 or not args[0].isdigit() or not 1 <= int(args[0]) <= testcmd.HP_MAX_GIVE:
+        """/hp [кому] N: жизни цели — столько и есть, и максимум."""
+        targets, rest = self.test_targets(args)
+        if len(rest) == len(args):
+            if rest and rest[-1] in testcmd.FOE_WORDS:
+                targets, rest = sorted(self.test_bot_pids()), rest[:-1]
+            elif rest and rest[-1] in testcmd.ME_WORDS:
+                targets, rest = [self.me or "blue"], rest[:-1]
+        if not targets:
+            self.chat_system(tr("cmd.no_target"))
+            return
+        if len(rest) != 1 or not rest[0].isdigit() or not 1 <= int(rest[0]) <= testcmd.HP_MAX_GIVE:
             self.chat_system(tr("cmd.hp_usage", max=testcmd.HP_MAX_GIVE))
             return
-        if self.test_send({"do": "hp", "n": int(args[0]), "to": to}):
-            self.chat_system(tr("cmd.hp_" + to, n=args[0]))
+        if self.test_send({"do": "hp", "n": int(rest[0]), "targets": targets}):
+            self.chat_system(tr("cmd.hp_target", n=rest[0], targets=self.test_target_label(targets)))
 
     def test_bot_cmd(self, args):
-        """/bot stop | fire | play | use N."""
-        word = args[0] if args else ""
+        """/bot [кому] stop | fire | play | use N — только на ботов."""
+        targets, rest = self.test_targets(args)
+        if len(rest) == len(args):                       # без цели — все боты
+            targets = sorted(self.test_bot_pids())
+        bot_pids = self.test_bot_pids()
+        if not targets:
+            self.chat_system(tr("cmd.bot_none"))
+            return
+        if not all(t in bot_pids for t in targets):
+            self.chat_system(tr("cmd.bot_only"))
+            return
+        word = rest[0] if rest else ""
         if word in testcmd.USE_WORDS:
-            n = args[1] if len(args) > 1 else "1"
+            n = rest[1] if len(rest) > 1 else "1"
             if not n.isdigit() or not 1 <= int(n) <= 4:
                 self.chat_system(tr("cmd.bot_usage"))
                 return
-            if self.test_send({"do": "bot", "use": int(n) - 1}):
-                self.chat_system(tr("cmd.bot_use", n=n))
+            if self.test_send({"do": "bot", "use": int(n) - 1, "targets": targets}):
+                self.chat_system(tr("cmd.bot_target", mode=f"use {n}", targets=self.test_target_label(targets)))
             return
         mode = next((m for m, names in testcmd.MODE_WORDS.items() if word in names), None)
         if mode is None:
             self.chat_system(tr("cmd.bot_usage"))
             return
-        if self.test_send({"do": "bot", "mode": mode}):
-            self.chat_system(tr("cmd.bot_" + mode))
+        if self.test_send({"do": "bot", "mode": mode, "targets": targets}):
+            self.chat_system(tr("cmd.bot_target", mode=mode, targets=self.test_target_label(targets)))
 
     def test_send(self, msg):
-        """Тестовая команда: в своём матче — сразу, по сети — серверу. False — не игра с ботом."""
+        """Тестовая команда: в своём матче — сразу, по сети — серверу."""
+        if not (self.test_mode_on() or self.has_bots()):
+            self.chat_system(tr("cmd.test_off"))
+            return False
         ctx = self.test_context()
         if ctx is None:
             self.chat_system(tr("cmd.need_bot"))
             return False
-        where, bot, pid = ctx
+        where, _, pid = ctx
         if where == "net":
             if not self.server_can("test"):           # старый сервер команду молча проигнорирует
                 self.chat_system(tr("cmd.server_old"))
                 return False
             self.net.send({"type": "test", **msg})
         else:
-            if testcmd.run(self.match, bot, pid, msg) and msg.get("do") != "bot":
-                self.rec().action(pid, msg)       # в повтор: бот не нужен — его команды записаны
+            ok = testcmd.run(self.match, self.local_bots(), pid, msg)
+            if not ok:
+                self.chat_system(tr("cmd.test_fail"))
+                return False
+            if msg.get("do") != "bot":
+                self.rec().action(pid, msg)           # в повтор: команда игрока
         return True
 
     def chat_system(self, text):
