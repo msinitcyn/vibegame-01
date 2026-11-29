@@ -298,6 +298,7 @@ class Player(Unit):
         self.reset_effects()
         self.money = 0                 # подобранные деньги — на покупки в магазине
         self.items = [None] * INVENTORY_SIZE
+        self.item_charges = {}         # ячейка -> заряды (Водяной залп: 3 применения)
         self.queue = []               # собранные артефакты, ждущие свободной ячейки
         self.gear = []                # снаряжение (GEAR_ITEMS) — действует до конца партии
         self.moving = 0               # -1 вверх, +1 вниз, 0 — по вертикали стоит
@@ -311,7 +312,6 @@ class Player(Unit):
         self.clear_fx = 0.0           # …только что убрал пули соперника
         self.gear_fx = 0.0            # …только что надел снаряжение
         self.gear_fx_kind = None
-        self.water_shots = 0          # «Водяной залп»: сколько следующих выстрелов оставят лужу
 
     @property
     def speed(self):

@@ -351,7 +351,9 @@ class InputMixin:
             armed = self.armed_slot(pid)
             if armed is not None and not self.settings.get("quick_items", True):
                 cmd.use_slot = armed          # медленный режим: выбранный артефакт — по кнопке атаки
-                self.armed.pop(pid, None)
+                p = snap_player(self.snap, pid) or {}
+                if (p.get("items") or [None] * (armed + 1))[armed] != "watertrio":
+                    self.armed.pop(pid, None)  # у Водяного залпа ещё есть заряды — оставляем выбранным
                 return
             cmd.fire = True
         elif action == "melee":

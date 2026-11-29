@@ -22,14 +22,14 @@ def test_water_shot_leaves_a_puddle():
     b.x, b.y, r.x, r.y = 200, TOP + 120, 420, TOP + 120
     b.aim, b.reach = 0.0, 220
     b.add_item("watertrio")
-    m.apply_item(b, "watertrio")
-    assert b.water_shots == 3
-    m.step(DT, {"blue": Command(fire=True)})
+    slot = b.items.index("watertrio")
+    b.item_charges[slot] = 3
+    m.use_item(b, slot)
+    assert b.item_charges[slot] == 2
     assert any(getattr(x, "water", False) for x in m.bullets)
     for _ in range(90):
         m.step(DT)
     assert m.water and m.water[0].owner is b
-    assert b.water_shots == 2
 
 
 def test_puddle_is_enemy_water_and_landswap_converts_only_old_puddles():
@@ -131,14 +131,16 @@ def test_water_lmb_uses_three_charges_without_ammo():
     b.x, b.y, r.x, r.y = 200, TOP + 120, 600, TOP + 120
     b.aim, b.reach = 0.0, 300
     b.ammo = 20
-    b.water_shots = 3
+    b.add_item("watertrio")
+    slot = b.items.index("watertrio")
+    b.item_charges[slot] = 3
     for _ in range(3):
         b.cooldown = 0
-        m.step(DT, {"blue": Command(fire=True)})
+        m.step(DT, {"blue": Command(use_slot=slot)})
         assert b.ammo == 20
         for _ in range(60):
             m.step(DT)
-    assert b.water_shots == 0 and len(m.water) >= 1
+    assert b.items[slot] is None and slot not in b.item_charges and len(m.water) >= 1
 
 
 def test_water_shot_does_not_bounce():

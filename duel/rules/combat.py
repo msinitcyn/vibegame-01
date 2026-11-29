@@ -51,10 +51,6 @@ class CombatRules:
     def fire(self, p):
         if self.bullets_held(p):
             return
-        if p.water_shots > 0:
-            if p.can_fire and p.cooldown <= 0:
-                self.water_fire(p)
-            return
         if p.ammo <= 0 and p.can_fire:
             if self.match_time - self.no_ammo_at[p] >= NO_AMMO_EVERY:
                 self.no_ammo_at[p] = self.match_time
@@ -69,7 +65,6 @@ class CombatRules:
 
     def water_fire(self, p):
         """ЛКМ в «Водяном залпе»: водяной выстрел к курсору, без патронов и без отскока."""
-        p.water_shots -= 1
         p.cooldown = WATER_CAST_CD
         p.shot_flash = SHOT_FLASH
         p.expose(EXPOSE_SHOT)
@@ -186,19 +181,18 @@ class CombatRules:
         """Пуля и один враг (и его двойники). True — пуля погасла."""
         if target.offstage or target.dead_at is not None:
             return False                      # маг «за кадром» (сцены) или погибший: пули его не задевают
-        if "evasion" in target.effects and target.rng.random() < MISS_CHANCE:
-            b.alive = False                   # «Промахи»: дальнее попадание не наносит урон
-            target.evade_flash = 0.45
-            self.hit_at(b, "miss", target)
-            return True
         if target.shield_blocks(b):
             b.alive = False                   # щит поглощает пулю
             self.hit_at(b, "shield")
             return True
         if math.hypot(b.x - target.x, b.y - target.y) < target.radius + BULLET_R:
             b.alive = False
-            self.hurt_player(target, BULLET_DAMAGE)
-            self.hit_at(b, "mage", target)
+            if "evasion" in target.effects and target.rng.random() < MISS_CHANCE:
+                target.evade_flash = 0.45     # «Промахи»: пуля дошла, но урона нет
+                self.hit_at(b, "miss", target)
+            else:
+                self.hurt_player(target, BULLET_DAMAGE)
+                self.hit_at(b, "mage", target)
             return True
         for c in self.clones:
             if not c.alive or c.owner is not target:

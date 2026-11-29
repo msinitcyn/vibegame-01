@@ -295,6 +295,10 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
                     pygame.draw.rect(s, gold, rect.inflate(4, 4), 3, border_radius=8)
                 if kind:
                     draw_icon(s, kind, rect.center, rect.w // 2 - 4)
+                    charge = (p.get("charges") or [])[i] if i < len(p.get("charges") or []) else 0
+                    if charge:
+                        num = self.tiny.render(str(charge), True, (255, 235, 140))
+                        s.blit(num, (rect.left + 2, rect.top + 1))
                     if "noitems" in p["effects"] and kind != "cleanse":
                         pygame.draw.line(s, ITEMS["foe_noitems"][1], rect.bottomleft, rect.topright, 2)
                 if has_pad:
@@ -410,6 +414,10 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
                         pygame.draw.rect(s, (255, 225, 80), rect.inflate(4, 4), 3, border_radius=7)
                     if kind:
                         draw_icon(s, kind, rect.center, size // 2 - 4)
+                        charge = (p.get("charges") or [])[i] if i < len(p.get("charges") or []) else 0
+                        if charge:
+                            num = self.tiny.render(str(charge), True, (255, 235, 140))
+                            s.blit(num, (rect.left + 2, rect.top + 1))
                         if "noitems" in p["effects"] and kind != "cleanse":
                             pygame.draw.line(s, ITEMS["foe_noitems"][1], rect.bottomleft, rect.topright, 2)
                     label = self.slot_key(pid, i) if pid in mine else ""

@@ -52,6 +52,21 @@ class ItemsRules:
             return                            # запрет артефактов: ячейка не тратится
         if p.stunned:
             return                            # «Толчки»: пока земля уходит из-под ног — не колдует
+        if kind == "watertrio":               # 3 заряда: каст не тратит артефакт целиком
+            if p.cooldown > 0:
+                return
+            left = p.item_charges.get(slot, WATER_SHOTS)
+            if left <= 0:
+                return
+            p.item_charges[slot] = left - 1
+            self.water_fire(p)
+            used = self.stats[p.id]["used"]
+            used[kind] = used.get(kind, 0) + 1
+            p.expose(EXPOSE_CAST)
+            if left <= 1:
+                p.take_item(slot)
+                p.item_charges.pop(slot, None)
+            return
         self.apply_item(p, p.take_item(slot))
         used = self.stats[p.id]["used"]
         used[kind] = used.get(kind, 0) + 1
@@ -203,9 +218,8 @@ class ItemsRules:
                     clone.apply("lassoed")
                     clone.lasso_by = p
 
-    def use_watertrio(self, p, foe):      # следующие WATER_SHOTS выстрелов оставят лужи
-        p.water_shots = WATER_SHOTS
-        self.give(p, "watertrio")
+    def use_watertrio(self, p, foe):      # прямой каст (сценки/тесты): один водяной выстрел
+        self.water_fire(p)
 
     def use_acidrain(self, p, foe):       # кислотный дождь: облако, которое капает и жжёт всех под ним
         x, y = self.acid_spot(p)
