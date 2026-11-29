@@ -112,3 +112,14 @@ def test_broken_ai_file_falls_back_to_rules(tmp_path, monkeypatch):
     (tmp_path / "old.json").write_text(json.dumps(random_weights(10, len(GOALS), hidden=(4,))))   # чужая раскладка
     bot = ai_env.make_game_bot(None, "red", "ai:old")
     assert type(bot) is SmartBot
+
+
+def test_ai_shop_goal_reaches_shop_and_buys():
+    """ИИ видит магазин/деньги и, выбрав цель «shop», реально покупает (try_buy наследуется от SmartBot)."""
+    m = Match(seed=1, heroes={"blue": "fire", "red": "frost"})
+    shop = m.shops[0]
+    m.blue.x, m.blue.y = shop.x, shop.y
+    m.blue.money = 100
+    bot = AiBot(m, "blue", "normal", 1, policy=lambda obs, gm, im: (GOALS.index("shop"), 0))
+    bot.act()
+    assert m.blue.money < 100 and any(m.blue.items)

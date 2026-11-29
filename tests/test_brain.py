@@ -244,3 +244,15 @@ def test_bot_shoots_where_out_of_ammo_foe_will_pick_up():
         if bot.target:
             targets.add(bot.target[0])
     assert "spot" in targets
+
+
+def test_bot_retreats_from_mobs_when_low():
+    from duel.entities import Mob
+    m = Match(seed=1, heroes={"blue": "fire", "red": "frost"})
+    bot = SmartBot(m, "blue", "normal", 1)
+    mob = Mob(m.blue.x, m.blue.y)
+    mob.target = m.blue
+    m.mobs.append(mob)
+    m.blue.hp = 5
+    assert bot.reflex(m.blue, (m.red.x, m.red.y), [])
+    assert bot.goal == "retreat"

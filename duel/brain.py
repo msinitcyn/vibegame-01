@@ -218,13 +218,21 @@ class SmartBot:
         return self.choose(options)
 
     def reflex(self, me, foe, threats):
-        """Летит пуля — уйти с линии; жжёт земля (а не воруем пачку) — уйти домой. True — сделано."""
+        """Летит пуля — уйти с линии; жжёт земля (а не воруем пачку) — уйти домой; мало жизней и
+        грызут мобы — отступить к дому и отстреливаться. True — сделано."""
         danger = self.threat_score(me.x, me.y, threats)
         if danger > 0.5:                              # летит — уйти с линии
             self.goal, self.move = "dodge", self.best_dodge(me, threats)
             self.pick_target(me, foe)
             return True
         stealing = self.goal == "steal" and self.steal_target(me, foe) is not None
+        angry = [x for x in self.match.mobs if x.alive and x.zombie_of is None and x.target is me]
+        low_mobs = len(angry) >= 2 and me.hp <= max(10, me.max_hp * 0.45)
+        if (low_mobs or me.hp <= max(6, me.max_hp * 0.3)) and angry and not stealing:
+            self.goal = "retreat"                    # не стоять в толпе: домой, целясь в ближайшего моба
+            self.move = self.step_toward(me, self.home_point(me), anywhere=True)
+            self.pick_target(me, foe)
+            return True
         if self.match.danger(me)[0] > 0 and not self.burning_ok(me) and not stealing:
             self.goal = "retreat"
             self.move = self.step_toward(me, self.home_point(me), anywhere=True)   # уйти — хоть через опасное
@@ -276,9 +284,18 @@ class SmartBot:
         calm = [x for x in m.mobs if x.alive and x.zombie_of is None and x.target is None
                 and math.hypot(x.x - me.x, x.y - me.y) < 560]
         if angry:
-            options.append((1.3, "defend", min(angry, key=lambda x: math.hypot(x.x - me.x, x.y - me.y))))
+            if me.hp <= max(10, me.max_hp * 0.45) and len(angry) >= 2:   # окружили — домой, а не в толпу
+                options.append((1.8, "home", home))
+            else:
+                options.append((1.3, "defend", min(angry, key=lambda x: math.hypot(x.x - me.x, x.y - me.y))))
         if calm and me.ammo > FARM_AMMO:               # патронов мало — мобов не злит (на соперника нужнее)
-            options.append((0.6 + st["farm"] * 0.6, "farm", min(calm, key=lambda x: math.hypot(x.x - me.x, x.y - me.y))))
+            # чем больше мобов рядом, тем меньше желания начинать драку: промах заденет соседа
+            farm_score = 0.6 + st["farm"] * 0.6 - 0.1 * max(0, len(calm) - 1)
+            if me.hp <= max(10, me.max_hp * 0.45) and len(calm) >= 2:
+                options.append((max(0.2, farm_score), "home", home))
+            else:
+                options.append((max(0.2, farm_score), "farm",
+                                min(calm, key=lambda x: math.hypot(x.x - me.x, x.y - me.y))))
         if foe is not None:
             unarmed = me.ammo == 0 and math.hypot(foe[0] - me.x, foe[1] - me.y) > 160   # с пустыми руками — не лезет
             options.append((0.5 + st["aggro"] * 0.7 - (0.5 if low else 0.0) - (0.8 if unarmed else 0.0), "duel", foe))
@@ -585,7 +602,10 @@ class SmartBot:
         if self.aim is None:
             self.aim = me.aim
         if self.think_left >= self.L["think"] * 0.75:     # при каждом решении — новый разброс руки
-            self.jitter = self.rng.gauss(0, self.L["aim_sigma"])
+            # По стоящей цели рука почти не дрожит; по движущейся — обычный человеческий разброс.
+            speed = math.hypot(*foe_vel) if self.target and self.target[0] == "foe" and foe_vel else 0.0
+            moving = min(1.0, speed / 140.0)
+            self.jitter = self.rng.gauss(0, self.L["aim_sigma"] * (0.15 + 0.85 * moving))
         want += getattr(self, "jitter", 0.0)
         turn = self.L["turn"] * STEP
         self.aim += max(-turn, min(turn, self.angle_diff(want, self.aim)))

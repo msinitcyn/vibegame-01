@@ -20,14 +20,14 @@ from .entities import zone_at
 from .items import ITEMS, item_level
 from .match import STEP, Match
 
-GOALS = ("duel", "farm", "defend", "pickup", "ammo", "steal", "home", "punish")
+GOALS = ("duel", "farm", "defend", "pickup", "ammo", "steal", "home", "punish", "money", "shop")
 SLOT_KINDS = tuple(sorted(k for k in ITEMS if k not in GEAR_ITEMS and k not in RETIRED_ITEMS))
 EFFECTS = tuple(sorted(k for k in DURATION if k not in RETIRED_ITEMS))
 GEARS = tuple(GEAR_ITEMS)
 N_ITEMS = 5                                   # 0 — не применять, 1–4 — ячейка
 REWARD_DAMAGE = 0.02                          # награда за каждую жизнь урона (сопернику +, себе −)
 MAX_TIME = 180.0                              # партия дольше — ничья (обучение)
-NEAR_MOBS, NEAR_ARTS, NEAR_PACKS = 3, 3, 2
+NEAR_MOBS, NEAR_ARTS, NEAR_PACKS, NEAR_MONEY = 3, 3, 2, 3
 
 
 def _clip(v, lo=-1.0, hi=1.0):
@@ -46,10 +46,11 @@ def observe(bot, me, foe, threats, goal_mask):
     own = me.id
     zones = ("own", "neutral", "arena", "foe")
     z = "own" if zone == own else zone if zone in ("neutral", "arena") else "foe"
-    out = [_clip(me.hp / 30), _clip(me.max_hp / 30), _clip(me.ammo / 60), me.x / WIDTH * 2 - 1,
-           (me.y - TOP) / (BOTTOM - TOP) * 2 - 1, _clip(me.speed / 300), *_one_hot(z, zones),
-           1.0 if m.danger(me)[0] > 0 else 0.0, _clip(bot.threat_score(me.x, me.y, threats)),
-           1.0 if bot.item_cd > 0 else 0.0, _clip(m.match_time / MAX_TIME)]
+    out = [_clip(me.hp / 30), _clip(me.max_hp / 30), _clip(me.ammo / 60), _clip(me.money / 100),
+           me.x / WIDTH * 2 - 1, (me.y - TOP) / (BOTTOM - TOP) * 2 - 1, _clip(me.speed / 300),
+           *_one_hot(z, zones), 1.0 if m.danger(me)[0] > 0 else 0.0,
+           _clip(bot.threat_score(me.x, me.y, threats)), 1.0 if bot.item_cd > 0 else 0.0,
+           _clip(m.match_time / MAX_TIME)]
     out += [_clip(me.effects.get(e, 0.0) / 8) for e in EFFECTS]
     for kind in me.items:                                  # ячейки: что лежит
         out += _one_hot(kind, SLOT_KINDS)
@@ -89,6 +90,19 @@ def observe(bot, me, foe, threats, goal_mask):
                     1.0 if zone_at(a.x, a.y) == m.foe_zone_of(me) else 0.0]
         else:
             out += [0.0] * 5
+    coins = sorted((c for c in m.money if c.life > 0), key=lambda c: math.hypot(c.x - me.x, c.y - me.y))[:NEAR_MONEY]
+    for i in range(NEAR_MONEY):
+        if i < len(coins):
+            c = coins[i]
+            out += [1.0, _clip((c.x - me.x) / WIDTH), _clip((c.y - me.y) / HEIGHT), _clip(c.amount / 20)]
+        else:
+            out += [0.0] * 4
+    at = m.shop_for(me)
+    for shop in m.shops:                                # магазины: куда идти и есть ли доступный товар
+        want = bot.shop_want(me, shop)
+        d = math.hypot(shop.x - me.x, shop.y - me.y)
+        out += [1.0, _clip((shop.x - me.x) / WIDTH), _clip((shop.y - me.y) / HEIGHT), _clip(d / 1000),
+                1.0 if shop is at else 0.0, _clip(len(want) / 7), 1.0 if want else 0.0]
     out += [1.0 if ok else 0.0 for ok in goal_mask]
     out += _one_hot(bot.goal, GOALS + ("dodge", "retreat"))      # чем занят сейчас и сколько уже
     out += [_clip((m.match_time - getattr(bot, "goal_since", 0.0)) / 3)]
@@ -206,6 +220,7 @@ class Env:
         else:
             self.foe_bot = SmartBot(m, other, kind, self.seed * 7 + 2, arg)
         self.hp = (m.player(side).hp, m.player(other).hp)
+        self.earned = m.stats[side]["earned"]
         self.advance()
         out = self.bot.observation()
         self.obs_len = len(out[0])
@@ -234,7 +249,9 @@ class Env:
         dealt = max(0, self.hp[1] - foe.hp)              # урон сопернику (лечение не в счёт)
         taken = max(0, self.hp[0] - me.hp)
         self.hp = (me.hp, foe.hp)
-        reward = REWARD_DAMAGE * (dealt - taken)
+        earned = m.stats[self.side]["earned"]
+        reward = REWARD_DAMAGE * (dealt - taken) + 0.003 * max(0, earned - self.earned)
+        self.earned = earned
         result = None
         if done:
             w = getattr(m.winner, "id", m.winner)
