@@ -303,6 +303,11 @@ class LobbyMixin:
         self.lobby_conn.send({"type": "lobby", "name": self.player_name(), "version": logs.version()})
         self.state = "lobby"
 
+    def entering_key(self, sc):
+        """Вход по ключу идёт: Esc — бросить и отключиться."""
+        if sc == pygame.KSCAN_ESCAPE:
+            self.leave_net()
+
     def open_entry(self):
         """Экран входа на сервер: играть гостем (имя), войти в аккаунт, создать аккаунт."""
         self.entry_name = self.player_name()

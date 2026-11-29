@@ -28,6 +28,7 @@ from .match import STEP
 from .render import DIR
 from .sprites import reload_all
 from .client_common import PLAYER_IDS, MENU_STATES
+from .screen_table import SCREENS, pad_layouts
 
 
 class InputMixin:
@@ -56,60 +57,9 @@ class InputMixin:
         if getattr(self, "replay", None):         # повтор партии: только просмотр
             self.replay_key(sc)
             return
-        if self.state == "crash_ask":
-            self.crash_ask_key(sc)
-            return
-        if self.state == "lang_pick":
-            self.lang_pick_key(sc)
-            return
-        if self.state == "menu":
-            self.menu_key(sc)
-            return
-        if self.state == "update":
-            self.update_key(sc)
-            return
-        if self.state == "keys":
-            self.keys_key(sc)
-            return
-        if self.state == "help":
-            self.help_key(sc)
-            return
-        if self.state == "replays":
-            self.replays_key(sc)
-            return
-        if self.state == "addons":
-            self.addons_key(sc)
-            return
-        if self.state == "recent":
-            self.recent_key(sc)
-            return
-        if self.state == "addon":
-            self.addon_key(sc)
-            return
-        if self.state == "admin":
-            self.admin_key(sc)
-            return
-        if self.state == "settings":
-            self.settings_key(sc)
-            return
-        if self.state == "pick":
-            self.pick_key(sc)
-            return
-        if self.state == "join":
-            self.join_key(sc)
-            return
-        if self.state == "lobby":
-            self.lobby_key(sc)
-            return
-        if self.state == "entry":
-            self.entry_key(sc)
-            return
-        if self.state == "entering":
-            if sc == pygame.KSCAN_ESCAPE:
-                self.leave_net()
-            return
-        if self.state == "account":
-            self.account_key(sc)
+        screen = SCREENS.get(self.state)          # экраны вне партии — по таблице (duel/screen_table.py)
+        if screen is not None and screen.key:
+            getattr(self, screen.key)(sc)
             return
         if self.chat_key(sc):                 # чат по сети: T — написать; пока пишешь, клавиши — в чат
             return
@@ -260,42 +210,19 @@ class InputMixin:
 
     def pad_keys(self):
         """Кнопки геймпада в меню-экранах -> клавиши (None — экран не меню, см. on_pad)."""
+        layouts = pad_layouts()
+        screen = SCREENS.get(self.state)
+        if screen is not None:                     # экраны вне партии — раскладка из таблицы (pick — своя, on_pad)
+            return layouts.get(screen.pad) if screen.pad else None
         B = pygame
-        up = {B.CONTROLLER_BUTTON_DPAD_UP: B.KSCAN_UP, PAD_UP: B.KSCAN_UP,
-              B.CONTROLLER_BUTTON_DPAD_DOWN: B.KSCAN_DOWN, PAD_DOWN: B.KSCAN_DOWN}
-        sides = {B.CONTROLLER_BUTTON_DPAD_LEFT: B.KSCAN_LEFT, PAD_LEFT: B.KSCAN_LEFT,
-                 B.CONTROLLER_BUTTON_DPAD_RIGHT: B.KSCAN_RIGHT, PAD_RIGHT: B.KSCAN_RIGHT}
+        back = layouts["back"]
         ok = {B.CONTROLLER_BUTTON_A: B.KSCAN_RETURN}
-        back = {b: B.KSCAN_ESCAPE for b in (B.CONTROLLER_BUTTON_X, B.CONTROLLER_BUTTON_B,   # □, ○, Start — назад
-                                            B.CONTROLLER_BUTTON_START)}
-        if self.state == "menu":
-            return {**up, **ok, B.CONTROLLER_BUTTON_START: B.KSCAN_RETURN}
-        if self.state == "update":
-            return {**ok, **back}
-        if self.state == "movie":                  # ролик: любая «назад» — пропустить
-            return back
-        if self.state == "lang_pick":              # выбор языка: вверх-вниз и ✕
-            return {**up, **ok}
-        if self.state in ("help", "settings", "keys"):
-            return {**up, **sides, **ok, **back}
-        if self.state in ("entry", "entering"):
-            return {**up, **ok, **back}
-        if self.state == "account":                # имя и пароль — с клавиатуры; □/○ — назад
-            return back
-        if self.state in ("addons", "addon", "recent", "admin"):
-            return {**up, **sides, **ok, **back}
-        if self.state in ("join", "replays"):
-            return {**up, **ok, **back}
-        if self.state == "lobby":                  # △ — ищу соперника
-            return {**up, **ok, **back, B.CONTROLLER_BUTTON_Y: B.KSCAN_F}
-        if self.state == "pick":
-            return None                            # у каждого геймпада — своя строка выбора (on_pad)
         if self.watching:                          # зритель: только выход
             return back
         if self.net and self.net_waiting:          # выбор героя по сети: ←/→ — герой (on_pad)
             return {**ok, **back}
         if self.paused:                            # пауза: крестовина, ✕ — выбрать, Start/○ — продолжить
-            return {**up, **ok, **back}
+            return layouts["pause"]
         return None
 
     def on_pad(self, iid, btn):

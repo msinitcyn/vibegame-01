@@ -29,6 +29,7 @@ from .client_admin import AdminMixin
 from .client_recent import RecentMixin
 from .client_seats import SeatsMixin
 from .client_away import AwayMixin
+from .screen_table import ScreenFrames
 from .client_chat import ChatMixin
 from .demos import has_demo
 from .config import (
@@ -56,7 +57,7 @@ from .scene import Shake
 from .screens import ScreensMixin
 from .snapshot import player as snap_player, snapshot
 from .update import Updater
-from .client_common import MAX_STEPS_PER_FRAME, GO_FLASH, load_font, set_window_icon, PLAYER_IDS, LOBBY_STATES, MENU_STATES
+from .client_common import MAX_STEPS_PER_FRAME, GO_FLASH, load_font, set_window_icon, PLAYER_IDS, MENU_STATES
 from .client_input import InputMixin
 from .client_lobby import LobbyMixin
 from .client_menus import MenusMixin
@@ -74,7 +75,7 @@ def collect_garbage():
 
 
 class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, ChatMixin, AddonsMixin, RecentMixin,
-           AdminMixin, SeatsMixin, AwayMixin):
+           AdminMixin, SeatsMixin, AwayMixin, ScreenFrames):
     """Приложение поверх матча: хотсит — оба игрока за одним компьютером."""
 
     def __init__(self, windowed=False, net=None, pad=0, replay=None, movie=None, intro=False, test_2v2=False):
@@ -643,59 +644,6 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
             btn = self.pads.axis_event(e)
             if btn:
                 self.on_pad(e.instance_id, btn)
-
-    def screen_frame(self, dt):
-        """Кадр экрана вне партии (меню, справка, настройки, выбор, серверы, лобби). False — это партия."""
-        self.background_net(dt)               # подключён к серверу, а на экране меню — сеть живёт дальше
-        if self.state == "menu":
-            self.draw_menu()
-        elif self.state == "help":
-            self.draw_help()
-        elif self.state == "replays":
-            self.draw_replays()
-        elif self.state == "addons":
-            self.draw_addons()
-        elif self.state == "addon":
-            self.draw_addon()
-        elif self.state == "admin":
-            self.lobby_frame()            # список ботов и итог загрузки приходят по лобби
-            self.draw_admin()
-        elif self.state in ("keys", "settings"):
-            if self.settings_back == "play" and self.warmup:
-                self.background_play(dt)      # настройки с паузы разминки: лобби слушаем дальше
-            if self.state == "keys":
-                self.draw_keys()
-            elif self.state == "settings":
-                self.draw_settings()
-        elif self.state == "pick":
-            self.draw_pick()
-        elif self.state == "join":
-            self.poll_connecting()            # браузер: подключение идёт без ожидания
-            if self.finder:
-                self.finder.poll()
-            self.join_autopick()
-            self.draw_join()
-        elif self.state in LOBBY_STATES:
-            self.lobby_frame()
-            if self.state == "lobby":
-                self.draw_lobby_screen()
-            elif self.state == "recent":
-                self.draw_recent()
-            elif self.state == "entry":
-                self.draw_entry()
-            elif self.state == "entering":
-                self.draw_entering()
-            elif self.state == "account":
-                self.draw_account()
-        elif self.state == "crash_ask":
-            self.draw_crash_ask()
-        elif self.state == "movie":
-            self.movie_frame(dt)
-        elif self.state == "lang_pick":
-            self.draw_lang_pick()
-        else:
-            return False
-        return True
 
     def play_frame(self, dt):
         """Кадр партии: разминка из лобби, сетевая партия или за одним компьютером (пауза, отсчёт, такты)."""
