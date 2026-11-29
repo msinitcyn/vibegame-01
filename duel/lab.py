@@ -395,7 +395,7 @@ def close_report(d):
         say(f"    {RU[hero]:8} {sum(hs) / len(hs):4.1f}   {100 * sum(h >= blowout_hp() for h in hs) / len(hs):3.0f}%   (побед {len(hs)})")
 
 
-RU = {"fire": "огонь", "frost": "лёд", "nature": "природа", "dark": "тьма", "light": "свет", "earth": "земля"}
+RU = {"fire": "огонь", "frost": "лёд", "nature": "природа", "dark": "тьма", "light": "свет", "earth": "земля", "water": "вода"}
 
 
 def left(w, n):

@@ -242,7 +242,7 @@ def test_artifacts_tab_lands_grid(game):
     game.hits = []
     game.draw_help()
     tiles = [h for h in game.hits if h[0].w == 214]
-    assert len(tiles) == len(HELP_LANDS) == 8
+    assert len(tiles) == len(HELP_LANDS) == 9
     game.on_key(pygame.KSCAN_D)                 # «Земля мобов»
     game.on_key(pygame.KSCAN_S)                 # ряд ниже — «Земля Тьмы»
     assert HELP_LANDS[game.land_index] == "dark"

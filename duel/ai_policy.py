@@ -62,15 +62,15 @@ class Policy:
             raise ValueError("головы сети — не той ширины")
 
     def logits(self, obs):
-        x = list(obs)
+        x = list(obs[:self.obs_size])
         for layer in self.layers:
             x = [math.tanh(v) for v in _dense(x, layer)]
         return _dense(x, self.goal_head), _dense(x, self.item_head)
 
     def act(self, obs, goal_mask, item_mask, temperature=0.0):
-        if len(obs) != self.obs_size:
+        if len(obs) < self.obs_size:
             raise ValueError(f"наблюдение {len(obs)} чисел, сеть ждёт {self.obs_size}")
-        g, it = self.logits(obs)
+        g, it = self.logits(obs[:self.obs_size])
         return _pick(g, goal_mask, temperature, self.rng), _pick(it, item_mask, temperature, self.rng)
 
 

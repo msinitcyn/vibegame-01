@@ -155,7 +155,7 @@ class MenuScreensMixin:
         self.draw_seats_row({pid: HERO_COLOR[self.pick[pid]["hero"]] for pid in ("blue", "red")})   # кто играет
         pygame.display.flip()
 
-    PICK_ICON = 66                     # иконка мага в ряду выбора, пикс
+    PICK_ICON = 64                     # иконка мага в ряду выбора, пикс (7 героев влезают в половину)
 
     def draw_pick_half(self, pid, area, interactive=True, on_hero=None, label=None, bot=None):
         """Половина экрана одного игрока: подпись клавиш, ряд иконок магов, карточка выбранного.
@@ -179,7 +179,7 @@ class MenuScreensMixin:
         img = self.small.render(label, True, WHITE)
         s.blit(img, img.get_rect(center=(area.centerx, top + 16)))
         # ряд иконок магов
-        n, size, gap = len(HEROES), self.PICK_ICON, 10
+        n, size, gap = len(HEROES), self.PICK_ICON, 6
         x0 = area.centerx - (n * size + (n - 1) * gap) // 2
         for i, hero in enumerate(HEROES):
             r = pygame.Rect(x0 + i * (size + gap), top + 34, size, size)

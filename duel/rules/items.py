@@ -11,6 +11,8 @@ from ..config import (
     HEAL_FX,
     LASSO_SPEED,
     LASSO_R,
+    WATER_SHOTS,
+    ACID_DAMAGE,
     BEAR_HP,
     MOB_HIT_COOLDOWN,
     MOB_REACH_EXTRA,
@@ -37,7 +39,7 @@ from ..config import (
     MOB_SWING_TIME,
     TOP,
 )
-from ..entities import Beam, Clone, FireRing, Mob, Sentry, TreeWall, Wall, in_arena, zone_at
+from ..entities import AcidRain, Beam, Clone, FireRing, Mob, Sentry, TreeWall, Wall, in_arena, zone_at
 from ..items import BAD_EFFECTS, ITEMS
 
 
@@ -202,6 +204,30 @@ class ItemsRules:
                     clone.apply("lassoed")
                     clone.lasso_by = p
 
+    def use_watertrio(self, p, foe):      # следующие WATER_SHOTS выстрелов оставят лужи
+        p.water_shots = WATER_SHOTS
+        self.give(p, "watertrio")
+
+    def use_acidrain(self, p, foe):       # кислотный дождь: урон всем в области сразу
+        x, y = self.acid_spot(p)
+        self.acid.append(AcidRain(p, x, y))
+        for q in list(self.players) + list(self.clones):
+            if getattr(q, "dead_at", None) is not None or getattr(q, "out", False):
+                continue
+            if math.hypot(q.x - x, q.y - y) <= self.acid[-1].r + q.radius:
+                if not q.shield_absorb(ACID_DAMAGE):
+                    self.hurt_unit(q, ACID_DAMAGE)
+        for m in self.mobs:
+            if m.alive and math.hypot(m.x - x, m.y - y) <= self.acid[-1].r + m.radius:
+                m.hurt(p, ACID_DAMAGE)
+
+    def use_landswap(self, p, foe):       # обмен земель: уже лежащие лужи становятся землёй Земли
+        for w in self.water:
+            if not w.earth:
+                w.earth = True
+                w.owner = p
+        self.give(p, "landswap")
+
     def use_beam(self, p, foe):           # летящий луч по прицелу
         self.beams.append(Beam(p))
 
@@ -353,5 +379,6 @@ ITEM_HANDLERS = {
     "bear": ItemsRules.use_bear, "immune": ItemsRules.use_immune, "cleanse": ItemsRules.use_cleanse,
     "sentries": ItemsRules.use_sentries, "firering": ItemsRules.use_firering, "zombies": ItemsRules.use_zombies,
     "trees": ItemsRules.use_trees, "lasso": ItemsRules.use_lasso, "beam": ItemsRules.use_beam,
-    "foe_grow": ItemsRules.use_foe_grow,
+    "foe_grow": ItemsRules.use_foe_grow, "watertrio": ItemsRules.use_watertrio,
+    "acidrain": ItemsRules.use_acidrain, "landswap": ItemsRules.use_landswap,
 }

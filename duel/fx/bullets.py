@@ -18,7 +18,7 @@ import pygame
 from ..config import HIT_SHOW
 from . import INK, glow, params, rgb, star
 
-STYLES = ("fire", "frost", "nature", "dark", "light", "earth")
+STYLES = ("fire", "frost", "nature", "dark", "light", "earth", "water")
 
 
 def _style(hero):
@@ -59,6 +59,14 @@ def draw_bullet(surf, x, y, angle, hero, time, seed=0, radius=4):
                  (x - dx * (L * 0.6 - 2), y - dy * (L * 0.6 - 2)), (x - px * (W - 1), y - py * (W - 1))]
         pygame.draw.polygon(surf, body, inner)
         pygame.draw.line(surf, core, (x - dx * L * 0.3, y - dy * L * 0.3), (x + dx * (L - 3), y + dy * (L - 3)), 1)
+    elif style == "water":                              # капля с пузырьками
+        for i in range(1, trail + 1):
+            sx = x - dx * r * 1.8 * i + px * math.sin(i * 2.3 + seed) * r
+            sy = y - dy * r * 1.8 * i + py * math.sin(i * 2.3 + seed) * r
+            pygame.draw.circle(surf, body, (int(sx), int(sy)), max(1, r - i // 2), 1)
+        pygame.draw.circle(surf, INK, (int(x), int(y)), r + 2)
+        pygame.draw.circle(surf, body, (int(x), int(y)), r + 1)
+        pygame.draw.circle(surf, core, (int(x + dx), int(y + dy)), max(1, r - 1))
     elif style == "nature":
         for i in range(1, trail + 1):                       # хвост из листиков
             lx = x - dx * r * 2.2 * i + px * math.sin(time * 12 + i) * r
@@ -135,6 +143,12 @@ def draw_hit(surf, x, y, hero, on, age):
             q = min(1.0, k * 1.5 - i * 0.3)
             if q > 0:
                 pygame.draw.circle(layer, (*sh, int(255 * (1 - q))), (c, c), int(size * (0.3 + 0.9 * q)), 2)
+    elif on == "miss":                                      # «Промахи»: водяная рябь, урона нет
+        sh = rgb(P.get("water", {}).get("body"), (88, 216, 255))
+        for i in range(2):
+            q = min(1.0, k * 1.7 - i * 0.25)
+            if q > 0:
+                pygame.draw.circle(layer, (*sh, int(255 * (1 - q))), (c, c), int(size * (0.4 + 1.1 * q)), 2)
     elif style == "fire":                                   # взрыв: шар, кольцо, искры
         pygame.draw.circle(layer, (*edge, A), (c, c), int(size * (0.4 + 0.8 * k)), max(1, int(4 * fade)))
         pygame.draw.circle(layer, (*body, A), (c, c), int(size * (0.3 + 0.4 * k) * fade + 1))
@@ -182,6 +196,18 @@ def draw_hit(surf, x, y, hero, on, age):
             sx, sy = c + math.cos(a) * d, c + math.sin(a) * d + 14 * k * k
             pygame.draw.circle(layer, (*INK, A), (int(sx), int(sy)), 3)
             pygame.draw.circle(layer, (*(core if i % 2 else body), A), (int(sx), int(sy)), 2)
+    elif style == "water":                                # брызги и расходящиеся круги
+        pygame.draw.circle(layer, (*edge, int(A * 0.55)), (c, c), int(size * (0.4 + 0.9 * k)))
+        pygame.draw.circle(layer, (*body, int(A * 0.8)), (c, c), int(size * (0.3 + 0.7 * k)), 2)
+        for i in range(n):
+            a = i * 2 * math.pi / n + 0.2
+            d = size * (0.3 + 1.2 * k)
+            sx, sy = c + math.cos(a) * d, c + math.sin(a) * d - 10 * k * k
+            pygame.draw.circle(layer, (*core, A), (int(sx), int(sy)), max(1, int(3 * fade)))
+        for i in range(2):
+            q = min(1.0, k * 1.5 - i * 0.25)
+            if q > 0:
+                pygame.draw.circle(layer, (*body, int(180 * (1 - q))), (c, c), int(size * (0.5 + q)), 1)
     if on in ("mob", "zombie") and k < 0.9:                 # моб: брызги слизи падают вниз
         goo = rgb(P.get("goo_zombie" if on == "zombie" else "goo_mob"), (120, 100, 160))
         for i in range(5):

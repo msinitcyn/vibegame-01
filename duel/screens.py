@@ -14,6 +14,8 @@ from .config import (
     FIRE_RING_RANGE,
     LASSO_R,
     LASSO_RANGE,
+    ACID_R,
+    ACID_RANGE,
     WALL_H,
     WALL_MIN,
     WALL_RANGE,
@@ -639,6 +641,13 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
         y = max(TOP + LASSO_R, min(F().bottom - LASSO_R, p["y"] + math.sin(p["aim"] or 0.0) * rng))
         return x, y
 
+    def acid_spot(self, p, pid):
+        """Куда падает кислотный дождь на экране — как Match.acid_spot."""
+        rng = min(ACID_RANGE, self.reach_for(pid))
+        x = max(F().left + ACID_R, min(F().right - ACID_R, p["x"] + math.cos(p["aim"] or 0.0) * rng))
+        y = max(TOP + ACID_R, min(F().bottom - ACID_R, p["y"] + math.sin(p["aim"] or 0.0) * rng))
+        return x, y
+
     def target_zone(self, p, pid, kind, aim):
         """Центр зоны целевого артефакта на экране — как Match.target_center: курсор, не дальше ITEM_RANGE."""
         rng = ITEM_RANGE.get(kind)
@@ -731,6 +740,21 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
                     pygame.draw.line(s, (16, 12, 20), a, b, 5)
                     pygame.draw.line(s, (220, 230, 255), a, b, 3)
                 pygame.draw.line(s, color, (cx, cy), (cx + math.cos(aim) * 14, cy + math.sin(aim) * 14), 2)
+            elif kind == "acidrain":              # кислотный дождь: ренж и область поражения
+                cx, cy = self.acid_spot(p, pid)
+                pygame.draw.circle(s, (*color,), (int(p["x"]), int(p["y"])), int(ACID_RANGE), 1)
+                n = 26
+                for i in range(0, n, 2):
+                    a0 = (i - t * 3) * 2 * math.pi / n
+                    a1 = a0 + 2 * math.pi / n
+                    pts = [(cx + math.cos(a) * ACID_R, cy + math.sin(a) * ACID_R) for a in (a0, (a0 + a1) / 2, a1)]
+                    pygame.draw.lines(s, (16, 12, 20), False, pts, 4)
+                    pygame.draw.lines(s, (150, 240, 100), False, pts, 2)
+                for u in self.snap.get("players", []) + self.snap.get("clones", []) + self.snap.get("mobs", []):
+                    if u.get("dead") is None and math.hypot(u["x"] - cx, u["y"] - cy) <= ACID_R + u.get("r", 12):
+                        rr = u.get("r", 12) + 7
+                        pygame.draw.circle(s, (16, 12, 20), (int(u["x"]), int(u["y"])), int(rr), 4)
+                        pygame.draw.circle(s, (210, 255, 120), (int(u["x"]), int(u["y"])), int(rr), 2)
             elif kind == "lasso":                 # область захвата: все враги внутри круга
                 cx, cy = self.lasso_spot(p, pid)
                 pygame.draw.circle(s, (*color,), (int(p["x"]), int(p["y"])), int(LASSO_RANGE), 1)

@@ -17,6 +17,9 @@ from .brain import SmartBot
 from .commands import Command
 from .field import F
 from .config import DURATION, GEAR_ITEMS, GEAR_STACK, HEIGHT, HEROES, RETIRED_ITEMS, TOP
+
+# Раскладка наблюдения до Воды: старые сети (obs=230) читают этот префикс без изменений.
+LEGACY_HEROES = tuple(h for h in HEROES if h != "water")
 from .entities import zone_at
 from .items import ITEMS, item_level
 from .match import STEP, Match
@@ -56,7 +59,7 @@ def observe(bot, me, foe, threats, goal_mask):
     for kind in me.items:                                  # ячейки: что лежит
         out += _one_hot(kind, SLOT_KINDS)
     out += [me.gear.count(g) / GEAR_STACK for g in GEARS]
-    out += _one_hot(me.hero, HEROES) + _one_hot(foe_p.hero, HEROES)
+    out += _one_hot(me.hero, LEGACY_HEROES) + _one_hot(foe_p.hero, LEGACY_HEROES)
     if foe is not None:                                    # соперник — как видно (с задержкой реакции)
         dx, dy = foe[0] - me.x, foe[1] - me.y
         out += [1.0, _clip(dx / F().width), _clip(dy / HEIGHT), _clip(math.hypot(dx, dy) / 1000)]
@@ -107,6 +110,7 @@ def observe(bot, me, foe, threats, goal_mask):
     out += [1.0 if ok else 0.0 for ok in goal_mask]
     out += _one_hot(bot.goal, GOALS + ("dodge", "retreat"))      # чем занят сейчас и сколько уже
     out += [_clip((m.match_time - getattr(bot, "goal_since", 0.0)) / 3)]
+    out += [1.0 if me.hero == "water" else 0.0, 1.0 if foe_p.hero == "water" else 0.0]
     return out
 
 

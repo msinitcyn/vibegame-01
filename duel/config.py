@@ -33,7 +33,7 @@ def unit(size):
 
 
 # Деньги: моб оставляет эту сумму, её нужно подобрать касанием.
-MONEY_DROP = 12
+MONEY_DROP = 15                  # немного больше: на чужой земле мобы денег не роняют
 MONEY_RADIUS = unit(12)
 MONEY_LIFETIME = 20.0
 MONEY_COLOR = (255, 210, 80)
@@ -76,6 +76,10 @@ ITEM_PRICES = {'triple': 20,
  'foe_nofire': 20,
  'foe_invert': 20,
  'foe_noitems': 20,
+ 'watertrio': 30,
+ 'acidrain': 40,
+ 'evasion': 25,
+ 'foe_slow': 20,
  'boots': 20,
  'armor': 20,
  'gun': 20,
@@ -133,6 +137,18 @@ FIRE_RING_R = 95                 # радиус кольца вокруг соп
 FIRE_RING_RANGE = 380            # кольцо ставится на ближайшего героя (соперник или его двойник) не дальше этого
 LASSO_R = 60                     # радиус области, куда падает «Огненное лассо» (меньше кольца)
 LASSO_RANGE = FIRE_RING_RANGE    # лассо бросается так же далеко, как ставится огненный круг
+
+# «Вода» (водяной герой)
+WATER_R = 55                     # радиус лужи после водяного выстрела
+WATER_TIME = 8.0                 # сколько стоит лужа
+WATER_DPS = 3                    # урон в секунду врагу на луже (по LAND_DAMAGE)
+WATER_SHOTS = 3                  # сколько следующих выстрелов оставляют лужи
+ACID_R = 90                      # радиус кислотного дождя
+ACID_RANGE = FIRE_RING_RANGE     # дальность каста
+ACID_DAMAGE = 6                  # урон всем в области
+ACID_TIME = 1.6                  # сколько видна анимация дождя
+MISS_CHANCE = 0.5                # «Промахи»: шанс, что дальнее попадание не нанесёт урон
+WATER_SLOW = 0.25                # «Замедление»: на сколько процентов медленнее (0.25 — на 25 %)
 FIRE_RING_TIME = 6.0             # сколько горит
 FIRE_RING_HEAT = 25              # ближе этого к стене — жжёт, пикс
 FIRE_RING_DPS = 4                # ударов в секунду у стены (по LAND_DAMAGE жизней)
@@ -150,6 +166,7 @@ ITEM_LEVEL = {
     "cleanse": 2, "foe_nofire": 2, "foe_noitems": 2, "foe_freeze": 2, "shield": 2, "slowfoe": 2,
     "rapid": 2, "mobswap": 2, "wall": 2, "beam": 2, "invisible": 2,
     "landswap": 4, "quake": 3, "speedsteal": 2, "firmground": 2,
+    "watertrio": 3, "acidrain": 4, "evasion": 2, "foe_slow": 2,
 }                                # остальные — уровень 1
 LEVEL_WEIGHT = {1: 1.0, 2: 0.7, 3: 0.4, 4: 0.2}      # относительная частота выпадения
 LEVEL_MIN_MOB_HP = {1: 0, 2: 0, 3: 10, 4: 12}         # из моба с меньшим запасом жизней — не выпадает
@@ -164,7 +181,8 @@ HERO_ONLY_ITEMS = {"beam": "light", "clearfoe": "light", "mobpeace": "light", "i
                    "trees": "nature", "bear": "nature", "immune": "nature", "sentries": "nature",
                    "lasso": "fire", "firering": "fire", "triple": "fire", "rapid": "fire",
                    "zombies": "dark", "mobswap": "dark", "clones": "dark", "wall": "dark",
-                   "landswap": "earth", "firmground": "earth", "speedsteal": "earth", "quake": "earth"}
+                   "landswap": "earth", "firmground": "earth", "speedsteal": "earth", "quake": "earth",
+                   "watertrio": "water", "acidrain": "water", "evasion": "water", "foe_slow": "water"}
 
 
 
@@ -220,22 +238,31 @@ MAGE_BLACK_PALETTE = {
     "#f0f8ff": "#76619a",        # блик
     "#78e1ff": "#c04dff",        # кристалл -> фиолетовый огонёк
 }
+MAGE_WATER_PALETTE = {
+    "#b9d4f0": "#3aa8c8",        # мантия и шляпа — морская волна
+    "#6e96cd": "#1c6288",        # тень
+    "#f0f8ff": "#b8f4ff",        # блик
+    "#78e1ff": "#c8ffb0",        # кристалл -> капля/пузырь
+}
 
 # Герои: только вид (правила у всех одинаковые). Сторона поля — blue (слева) / red (справа).
 #   цвет интерфейса и пуль, спрайт мага, фон земли, у какой стороны картинки фона кромка к середине
-HEROES = ("fire", "frost", "nature", "dark", "light", "earth")
+HEROES = ("fire", "frost", "nature", "dark", "light", "earth", "water")
 HELP_LANDS = ("neutral", "arena") + HEROES   # «Артефакты»: квадратики земель — нейтральная, мобов, земли героев
 HERO_COLOR = {"fire": (255, 90, 80), "frost": (215, 238, 255), "nature": (110, 225, 100),
-              "dark": (185, 120, 245), "light": (255, 214, 80), "earth": (72, 168, 96)}
+              "dark": (185, 120, 245), "light": (255, 214, 80), "earth": (72, 168, 96),
+              "water": (80, 200, 235)}
 HERO_SPRITE = {"fire": "mage_red", "frost": "mage_blue", "nature": "mage_green", "dark": "mage_black",
-               "light": "mage_yellow", "earth": "mage_earth"}
+               "light": "mage_yellow", "earth": "mage_earth", "water": "mage_water"}
 HERO_LAND = {"fire": ("bg_lava", "right"), "frost": ("bg_ice", "left"), "nature": ("bg_grass", "left"),
-             "dark": ("bg_ash", "left"), "light": ("bg_light", "left"), "earth": ("bg_earth", "left")}
+             "dark": ("bg_ash", "left"), "light": ("bg_light", "left"), "earth": ("bg_earth", "left"),
+             "water": ("bg_water", "left")}
 DEFAULT_HERO = {"blue": "frost", "red": "fire"}      # с кого начинается выбор у каждой стороны
 # кромка земли героя (светлая линия, тёмная полоса) — ею же красятся края полосы мобов
 HERO_EDGE = {"frost": ("#6ea0d7", "#34547c"), "fire": ("#96320f", "#78280e"),
              "nature": ("#5aa046", "#284a22"), "dark": ("#783ca0", "#4e2268"),
-             "light": ("#d2a02a", "#7a5a14"), "earth": ("#8a6a3a", "#3e2c16")}
+             "light": ("#d2a02a", "#7a5a14"), "earth": ("#8a6a3a", "#3e2c16"),
+             "water": ("#56c8e6", "#246e8a")}
 
 MUSIC_VOLUME = 0.2                # громкость музыки при уровне 5 (было 0,4 — жаловались, что громко)
 MUSIC_GAIN = {"menu-01": 0.5}     # громкость отдельных треков (имя файла без .mp3): трек меню громкий сам по себе
@@ -409,6 +436,9 @@ DURATION = {"grow2": 7, "shrink": 7, "freeze": 3.0, "speed": 7, "nofire": 4, "sl
             "quickstep": 6, "sapped": 6,  # «Кража скорости»: у Земли быстрее, у соперника медленнее
             "quake": 3.8,                 # «Толчки»: QUAKE_PULSES раз через QUAKE_EVERY с соперник замирает
             "immune": 6,                  # «Дубовая кора»: артефакты соперника на Природу не действуют
+            "watertrio": 10,              # «Водяной залп»: следующие WATER_SHOTS выстрелов оставляют лужи
+            "evasion": 6,                 # «Промахи»: шанс увернуться от дальнего попадания
+            "slow": 5,                    # «Замедление»: соперник медленнее; складывается с землёй
             # улучшения оружия
             "triple": WEAPON_TIME, "wavy": WEAPON_TIME, "rapid": WEAPON_TIME}
 RAPID_FACTOR = 0.4               # пауза между выстрелами x0.4
@@ -432,7 +462,8 @@ CLEAR_FX = 0.45                  # «убрать пули соперника»:
 GEAR_FX = 0.5                    # снаряжение: вспышка при надевании (только картинка)
 # большие заклинания трясут поле (как в ролике): артефакт -> (сила, пикселей; сколько секунд, затухает)
 EPIC_SHAKE = {"firering": (7, 0.6), "bear": (6, 0.5), "zombies": (6, 0.6), "landswap": (8, 0.7),
-              "trees": (5, 0.5), "quake": (6, 0.5), "sentries": (5, 0.4), "beam": (4, 0.35)}
+              "trees": (5, 0.5), "quake": (6, 0.5), "sentries": (5, 0.4), "beam": (4, 0.35),
+              "acidrain": (6, 0.5)}
 SHIELD_FLASH = 0.25               # сколько видна рябь щита после погашенного удара (только картинка)
 SHIELD_HP = 10                   # щит гасит столько урона (пуля — 2, меч — 4, луч — 8…) или исчезает по времени
 WAVE_AMP = (25, 55)              # размах волны пули, пикс (случайно для каждой пули)
@@ -448,7 +479,7 @@ CLONE_HP = 4                     # жизней у двойника
 CLONE_SHOT_EVERY = (0.6, 1.5)    # пауза между выстрелами двойника, сек
 CLONE_TURN_EVERY = (0.4, 1.4)    # как часто двойник меняет направление
 # эффекты хозяина, которые действуют и на его двойников
-CLONE_EFFECTS = ("shield", "triple", "wavy", "rapid", "grow2", "shrink", "speed", "nofire", "invisible")
+CLONE_EFFECTS = ("shield", "triple", "wavy", "rapid", "grow2", "shrink", "speed", "nofire", "invisible", "slow")
 
 # Браузерная версия: к какому серверу подключаться по умолчанию (WebSocket). Для своего сервера в интернете —
 # wss://имя.домен/ (Caddy или Cloudflare Tunnel дают TLS); для пробы на своём компьютере — ws://localhost:5560/.

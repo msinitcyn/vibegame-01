@@ -208,6 +208,30 @@ def _draw_icon(surf, kind, center, r):
         for u in (-0.35, 0.0, 0.35):
             pygame.draw.arc(surf, (240, 210, 150), (*P(u - 0.14, -0.62), r * 0.28, r * 0.28), 0.3, 2.84,
                             max(1, w // 2))
+    elif kind == "watertrio":                     # три капли-выстрела
+        for v in (-0.45, 0.0, 0.45):
+            pygame.draw.polygon(surf, color, [P(0.0, v - 0.22), P(0.17, v + 0.1), P(-0.17, v + 0.1)])
+            pygame.draw.line(surf, color, P(-0.45, v), P(-0.2, v), max(1, w - 1))
+    elif kind == "acidrain":                      # туча и капли
+        pygame.draw.circle(surf, color, P(-0.22, -0.3), r * 0.22)
+        pygame.draw.circle(surf, color, P(0.1, -0.36), r * 0.28)
+        pygame.draw.circle(surf, color, P(0.34, -0.24), r * 0.18)
+        pygame.draw.rect(surf, color, (*P(-0.4, -0.25), r * 0.8, r * 0.22), border_radius=3)
+        for u in (-0.3, 0.0, 0.3):
+            pygame.draw.line(surf, color, P(u, 0.08), P(u - 0.05, 0.32), w)
+            pygame.draw.circle(surf, color, P(u - 0.05, 0.42), max(1, r * 0.06))
+    elif kind == "evasion":                       # силуэт и волны в стороны
+        pygame.draw.circle(surf, color, P(0, -0.15), r * 0.22, 2)
+        pygame.draw.arc(surf, color, (*P(-0.5, -0.55), r, r * 1.1), 0.6, 2.5, w)
+        pygame.draw.arc(surf, color, (*P(-0.2, -0.55), r, r * 1.1), 0.6, 2.5, max(1, w - 1))
+        pygame.draw.line(surf, color, P(0.3, 0.2), P(0.55, 0.45), w)
+        pygame.draw.line(surf, color, P(0.55, 0.2), P(0.3, 0.45), w)
+    elif kind == "foe_slow":                      # часы и стрелка вниз
+        pygame.draw.circle(surf, color, P(-0.2, -0.12), r * 0.38, max(1, w))
+        pygame.draw.line(surf, color, P(-0.2, -0.12), P(-0.2, -0.38), max(1, w))
+        pygame.draw.line(surf, color, P(-0.2, -0.12), P(0.02, -0.02), max(1, w))
+        pygame.draw.line(surf, color, P(0.38, -0.3), P(0.38, 0.38), w)
+        pygame.draw.polygon(surf, color, [P(0.38, 0.55), P(0.22, 0.28), P(0.54, 0.28)])
     elif kind == "boots":                         # сапог
         pygame.draw.polygon(surf, color, [P(-0.3, -0.55), P(0.05, -0.55), P(0.05, 0.1), P(0.55, 0.22),
                                           P(0.55, 0.45), P(-0.3, 0.45)])

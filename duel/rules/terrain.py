@@ -3,7 +3,7 @@
 Примесь к Match (duel/match.py): методы работают с состоянием партии self."""
 import math
 from ..field import F
-from ..config import DEFLECT_FX, ICE_STEP, ARENA_DPS, ARENA_SLOW, FOE_LAND_SLOW, FOE_LAND_DPS, TOP
+from ..config import DEFLECT_FX, ICE_STEP, ARENA_DPS, ARENA_SLOW, FOE_LAND_SLOW, FOE_LAND_DPS, TOP, WATER_DPS
 from ..entities import IceTrail, in_arena, zone_at
 
 
@@ -22,6 +22,10 @@ class TerrainRules:
         own = "blue" if p.dir > 0 else "red"
         return own if self.lands_swapped() else p.foe_zone
 
+    def enemy_water(self, p):
+        """Лужа врага под магом p (вода или уже превращённая Землёй) или None."""
+        return next((w for w in self.water if w.owner.team != p.team and w.under(p.x, p.y)), None)
+
     def ground_slow(self, p):
         """Замедление земли под магом. «Ледяная тропа» — земля Холода на время: на чужой тропе — как на чужой
         земле (медленнее, и жжёт — см. danger); с действующей тропой или на своём следе чужая земля не
@@ -29,6 +33,8 @@ class TerrainRules:
         firm = "firmground" in p.effects
         if self.on_trail(p, self.other(p)):
             return 1.0 if firm else FOE_LAND_SLOW
+        if self.enemy_water(p) and not (firm or "icewalk" in p.effects or self.on_trail(p, p)):
+            return FOE_LAND_SLOW              # лужа Воды — чужая земля: замедляет
         zone = zone_at(p.x, p.y)
         if zone == self.foe_zone_of(p):
             return 1.0 if (firm or "icewalk" in p.effects or self.on_trail(p, p)) else FOE_LAND_SLOW
@@ -44,6 +50,9 @@ class TerrainRules:
             return FOE_LAND_DPS, foe.hero
         if "icewalk" in p.effects or self.on_trail(p, p):
             return 0, None
+        water = self.enemy_water(p)
+        if water is not None and "firmground" not in p.effects:
+            return (FOE_LAND_DPS if water.earth else WATER_DPS), ("earth" if water.earth else "water")
         if zone_at(p.x, p.y) == self.foe_zone_of(p):
             return FOE_LAND_DPS, foe.hero
         if in_arena(p.x, p.y) and "firmground" not in p.effects:      # «Твёрдая почва»: арена не жжёт
@@ -91,6 +100,12 @@ class TerrainRules:
         for ring in self.rings:
             ring.life -= dt
         self.rings = [r for r in self.rings if r.life > 0]
+        for w in self.water:
+            w.life -= dt
+        self.water = [w for w in self.water if w.life > 0]
+        for a in self.acid:
+            a.life -= dt
+        self.acid = [a for a in self.acid if a.life > 0]
         for d in self.deflects:
             d[4] += dt
         self.deflects = [d for d in self.deflects if d[4] < DEFLECT_FX]

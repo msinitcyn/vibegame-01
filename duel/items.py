@@ -21,6 +21,16 @@ from .config import (
     FIRE_RING_TIME,
     LASSO_R,
     LASSO_RANGE,
+    WATER_SHOTS,
+    WATER_R,
+    WATER_TIME,
+    WATER_DPS,
+    ACID_R,
+    ACID_RANGE,
+    ACID_DAMAGE,
+    ACID_TIME,
+    MISS_CHANCE,
+    WATER_SLOW,
     ZOMBIE_LEASH,
     ZOMBIE_MAX,
     ZOMBIE_RADIUS,
@@ -100,6 +110,10 @@ ITEMS = {
     "foe_nofire": ("foe", (255, 110, 90)),
     "foe_invert": ("foe", (255, 200, 90)),
     "foe_noitems": ("foe", (255, 130, 170)),
+    "watertrio": ("self", (80, 200, 235)),     # Вода
+    "acidrain": ("land", (120, 220, 120)),
+    "evasion": ("self", (150, 230, 255)),
+    "foe_slow": ("foe", (90, 170, 210)),
     "boots": ("gear", (205, 150, 95)),        # снаряжение (пассивное, GEAR_ITEMS) — в свои ячейки
     "armor": ("gear", (185, 200, 220)),
     "gun": ("gear", (230, 205, 120)),
@@ -114,7 +128,8 @@ HELP_SECTIONS = [
     ("gear", ["boots", "armor", "gun", "sword"]),
     ("hero", ["beam", "clearfoe", "mobpeace", "invisible", "icewalk", "foe_freeze", "shield", "slowfoe",
               "trees", "bear", "immune", "sentries", "lasso", "firering", "triple", "rapid",
-              "zombies", "mobswap", "clones", "wall", "landswap", "firmground", "speedsteal", "quake"]),
+              "zombies", "mobswap", "clones", "wall", "landswap", "firmground", "speedsteal", "quake",
+              "watertrio", "acidrain", "evasion", "foe_slow"]),
 ]
 
 
@@ -158,6 +173,9 @@ def item_help(kind):
         bear=f"{d['bear']:g}", bear_hp=BEAR_HP, immune=f"{d['immune']:g}",
         sentries=SENTRY_COUNT, sentry_time=f"{SENTRY_TIME:g}", sentry_range=SENTRY_RANGE, sentry_hp=SENTRY_HP,
         ring_r=FIRE_RING_R, ring_range=FIRE_RING_RANGE, ring_time=f"{FIRE_RING_TIME:g}", ring_dps=FIRE_RING_DPS, zmax=ZOMBIE_MAX, zr=ZOMBIE_RADIUS, zleash=ZOMBIE_LEASH, ztime=f"{ZOMBIE_TIME:g}", fast=f"{FAST_BULLET_FACTOR:g}".replace(".", t("decimal")),
+        water_shots=WATER_SHOTS, water_r=WATER_R, water_time=f"{WATER_TIME:g}", water_dps=WATER_DPS,
+        acid_r=ACID_R, acid_range=ACID_RANGE, acid_dmg=ACID_DAMAGE, acid_time=f"{ACID_TIME:g}",
+        miss_pct=round(MISS_CHANCE * 100), evasion=f"{d['evasion']:g}", water_slow=round(WATER_SLOW * 100), slow_time=f"{DURATION['slow']:g}",
         gear_speed=GEAR_SPEED, gear_hp=GEAR_HP, gear_fire=f"{GEAR_FIRE:g}".replace(".", t("decimal")),
         gear_reach=GEAR_REACH, gear_stack=GEAR_STACK,
         landswap=f"{d['landswap']:g}", firmground=f"{d['firmground']:g}", steal=round(SPEEDSTEAL * 100),
@@ -169,13 +187,14 @@ def item_help(kind):
 
 WEAPON_ITEMS = ("triple", "wavy", "rapid")      # улучшения оружия: на WEAPON_TIME
 ATTACK_ITEMS = WEAPON_ITEMS + ("clones", "wall", "fastshots", "beam", "trees", "zombies", "bear", "mobswap",
-                              "sentries", "landswap")
+                              "sentries", "landswap", "watertrio", "acidrain")
 # эффект на игроке -> артефакт, чей значок показывать в статусе (если имена различаются)
 EFFECT_ICON = {"lassoed": "lasso", "raising": "zombies", "cloning": "clones", "grow2": "foe_grow", "freeze": "foe_freeze", "nofire": "foe_nofire",
-               "invert": "foe_invert", "noitems": "foe_noitems", "quickstep": "speedsteal", "sapped": "speedsteal"}
+               "invert": "foe_invert", "noitems": "foe_noitems", "quickstep": "speedsteal", "sapped": "speedsteal",
+               "slow": "foe_slow", "evasion": "evasion", "watertrio": "watertrio"}
 INSTANT_ITEMS = ()                                  # срабатывают при подборе, минуя инвентарь
 # дебаффы: снимаются только временем или очищением, ничем другим
-BAD_EFFECTS = ("grow2", "freeze", "nofire", "invert", "noitems", "sapped", "quake", "lassoed")   # снимают очищение и кора
+BAD_EFFECTS = ("grow2", "freeze", "nofire", "invert", "noitems", "sapped", "quake", "lassoed", "slow")   # снимают очищение и кора
 
 
 def ring_color(kind):

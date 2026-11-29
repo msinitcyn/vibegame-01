@@ -15,7 +15,7 @@ from ..config import (
     GEAR_ITEMS,
     TOP,
 )
-from ..entities import AmmoPack, Money
+from ..entities import AmmoPack, Money, zone_at
 from ..items import INSTANT_ITEMS, shop_items
 
 
@@ -129,10 +129,13 @@ class EconomyRules:
         return True
 
     def drop_money(self, mob):
-        """Погибший моб оставляет на месте гибели подбираемые деньги."""
+        """Погибший моб оставляет деньги. Убитый на земле противника — не оставляет."""
         self.emit("mob_dead", mob.x, mob.y)
         if not self.drops:                    # тестовая команда /drops off
             return
+        killer = getattr(mob, "last_attacker", None)
+        if killer is not None and zone_at(mob.x, mob.y) == self.foe_zone_of(killer):
+            return                             # моб убит на чужой для убийцы земле
         m = MONEY_RADIUS + 4
         x = max(F().left + m, min(F().right - m, mob.x))
         y = max(TOP + m, min(F().bottom - m, mob.y))

@@ -62,7 +62,7 @@ from .config import (
     CLONE_TIME,
 )
 from . import fx
-from .fx import bullets as fx_bullets, earth as fx_earth, mage as fx_mage, spells as fx_spells
+from .fx import bullets as fx_bullets, earth as fx_earth, mage as fx_mage, spells as fx_spells, water as fx_water
 from .icons import draw_coin, draw_icon
 from .items import ITEMS
 from .sprites import SPRITE_TO_HITBOX, draw_unit, recolored_image, sprite, sprite_px
@@ -614,6 +614,8 @@ def draw_field(surf, snap, font, viewer=None):
     heroes = heroes_of(snap)
     for t in snap.get("ice", []):
         draw_ice(surf, t, heroes, snap.get("time", 0))
+    for w in snap.get("water", []):
+        fx_water.draw_puddle(surf, w, snap.get("time", 0))
     for shop in snap.get("shops", []):
         draw_shop(surf, shop, heroes)
     for w in snap["walls"]:
@@ -657,6 +659,8 @@ def draw_field(surf, snap, font, viewer=None):
             if not hidden_now(src) and not hidden_now(p):
                 fx_earth.draw_steal_stream(surf, _pos(src), _pos(p), since_start("quickstep", steal) / 0.8,
                                            fx.rgb(fx.params("earth").get("steal"), (130, 220, 120)))
+        if p.get("evade_flash", 0) > 0:
+            fx_water.draw_evasion(surf, p, 0.45 - p["evade_flash"])
         if "lassoed" in p.get("effects", {}):
             puller = by_id.get(p.get("lasso_by")) or foe_of(snap, p)
             fx_spells.draw_lasso(surf, p, puller, side_color(heroes, puller["id"]), snap.get("time", 0))
@@ -669,6 +673,8 @@ def draw_field(surf, snap, font, viewer=None):
         draw_beam(surf, b, heroes, snap.get("time", 0))
     for p in snap["players"]:
         draw_player(surf, p, heroes, viewer, snap.get("time", 0), font)
+    for a in snap.get("acid", []):
+        fx_water.draw_acid(surf, a, snap.get("time", 0))
     cast = float(fx.params("beam").get("cast_time", 0.55))
     for b in snap.get("beams", []):               # каст луча — поверх мага
         owner = by_id.get(b["owner"])

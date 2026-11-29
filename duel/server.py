@@ -223,7 +223,7 @@ class Server:
         data = json.loads(raw.decode("utf-8"))
         if not isinstance(data, dict) or data.get("format") != 1:
             raise ValueError("format")
-        if data.get("obs") != obs_size():
+        if not isinstance(data.get("obs"), int) or not 0 < data["obs"] <= obs_size():
             raise ValueError("obs")
         goals = data.get("goals")
         if goals is not None and (not isinstance(goals, list) or len(goals) != len(GOALS)):

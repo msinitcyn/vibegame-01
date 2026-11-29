@@ -28,6 +28,11 @@ from .config import (
     FIRE_RING_HEAT,
     FIRE_RING_R,
     FIRE_RING_TIME,
+    WATER_R,
+    WATER_TIME,
+    ACID_R,
+    ACID_TIME,
+    WATER_SLOW,
     HERO_FADE,
     ICE_LIFE,
     ICE_R,
@@ -147,6 +152,7 @@ class Unit:
         self.shield_break = 0.0       # для анимации: щит только что лопнул
         self.reveal = 0.0             # для анимации: невидимка только что проявился
         self.exposed = 0.0            # невидимка выстрелил или колдует — сколько ещё его видно
+        self.evade_flash = 0.0         # «Промахи»: только что увернулся — для анимации
 
     def expose(self, seconds):
         """Выстрел, удар или каст выдают невидимку на время (невидимость не кончается)."""
@@ -169,7 +175,8 @@ class Unit:
     def speed_mult(self):
         return ((1.8 if "speed" in self.effects else 1.0) * (BEAR_SPEED if "bear" in self.effects else 1.0)
                 * (1 + SPEEDSTEAL if "quickstep" in self.effects else 1.0)        # «Кража скорости» у Земли
-                * (1 - SPEEDSTEAL if "sapped" in self.effects else 1.0))          # …и у соперника
+                * (1 - SPEEDSTEAL if "sapped" in self.effects else 1.0)           # …и у соперника
+                * (1 - WATER_SLOW if "slow" in self.effects else 1.0))            # «Замедление» Воды
 
     @property
     def stunned(self):
@@ -303,6 +310,7 @@ class Player(Unit):
         self.clear_fx = 0.0           # …только что убрал пули соперника
         self.gear_fx = 0.0            # …только что надел снаряжение
         self.gear_fx_kind = None
+        self.water_shots = 0          # «Водяной залп»: сколько следующих выстрелов оставят лужу
 
     @property
     def speed(self):
@@ -509,6 +517,7 @@ class Bullet:
         self.wave_w = 0.0
         self.wave_phase = 0.0
         self.bounces = 0              # сколько раз отскочила от стенок поля (колонны и зеркало — не в счёт)
+        self.water = False            # «Водяной залп»: в месте падения оставит лужу
 
     def bounce(self):
         """Отскок от стенки поля; сверх BULLET_WALL_BOUNCES — пуля гаснет."""
@@ -694,6 +703,7 @@ class Mob:
         self.slot = None                 # номер слота в кольце (для проверки занятости)
         self.money = MONEY_DROP if money is None else money
         self.damage = MOB_DAMAGE if damage is None else damage   # сильные бьют больнее
+        self.last_attacker = None     # кто нанёс последний удар (для правила «на чужой земле не роняет»)
         self.shot_cd = MOB_SHOT_COOLDOWN
         self.detour = None            # обход стены: (стена, высота торца, куда проходить)
         self.radius = MOB_RADIUS
@@ -726,6 +736,7 @@ class Mob:
         self.hp -= damage
         self.flash = 0.12
         hero = getattr(attacker, "owner", attacker)
+        self.last_attacker = hero
         if "mobpeace" in hero.effects:        # «Мир с мобами» хозяина: не злит
             if self.target is attacker:
                 self.target = None
@@ -874,6 +885,37 @@ class IceTrail:
 
     def under(self, x, y):
         return math.hypot(x - self.x, y - self.y) < ICE_R
+
+
+class WaterPuddle:
+    """Лужа Воды: временная чужая земля для врагов хозяина. «Смена земель» может сделать её землёй Земли."""
+
+    def __init__(self, x, y, owner):
+        self.id = None
+        self.owner = owner
+        self.x = max(F().left + WATER_R, min(F().right - WATER_R, x))
+        self.y = max(TOP + WATER_R, min(F().bottom - WATER_R, y))
+        self.r = WATER_R
+        self.life = WATER_TIME
+        self.earth = False            # True — «Смена земель» уже превратила лужу в землю Земли
+
+    def under(self, x, y):
+        return math.hypot(x - self.x, y - self.y) < self.r
+
+
+class AcidRain:
+    """Кислотный дождь: область, накрытая каплями; урон наносится при касте, облако живёт для анимации."""
+
+    def __init__(self, owner, x, y):
+        self.id = None
+        self.owner = owner
+        self.x = max(F().left + ACID_R, min(F().right - ACID_R, x))
+        self.y = max(TOP + ACID_R, min(F().bottom - ACID_R, y))
+        self.r = ACID_R
+        self.life = ACID_TIME
+
+    def under(self, x, y, r=0.0):
+        return math.hypot(x - self.x, y - self.y) <= self.r + r
 
 
 class TreeWall:

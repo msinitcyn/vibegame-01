@@ -18,6 +18,7 @@ from .config import (
     BULLET_R,
     BULLET_SPEED,
     FIRE_RING_RANGE,
+    ACID_RANGE,
     GEAR_ITEMS,
     GEAR_STACK,
     ITEM_PRICES,
@@ -77,8 +78,8 @@ FARM_AMMO = 12                    # меньше — мобов не трога�
 AMMO_PLENTY = 40                  # столько патронов — «хватает», за дальней пачкой не идёт
 
 SELF_COMBAT = {"triple", "rapid", "shield", "shrink", "clones", "sentries", "trees", "beam", "zombies", "bear",
-               "invisible", "slowfoe", "clearfoe", "speedsteal"}
-FOE_TARGETED = {"foe_grow", "foe_nofire", "foe_invert", "foe_noitems", "lasso", "quake"}
+               "invisible", "slowfoe", "clearfoe", "speedsteal", "watertrio", "evasion"}
+FOE_TARGETED = {"foe_grow", "foe_nofire", "foe_invert", "foe_noitems", "lasso", "quake", "foe_slow"}
 FOE_SHOT_GAP = 0.8               # издалека по сопернику — не чаще (от дальней пули уворачиваются: 3 из 4 мимо)
 FOE_SHOT_NEAR = 300               # ближе — стреляет как может
 PUNISH_DIST = 130
@@ -690,8 +691,8 @@ class SmartBot:
                 ok = len(angry) >= 1 and foe is not None
             elif kind == "zombies":
                 ok = len(near_mobs) >= 1
-            elif kind == "firering":
-                ok = foe is not None and fd < FIRE_RING_RANGE + 40
+            elif kind in ("firering", "acidrain"):
+                ok = foe is not None and fd < (FIRE_RING_RANGE if kind == "firering" else ACID_RANGE) + 40
                 reach = fd
             elif kind == "wall":
                 ok = foe is not None and fd < 600 and self.threat_score(me.x, me.y, self.perceived()[2], 1.0) > 0
@@ -742,7 +743,7 @@ class SmartBot:
         if foe is None:
             return None
         fd = math.hypot(foe[0] - me.x, foe[1] - me.y)
-        if kind in ("firering", "lasso"):         # круг — под соперника, лассо — в него (курсор на сопернике)
+        if kind in ("firering", "lasso", "acidrain"):   # область — под соперника
             return fd
         if kind == "wall":
             return min(WALL_RANGE, max(90, fd * 0.4))

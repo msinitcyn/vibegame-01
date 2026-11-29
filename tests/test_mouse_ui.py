@@ -79,14 +79,14 @@ def test_pick_heroes_with_mouse(game):
     game.settings["aim_mode"] = "move"
     game.open_pick(10)
     redraw(game, game.draw_pick)
-    size = game.PICK_ICON                             # иконки магов: 6 у левого, 6 у правого (ещё — заклинания, «←»)
+    size = game.PICK_ICON                             # иконки магов: 7 у левого, 7 у правого (ещё — заклинания, «←»)
     cards = [h[0] for h in game.hits if h[0].size == (size, size)]
     game.on_mouse_move(cards[2].center)               # наведение — третий герой у синего
     assert game.pick["blue"]["hero"] == "nature"
     game.on_mouse_button(1)                           # щелчок по выбранному — подтвердить
     assert game.pick["blue"]["ok"]
-    click(game, cards[6 + 4].center)                  # красный — пятый герой: выбрать
-    click(game, cards[6 + 4].center)                  # и подтвердить — партия
+    click(game, cards[7 + 4].center)                  # красный — пятый герой: выбрать
+    click(game, cards[7 + 4].center)                  # и подтвердить — партия
     assert game.state == "play" and game.match.red.hero == "light"
 
 
@@ -112,8 +112,8 @@ def test_own_server_lobby_buttons_and_pick(game):
     click(game, buttons[1][0].center)                 # Играть с ботом
     frames(game, lambda: game.net and game.net_seats.get("blue", {}).get("hero"))
     redraw(game, game.draw_lobby)
-    cards = [h for h in game.hits if h[0].h == 66 and h[0].w == 66]   # ряд земель — 6 иконок
-    assert len(cards) == 6
+    cards = [h for h in game.hits if h[0].h == game.PICK_ICON and h[0].w == game.PICK_ICON]   # ряд земель — 7 иконок
+    assert len(cards) == 7
     click(game, cards[4][0].center)                   # Свет
     frames(game, lambda: game.net_seats["blue"]["hero"] == "light")
     redraw(game, game.draw_lobby)

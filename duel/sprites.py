@@ -10,7 +10,7 @@ import pygame
 
 from . import spritefile
 
-from .config import (HERO_COLOR, MAGE_BLACK_PALETTE, MAGE_EARTH_PALETTE, MAGE_GREEN_PALETTE, MAGE_RED_PALETTE, MAGE_YELLOW_PALETTE,
+from .config import (HERO_COLOR, MAGE_BLACK_PALETTE, MAGE_EARTH_PALETTE, MAGE_GREEN_PALETTE, MAGE_RED_PALETTE, MAGE_YELLOW_PALETTE, MAGE_WATER_PALETTE,
                      MOB_RANGED_ZOMBIE_PALETTE, MOB_ZOMBIE_PALETTE, SPRITES_DIR)
 
 # во сколько раз спрайт больше диаметра круга попадания (у спрайта есть прозрачные поля)
@@ -24,6 +24,7 @@ VARIANTS = {
     "mage_black": ("mage", MAGE_BLACK_PALETTE),
     "mage_yellow": ("mage", MAGE_YELLOW_PALETTE),
     "mage_earth": ("mage", MAGE_EARTH_PALETTE),
+    "mage_water": ("mage", MAGE_WATER_PALETTE),
     "mob_zombie": ("mob", MOB_ZOMBIE_PALETTE),
     "mob_ranged_zombie": ("mob_ranged", MOB_RANGED_ZOMBIE_PALETTE),
 }

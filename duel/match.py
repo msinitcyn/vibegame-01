@@ -118,6 +118,8 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
         self.mob_shots = []           # снаряды дальнобойных мобов
         self.beams = []               # «Луч света»
         self.ice = []                 # «Ледяная тропа»: куски следа
+        self.water = []               # «Водяной залп»: лужи Воды
+        self.acid = []                # «Кислотный дождь»: облака/анимации
         self.hits = []                # попадания пуль для анимации: [x, y, чья пуля, во что, сколько прошло]
         self.deflects = []            # «Дубовая кора» отбила: [артефакт, откуда x, y, в кого, сколько прошло] (картинка)
         self.trees = []               # «Стена деревьев»
@@ -179,7 +181,7 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
         """Все объекты поля, кроме магов."""
         return (self.bullets + self.mobs + self.mob_shots + self.artifacts + self.ammo_packs + self.money
                 + self.walls + self.clones + self.beams + self.ice + self.trees + self.rings + self.sentries
-                + self.guardians + self.shops)
+                + self.water + self.acid + self.guardians + self.shops)
 
     def number_new(self):
         """Выдать номера объектам, появившимся за шаг (в порядке появления в списках)."""

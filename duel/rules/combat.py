@@ -17,6 +17,9 @@ from ..config import (
     FIRE_RING_RANGE,
     LASSO_R,
     LASSO_RANGE,
+    ACID_R,
+    ACID_RANGE,
+    MISS_CHANCE,
     HIT_SHOW,
     BULLET_R,
     FAST_BULLET_FACTOR,
@@ -31,6 +34,7 @@ from ..config import (
     TOP,
 )
 from ..items import ALLY, FOE, ITEM_RANGE, ITEM_TARGETS, LAND, MOB
+from ..entities import WaterPuddle
 
 from .common import ALLY_PICK, NO_AMMO_EVERY
 
@@ -53,6 +57,10 @@ class CombatRules:
             self.stats[p.id]["shots"] += 1
             p.expose(EXPOSE_SHOT)             # невидимку выдаёт выстрел — ненадолго
             self.emit("shot", p.id)
+            if p.water_shots > 0:             # «Водяной залп»: следующие выстрелы оставят лужу
+                for b in shots:
+                    b.water = True
+                p.water_shots -= 1
             self.bullets.extend(shots)
 
     def melee(self, p):
@@ -99,6 +107,7 @@ class CombatRules:
             b.update(dt * self.bullet_speed(b.owner))
             if self.blocked(b.x, b.y, BULLET_R) or self.ring_stops(b.px, b.py, b.x, b.y):
                 b.alive = False                   # деревья и огненная стена (изнутри) гасят пулю
+                self.land_water(b)
                 continue
             for w in self.walls:
                 if b.alive and w.hit(b, prev_x):
@@ -106,6 +115,8 @@ class CombatRules:
             self.bullet_hits_units(b)
             if b.alive:
                 self.bullet_hits_side(b)
+            if not b.alive:
+                self.land_water(b)
         self.clones = [c for c in self.clones if c.alive]
 
     def bullet_hits_units(self, b):
@@ -154,6 +165,11 @@ class CombatRules:
         """Пуля и один враг (и его двойники). True — пуля погасла."""
         if target.offstage or target.dead_at is not None:
             return False                      # маг «за кадром» (сцены) или погибший: пули его не задевают
+        if "evasion" in target.effects and target.rng.random() < MISS_CHANCE:
+            b.alive = False                   # «Промахи»: дальнее попадание не наносит урон
+            target.evade_flash = 0.45
+            self.hit_at(b, "miss", target)
+            return True
         if target.shield_blocks(b):
             b.alive = False                   # щит поглощает пулю
             self.hit_at(b, "shield")
@@ -284,6 +300,20 @@ class CombatRules:
         x = max(F().left + LASSO_R, min(F().right - LASSO_R, p.x + math.cos(p.aim) * d))
         y = max(TOP + LASSO_R, min(F().bottom - LASSO_R, p.y + math.sin(p.aim) * d))
         return x, y
+
+    def acid_spot(self, p):
+        """Куда падает кислотный дождь: по прицелу/курсору, не дальше ACID_RANGE; центр не у края."""
+        d = ACID_RANGE if p.reach is None else min(ACID_RANGE, p.reach)
+        x = max(F().left + ACID_R, min(F().right - ACID_R, p.x + math.cos(p.aim) * d))
+        y = max(TOP + ACID_R, min(F().bottom - ACID_R, p.y + math.sin(p.aim) * d))
+        return x, y
+
+    def land_water(self, b):
+        """Водяной выстрел упал — оставить лужу один раз."""
+        if not getattr(b, "water", False):
+            return
+        b.water = False
+        self.water.append(WaterPuddle(b.x, b.y, b.owner))
 
     def hit_at(self, b, what, unit=None, owner=None):
         """Запомнить попадание для анимации (в правилах не участвует): рисуется на цели unit

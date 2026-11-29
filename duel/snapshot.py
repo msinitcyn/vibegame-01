@@ -54,7 +54,7 @@ def _snapshot(match):
             "items": list(p.items), "queue": list(p.queue), "gear": list(p.gear), "money": p.money,
             "hit_flash": _t(p.hit_flash), "melee_flash": _t(p.melee_flash), "heal_fx": _t(p.heal_fx),
             "dead": None if p.dead_at is None else _t(m.match_time - p.dead_at),
-            "cleanse_fx": _t(p.cleanse_fx), "clear_fx": _t(p.clear_fx),
+            "cleanse_fx": _t(p.cleanse_fx), "clear_fx": _t(p.clear_fx), "evade_flash": _t(p.evade_flash),
             "gear_fx": _t(p.gear_fx), "gear_fx_kind": p.gear_fx_kind,
             "moving": bool(p.moving or p.moving_x), "shot": _t(p.shot_flash),
             "burn": m.danger(p)[1] if p.dead_at is None else None,   # чья стихия жжёт; погибший (2×2 — лежит) не горит
@@ -100,6 +100,10 @@ def _snapshot(match):
                   for b in m.beams],
         "ice": [{"id": t.id, "owner": t.owner.id, "x": _xy(t.x), "y": _xy(t.y), "life": _t(t.life)}
                 for t in m.ice],
+        "water": [{"id": w.id, "owner": w.owner.id, "x": _xy(w.x), "y": _xy(w.y), "r": _xy(w.r),
+                   "life": _t(w.life), "earth": bool(w.earth)} for w in m.water],
+        "acid": [{"id": a.id, "owner": a.owner.id, "x": _xy(a.x), "y": _xy(a.y), "r": _xy(a.r),
+                  "life": _t(a.life)} for a in m.acid],
         "trees": [{"id": t.id, "owner": t.owner.id, "x": _xy(t.x), "y": _xy(t.y), "angle": _t(t.angle),
                    "life": _t(t.life),
                    "start": _xy(t.start), "len": _xy(t.length)} for t in m.trees],

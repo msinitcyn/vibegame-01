@@ -61,8 +61,8 @@ def test_evaluate_stores_ai_win_not_rule_bot(tmp_path, monkeypatch):
     for hero in HEROES:
         (tmp_path / "ai" / f"night-{hero}.json").write_text("{}", encoding="utf-8")
     n = Night(args(tmp_path))
-    ai_wins = {"fire": 33, "frost": 51, "nature": 35, "dark": 21, "light": 21, "earth": 63}
-    bot_wins = {"fire": 12, "frost": 19, "nature": 21, "dark": 30, "light": 22, "earth": 18}
+    ai_wins = {"fire": 33, "frost": 51, "nature": 35, "dark": 21, "light": 21, "earth": 63, "water": 50}
+    bot_wins = {"fire": 12, "frost": 19, "nature": 21, "dark": 30, "light": 22, "earth": 18, "water": 20}
 
     def fake_run(cmd, log_path):
         hero = str(cmd[cmd.index("--hero") + 1])

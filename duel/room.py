@@ -201,7 +201,7 @@ class Room:
                 from .ai_env import AiBot, obs_size
                 from .ai_policy import load_shared
                 policy = load_shared(self.bots_dir / f"{name}.json", seed=self.rng.randint(1, 10 ** 6))
-                if policy.obs_size != obs_size():
+                if policy.obs_size > obs_size():
                     raise ValueError("другая раскладка наблюдения")
                 return AiBot(None, pid, "normal", self.rng.randint(1, 10 ** 6), policy=policy)
             except (OSError, ValueError, KeyError, TypeError, IndexError) as e:
