@@ -857,7 +857,7 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
             self.audio.stop_sounds()
             self.sound_demo, self.demo_snap = demo, None
         if self.state == "movie" and self.movie and self.movie.last_snap:
-            want = self.loop_keys(self.movie.last_snap, "movie")
+            want = self.loop_keys(self.movie.last_snap, "movie") if self.movie.sounds_on() else set()
         elif self.state == "play" and not self.snap.get("winner") and not (self.paused and not self.net):
             want = self.loop_keys(self.snap, "play")
         elif demo and has_demo(demo) and self.demo_snap is not None:
@@ -868,6 +868,8 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
 
     def update_music(self):
         if self.state == "movie" and self.movie:
+            # громкость ролика — до запуска трека: иначе первый кадр играет на старой громкости
+            self.audio.set_music_fade(self.movie.music_gain())
             self.audio.movie_music(self.movie.music)
             return
         in_menu = self.state in MENU_STATES or self.net_waiting

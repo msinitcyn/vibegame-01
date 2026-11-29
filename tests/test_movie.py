@@ -368,3 +368,32 @@ def test_intro_second_scene_is_hero_pick_with_subtitle():
     data = movie.load("intro")
     assert data["scenes"][1].get("pick")
     assert load_subs("intro", "ru")[0][2] == "Выбирай героя!"
+
+
+def test_title_zoom_keeps_battle_sounds_until_fly_through():
+    """Шаги боя за буквами не звучат, пока камера не пролетела сквозь надпись."""
+    from duel.movie_title import TitleStage
+    st = TitleStage({"title": "zoom", "length": 5, "zoom_time": 4, "battle": {"seed": 3, "skip": 2}})
+    assert not st.battle_audible()
+    st.t = st.zoom_time - 0.01
+    assert not st.battle_audible()
+    st.t = st.zoom_time
+    assert st.battle_audible()
+    slide = TitleStage({"title": "slide", "length": 4, "battle": {"skip": 0}})
+    assert slide.battle_audible()
+    mv = Movie("intro")
+    assert not mv.sounds_on()
+    mv.stage.t = mv.stage.zoom_time
+    assert mv.sounds_on()
+
+
+def test_intro_title_does_not_start_battle_loops_before_zoom(game, monkeypatch):
+    loops = []
+    monkeypatch.setattr(game.audio, "set_loops", loops.append)
+    game.start_movie("intro")
+    game.movie.last_snap = {"players": [{"id": "blue", "moving": True, "effects": {}}], "clones": []}
+    game.update_sounds()
+    assert loops[-1] == set()                         # за надписью ещё далеко — шагов не слышно
+    game.movie.stage.t = game.movie.stage.zoom_time
+    game.update_sounds()
+    assert loops[-1] == {("movie", "blue", "steps")}

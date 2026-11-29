@@ -160,6 +160,11 @@ class Movie:
         gain = getattr(self.stage, "music_gain", None)
         return gain() if gain else 1.0
 
+    def sounds_on(self):
+        """Слышны ли звуки боя: в сцене-надписи — только после пролёта сквозь буквы."""
+        audible = getattr(self.stage, "battle_audible", None)
+        return audible() if audible else True
+
     def subtitle(self):
         """Строки субтитров на это время."""
         return [text for a, b, text in self.subs if a <= self.t < b]
