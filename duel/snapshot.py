@@ -31,7 +31,7 @@ def _pid(p):
 
 def snapshot(match):
     """Снимок партии — с геометрией её поля (2×2: горение на чужой земле, арена — по большому полю)."""
-    with field.use(getattr(match, "geo", None)):
+    with field.use(getattr(match, "field", None)):
         return _snapshot(match)
 
 
@@ -44,7 +44,7 @@ def _snapshot(match):
         "next_wave": _t(m.next_wave),
         "winner": _pid(m.winner),
         "mode": m.mode, "team_lives": dict(m.team_lives) if m.team_lives else None,
-        "field": list(field.size(m.geo)),
+        "field": list(m.field.size()),
         "players": [{
             "id": p.id, "hero": p.hero, "x": _xy(p.x), "y": _xy(p.y), "r": _xy(p.radius), "aim": _t(p.aim),
             "hp": p.hp, "max_hp": BEAR_HP if "bear" in p.effects else p.max_hp,

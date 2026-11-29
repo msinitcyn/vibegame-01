@@ -4,6 +4,7 @@
 
 import math
 
+from .field import F
 from .config import (
     QUAKE_EVERY,
     QUAKE_PULSES,
@@ -14,7 +15,6 @@ from .config import (
     GUARDIAN_RADIUS,
     ARENA_SLOW,
     FOE_LAND_SLOW,
-    NEUTRAL_HALF,
     SENTRY_EVERY,
     SENTRY_HP,
     SENTRY_R,
@@ -38,8 +38,6 @@ from .config import (
     BEAM_LENGTH,
     BEAM_SPEED,
     BEAM_WIDTH,
-    ARENA,
-    ARENA_R,
     MOB_KEEP_DISTANCE,
     MOB_RANGE,
     MOB_SHOT_COOLDOWN,
@@ -59,15 +57,12 @@ from .config import (
     ARTIFACT_LIFETIME,
     BASE_RADIUS,
     BASE_SPEED,
-    BOTTOM,
     BULLET_R,
     BULLET_SPEED,
     CLONE_EFFECTS,
     CLONE_RADIUS,
     CLONE_SHOT_EVERY,
     EXPOSE_SHOT,
-    FIELD_LEFT,
-    FIELD_RIGHT,
     MONEY_DROP,
     MONEY_LIFETIME,
     SHOP_RADIUS,
@@ -119,29 +114,25 @@ def make_bullets(owner, x, y, angle, radius, offsets, wavy=False):
 
 
 def zone_at(x, y):
-    """Зона поля в точке: "arena" (круг мобов), "neutral" (полоса над и под ним), "blue" / "red" (земли)."""
-    if in_arena(x, y):
-        return "arena"
-    if abs(x - ARENA[0]) < NEUTRAL_HALF:
-        return "neutral"
-    return "blue" if x < ARENA[0] else "red"
+    """Зона текущего поля в точке: "arena", "neutral", "blue" / "red" (Field.zone_at)."""
+    return F().zone_at(x, y)
 
 
 def in_arena(x, y, r=0.0):
-    """Круг (x, y, r) задевает арену мобов."""
-    return math.hypot(x - ARENA[0], y - ARENA[1]) < ARENA_R + r
+    """Круг (x, y, r) задевает арену мобов текущего поля."""
+    return F().in_arena(x, y, r)
 
 
 def push_out_of_arena(x, y, r, side=None):
     """Вытолкнуть круг (x, y, r) из арены по радиусу (в самом центре — в сторону side)."""
-    dx, dy = x - ARENA[0], y - ARENA[1]
+    dx, dy = x - F().arena[0], y - F().arena[1]
     d = math.hypot(dx, dy)
-    lim = ARENA_R + r
+    lim = F().arena_r + r
     if d >= lim:
         return x, y
     if d < 1e-9:
         dx, dy, d = (-1 if (side or -1) > 0 else 1), 0.0, 1.0
-    return ARENA[0] + dx / d * lim, ARENA[1] + dy / d * lim
+    return F().arena[0] + dx / d * lim, F().arena[1] + dy / d * lim
 
 
 class Unit:
@@ -285,7 +276,7 @@ class Player(Unit):
     def reset(self, hp=None):
         hp = MAX_HP if hp is None else hp       # по умолчанию — из конфига в момент вызова (лаборатория крутит)
         self.x = self.start_x
-        self.y = (TOP + BOTTOM) / 2 if self.start_y is None else self.start_y
+        self.y = (TOP + F().bottom) / 2 if self.start_y is None else self.start_y
         self.hp = self.max_hp = hp
         self.ammo = START_AMMO
         self.cooldown = 0.0
@@ -364,24 +355,24 @@ class Player(Unit):
             self.x += dx * k
             self.y += dy * k
         r = self.radius
-        self.x = max(FIELD_LEFT + r, min(FIELD_RIGHT - r, self.x))  # по всему полю: чужая земля, полоса, арена
-        self.y = max(TOP + r, min(BOTTOM - r, self.y))
+        self.x = max(F().left + r, min(F().right - r, self.x))  # по всему полю: чужая земля, полоса, арена
+        self.y = max(TOP + r, min(F().bottom - r, self.y))
 
     def random_spot(self, margin):
         """Случайная точка на своей земле вне арены (для пачек патронов, лесных стражей)."""
         for _ in range(80):
             x = self.rng.uniform(self.land[0] + margin, self.land[1] - margin)
-            y = self.rng.uniform(TOP + margin, BOTTOM - margin)
+            y = self.rng.uniform(TOP + margin, F().bottom - margin)
             if not in_arena(x, y, margin) and zone_at(x, y) == ("blue" if self.dir > 0 else "red"):
                 return x, y
         # запасной вариант — у своей стороны, но точно не в нейтральной полосе и не в арене
         side = "blue" if self.dir > 0 else "red"
         x = (self.land[0] + margin) if side == "blue" else (self.land[1] - margin)
         if side == "blue":
-            x = min(x, ARENA[0] - NEUTRAL_HALF - margin)
+            x = min(x, F().arena[0] - F().neutral_half - margin)
         else:
-            x = max(x, ARENA[0] + NEUTRAL_HALF + margin)
-        y = (TOP + BOTTOM) / 2
+            x = max(x, F().arena[0] + F().neutral_half + margin)
+        y = (TOP + F().bottom) / 2
         return push_out_of_arena(x, y, margin)
 
     def on_foe_land(self):
@@ -445,10 +436,10 @@ class Guardian:
     def __init__(self, side, kind):
         self.id = None
         self.side, self.kind = side, kind
-        d = ARENA_R * GUARDIAN_POST / math.sqrt(2)
+        d = F().arena_r * GUARDIAN_POST / math.sqrt(2)
         sx = -1 if side == "blue" else 1               # колонны левого игрока — в левой половине арены
         sy = -1 if kind == "ranged" else 1             # верхняя/нижняя пара
-        self.post = (ARENA[0] + sx * d, ARENA[1] + sy * d)
+        self.post = (F().arena[0] + sx * d, F().arena[1] + sy * d)
         self.x, self.y = self.post
         self.radius = GUARDIAN_RADIUS
         self.hp = self.max_hp = 1
@@ -539,16 +530,16 @@ class Bullet:
             self.y = TOP + BULLET_R
             self.vy = abs(self.vy)
             self.bounce()
-        elif self.y + BULLET_R > BOTTOM:
-            self.y = BOTTOM - BULLET_R
+        elif self.y + BULLET_R > F().bottom:
+            self.y = F().bottom - BULLET_R
             self.vy = -abs(self.vy)
             self.bounce()
-        if self.x - BULLET_R < FIELD_LEFT:
-            self.x = FIELD_LEFT + BULLET_R
+        if self.x - BULLET_R < F().left:
+            self.x = F().left + BULLET_R
             self.vx = abs(self.vx)
             self.bounce()
-        elif self.x + BULLET_R > FIELD_RIGHT:
-            self.x = FIELD_RIGHT - BULLET_R
+        elif self.x + BULLET_R > F().right:
+            self.x = F().right - BULLET_R
             self.vx = -abs(self.vx)
             self.bounce()
 
@@ -621,7 +612,7 @@ class Clone(Unit):
             x = self.x + math.cos(self.heading) * k
             y = self.y + math.sin(self.heading) * k
             cx = max(land[0] + r, min(land[1] - r, x)) if home else x
-            cy = max(TOP + r, min(BOTTOM - r, y))
+            cy = max(TOP + r, min(F().bottom - r, y))
             if (cx, cy) != (x, y) or in_arena(cx, cy, r):
                 self.turn()                   # край земли или арена — в другую сторону
             self.x, self.y = push_out_of_arena(cx, cy, r, self.owner.dir)
@@ -819,7 +810,7 @@ class Mob:
             self.y = ny                       # скольжение по вертикали (если движется вдоль стены)
             return
         w = blocking[0]                       # упёрся лбом — обход через ближний торец
-        ends = [e for e in (w.y1 - r - 1, w.y2 + r + 1) if TOP + r <= e <= BOTTOM - r]
+        ends = [e for e in (w.y1 - r - 1, w.y2 + r + 1) if TOP + r <= e <= F().bottom - r]
         if not ends:                          # стена во всю высоту — обойти нельзя, стоим
             return
         end = min(ends, key=lambda e: abs(self.y - e))   # ближний торец, до которого можно дойти
@@ -858,7 +849,7 @@ class MobShot:
         self.x += self.dx * step
         self.y += self.dy * step
         self.travelled += step
-        if self.travelled >= MOB_RANGE or not (FIELD_LEFT <= self.x <= FIELD_RIGHT and TOP <= self.y <= BOTTOM):
+        if self.travelled >= MOB_RANGE or not (F().left <= self.x <= F().right and TOP <= self.y <= F().bottom):
             self.alive = False
 
 
@@ -874,7 +865,7 @@ class IceTrail:
 
     def __init__(self, x, y, owner):
         self.id = None
-        self.x = max(FIELD_LEFT + ICE_R, min(FIELD_RIGHT - ICE_R, x))
+        self.x = max(F().left + ICE_R, min(F().right - ICE_R, x))
         self.y = y
         self.owner = owner
         self.life = ICE_LIFE
@@ -893,17 +884,17 @@ class TreeWall:
         self.angle = owner.aim
         gap = owner.radius + TREE_W / 2 + 4          # растёт от края мага, а не из него
         cos, sin = math.cos(self.angle), math.sin(self.angle)
-        self.x = max(FIELD_LEFT + TREE_W / 2, min(FIELD_RIGHT - TREE_W / 2,
+        self.x = max(F().left + TREE_W / 2, min(F().right - TREE_W / 2,
                                                   owner.x + cos * gap))
-        self.y = max(TOP + TREE_W / 2, min(BOTTOM - TREE_W / 2, owner.y + sin * gap))
+        self.y = max(TOP + TREE_W / 2, min(F().bottom - TREE_W / 2, owner.y + sin * gap))
         # не выпускаем деревья в полосы магазинов
         self.max_length = TREE_LENGTH
         if cos > 1e-9:
-            self.max_length = min(self.max_length, (FIELD_RIGHT - TREE_W / 2 - self.x) / cos)
+            self.max_length = min(self.max_length, (F().right - TREE_W / 2 - self.x) / cos)
         elif cos < -1e-9:
-            self.max_length = min(self.max_length, (FIELD_LEFT + TREE_W / 2 - self.x) / cos)
+            self.max_length = min(self.max_length, (F().left + TREE_W / 2 - self.x) / cos)
         if sin > 1e-9:
-            self.max_length = min(self.max_length, (BOTTOM - TREE_W / 2 - self.y) / sin)
+            self.max_length = min(self.max_length, (F().bottom - TREE_W / 2 - self.y) / sin)
         elif sin < -1e-9:
             self.max_length = min(self.max_length, (TOP + TREE_W / 2 - self.y) / sin)
         self.max_length = max(0.0, self.max_length)
@@ -972,14 +963,14 @@ class Beam:
             if self.hy < TOP:
                 self.hy, self.vy = 2 * TOP - self.hy, abs(self.vy)
                 self.bounces += 1
-            elif self.hy > BOTTOM:
-                self.hy, self.vy = 2 * BOTTOM - self.hy, -abs(self.vy)
+            elif self.hy > F().bottom:
+                self.hy, self.vy = 2 * F().bottom - self.hy, -abs(self.vy)
                 self.bounces += 1
-            if self.hx < FIELD_LEFT:
-                self.hx, self.vx = 2 * FIELD_LEFT - self.hx, abs(self.vx)
+            if self.hx < F().left:
+                self.hx, self.vx = 2 * F().left - self.hx, abs(self.vx)
                 self.bounces += 1
-            elif self.hx > FIELD_RIGHT:
-                self.hx, self.vx = 2 * FIELD_RIGHT - self.hx, -abs(self.vx)
+            elif self.hx > F().right:
+                self.hx, self.vx = 2 * F().right - self.hx, -abs(self.vx)
                 self.bounces += 1
         self.path.append((self.hx, self.hy))
         # хвост — не длиннее BEAM_LENGTH: старые точки отрезаем, последний отрезок укорачиваем
@@ -993,7 +984,7 @@ class Beam:
             total += seg
             keep.append((x0, y0))
         self.path = keep[::-1]
-        out = all(x < FIELD_LEFT - BEAM_WIDTH or x > FIELD_RIGHT + BEAM_WIDTH or y < TOP - BEAM_WIDTH or y > BOTTOM + BEAM_WIDTH
+        out = all(x < F().left - BEAM_WIDTH or x > F().right + BEAM_WIDTH or y < TOP - BEAM_WIDTH or y > F().bottom + BEAM_WIDTH
                   for x, y in self.path)
         if out:                                   # целиком вылетел за поле (после последнего рикошета)
             self.alive = False
@@ -1041,8 +1032,8 @@ class Wall:
         self.tx, self.ty = -self.ny, self.nx       # вдоль стены
         half = WALL_H / 2
         ex, ey = abs(self.tx) * half, abs(self.ty) * half      # не выходить за поле
-        self.cx = max(FIELD_LEFT + ex, min(FIELD_RIGHT - ex, at[0]))
-        self.cy = max(TOP + ey, min(BOTTOM - ey, at[1]))
+        self.cx = max(F().left + ex, min(F().right - ex, at[0]))
+        self.cy = max(TOP + ey, min(F().bottom - ey, at[1]))
         self.x = self.cx
         self.y1, self.y2 = self.cy - ey - WALL_W / 2, self.cy + ey + WALL_W / 2
         self.life = WALL_TIME

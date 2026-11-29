@@ -86,4 +86,8 @@ def apply(overrides):
                 obj[key] = old
             else:
                 setattr(obj, key, old)
+        from . import field
+        field.invalidate()                    # поле 1×1 — снова из прежних констант
+    from . import field
+    field.invalidate()                        # поле 1×1 — из подменённых констант (ARENA_R и т. п.)
     return restore

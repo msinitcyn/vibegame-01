@@ -27,6 +27,7 @@ import random
 
 from . import field
 from .commands import REACH_FAR, Command
+from .field import F
 from .config import (
     START_AMMO,
     TARGET_RADIUS,
@@ -70,12 +71,8 @@ from .config import (
     HIT_SHOW,
     ZOMBIE_RISE,
     ZOMBIE_TIME,
-    ARENA,
-    ARENA_R,
     ARTIFACT_R,
     BLUE,
-    BLUE_LAND,
-    BOTTOM,
     BULLET_R,
     DEFAULT_HERO,
     CLONE_COUNT,
@@ -95,9 +92,6 @@ from .config import (
     MELEE_RANGE,
     EXPOSE_CAST,
     EXPOSE_SHOT,
-    FIELD_LEFT,
-    FIELD_RIGHT,
-    NEUTRAL_HALF,
     ITEM_PRICES,
     MONEY_DROP,
     MONEY_RADIUS,
@@ -120,12 +114,10 @@ from .config import (
     MOB_TIERS,
     MOB_WAVE_PLAN,
     RED,
-    RED_LAND,
     SHIELD_GAP,
     SLOW_BULLET_FACTOR,
     STOP_BULLET_FACTOR,
     TOP,
-    WIDTH,
 )
 from .entities import (AmmoPack, Beam, Clone, FireRing, Guardian, IceTrail, Mob, Money, Player, Sentry,
                        Shop, TreeWall, Wall, in_arena, zone_at)
@@ -142,8 +134,8 @@ class Match:
         """mode: "1v1" — синий против красного; "2v2" — команды blue1, blue2 против red1, red2 на поле в 1,5 раза
         больше (duel/field.py), у команды TEAM_LIVES возрождений."""
         self.mode = mode
-        self.geo = field.geometry(mode)
-        with field.use(self.geo):
+        self.field = field.for_mode(mode)     # своё поле партии: правила берут размеры через F()
+        with field.use(self.field):
             self._init(hp, seed, heroes)
 
     def _init(self, hp, seed, heroes):
@@ -152,29 +144,29 @@ class Match:
         self.rng = random.Random(self.seed)
         self.last_id = 0
         if self.mode == "2v2":
-            mid, dy = (TOP + BOTTOM) / 2, (BOTTOM - TOP) * 0.2
-            self.players = (Player("blue", FIELD_LEFT + 60, BLUE, 1, BLUE_LAND, "blue", mid - dy),
-                            Player("blue2", FIELD_LEFT + 60, BLUE, 1, BLUE_LAND, "blue", mid + dy),
-                            Player("red", FIELD_RIGHT - 60, RED, -1, RED_LAND, "red", mid - dy),
-                            Player("red2", FIELD_RIGHT - 60, RED, -1, RED_LAND, "red", mid + dy))
+            mid, dy = (TOP + F().bottom) / 2, (F().bottom - TOP) * 0.2
+            self.players = (Player("blue", F().left + 60, BLUE, 1, F().blue_land, "blue", mid - dy),
+                            Player("blue2", F().left + 60, BLUE, 1, F().blue_land, "blue", mid + dy),
+                            Player("red", F().right - 60, RED, -1, F().red_land, "red", mid - dy),
+                            Player("red2", F().right - 60, RED, -1, F().red_land, "red", mid + dy))
             self.blue, self.red = self.players[0], self.players[2]     # «первый» мага команды (старые места)
             self.team_lives = {"blue": TEAM_LIVES, "red": TEAM_LIVES}
         else:
-            self.blue = Player("blue", FIELD_LEFT + 60, BLUE, 1, BLUE_LAND)
-            self.red = Player("red", FIELD_RIGHT - 60, RED, -1, RED_LAND)
+            self.blue = Player("blue", F().left + 60, BLUE, 1, F().blue_land)
+            self.red = Player("red", F().right - 60, RED, -1, F().red_land)
             self.players = (self.blue, self.red)
             self.team_lives = None
         self.by_id = {p.id: p for p in self.players}
         # пять магазинов: два боковых, два в нейтральной полосе (верх-лево и низ-право)
         # и один в центре арены мобов
-        side_y = (TOP + BOTTOM) / 2
+        side_y = (TOP + F().bottom) / 2
         edge = SHOP_SPRITE_SIZE // 2 + 4
         self.shops = [
             Shop("blue", SHOP_X, side_y),
-            Shop("red", WIDTH - SHOP_X, side_y),
-            Shop("neutral_tl", ARENA[0] - NEUTRAL_HALF + edge, TOP + edge),
-            Shop("neutral_br", ARENA[0] + NEUTRAL_HALF - edge, BOTTOM - SHOP_RADIUS),
-            Shop("arena", ARENA[0], ARENA[1]),
+            Shop("red", F().width - SHOP_X, side_y),
+            Shop("neutral_tl", F().arena[0] - F().neutral_half + edge, TOP + edge),
+            Shop("neutral_br", F().arena[0] + F().neutral_half - edge, F().bottom - SHOP_RADIUS),
+            Shop("arena", F().arena[0], F().arena[1]),
         ]
         self.set_heroes(heroes)
         for p in self.players:
@@ -288,7 +280,7 @@ class Match:
     def step(self, dt, commands=None):
         """Один такт: нажатия из команд, затем движение и все правила. Возвращает события.
         Геометрия поля — своя (2×2 — поле больше), на время шага."""
-        with field.use(self.geo):
+        with field.use(self.field):
             return self._step(dt, commands)
 
     def _step(self, dt, commands=None):
@@ -608,8 +600,8 @@ class Match:
     def constrain(self, p):
         """Маг: в пределах поля, не в арене, не в деревьях."""
         r = p.radius
-        p.x = max(FIELD_LEFT + r, min(FIELD_RIGHT - r, p.x))
-        p.y = max(TOP + r, min(BOTTOM - r, p.y))
+        p.x = max(F().left + r, min(F().right - r, p.x))
+        p.y = max(TOP + r, min(F().bottom - r, p.y))
         for t in self.trees:
             if t.owner.team != p.team and t.hits(p.x, p.y, r):  # сквозь свои ёлки хозяин (и союзник) проходит
                 p.x, p.y = t.push_out(p.x, p.y, r)
@@ -684,7 +676,7 @@ class Match:
 
     def respawn(self, p):
         """Возрождение (2×2): на своей земле, где появлялся, с полными жизнями, без эффектов и лассо."""
-        p.x, p.y = p.start_x, p.start_y if p.start_y is not None else (TOP + BOTTOM) / 2
+        p.x, p.y = p.start_x, p.start_y if p.start_y is not None else (TOP + F().bottom) / 2
         p.hp = p.max_hp
         p.dead_at = p.respawn_at = None
         p.bear_saved = p.bear_at = None
@@ -1005,8 +997,8 @@ class Match:
         """Куда встанет огненное кольцо мага p: по прицелу, под курсор — центр кольца там, где курсор; курсор
         дальше FIRE_RING_RANGE (или его нет — стик, бот) — на всю дальность. Не за краем поля."""
         d = FIRE_RING_RANGE if p.reach is None else min(FIRE_RING_RANGE, p.reach)
-        x = max(FIELD_LEFT + FIRE_RING_R, min(FIELD_RIGHT - FIRE_RING_R, p.x + math.cos(p.aim) * d))
-        y = max(TOP + FIRE_RING_R, min(BOTTOM - FIRE_RING_R, p.y + math.sin(p.aim) * d))
+        x = max(F().left + FIRE_RING_R, min(F().right - FIRE_RING_R, p.x + math.cos(p.aim) * d))
+        y = max(TOP + FIRE_RING_R, min(F().bottom - FIRE_RING_R, p.y + math.sin(p.aim) * d))
         return x, y
 
     def clone_cluster(self, p, born):
@@ -1019,7 +1011,7 @@ class Match:
         for k in range(n):
             a = -math.pi / 2 + k * 2 * math.pi / n
             x, y = x0 + math.cos(a) * gap, y0 + math.sin(a) * gap
-            off = not (FIELD_LEFT + p.radius < x < FIELD_RIGHT - p.radius and TOP + p.radius < y < BOTTOM - p.radius)
+            off = not (F().left + p.radius < x < F().right - p.radius and TOP + p.radius < y < F().bottom - p.radius)
             if off or zone_at(x, y) == p.foe_zone or self.blocked(x, y, p.radius) or in_arena(x, y, p.radius):
                 x, y = x0, y0                         # нет места — прямо там, где маг
             spots.append((x, y))
@@ -1086,8 +1078,8 @@ class Match:
         if not self.drops:                    # тестовая команда /drops off
             return
         m = MONEY_RADIUS + 4
-        x = max(FIELD_LEFT + m, min(FIELD_RIGHT - m, mob.x))
-        y = max(TOP + m, min(BOTTOM - m, mob.y))
+        x = max(F().left + m, min(F().right - m, mob.x))
+        y = max(TOP + m, min(F().bottom - m, mob.y))
         self.money.append(Money(x, y, getattr(mob, "money", MONEY_DROP)))
 
     def bullet_speed(self, owner):
@@ -1308,10 +1300,10 @@ class Match:
 
     def mob_ring_point(self, ring, i, n):
         """Точка слота i из n на кольце (радиус — доля ARENA_R)."""
-        radius = MOB_RING_RADIUS[ring] * ARENA_R
+        radius = MOB_RING_RADIUS[ring] * F().arena_r
         offset = 0.0 if ring == "outer" else math.pi / n      # среднее и внутреннее — в шахматку
         angle = offset + 2 * math.pi * i / n
-        return ARENA[0] + radius * math.cos(angle), ARENA[1] + radius * math.sin(angle)
+        return F().arena[0] + radius * math.cos(angle), F().arena[1] + radius * math.sin(angle)
 
     def mob_slot_free(self, x, y):
         """Слот свободен, если на нём не стоит моб и рядом нет колонны."""
@@ -1377,12 +1369,12 @@ class Match:
         r = MOB_RADIUS
         for _ in range(80):
             a = self.rng.uniform(0, 2 * math.pi)
-            d = (ARENA_R - r - 4) * math.sqrt(self.rng.random())    # равномерно по площади круга
-            x, y = ARENA[0] + d * math.cos(a), ARENA[1] + d * math.sin(a)
+            d = (F().arena_r - r - 4) * math.sqrt(self.rng.random())    # равномерно по площади круга
+            x, y = F().arena[0] + d * math.cos(a), F().arena[1] + d * math.sin(a)
             if any(math.hypot(x - m.x, y - m.y) <= 2 * r + 6 for m in self.mobs):
                 continue
             if any(g.alive and math.hypot(x - g.x, y - g.y) <= g.radius + r + 4
                    for g in self.guardians):
                 continue
             return x, y
-        return ARENA                                     # запасное место в центре — колонн там нет
+        return F().arena                                     # запасное место в центре — колонн там нет

@@ -15,7 +15,8 @@ import random
 
 from .brain import SmartBot
 from .commands import Command
-from .config import (BOTTOM, DURATION, GEAR_ITEMS, GEAR_STACK, HEIGHT, HEROES, RETIRED_ITEMS, TOP, WIDTH)
+from .field import F
+from .config import DURATION, GEAR_ITEMS, GEAR_STACK, HEIGHT, HEROES, RETIRED_ITEMS, TOP
 from .entities import zone_at
 from .items import ITEMS, item_level
 from .match import STEP, Match
@@ -47,7 +48,7 @@ def observe(bot, me, foe, threats, goal_mask):
     zones = ("own", "neutral", "arena", "foe")
     z = "own" if zone == own else zone if zone in ("neutral", "arena") else "foe"
     out = [_clip(me.hp / 30), _clip(me.max_hp / 30), _clip(me.ammo / 60), _clip(me.money / 100),
-           me.x / WIDTH * 2 - 1, (me.y - TOP) / (BOTTOM - TOP) * 2 - 1, _clip(me.speed / 300),
+           me.x / F().width * 2 - 1, (me.y - TOP) / (F().bottom - TOP) * 2 - 1, _clip(me.speed / 300),
            *_one_hot(z, zones), 1.0 if m.danger(me)[0] > 0 else 0.0,
            _clip(bot.threat_score(me.x, me.y, threats)), 1.0 if bot.item_cd > 0 else 0.0,
            _clip(m.match_time / MAX_TIME)]
@@ -58,7 +59,7 @@ def observe(bot, me, foe, threats, goal_mask):
     out += _one_hot(me.hero, HEROES) + _one_hot(foe_p.hero, HEROES)
     if foe is not None:                                    # соперник — как видно (с задержкой реакции)
         dx, dy = foe[0] - me.x, foe[1] - me.y
-        out += [1.0, _clip(dx / WIDTH), _clip(dy / HEIGHT), _clip(math.hypot(dx, dy) / 1000)]
+        out += [1.0, _clip(dx / F().width), _clip(dy / HEIGHT), _clip(math.hypot(dx, dy) / 1000)]
     else:
         out += [0.0, 0.0, 0.0, 0.0]
     out += [_clip(foe_p.hp / 30), _clip(foe_p.ammo / 60), 1.0 if zone_at(foe_p.x, foe_p.y) == foe_p.id else 0.0]
@@ -70,7 +71,7 @@ def observe(bot, me, foe, threats, goal_mask):
     for i in range(NEAR_MOBS):
         if i < len(mobs):
             x = mobs[i]
-            out += [1.0, _clip((x.x - me.x) / WIDTH), _clip((x.y - me.y) / HEIGHT), _clip(x.hp / 9),
+            out += [1.0, _clip((x.x - me.x) / F().width), _clip((x.y - me.y) / HEIGHT), _clip(x.hp / 9),
                     1.0 if x.target is me else 0.0, 1.0 if x.target is foe_p else 0.0, 1.0 if x.ranged else 0.0]
         else:
             out += [0.0] * 7
@@ -78,7 +79,7 @@ def observe(bot, me, foe, threats, goal_mask):
     for i in range(NEAR_ARTS):
         if i < len(arts):
             a = arts[i]
-            out += [1.0, _clip((a.x - me.x) / WIDTH), _clip((a.y - me.y) / HEIGHT),
+            out += [1.0, _clip((a.x - me.x) / F().width), _clip((a.y - me.y) / HEIGHT),
                     1.0 if zone_at(a.x, a.y) == "arena" else 0.0, item_level(a.kind) / 4]
         else:
             out += [0.0] * 5
@@ -86,7 +87,7 @@ def observe(bot, me, foe, threats, goal_mask):
     for i in range(NEAR_PACKS):
         if i < len(packs):
             a = packs[i]
-            out += [1.0, _clip((a.x - me.x) / WIDTH), _clip((a.y - me.y) / HEIGHT), _clip(a.life / 10),
+            out += [1.0, _clip((a.x - me.x) / F().width), _clip((a.y - me.y) / HEIGHT), _clip(a.life / 10),
                     1.0 if zone_at(a.x, a.y) == m.foe_zone_of(me) else 0.0]
         else:
             out += [0.0] * 5
@@ -94,14 +95,14 @@ def observe(bot, me, foe, threats, goal_mask):
     for i in range(NEAR_MONEY):
         if i < len(coins):
             c = coins[i]
-            out += [1.0, _clip((c.x - me.x) / WIDTH), _clip((c.y - me.y) / HEIGHT), _clip(c.amount / 20)]
+            out += [1.0, _clip((c.x - me.x) / F().width), _clip((c.y - me.y) / HEIGHT), _clip(c.amount / 20)]
         else:
             out += [0.0] * 4
     at = m.shop_for(me)
     for shop in m.shops:                                # магазины: куда идти и есть ли доступный товар
         want = bot.shop_want(me, shop)
         d = math.hypot(shop.x - me.x, shop.y - me.y)
-        out += [1.0, _clip((shop.x - me.x) / WIDTH), _clip((shop.y - me.y) / HEIGHT), _clip(d / 1000),
+        out += [1.0, _clip((shop.x - me.x) / F().width), _clip((shop.y - me.y) / HEIGHT), _clip(d / 1000),
                 1.0 if shop is at else 0.0, _clip(len(want) / 7), 1.0 if want else 0.0]
     out += [1.0 if ok else 0.0 for ok in goal_mask]
     out += _one_hot(bot.goal, GOALS + ("dodge", "retreat"))      # чем занят сейчас и сколько уже

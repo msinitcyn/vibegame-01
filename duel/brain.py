@@ -13,8 +13,21 @@ import math
 import random
 from collections import deque
 
-from .config import (ARENA, NEUTRAL_HALF, BOTTOM, BULLET_R, BULLET_SPEED, FIRE_RING_RANGE, GEAR_ITEMS, GEAR_STACK,
-                     ITEM_PRICES, MELEE_RANGE, MOB_SHOT_R, MOB_SHOT_SPEED, TOP, WALL_RANGE, WIDTH, ZOMBIE_RADIUS)
+from .field import F
+from .config import (
+    BULLET_R,
+    BULLET_SPEED,
+    FIRE_RING_RANGE,
+    GEAR_ITEMS,
+    GEAR_STACK,
+    ITEM_PRICES,
+    MELEE_RANGE,
+    MOB_SHOT_R,
+    MOB_SHOT_SPEED,
+    TOP,
+    WALL_RANGE,
+    ZOMBIE_RADIUS,
+)
 from . import field
 from .entities import in_arena, zone_at
 from .items import BAD_EFFECTS, ITEMS
@@ -145,8 +158,7 @@ class SmartBot:
 
     def act(self):
         """Решение на такт — с геометрией поля своей партии (2×2 — поле больше, duel/field.py)."""
-        geo = getattr(self.match, "geo", None)
-        with field.use(geo):
+        with field.use(getattr(self.match, "field", None)):
             action = self._act()
         buy, self.buy_next = getattr(self, "buy_next", None), None
         return (*action, buy)         # покупка — частью команды такта (попадает в повтор, как и всё остальное)
@@ -380,7 +392,7 @@ class SmartBot:
     def home_point(self, me):
         """Безопасная точка: середина своей земли на своей высоте."""
         x = me.land[0] + (me.land[1] - me.land[0]) * (0.3 if me.dir > 0 else 0.7)
-        return x, max(TOP + 40, min(BOTTOM - 40, me.y))
+        return x, max(TOP + 40, min(F().bottom - 40, me.y))
 
     @staticmethod
     def hot_for(me, x, y):
@@ -477,7 +489,7 @@ class SmartBot:
         for a in self.match.ammo_packs:
             if a.life <= 0.5 or zone_at(a.x, a.y) != foe_zone:
                 continue
-            depth = abs(a.x - ARENA[0]) - NEUTRAL_HALF
+            depth = abs(a.x - F().arena[0]) - F().neutral_half
             if depth > STEAL_DEPTH or in_arena((a.x + me.x) / 2, (a.y + me.y) / 2, 0):
                 continue
             if foe is not None and math.hypot(foe[0] - a.x, foe[1] - a.y) < 130:
@@ -499,7 +511,7 @@ class SmartBot:
     def ammo_home(self, me):
         """Куда идти без патронов: середина своей земли (пачки падают на неё) — оттуда до любой близко."""
         x = (me.land[0] + me.land[1]) / 2
-        return x, (TOP + BOTTOM) / 2
+        return x, (TOP + F().bottom) / 2
 
     def nearest_safe(self, me, points, limit):
         ok = [p for p in points if self.safe_spot(me, *p) and math.hypot(p[0] - me.x, p[1] - me.y) < limit]
@@ -535,7 +547,7 @@ class SmartBot:
     @staticmethod
     def in_field(me, x, y):
         r = me.radius
-        return r < x < WIDTH - r and TOP + r < y < BOTTOM - r
+        return r < x < F().width - r and TOP + r < y < F().bottom - r
 
     def walkable(self, me, x, y):
         return self.in_field(me, x, y) and self.safe_spot(me, x, y)

@@ -12,7 +12,7 @@ def test_teams_field_and_allies():
     ids = [p.id for p in m.players]
     assert ids == ["blue", "blue2", "red", "red2"]
     assert [p.hero for p in m.players] == ["fire", "fire", "frost", "frost"]       # одна стихия на команду
-    assert m.red.x == field.geometry("2v2")["FIELD_RIGHT"] - 60 and config.WIDTH == 1000  # поле больше, константы — назад
+    assert m.red.x == field.for_mode("2v2").right - 60 and config.WIDTH == 1000           # поле больше, константы те же
     b, b2 = m.players[0], m.players[1]
     assert m.allies(b) == [b2] and {p.id for p in m.enemies(b)} == {"red", "red2"}
     assert m.team_lives == {"blue": config.TEAM_LIVES, "red": config.TEAM_LIVES}
@@ -171,26 +171,16 @@ def test_dead_mage_on_enemy_land_does_not_burn():
     assert b.dead_at is not None and snapshot(m)["players"][0]["burn"] is None   # лежит до возрождения — не горит
 
 
-def test_field_geometry_is_per_thread_turn():
-    """Свой сервер (поток) и игра (главный поток) в одном процессе: пока один считает партию 2×2, другой
-    с полем 1×1 ждёт — и никогда не видит чужого поля (раньше — RuntimeError или чужие размеры)."""
+def test_field_is_per_thread_and_constants_untouched():
+    """Своё поле у каждого потока: пока главный поток считает 2×2, другой (свой сервер) видит поле 1×1 — без
+    ожидания и замков; константы config при этом не меняются."""
     import threading
-    import time
 
-    geo = field.geometry("2v2")
-    seen, inside, done = [], threading.Event(), threading.Event()
-
-    def other():
-        inside.wait()
-        with field.use({}):                     # 1×1 в другом потоке — ждёт, пока 2×2 не кончится
-            seen.append(config.WIDTH)
-        done.set()
-
-    t = threading.Thread(target=other)
-    t.start()
-    with field.use(geo):
-        inside.set()
-        time.sleep(0.05)
-        assert config.WIDTH == 1500 and not done.is_set()
-    t.join(2)
-    assert seen == [1000] and config.WIDTH == 1000
+    big = field.for_mode("2v2")
+    seen = []
+    with field.use(big):
+        t = threading.Thread(target=lambda: seen.append(field.F().width))
+        t.start()
+        t.join(2)
+        assert field.F().width == big.width == 1500 and config.WIDTH == 1000
+    assert seen == [1000] and field.F().width == 1000

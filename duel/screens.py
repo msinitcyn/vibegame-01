@@ -7,21 +7,17 @@ import math
 import pygame
 
 from . import field
+from .field import F
 from .config import (
     BEAM_LENGTH,
     FIRE_RING_R,
     FIRE_RING_RANGE,
-    FIELD_LEFT,
-    FIELD_RIGHT,
-    NEUTRAL_HALF,
     WALL_H,
     WALL_MIN,
     WALL_RANGE,
     SPIRIT_TIME,
     AMMO_COLOR,
     GEAR_ITEMS,
-    ARENA,
-    ARENA_R,
     BAD_TEXT,
     BLUE,
     BOTTOM,
@@ -341,12 +337,12 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
 
     def field_background_draw(self, heroes):
         cached = getattr(self, "_field_bg", None)
-        if cached is None or cached[0] != heroes or cached[1].get_size() != (WIDTH, BOTTOM - TOP):
-            h = BOTTOM - TOP
-            bg = pygame.Surface((WIDTH, h))
+        if cached is None or cached[0] != heroes or cached[1].get_size() != (F().width, F().bottom - TOP):
+            h = F().bottom - TOP
+            bg = pygame.Surface((F().width, h))
             bg.fill((26, 29, 40))
-            half = (FIELD_RIGHT - FIELD_LEFT) // 2
-            spans = ((FIELD_LEFT, half, "left"), (FIELD_LEFT + half, FIELD_RIGHT - FIELD_LEFT - half, "right"))
+            half = (F().right - F().left) // 2
+            spans = ((F().left, half, "left"), (F().left + half, F().right - F().left - half, "right"))
             for (x, w, side), hero in zip(spans, heroes):
                 name, drawn_for = HERO_LAND[hero]
                 img = sprite_image(name, (w, h))
@@ -354,8 +350,8 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
                     img = pygame.transform.flip(img, True, False)
                 bg.blit(img, (x, 0))
             # нейтральная полоса над и под ареной: серый камень, по краям — тонкие швы
-            nx0 = int(ARENA[0] - NEUTRAL_HALF)
-            strip = pygame.Surface((int(2 * NEUTRAL_HALF), h))
+            nx0 = int(F().arena[0] - F().neutral_half)
+            strip = pygame.Surface((int(2 * F().neutral_half), h))
             strip.fill((58, 58, 66))
             for yy in range(0, h, 24):                  # кладка: ряды плит со сдвигом
                 off = 0 if (yy // 24) % 2 == 0 else 24
@@ -366,8 +362,8 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
             for x in (nx0, nx0 + strip.get_width()):
                 pygame.draw.line(bg, (90, 90, 100), (x, 0), (x, h), 2)
             # арена: круг текстуры по маске, потом кромка — левая дуга цветом левого героя, правая — правого
-            r = ARENA_R
-            cx, cy = int(ARENA[0]), int(ARENA[1] - TOP)
+            r = F().arena_r
+            cx, cy = int(F().arena[0]), int(F().arena[1] - TOP)
             arena = sprite_image("bg_arena", (2 * r, 2 * r)).convert_alpha()
             mask = pygame.Surface((2 * r, 2 * r), pygame.SRCALPHA)
             pygame.draw.circle(mask, (255, 255, 255, 255), (r, r), r)
@@ -717,8 +713,8 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
             if kind == "firering":
                 reach = self.reach_for(pid)
                 d = min(FIRE_RING_RANGE, reach)
-                x = max(FIRE_RING_R, min(WIDTH - FIRE_RING_R, p["x"] + math.cos(aim) * d))
-                y = max(TOP + FIRE_RING_R, min(BOTTOM - FIRE_RING_R, p["y"] + math.sin(aim) * d))
+                x = max(FIRE_RING_R, min(F().width - FIRE_RING_R, p["x"] + math.cos(aim) * d))
+                y = max(TOP + FIRE_RING_R, min(F().bottom - FIRE_RING_R, p["y"] + math.sin(aim) * d))
                 n = 28
                 for i in range(n):                 # пунктирный круг, бегущий по кругу
                     if i % 2:
@@ -791,16 +787,16 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
         return all((now - t0) / 1000 >= SPIRIT_TIME for t0 in seen.values())
 
     def draw(self):
-        geo = field.geometry(self.snap.get("mode"))
-        if geo:                                        # 2×2: поле больше окна — рисуем целиком и уменьшаем
+        fld = field.for_mode(self.snap.get("mode"))
+        if self.snap.get("mode") == "2v2":             # 2×2: поле больше окна — рисуем целиком и уменьшаем
             real = self.screen
-            fw, fh = (round(v) for v in field.size(geo))
+            fw, fh = (round(v) for v in fld.size())
             big = getattr(self, "_big_field", None)
             if big is None or big.get_size() != (fw, TOP + fh):
                 big = self._big_field = pygame.Surface((fw, TOP + fh))
             self.screen = big
             try:
-                with field.use(geo):
+                with field.use(fld):
                     self.draw_play_field()
             finally:
                 self.screen = real
@@ -841,11 +837,11 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
             img = self.font.render(text, True, color)
             img.set_alpha(int(255 * min(1, t / 0.5)))
             rect = img.get_rect(center=(int(x), int(y)))
-            rect.clamp_ip(pygame.Rect(0, TOP, WIDTH, BOTTOM - TOP))
+            rect.clamp_ip(pygame.Rect(0, TOP, F().width, F().bottom - TOP))
             s.blit(img, rect)
         dx, dy = self.shake_offset()
         if dx or dy:                                   # большое заклинание: поле дрожит (панель сверху — нет)
-            area = pygame.Rect(0, TOP, WIDTH, BOTTOM - TOP)
+            area = pygame.Rect(0, TOP, F().width, F().bottom - TOP)
             shaken = s.subsurface(area).copy()
             s.fill((0, 0, 0), area)
             s.blit(shaken, (dx, TOP + dy))
