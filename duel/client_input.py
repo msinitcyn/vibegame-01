@@ -284,8 +284,8 @@ class InputMixin:
             return {**up, **sides, **ok, **back}
         if self.state in ("join", "replays"):
             return {**up, **ok, **back}
-        if self.state == "lobby":                  # △ — ищу соперника, Share — разминка
-            return {**up, **ok, **back, B.CONTROLLER_BUTTON_Y: B.KSCAN_F, B.CONTROLLER_BUTTON_BACK: B.KSCAN_T}
+        if self.state == "lobby":                  # △ — ищу соперника
+            return {**up, **ok, **back, B.CONTROLLER_BUTTON_Y: B.KSCAN_F}
         if self.state == "pick":
             return None                            # у каждого геймпада — своя строка выбора (on_pad)
         if self.watching:                          # зритель: только выход

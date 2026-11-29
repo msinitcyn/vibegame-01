@@ -430,12 +430,13 @@ class NetScreensMixin:
         by = HEIGHT - 110
         buttons = [(tr("lobby.unseek") if self.seeking else tr("lobby.seek"), self.toggle_seek,
                     AMMO_COLOR if self.seeking else None),
-                   (tr("lobby.bot"), lambda: self.lobby_conn.send({"type": "bot_game"}), None),
-                   (tr("lobby.warm"), self.start_warmup, None)]
+                   (tr("lobby.bot"), lambda: self.lobby_conn.send({"type": "bot_game"}), None)]
         if self.server_can("team"):                     # 2×2: открыть партию на четверых
             buttons.insert(2, (tr("lobby.team"), lambda: self.lobby_conn.send({"type": "team_game"}), None))
         if self.server_can("recent"):                   # «Последние игры» сервера — у новых серверов
             buttons.append((tr("lobby.recent"), self.open_recent, None))
+        if getattr(self, "account_admin", False):       # админ: загрузка сетей ботов
+            buttons.append((tr("menu.admin"), self.open_admin, None))
         bw, gap = {5: (178, 8), 4: (200, 20)}.get(len(buttons), (220, 10))
         x0 = WIDTH // 2 - (len(buttons) - 1) * (bw + gap) // 2
         for k, (label, action, color) in enumerate(buttons):

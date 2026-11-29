@@ -463,8 +463,6 @@ class LobbyMixin:
             self.toggle_seek()
         elif sc == K.KSCAN_B:
             self.lobby_conn.send({"type": "bot_game"})
-        elif sc == K.KSCAN_T:
-            self.start_warmup()
         elif sc == K.KSCAN_G:
             self.open_recent()
 

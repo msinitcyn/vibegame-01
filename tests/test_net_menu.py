@@ -181,6 +181,19 @@ def test_bot_level_changes_in_online_room(game):
     assert srv.room.started and srv.room.bot_level == "hard"
 
 
+def test_admin_button_in_lobby_opens_admin(game):
+    own_server_lobby(game)
+    game.account_admin = True
+    game.draw_lobby_screen()
+    buttons = [h for h in game.hits if h[0].h == 40 and h[0].w == 178]   # Ищу, Бот, 2×2, Последние, Админ
+    assert len(buttons) == 5
+    game.on_mouse_move(buttons[-1][0].center)
+    game.on_mouse_button(1, buttons[-1][0].center)
+    assert game.state == "admin"
+    game.on_key(pygame.KSCAN_ESCAPE)              # из админки — назад в лобби
+    assert game.state == "lobby"
+
+
 def test_watch_game_and_back_to_lobby(game):
     srv = own_server_lobby(game)
     papa, masha = Bob(srv.port, "Папа"), Bob(srv.port, "Маша")
@@ -248,7 +261,7 @@ def test_warmup_interrupted_by_challenge(game):
     srv = own_server_lobby(game)
     masha = Bob(srv.port, "Маша")
     frames(game, lambda: len(game.lobby_players) == 2, keep=(masha,))
-    game.on_key(pygame.KSCAN_T)                   # разминка
+    game.start_warmup()                           # разминка (прямой вызов: пункта в лобби больше нет)
     assert game.warmup and game.state == "play"
     game.on_key(pygame.KSCAN_SPACE)
     frames(game, lambda: game.match.bullets, keep=(masha,))
@@ -261,7 +274,7 @@ def test_warmup_interrupted_by_challenge(game):
 
 def test_warmup_esc_and_win_again(game):
     own_server_lobby(game)
-    game.on_key(pygame.KSCAN_T)
+    game.start_warmup()
     assert game.warmup
     game.match.red.hp = 0
     from duel.config import DEATH_TIME
@@ -279,7 +292,7 @@ def test_warmup_esc_and_win_again(game):
 def test_mouse_buttons_in_warmup(game):
     game.settings["aim_mode"] = "move"
     own_server_lobby(game)
-    game.on_key(pygame.KSCAN_T)
+    game.start_warmup()
     game.countdown = 0
     game.on_mouse_button(1)                       # левая — выстрел
     frames(game, lambda: any(b.owner is game.match.blue for b in game.match.bullets))
@@ -288,6 +301,12 @@ def test_mouse_buttons_in_warmup(game):
 
 
 # ------------------------------------------------------------------ серверы: свой, найденные, адрес
+
+def test_warmup_hotkey_removed_from_online_lobby(game):
+    own_server_lobby(game)
+    game.on_key(pygame.KSCAN_T)
+    assert game.state == "lobby" and not game.warmup
+
 
 def test_esc_steps_back_and_own_server_keeps_running(game):
     srv = own_server_lobby(game)

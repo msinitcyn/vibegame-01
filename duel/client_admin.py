@@ -21,7 +21,7 @@ class AdminMixin:
         if not self.account_admin or not self.connected() or not self.lobby_conn:
             self.notify(t("admin.only_admin"))
             return
-        self.admin_back = "menu"
+        self.admin_back = "lobby" if self.state == "lobby" else "menu"
         self.admin_index, self.admin_uploading, self.admin_notice = 0, None, None
         self.admin_build()
         self.state = "admin"
