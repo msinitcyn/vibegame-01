@@ -361,6 +361,10 @@ class LobbyMixin:
                 self.lobby_games = [g for g in msg.get("games") or [] if isinstance(g, dict)]
                 self.lobby_you = msg.get("you")
                 self.lobby_server = msg.get("server") or self.lobby_server
+                self.lobby_bots = [b for b in msg.get("bots") or [] if isinstance(b, dict)]
+                self.lobby_levels = [x for x in msg.get("levels") or [] if isinstance(x, str)] or \
+                    ["easy", "normal", "hard"]
+                self.account_admin = bool(msg.get("admin"))
                 me = next((p for p in self.lobby_players if p.get("id") == self.lobby_you), {})
                 self.seeking = me.get("status") == "seeking"
             elif kind == "challenged":
@@ -398,6 +402,8 @@ class LobbyMixin:
                 self.on_auth(msg)
             elif kind in ("recent", "recent_part"):
                 self.recent_message(msg)
+            elif kind in ("bots", "bot_uploaded", "bot_deleted", "bot_error"):
+                self.admin_message(msg)
             elif kind == "bye":
                 self.leave_net(t("net.host_left"), voluntary=False)
                 return
@@ -535,8 +541,10 @@ class LobbyMixin:
         сохранённый ключ устарел — «Как войти?»; иначе — причина на экране аккаунта."""
         if msg.get("ok"):
             if msg.get("user") is None:        # вышли из аккаунта
+                self.account_admin = False
                 return
             self.account_user = msg.get("user")
+            self.account_admin = bool(msg.get("admin"))
             self.save_account(self.account_user, msg.get("token"))
             if self.state in ("account", "entering", "entry"):
                 self.enter_lobby()
@@ -544,6 +552,7 @@ class LobbyMixin:
         if msg.get("why") == "expired":
             self.save_account(None, None)
             self.account_user = None
+            self.account_admin = False
             if self.state == "entering":
                 self.open_entry()
             return
@@ -555,6 +564,7 @@ class LobbyMixin:
             self.lobby_conn.send({"type": "logout", "token": self.saved_account().get("token")})
             self.save_account(None, None)
             self.account_user = None
+            self.account_admin = False
         else:
             accounts = dict(self.settings.get("accounts") or {})
             accounts.pop(self.lobby_id, None)          # больше не «всегда гостем»

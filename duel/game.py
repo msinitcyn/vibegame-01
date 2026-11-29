@@ -25,6 +25,7 @@ from . import logs
 from .logs import log
 from .commands import Command
 from .client_addons import AddonsMixin
+from .client_admin import AdminMixin
 from .client_recent import RecentMixin
 from .client_seats import SeatsMixin
 from .client_away import AwayMixin
@@ -73,7 +74,7 @@ def collect_garbage():
 
 
 class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, ChatMixin, AddonsMixin, RecentMixin,
-           SeatsMixin, AwayMixin):
+           AdminMixin, SeatsMixin, AwayMixin):
     """Приложение поверх матча: хотсит — оба игрока за одним компьютером."""
 
     def __init__(self, windowed=False, net=None, pad=0, replay=None, movie=None, intro=False, test_2v2=False):
@@ -148,9 +149,13 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
         self.lobby_id = None          # номер сервера (для запомненного входа)
         self.server_db = None         # база аккаунтов своего сервера (None — рядом с настройками)
         self.account_user = None      # вошли в аккаунт на этом сервере — имя, иначе гость
+        self.account_admin = False    # аккаунт papanja — видно админ-меню
+        self.lobby_bots, self.lobby_levels = [], ["easy", "normal", "hard"]   # сети и уровни ботов сервера
         self.acc_name, self.acc_password, self.acc_row, self.acc_error = "", "", 0, None
         self.acc_register = False
         self.entry_name, self.entry_row = "", 1
+        self.admin_list, self.admin_index = [], 0       # экран «Боты сервера»
+        self.admin_uploading, self.admin_notice = None, None
         self.menu_index = 0
         self.toast = None             # уведомление с сервера поверх меню (client_away.py)
         pygame.display.flip = self.show_frame     # кадр меню — с уведомлением, если подключён к серверу
@@ -176,6 +181,8 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
         self.net_waiting = False      # сервер ждёт второго игрока
         self.net_spectators = 0       # сколько зрителей у сетевой игры
         self.net_seats = {}           # места из сообщений сервера: кто сидит, имя, готовность
+        self.net_bot_level = "normal" # выбранный бот комнаты
+        self.net_bot_levels = ["easy", "normal", "hard"]
         self.net_phase = "lobby"      # lobby / play / over
         self.net_paused = False       # кто-то потерял связь — партия на паузе
         self.net_hold = None          # кто поставил общую паузу (сетевая игра)
@@ -647,6 +654,9 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
             self.draw_addons()
         elif self.state == "addon":
             self.draw_addon()
+        elif self.state == "admin":
+            self.lobby_frame()            # список ботов и итог загрузки приходят по лобби
+            self.draw_admin()
         elif self.state in ("keys", "settings"):
             if self.settings_back == "play" and self.warmup:
                 self.background_play(dt)      # настройки с паузы разминки: лобби слушаем дальше

@@ -114,7 +114,7 @@ def test_web_menu_labels(game, monkeypatch):
     game.hits = []
     game.draw_menu()
     assert game.menu_label(game.menu.index("net")) == "Play online"
-    assert len(game.hits) == desktop - 5                  # без своей игры (3 пункта), «Выход» и «проверить обновления»
+    assert len(game.hits) == desktop - 4                  # без своей игры (2 пункта), «Выход» и «проверить обновления»
     monkeypatch.setattr(client_menus, "WEB", False)
     game.sync_menu()
 

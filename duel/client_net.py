@@ -135,6 +135,9 @@ class NetClientMixin:
         self.net_seats = msg.get("seats") or {}
         self.net_spectators = int(msg.get("spectators") or 0)
         self.net_mode = "2v2" if msg.get("mode") == "2v2" else "1v1"
+        self.net_bot_level = msg.get("bot_level") if isinstance(msg.get("bot_level"), str) else "normal"
+        levels = [x for x in msg.get("bots") or [] if isinstance(x, str)]
+        self.net_bot_levels = levels or ["easy", "normal", "hard"]
         caps = msg.get("captains")
         self.net_captains = caps if isinstance(caps, dict) else {}
         left = msg.get("countdown") or 0
@@ -324,6 +327,7 @@ class NetClientMixin:
         self.net, self.me = conn, seat["you"]
         self.net_addr, self.net_token, self.net_room = address, seat.get("token"), seat.get("room")
         self.net_seats, self.net_phase, self.net_paused = {}, "lobby", False
+        self.net_bot_level, self.net_bot_levels = "normal", ["easy", "normal", "hard"]
         self.net_hold, self.net_menus, self.net_pauses, self.net_can_hold = None, {}, {}, {}
         self.menu_sent = False
         self.chat_reset()

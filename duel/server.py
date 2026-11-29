@@ -16,6 +16,7 @@ import argparse
 import base64
 import gc
 import json
+import os
 import re
 import select
 import socket
@@ -25,7 +26,8 @@ import traceback
 from pathlib import Path
 
 from . import discovery
-from .accounts import AuthError, Accounts, default_path
+from .accounts import ADMIN_NAME, AuthError, Accounts, default_path, is_admin
+from .brain import LEVELS
 from .net import FEATURES, PORT, PROTO, Conn, version_tuple
 from .room import Room, clean_name
 from .status import Health, serve as serve_status
@@ -51,6 +53,10 @@ CRASH_MAX = 20_000                # и длина каждого
 CRASH_FILES_MAX = 500             # файлов отчётов в папке — больше не пишем (только строка в лог)
 MAX_REGS = 3                      # новых аккаунтов с одного адреса …
 REG_WINDOW = 3600.0               # … за столько секунд
+MAX_BOTS = 32                     # загруженных сетей на сервере
+BOT_MAX = 4 * 1024 * 1024         # сама сеть — не больше, байт
+BOT_CHUNK = 48 * 1024             # кусок base64 в сообщении (лимит строки — 64 КБ)
+BOT_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,31}$")
 # для сервера в интернете (python -m duel.server): лимиты включены; у сервера в игре и в тестах — нет
 MAX_PER_IP = 6                    # соединений с одного адреса (семья из одного дома — один адрес)
 MSG_BURST, MSG_RATE = 240, 150    # сообщений от соединения: запас и в секунду (игра шлёт ~65/с)
@@ -67,7 +73,8 @@ def open_fd(sock):
 class Server:
     def __init__(self, port=PORT, bot=False, host="0.0.0.0", proto=PROTO, log=print,
                  discovery_port=discovery.DISCOVERY_PORT, clock=time.monotonic, name=None, db=":memory:",
-                 dump_dir=None, records=None, ws_port=None, max_per_ip=None, msg_rate=None):
+                 dump_dir=None, records=None, ws_port=None, max_per_ip=None, msg_rate=None,
+                 bots_dir=None, admin_password=None):
         from .logs import version
         self.version = version()      # версия игры сервера — клиентам в hello и в ответ на поиск
         self.health = Health(self.version)    # для страницы состояния (--status-port, duel/status.py)
@@ -89,6 +96,18 @@ class Server:
         self.name = clean_name(name) or socket.gethostname()[:16]
         self.accounts = Accounts(db)  # аккаунты этого сервера (файл SQLite; тесты — в памяти)
         self.id = self.accounts.server_id
+        self.bots_dir = Path(bots_dir) if bots_dir else (Path(dump_dir) / "bots" if dump_dir else None)
+        if self.bots_dir is not None:
+            self.bots_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            created = self.accounts.ensure_admin(
+                admin_password or os.environ.get("SPELLGUNNERS_ADMIN_PASSWORD"))
+        except AuthError:
+            self.log("пароль админа короче 4 символов — генерирую случайный")
+            created = self.accounts.ensure_admin(None)
+        if created:
+            self.log(f"админ «{ADMIN_NAME}» создан; пароль: {created} (задаётся при первом запуске "
+                     f"--admin-password/SPELLGUNNERS_ADMIN_PASSWORD; сменить — users reset {ADMIN_NAME})")
         self.fails = {}               # адрес -> [моменты неудачных входов]
         self.finder_sock = None       # отвечает на поиск игр в сети (None — поиск выключен)
         if discovery_port is not None:
@@ -127,6 +146,160 @@ class Server:
 
     def rooms_info(self):
         return [r.info() for r in sorted(self.rooms.values(), key=lambda r: r.id)]
+
+    # ------------------------------------------------------------------ боты сервера
+
+    def is_admin_conn(self, conn):
+        return bool(getattr(conn, "user", None)) and is_admin(conn.user)
+
+    def bots_info(self):
+        """Загруженные сети: [{name, size}]. Без папки (тесты, сервер в памяти) — пусто."""
+        if self.bots_dir is None:
+            return []
+        out = []
+        try:
+            files = sorted(self.bots_dir.glob("*.json"))
+        except OSError:
+            return out
+        for p in files:
+            if len(out) >= MAX_BOTS:
+                break
+            if not BOT_NAME.fullmatch(p.stem) or p.stem in LEVELS:
+                continue
+            try:
+                out.append({"name": p.stem, "size": p.stat().st_size})
+            except OSError:
+                continue
+        return out
+
+    def bot_levels(self):
+        return list(LEVELS) + [f"ai:{b['name']}" for b in self.bots_info()]
+
+    def normalize_bot_level(self, level):
+        if level in LEVELS:
+            return level
+        if isinstance(level, str) and level.startswith("ai:") \
+                and level[3:] in {b["name"] for b in self.bots_info()}:
+            return level
+        return "normal"
+
+    def send_bots(self, conn):
+        conn.send({"type": "bots", "list": self.bots_info(), "levels": self.bot_levels()})
+
+    def broadcast_bots(self):
+        msg = {"type": "bots", "list": self.bots_info(), "levels": self.bot_levels()}
+        for conn in self.lobby:
+            if getattr(conn, "member", None) is not None and not conn.closed:
+                conn.send(msg)
+
+    def bot_error(self, conn, why, name=""):
+        conn.bot_upload = None
+        conn.send({"type": "bot_error", "error": why, "name": name})
+        self.log(f"админ: загрузка бота не удалась ({why})")
+
+    def validate_bot(self, raw):
+        """Проверить JSON сети до записи: формат, наблюдение и рабочие слои."""
+        from .ai_env import GOALS, obs_size
+        from .ai_policy import Policy
+        if len(raw) > BOT_MAX:
+            raise ValueError("size")
+        data = json.loads(raw.decode("utf-8"))
+        if not isinstance(data, dict) or data.get("format") != 1:
+            raise ValueError("format")
+        if data.get("obs") != obs_size():
+            raise ValueError("obs")
+        goals = data.get("goals")
+        if goals is not None and (not isinstance(goals, list) or len(goals) != len(GOALS)):
+            raise ValueError("goals")
+        policy = Policy(data)
+        policy.logits([0.0] * policy.obs_size)       # заодно проверяет размеры слоёв
+        return data
+
+    def store_bot(self, conn, name, raw):
+        if self.bots_dir is None:
+            self.bot_error(conn, "storage", name)
+            return
+        try:
+            self.validate_bot(raw)
+        except (ValueError, KeyError, TypeError, IndexError, UnicodeDecodeError) as e:
+            self.bot_error(conn, "format", name)
+            self.log(f"админ: сеть «{name}» не принята — {e}")
+            return
+        path = self.bots_dir / f"{name}.json"
+        if not path.exists() and len(self.bots_info()) >= MAX_BOTS:
+            self.bot_error(conn, "limit", name)
+            return
+        tmp = path.with_suffix(".json.tmp")
+        try:
+            tmp.write_bytes(raw)
+            tmp.replace(path)
+        except OSError as e:
+            self.bot_error(conn, "storage", name)
+            self.log(f"админ: не записал сеть «{name}» — {e}")
+            return
+        conn.send({"type": "bot_uploaded", "name": name})
+        self.broadcast_bots()
+        self.log(f"админ загрузил сеть «{name}» ({len(raw)} байт)")
+
+    def bot_upload(self, conn, msg):
+        """Куски base64 от админа; собираем на соединении и пишем только целиком."""
+        if not self.is_admin_conn(conn):
+            self.bot_error(conn, "admin", str(msg.get("name") or ""))
+            return
+        name = msg.get("name")
+        if not isinstance(name, str) or not BOT_NAME.fullmatch(name) or name in LEVELS:
+            self.bot_error(conn, "name", str(name or ""))
+            return
+        i, n, data = msg.get("i"), msg.get("n"), msg.get("data")
+        if not isinstance(i, int) or isinstance(i, bool) or not isinstance(n, int) or isinstance(n, bool) \
+                or not 1 <= n <= 128 or not 0 <= i < n:
+            self.bot_error(conn, "data", name)
+            return
+        if not isinstance(data, str) or not data or len(data) > BOT_CHUNK:
+            self.bot_error(conn, "data", name)
+            return
+        up = getattr(conn, "bot_upload", None)
+        if not up or up["name"] != name or up["n"] != n:
+            up = conn.bot_upload = {"name": name, "n": n, "parts": {}, "size": 0}
+        if i in up["parts"]:
+            self.bot_error(conn, "data", name)
+            return
+        up["parts"][i] = data
+        up["size"] += len(data)
+        if up["size"] > BOT_MAX * 4 // 3 + 4096:
+            self.bot_error(conn, "size", name)
+            return
+        if len(up["parts"]) < n:
+            return
+        conn.bot_upload = None
+        try:
+            raw = base64.b64decode("".join(up["parts"][j] for j in range(n)), validate=True)
+        except (ValueError, TypeError):
+            self.bot_error(conn, "data", name)
+            return
+        self.store_bot(conn, name, raw)
+
+    def bot_delete(self, conn, msg):
+        if not self.is_admin_conn(conn):
+            self.bot_error(conn, "admin", str(msg.get("name") or ""))
+            return
+        name = msg.get("name")
+        if not isinstance(name, str) or not BOT_NAME.fullmatch(name) or self.bots_dir is None:
+            self.bot_error(conn, "name", str(name or ""))
+            return
+        path = self.bots_dir / f"{name}.json"
+        try:
+            path.unlink()
+        except FileNotFoundError:
+            self.bot_error(conn, "missing", name)
+            return
+        except OSError as e:
+            self.bot_error(conn, "storage", name)
+            self.log(f"админ: не удалил сеть «{name}» — {e}")
+            return
+        conn.send({"type": "bot_deleted", "name": name})
+        self.broadcast_bots()
+        self.log(f"админ удалил сеть «{name}»")
 
     def send_rooms(self, conns=None):
         msg = {"type": "rooms", "server": self.name, "rooms": self.rooms_info()}
@@ -172,7 +345,9 @@ class Server:
                     "status": self.status(c), "account": bool(c.user)} for c in self.member_conns()]
         games = [r.game_info() for r in sorted(self.rooms.values(), key=lambda r: r.id) if r.conns]
         return {"type": "lobby", "server": self.name, "you": getattr(conn, "member", None),
-                "players": players, "games": games}
+                "players": players, "games": games,
+                "bots": self.bots_info(), "levels": self.bot_levels(),
+                "admin": self.is_admin_conn(conn)}
 
     def lobby_chat(self, conn, text, now):
         """Сообщение в чат лобби: только печатные знаки, не длиннее CHAT_MAX, не чаще CHAT_GAP — всем в лобби."""
@@ -283,8 +458,8 @@ class Server:
         self.log(f"«{self.member_name(conn)}» открыл партию 2×2 (комната {room.id})")
         self.push_lobby()
 
-    def bot_game(self, conn, now):
-        room = self.create_room(self.member_name(conn))
+    def bot_game(self, conn, now, level=None):
+        room = self.create_room(self.member_name(conn), bot_level=self.normalize_bot_level(level))
         if room is None:
             conn.send({"type": "full", "why": "rooms"})
             return
@@ -354,11 +529,13 @@ class Server:
             self.lobby.remove(conn)
         conn.in_room = True
 
-    def create_room(self, name="", mode="1v1"):
+    def create_room(self, name="", mode="1v1", bot_level="normal"):
         if len(self.rooms) >= MAX_ROOMS:
             return None
         room = Room(self.next_room, name=name, bot=self.bot, clock=self.clock, log=self.log,
-                    record=self.record_match if self.records else None, replays=self.dump_dir, mode=mode)
+                    record=self.record_match if self.records else None, replays=self.dump_dir, mode=mode,
+                    bot_level=self.normalize_bot_level(bot_level), bot_levels=self.bot_levels(),
+                    bots_dir=self.bots_dir)
         self.rooms[room.id] = room
         self.next_room += 1
         self.log(f"комната {room.id} создана")
@@ -482,6 +659,18 @@ class Server:
             elif kind == "recent_get" and getattr(conn, "member", None) is not None:
                 where = where or "lobby"
                 self.send_recent_game(conn, msg.get("id"))
+            elif kind == "admin_bots" and getattr(conn, "member", None) is not None:
+                where = where or "lobby"
+                if self.is_admin_conn(conn):
+                    self.send_bots(conn)
+                else:
+                    self.bot_error(conn, "admin")
+            elif kind == "bot_upload":
+                where = where or "lobby"
+                self.bot_upload(conn, msg)
+            elif kind == "bot_delete":
+                where = where or "lobby"
+                self.bot_delete(conn, msg)
             elif kind == "lobby_chat" and getattr(conn, "member", None) is not None:
                 where = where or "lobby"
                 if conn in self.lobby:
@@ -513,7 +702,7 @@ class Server:
             elif kind == "bot_game" and getattr(conn, "member", None) is not None:
                 where = where or "lobby"
                 if conn in self.lobby:
-                    self.bot_game(conn, now)
+                    self.bot_game(conn, now, msg.get("level"))
                     return "room"
             elif kind == "wait":              # «Как войти?»: человек выбирает — не закрывать по JOIN_WAIT
                 where = where or "lobby"
@@ -576,7 +765,7 @@ class Server:
             if isinstance(msg.get("token"), str):
                 self.accounts.logout(msg["token"])
             conn.user = None
-            conn.send({"type": "auth", "ok": True, "user": None})
+            conn.send({"type": "auth", "ok": True, "user": None, "admin": False})
             return
         ip = conn.addr[0]
         now = self.clock()
@@ -612,7 +801,7 @@ class Server:
         conn.user = user
         if kind == "register":
             self.regs.setdefault(ip, []).append(now)
-        conn.send({"type": "auth", "ok": True, "user": user, "token": token})
+        conn.send({"type": "auth", "ok": True, "user": user, "token": token, "admin": is_admin(user)})
         self.log(f"{ip}: вошёл «{user}»" + (" (новый аккаунт)" if kind == "register" else ""))
 
     def answer_finders(self):
@@ -846,7 +1035,8 @@ def users_command(argv):
             rows = acc.users()
             for name, created, banned, sessions in rows:
                 when = time.strftime("%Y-%m-%d", time.localtime(created))
-                print(f"{name:16}  с {when}  входов: {sessions}" + ("  ЗАБЛОКИРОВАН" if banned else ""))
+                print(f"{name:16}  с {when}  входов: {sessions}" +
+                      ("  ЗАБЛОКИРОВАН" if banned else "") + ("  АДМИН" if is_admin(name) else ""))
             print(f"всего: {len(rows)}")
             return 0
         if not args.name:
@@ -887,6 +1077,11 @@ def main(argv=None):
     ap.add_argument("--ws-port", type=int, default=WS_PORT,
                     help=f"порт WebSocket (браузер, wss через прокси); 0 — не слушать (по умолчанию {WS_PORT})")
     ap.add_argument("--logs", default=None, help="папка логов (по умолчанию — logs рядом с настройками)")
+    ap.add_argument("--bots", default=None,
+                    help="папка загруженных сетей ботов (по умолчанию — <logs>/bots)")
+    ap.add_argument("--admin-password", default=None,
+                    help=f"пароль админа «{ADMIN_NAME}» при первом запуске (иначе SPELLGUNNERS_ADMIN_PASSWORD "
+                         f"или случайный)")
     ap.add_argument("--status-port", type=int, default=0,
                     help="страница состояния по HTTP на этом порту (/ — сводка JSON, /health — жив ли); 0 — нет")
     ap.add_argument("--status-host", default="127.0.0.1",
@@ -900,7 +1095,9 @@ def main(argv=None):
                      discovery_port=None if args.no_discovery else discovery.DISCOVERY_PORT, name=args.name, db=args.db, dump_dir=folder,
                      records=folder / "matches.jsonl", ws_port=args.ws_port or None,
                      max_per_ip=args.max_per_ip or None,
-                     msg_rate=(MSG_BURST, args.msg_rate) if args.msg_rate else None)
+                     msg_rate=(MSG_BURST, args.msg_rate) if args.msg_rate else None,
+                     bots_dir=Path(args.bots) if args.bots else folder / "bots",
+                     admin_password=args.admin_password)
     except OSError as e:
         raise SystemExit(f"не удалось запустить сервер на порту {args.port}: {e.strerror or e}.\n"
                          f"Порт занят — уже работает другой сервер или игра со своим сервером; "

@@ -235,6 +235,10 @@ class NetScreensMixin:
         if click and self._net_pick_interactive(pid):
             self.choose_hero(hero)
 
+    @staticmethod
+    def _bot_level_name(level):
+        return tr("bot_level.ai", name=level[3:]) if str(level).startswith("ai:") else tr("bot_level." + str(level))
+
     def _net_seat_row(self, team, x, w):
         """Слоты команды над её половиной: лидер/второй, боты и свободные места."""
         s = self.screen
@@ -256,7 +260,8 @@ class NetScreensMixin:
                 if pid == self.me:
                     label += "   (" + tr("net.you") + ")"
             elif who == "bot":
-                label = tr("name.bot")
+                level = seat.get("level") or getattr(self, "net_bot_level", "normal")
+                label = tr("seats.bot_level", level=self._bot_level_name(level))
             else:
                 label = tr("net.free_seat")
             img = self.small.render(label, True, WHITE if who else GREY)
@@ -265,7 +270,13 @@ class NetScreensMixin:
             s.blit(img, img.get_rect(midleft=(box.x + 9, box.centery)))
             if self.watching:
                 continue
-            if who in (None, "bot"):
+            if who == "bot" and getattr(self, "net_mode", "1v1") != "2v2":
+                # 1×1: щелчок по боту — следующий уровень/загруженная сеть
+                levels = getattr(self, "net_bot_levels", []) or ["easy", "normal", "hard"]
+                cur = seat.get("level") or getattr(self, "net_bot_level", "normal")
+                nxt = levels[(levels.index(cur) + 1) % len(levels)] if cur in levels else levels[0]
+                self.hit(box, lambda nxt=nxt: self.net_send({"type": "bot_level", "level": nxt}))
+            elif who in (None, "bot"):
                 # пустой слот — сесть (на бота — заменить его собой)
                 self.hit(box, lambda pid=pid: self.net_send({"type": "switch", "seat": pid}))
                 if getattr(self, "net_mode", "1v1") == "2v2":

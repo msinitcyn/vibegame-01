@@ -195,7 +195,8 @@ def test_lobby_waits_for_both_ready(server):
         server.step()
     assert server.room.phase == "lobby" and server.room.match.match_time == 0
     seats = a.last()["seats"]
-    assert seats["blue"] == {"who": "human", "name": "Папа", "ready": False, "away_left": 0, "hero": "frost"}
+    assert seats["blue"] == {"who": "human", "name": "Папа", "ready": False, "away_left": 0, "hero": "frost",
+                             "level": None}
     assert a.last()["waiting"] is True
     a.ready()
     wait(server, lambda: a.last()["seats"]["blue"]["ready"], clients=(a, b))

@@ -55,11 +55,11 @@ def test_all_screens_draw_in_every_language(game, lang, lang_restore):
 
 def test_settings_menu_changes_and_saves_language(game, lang_restore):
     game.state = "menu"
-    game.on_key(pygame.KSCAN_6)                 # «Настройки»
+    game.on_key(pygame.KSCAN_5)                 # «Настройки»
     assert game.state == "settings"
     game.on_key(pygame.KSCAN_D)                 # язык → следующий (пока он один — английский)
     assert i18n.get_lang() == "en"
-    assert i18n.t("name.blue") == "Blue" and game.menu_label(0) == "Two players"
+    assert i18n.t("name.blue") == "Blue" and game.menu_label(0) == "1 vs 1"
     assert json.loads(settings.path().read_text())["lang"] == "en"
     i18n.set_lang("ru")                         # отложенные языки не включаются
     assert i18n.get_lang() == "en"

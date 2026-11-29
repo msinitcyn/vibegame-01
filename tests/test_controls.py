@@ -83,8 +83,8 @@ def test_menu_keys(game):
     game.pads.pads = []                         # обе раскладки — у сторон (правая целится по движению)
     game.state = "menu"
     game.menu_index = 0
-    # режимов против компьютера в хотсите нет; сетевая игра — пункты 2 и 3
-    assert game.menu == ["play", "team", "net", "test", "help", "settings"]
+    # локального теста с ботом в меню больше нет; сетевая игра — пункт 3
+    assert game.menu[:5] == ["play", "team", "net", "help", "settings"]
     game.on_key(pygame.KSCAN_RETURN)
     assert game.state == "pick"                 # сначала выбор героев
     game.on_key(pygame.KSCAN_SPACE)
@@ -100,7 +100,7 @@ def test_menu_keys(game):
     assert game.state == "menu"
     game.on_key(pygame.KSCAN_ESCAPE)
     assert game.state == "menu" and game.menu_message   # Esc в меню игру не закрывает — подсказка
-    game.on_key(pygame.KSCAN_5)
+    game.on_key(pygame.KSCAN_4)
     assert game.state == "help"
     game.on_key(pygame.KSCAN_ESCAPE)
     assert game.state == "menu"
@@ -108,7 +108,7 @@ def test_menu_keys(game):
     assert game.state == "join"                 # «Играть по сети» — экран серверов
     game.on_key(pygame.KSCAN_ESCAPE)
     assert game.state == "menu"
-    game.on_key(pygame.KSCAN_4)
+    game.on_key(pygame.KSCAN_1)
     assert game.state == "pick"
     game.on_key(pygame.KSCAN_SPACE)
     game.on_key(pygame.KSCAN_RETURN)
@@ -166,10 +166,8 @@ def test_pad_menu_navigation(game):
     with_pads(game)
     game.state = "menu"
     game.menu_index = 0
-    for _ in range(3):
-        game.on_pad(101, pygame.CONTROLLER_BUTTON_DPAD_DOWN)
     game.on_pad(101, pygame.CONTROLLER_BUTTON_A)
-    assert game.state == "pick"                                     # четвёртый пункт — тестовый режим
+    assert game.state == "pick"                                     # первый пункт — 1 vs 1
     game.on_pad(100, pygame.CONTROLLER_BUTTON_A)
     game.on_pad(101, pygame.CONTROLLER_BUTTON_A)
     assert game.state == "play" and game.match.blue.hp == MAX_HP
@@ -182,7 +180,7 @@ def test_pad_menu_navigation(game):
 
 def test_help_pages(game):
     game.state = "menu"
-    game.on_key(pygame.KSCAN_5)
+    game.on_key(pygame.KSCAN_4)
     from duel.config import HELP_PAGES
     assert game.state == "help" and game.help_page == 0
     game.on_key(pygame.KSCAN_D)

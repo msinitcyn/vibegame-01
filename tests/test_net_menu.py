@@ -167,6 +167,20 @@ def test_bot_game_from_lobby(game):
     assert srv.room.started
 
 
+def test_bot_level_changes_in_online_room(game):
+    srv = own_server_lobby(game)
+    game.on_key(pygame.KSCAN_B)
+    frames(game, lambda: game.state == "play" and game.net and game.net_seats)
+    assert game.net_seats["red"]["who"] == "bot" and game.net_seats["red"]["level"] == "normal"
+    assert "easy" in game.net_bot_levels and "hard" in game.net_bot_levels
+    game.net_send({"type": "bot_level", "level": "hard"})
+    frames(game, lambda: game.net_bot_level == "hard")
+    assert srv.room.bot_level == "hard"
+    game.on_key(pygame.KSCAN_RETURN)
+    frames(game, lambda: not game.net_waiting)
+    assert srv.room.started and srv.room.bot_level == "hard"
+
+
 def test_watch_game_and_back_to_lobby(game):
     srv = own_server_lobby(game)
     papa, masha = Bob(srv.port, "Папа"), Bob(srv.port, "Маша")
@@ -642,7 +656,7 @@ def test_menu_while_connected_toast_challenge_and_back(game):
     masha = Bob(srv.port, "Маша")
     frames(game, lambda: len(game.lobby_players) == 2, keep=(masha,))
     game.on_key(pygame.KSCAN_ESCAPE)                       # в меню
-    assert game.state == "menu" and game.lobby_conn and game.menu[0] == "back" and game.menu[-1] == "disconnect"
+    assert game.state == "menu" and game.lobby_conn and game.menu[0] == "back" and "disconnect" in game.menu
     game.menu_index = game.menu.index("settings")
     game.menu_select()
     assert game.state == "settings" and game.lobby_conn     # настройки — без отключения

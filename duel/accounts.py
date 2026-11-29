@@ -18,6 +18,7 @@ from pathlib import Path
 
 NAME_MIN, NAME_MAX = 2, 16
 PASSWORD_MIN = 4
+ADMIN_NAME = "papanja"                 # захардкоженный ник админа сервера
 SCRYPT = {"n": 2 ** 14, "r": 8, "p": 1, "dklen": 32}
 
 
@@ -35,6 +36,11 @@ def clean(name):
 
 def name_key(name):
     return clean(name).casefold()
+
+
+def is_admin(name):
+    """Админ — только аккаунт с ником papanja; гость с тем же именем админом не становится."""
+    return name_key(name) == name_key(ADMIN_NAME)
 
 
 def hash_password(password, salt):
@@ -129,6 +135,16 @@ class Accounts:
     def taken(self, name):
         """Имя занято аккаунтом (без учёта регистра)."""
         return self.db.execute("SELECT 1 FROM users WHERE name_key = ?", (name_key(name),)).fetchone() is not None
+
+    def ensure_admin(self, password=None):
+        """Создать аккаунт админа, если его ещё нет. Возвращает пароль нового аккаунта или None."""
+        if self.taken(ADMIN_NAME):
+            return None
+        password = str(password) if password else secrets.token_urlsafe(9)
+        if len(password) < PASSWORD_MIN:
+            raise AuthError("short")
+        self.register(ADMIN_NAME, password)
+        return password
 
     # ------------------------------------------------------------------ админ
 

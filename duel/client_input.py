@@ -86,6 +86,9 @@ class InputMixin:
         if self.state == "addon":
             self.addon_key(sc)
             return
+        if self.state == "admin":
+            self.admin_key(sc)
+            return
         if self.state == "settings":
             self.settings_key(sc)
             return
@@ -277,7 +280,7 @@ class InputMixin:
             return {**up, **ok, **back}
         if self.state == "account":                # имя и пароль — с клавиатуры; □/○ — назад
             return back
-        if self.state in ("addons", "addon", "recent"):
+        if self.state in ("addons", "addon", "recent", "admin"):
             return {**up, **sides, **ok, **back}
         if self.state in ("join", "replays"):
             return {**up, **ok, **back}

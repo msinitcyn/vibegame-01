@@ -287,11 +287,11 @@ def test_hp_chat_command_in_test_game(game):
     assert game.match.blue.hp == 1000 and game.match.red.hp == 300
 
 
-def test_test_with_bot_is_a_normal_game(game):
+def test_local_bot_test_is_not_in_menu_but_pick_still_works(game):
     from duel.config import MAX_HP
     game.state = "menu"
-    game.menu_index = game.menu.index("test")
-    game.menu_select()
+    assert "test" not in game.menu
+    game.open_pick(MAX_HP, bot=True)
     assert game.state == "pick" and game.pick_hp == MAX_HP
 
 

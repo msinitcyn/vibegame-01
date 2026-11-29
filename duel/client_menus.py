@@ -123,13 +123,15 @@ class MenusMixin:
         """Пункты главного меню без подключения. Браузер — только игра на сервере (своей игры и сервера нет)."""
         if WEB:
             return ["net", "help", "settings"]
-        return ["play", "team", "net", "test", "help", "settings"]
+        return ["play", "team", "net", "help", "settings"]
 
     def sync_menu(self):
         """Подключён к серверу — «Вернуться в лобби / в партию», обучение, настройки, «Отключиться»."""
         base = self.base_menu()
         if self.connected():
             base = ["back", "help", "settings", "disconnect"]     # своя игра — после отключения
+            if getattr(self, "account_admin", False) and getattr(self, "lobby_conn", None):
+                base.insert(1, "admin")
 
         extra = [x for x in self.menu if x == "update"]
         if base + extra != self.menu:
@@ -194,7 +196,7 @@ class MenusMixin:
         return {"play": t("menu.two"), "team": t("menu.team"), "net": t("menu.net"),
                 "back": t("menu.back_game") if getattr(self, "net", None) else t("menu.back_lobby"),
                 "disconnect": t("menu.disconnect"),
-                "test": t("menu.test"), "help": t("menu.help"),
+                "admin": t("menu.admin"), "help": t("menu.help"),
                 "settings": t("menu.settings"),
                 "update": t("menu.update", v=self.updater.latest or "")}[self.menu[i]]
 
@@ -210,8 +212,8 @@ class MenusMixin:
             self.settings_back = "menu"
             self.settings_page, self.settings_rows = "main", self.main_rows
             self.settings_index = 0
-        elif action == "test":
-            self.open_pick(MAX_HP, bot=True)
+        elif action == "admin":
+            self.open_admin()
         elif action == "team":
             self.open_pick(MAX_HP, mode="2v2")     # обычная партия; больше жизней — /hp в консоли
         elif action == "net":

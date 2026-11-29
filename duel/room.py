@@ -12,12 +12,13 @@
 import math
 import random
 from collections import deque
+from pathlib import Path
 import secrets
 import threading
 
 from . import testcmd
 from .replay import Recorder
-from .brain import SmartBot
+from .brain import LEVELS, SmartBot
 from .commands import REACH_FAR, Command
 from . import config
 from .config import DEFAULT_HERO, HEROES
@@ -93,9 +94,11 @@ class Seat:
 
 
 class Room:
-    def __init__(self, room_id, name="", bot=False, clock=None, log=print, record=None, replays=None, mode="1v1"):
+    def __init__(self, room_id, name="", bot=False, clock=None, log=print, record=None, replays=None, mode="1v1",
+                 bot_level="normal", bot_levels=None, bots_dir=None):
         """mode="2v2" — четыре места (blue, blue2, red, red2); на свободное место игроки ставят бота;
-        героя команды выбирает капитан — случайный из людей команды."""
+        героя команды выбирает капитан — случайный из людей команды. bot_level — easy/normal/hard или
+        ai:<имя> из папки bots_dir; bot_levels — список доступных уровней для проверки и показа."""
         self.id = room_id
         self.mode = mode if mode in MODES else "1v1"
         self.pids = TEAM_PIDS if self.mode == "2v2" else PIDS
@@ -110,9 +113,17 @@ class Room:
         self.seats = self.fresh_seats()
         self.spectators = []          # соединения зрителей: получают снимки, ничего не меняют
         self.bot = bot
-        self.bots = {pid: SmartBot(None, pid, "normal", i + 1) for i, pid in enumerate(self.pids)}   # бот на правилах
-        self.bot_heroes = {}          # герой бота на месте: случайный; человек взял его же — бот берёт другого
         self.rng = random.Random()
+        self.bot_level = bot_level if isinstance(bot_level, str) else "normal"
+        if callable(bot_levels):
+            self.bot_levels = bot_levels
+        elif bot_levels:
+            self.bot_levels = lambda: list(bot_levels)
+        else:
+            self.bot_levels = lambda: list(LEVELS)
+        self.bots_dir = Path(bots_dir) if bots_dir else None
+        self.bots = {pid: self.bot_for(pid) for pid in self.pids}   # бот на правилах или загруженная сеть
+        self.bot_heroes = {}          # герой бота на месте: случайный; человек взял его же — бот берёт другого
         self.tick_no = 0              # номер такта комнаты (для плавной анимации у клиентов)
         self.phase = "lobby"
         self.events = []              # события с прошлого снимка
@@ -179,6 +190,37 @@ class Room:
             humans = [p for p, s in self.seats.items() if team_of(p) == team and not s.free]
             if self.captain.get(team) not in humans:
                 self.captain[team] = self.rng.choice(humans) if humans else None
+
+    def bot_for(self, pid):
+        """Бот места: загруженная сеть для ai:<имя> или бот на правилах. Битая сеть — откат на правила."""
+        level = self.bot_level
+        if level.startswith("ai:") and self.bots_dir is not None:
+            name = level[3:]
+            try:
+                from .ai_env import AiBot, obs_size
+                from .ai_policy import load
+                policy = load(self.bots_dir / f"{name}.json", seed=self.rng.randint(1, 10 ** 6))
+                if policy.obs_size != obs_size():
+                    raise ValueError("другая раскладка наблюдения")
+                return AiBot(None, pid, "normal", self.rng.randint(1, 10 ** 6), policy=policy)
+            except (OSError, ValueError, KeyError, TypeError, IndexError) as e:
+                self.log(f"бот {name} не загрузился ({e}) — играет бот на правилах")
+                self.bot_level = level = "normal"
+        return SmartBot(None, pid, level if level in LEVELS else "normal", self.rng.randint(1, 10 ** 6))
+
+    def rebuild_bots(self):
+        self.bots = {pid: self.bot_for(pid) for pid in self.pids}
+
+    def set_bot_level(self, level):
+        """Сменить бота до начала партии; люди подтверждают готовность заново."""
+        if self.phase != "lobby" or not isinstance(level, str) or level not in self.bot_levels() \
+                or level == self.bot_level:
+            return
+        self.bot_level = level
+        self.rebuild_bots()
+        for s in self.seats.values():
+            s.ready = False
+        self.log(f"бот: {level}")
 
     def set_seat_bot(self, pid, on):
         """2×2: бот на свободное место (или убрать его) — до начала партии; все снова подтверждают."""
@@ -432,6 +474,8 @@ class Room:
                     self.bot = True
                     s.ready = True
                     self.log(f"{pid} позвал бота")
+            elif kind == "bot_level":         # сложность/сеть бота — до готовности
+                self.set_bot_level(msg.get("level"))
             elif kind == "net_report":        # клиент вернулся после разрыва — его журнал связи
                 self.save_net_report(pid, s, msg)
             elif kind == "ping":              # пинг: сразу ответ; статистика связи игрока — в снимки обоим
@@ -512,7 +556,8 @@ class Room:
                 who = None
             out[pid] = {"who": who, "name": s.name if who in ("human", "away") else "",
                         "ready": s.ready or who == "bot", "hero": heroes.get(pid),
-                        "away_left": max(0, round(s.away_until - now)) if who == "away" else 0}
+                        "away_left": max(0, round(s.away_until - now)) if who == "away" else 0,
+                        "level": self.bot_level if who == "bot" else None}
         return out
 
     def game_info(self):
@@ -576,6 +621,7 @@ class Room:
                    "stats": {pid: s.stats for pid, s in self.seats.items() if s.conn and s.stats},
                    "seats": self.seats_info(), "spectators": len(self.spectators),
                    "mode": self.mode, "captains": dict(self.captain),
+                   "bot_level": self.bot_level, "bots": self.bot_levels(),
                    "snap": snapshot(self.match), "events": self.events}
             self.events = []
             line = Conn.encode(msg)           # снимок — в JSON один раз на всю комнату, а не каждому

@@ -1,13 +1,16 @@
 """Сеть: сообщения JSON по TCP, по одному в строке.
 
-Протокол 7 — сервер с лобби (игроки, партии, вызовы), комнатами и аккаунтами:
+Протокол 8 — сервер с лобби (игроки, партии, вызовы), комнатами и аккаунтами:
     сервер -> {"type": "hello", "proto": 7, "role": "lobby", "server": "Дом", "id": "номер сервера",
                "version": "0.7.5", "features": ["chat", "pause", "stats", "test", "replay"]}
 Лобби игроков (подробно — duel/server.py и openspec/changes/archive/*lobby-duels/design.md):
-    {"type": "lobby", "name"} -> {"type": "lobby", "you", "players": [...], "games": [...]} раз в 0,5 с
+    {"type": "lobby", "name"} -> {"type": "lobby", "you", "players": [...], "games": [...],
+                                   "bots": [...], "levels": [...], "admin": bool} раз в 0,5 с
     {"type": "challenge", "to"} / {"type": "cancel"} / {"type": "answer", "from", "accept"}
         -> {"type": "challenged", "from", "name", "left"} / {"type": "challenge_over"} / {"type": "declined", "why"}
-    {"type": "seek"} / {"type": "unseek"} / {"type": "bot_game"} -> {"type": "seat", ...} — партия создана
+    {"type": "seek"} / {"type": "unseek"} / {"type": "bot_game", "level"} -> {"type": "seat", ...} — партия создана
+    {"type": "bot_upload", "name", "i", "n", "data"} / {"type": "bot_delete", "name"} / {"type": "admin_bots"}
+        -> {"type": "bots", "list", "levels"} / {"type": "bot_uploaded"|"bot_deleted", "name"} / {"type": "bot_error", "error"}
     в партии: {"type": "room_closed", "why"} — соперник ушёл, снова в лобби
 В лобби клиент -> сервер (аккаунт — по желанию, без него играют гостем):
     {"type": "register" | "login", "name", "password"}   {"type": "resume", "token"}   {"type": "logout"}
@@ -24,7 +27,8 @@
      "paused": bool, "seats": {"blue": {"who": "human"|"bot"|"away"|null, "name", "ready", "hero", "away_left"}},
      "spectators": N, "snap": {...}, "events": [[...], ...],
      "countdown": сек (перед партией или после снятия паузы), "hold": "blue"|"red"|null (кто поставил паузу),
-     "menus": {"blue": bool}, "pauses": {"blue": осталось}, "can_hold": {"blue": bool}}
+     "menus": {"blue": bool}, "pauses": {"blue": осталось}, "can_hold": {"blue": bool},
+     "bot_level": "normal", "bots": ["easy", "normal", "hard", "ai:имя"]}
     {"type": "bye"}                                      сервер закрывается
 В комнате, клиент -> сервер:
     {"type": "cmd", "move": [dx, dy], "fire": bool, "melee": bool, "slot": int|null, "aim": float, "reach": float}
@@ -32,6 +36,7 @@
     {"type": "buy", "kind": "shield"}                     купить товар в магазине под своим магом (решает сервер)
     {"type": "ready", "ready": bool}   {"type": "name", "name"}   {"type": "hero", "hero"}
     {"type": "bot"}                                      бот на свободное место (в лобби комнаты)
+    {"type": "bot_level", "level": "easy"|"normal"|"hard"|"ai:имя"}   бот комнаты до готовности
     {"type": "leave"}                                    вышел из комнаты — снова в лобби сервера
     {"type": "menu", "open": bool}                       открыл/закрыл меню (игра идёт, сопернику видно)
     {"type": "pause"}   {"type": "resume"}               общая пауза; снять может любой — потом отсчёт 3-2-1
@@ -48,7 +53,8 @@ import socket
 
 # Что умеет сервер сверх протокола (сервер шлёт в hello). Протокол тот же, но старый сервер чего-то
 # из этого не знает — клиент подключается и честно говорит, что не будет работать.
-FEATURES = ("chat", "pause", "stats", "test", "replay", "crash", "lobby_chat", "recent", "team", "shop")
+FEATURES = ("chat", "pause", "stats", "test", "replay", "crash", "lobby_chat", "recent", "team", "shop",
+            "bots", "admin")
 BASELINE_FEATURES = ("chat", "pause", "stats")     # у серверов 0.7.4, которые ещё не присылали features
 
 
