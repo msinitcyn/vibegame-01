@@ -199,8 +199,8 @@ class Room:
             name = level[3:]
             try:
                 from .ai_env import AiBot, obs_size
-                from .ai_policy import load
-                policy = load(self.bots_dir / f"{name}.json", seed=self.rng.randint(1, 10 ** 6))
+                from .ai_policy import load_shared
+                policy = load_shared(self.bots_dir / f"{name}.json", seed=self.rng.randint(1, 10 ** 6))
                 if policy.obs_size != obs_size():
                     raise ValueError("другая раскладка наблюдения")
                 return AiBot(None, pid, "normal", self.rng.randint(1, 10 ** 6), policy=policy)
@@ -445,7 +445,7 @@ class Room:
             elif kind == "buy":              # покупка в магазине: проверяет Match.buy (ассортимент, цена, место)
                 kind_item = msg.get("kind")
                 if self.phase == "play" and not self.match.winner and isinstance(kind_item, str):
-                    self.match.buy(self.match.player(pid), kind_item)
+                    self.pending[pid].buy = kind_item[:32]     # в ближайшем такте — и в повтор партии
             elif kind == "name":
                 if not getattr(s.conn, "user", None):     # у вошедшего — всегда имя аккаунта
                     s.name = clean_name(msg.get("name"))

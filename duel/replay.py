@@ -35,13 +35,14 @@ KEEP = 50                         # сколько последних повто
 
 
 def pack(c):
-    return [list(c.move), bool(c.fire), bool(c.melee), c.use_slot, c.aim, c.reach]
+    return [list(c.move), bool(c.fire), bool(c.melee), c.use_slot, c.aim, c.reach, c.buy]
 
 
 def unpack(row):
     move, fire, melee, slot, aim = row[:5]
     reach = row[5] if len(row) > 5 else None          # старые повторы — без «до курсора»
-    return Command(move=tuple(move), fire=fire, melee=melee, use_slot=slot, aim=aim, reach=reach)
+    buy = row[6] if len(row) > 6 else None            # и без покупок
+    return Command(move=tuple(move), fire=fire, melee=melee, use_slot=slot, aim=aim, reach=reach, buy=buy)
 
 
 class Recorder:
@@ -60,10 +61,10 @@ class Recorder:
         changed = {}
         for pid, c in commands.items():
             row = pack(c)
-            one_shot = row[1] or row[2] or row[3] is not None
+            one_shot = row[1] or row[2] or row[3] is not None or row[6]
             if one_shot or self.last.get(pid) != row:
                 changed[pid] = row
-            self.last[pid] = [row[0], False, False, None, row[4], row[5]]   # разовые нажатия не «держатся»
+            self.last[pid] = [row[0], False, False, None, row[4], row[5], None]   # разовые нажатия не «держатся»
         if changed:
             self.ticks.append([self.n, changed])
         self.n += 1

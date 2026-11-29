@@ -184,12 +184,14 @@ def test_shop_click_buys_for_the_strip_side_only(game):
     hit = shop_hit(game, "blue", "shield")
     game.on_mouse_move(hit["rect"].center)
     game.on_mouse_button(1, hit["rect"].center)
+    game.update()                                      # покупка — в ближайшем такте (команда такта, пишется в повтор)
     assert game.match.blue.money == 80 and "shield" in game.match.blue.items
     assert game.match.red.money == 100 and all(k is None for k in game.match.red.items)
     assert game.snap["players"][0]["money"] == 80
     hit = shop_hit(game, "red", "triple")
     game.on_mouse_move(hit["rect"].center)
     game.on_mouse_button(1, hit["rect"].center)
+    game.update()
     assert game.match.red.money == 80 and "triple" in game.match.red.items
     assert game.match.blue.money == 80
 
@@ -220,6 +222,7 @@ def test_enemy_shop_panel_shows_enemy_stock_for_blue(game):
     hit = blue["triple"]
     game.on_mouse_move(hit["rect"].center)
     game.on_mouse_button(1, hit["rect"].center)
+    game.update()
     assert "triple" in game.match.blue.items and game.match.blue.money == 80
 
 
@@ -328,3 +331,26 @@ def test_shop_works_in_2v2(game):
     game.draw()
     assert len(game.match.players) == 4 and game.shops_visible()
     assert any(h["side"] == "blue" for h in game.shop_hits)
+
+
+def test_buy_is_recorded_and_replayed():
+    """Покупка — часть команды такта: повтор партии с покупкой воспроизводит её (деньги, артефакт)."""
+    from duel.commands import Command
+    from duel.match import Match, STEP
+    from duel.replay import Player as ReplayPlayer, Recorder
+    m = Match(seed=3, heroes={"blue": "fire", "red": "frost"})
+    stand(m, m.blue)
+    m.blue.money = 100
+    kind = next(iter(m.shop_stock(m.shop_for(m.blue))))
+    rec = Recorder(m, "test")
+    for i in range(30):
+        c = {"blue": Command(buy=kind if i == 5 else None)}
+        rec.tick(c)
+        m.step(STEP, c)
+    assert m.blue.money < 100
+    r = ReplayPlayer(rec.data(m))
+    r.match.blue.money = 100                           # как в партии перед записью
+    stand(r.match, r.match.blue)
+    while not r.done:
+        r.step()
+    assert r.match.blue.money == m.blue.money and r.match.blue.items == m.blue.items

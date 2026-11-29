@@ -309,6 +309,8 @@ class Match:
                     self.melee(p)
                 if c.use_slot is not None:
                     self.use_item(p, c.use_slot)
+                if c.buy:                 # покупка в магазине (проверяет buy: ассортимент, цена, место)
+                    self.buy(p, c.buy)
             self.update(dt, {p.id: commands.get(p.id, Command()).move for p in self.players})
             self.number_new()
         events, self.events = self.events, []
@@ -1045,8 +1047,6 @@ class Match:
 
     def receive_item(self, p, kind):
         """Выдать магу артефакт обычным путём: снаряжение надеть, остальное — в ячейку или очередь."""
-        picked = self.stats[p.id]["picked"]
-        picked[kind] = picked.get(kind, 0) + 1
         if kind in INSTANT_ITEMS or kind in GEAR_ITEMS:
             self.apply_item(p, kind)
         else:
@@ -1054,6 +1054,8 @@ class Match:
 
     def take_artifact(self, p, a):
         """Артефакт — магу p: мгновенный сразу применяется, остальные — в ячейку или очередь."""
+        picked = self.stats[p.id]["picked"]           # подобранные (купленные считает buy — в bought)
+        picked[a.kind] = picked.get(a.kind, 0) + 1
         self.receive_item(p, a.kind)
         a.taken = True
 

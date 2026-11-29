@@ -38,8 +38,8 @@ def name_key(name):
     return clean(name).casefold()
 
 
-def is_admin(name):
-    """Админ — только аккаунт с ником papanja; гость с тем же именем админом не становится."""
+def is_admin_name(name):
+    """Ник админа (papanja). Самого по себе ника мало: админ — аккаунт, отмеченный в базе (Accounts.is_admin)."""
     return name_key(name) == name_key(ADMIN_NAME)
 
 
@@ -137,14 +137,31 @@ class Accounts:
         return self.db.execute("SELECT 1 FROM users WHERE name_key = ?", (name_key(name),)).fetchone() is not None
 
     def ensure_admin(self, password=None):
-        """Создать аккаунт админа, если его ещё нет. Возвращает пароль нового аккаунта или None."""
+        """Создать аккаунт админа, если его ещё нет, и отметить его админом. Возвращает пароль нового аккаунта
+        или None. Аккаунт papanja, заведённый раньше кем-то другим, админом сам не становится (Accounts.is_admin):
+        выдать права — только владелец сервера (users admin papanja)."""
         if self.taken(ADMIN_NAME):
             return None
         password = str(password) if password else secrets.token_urlsafe(9)
         if len(password) < PASSWORD_MIN:
             raise AuthError("short")
         self.register(ADMIN_NAME, password)
+        self.make_admin(ADMIN_NAME)
         return password
+
+    def make_admin(self, name):
+        """Отметить аккаунт name админом (в базе — номер аккаунта, а не ник: занятый чужим ник прав не даёт)."""
+        uid = self._uid(name)
+        self.db.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('admin_user', ?)", (str(uid),))
+        self.db.commit()
+
+    def is_admin(self, name):
+        """Админ — аккаунт с ником papanja, отмеченный в базе (создан сервером или выдан владельцем)."""
+        if not name or not is_admin_name(name):
+            return False
+        row = self.db.execute("SELECT value FROM meta WHERE key = 'admin_user'").fetchone()
+        uid = self.db.execute("SELECT id FROM users WHERE name_key = ?", (name_key(name),)).fetchone()
+        return bool(row and uid and row[0] == str(uid[0]))
 
     # ------------------------------------------------------------------ админ
 

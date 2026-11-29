@@ -633,11 +633,10 @@ class InputMixin:
         if self.net and not self.warmup:
             self.net.send({"type": "buy", "kind": kind})
             return True
-        if self.match is None:
+        if self.match is None or side not in self.pending:
             return False
-        if self.match.buy(self.match.player(side), kind):
-            self.refresh_snap()
-            return True
+        self.pending[side].buy = kind          # в ближайшем такте (и в повтор партии)
+        return True
         return False
 
     def on_mouse_up(self, button):

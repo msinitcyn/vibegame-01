@@ -26,7 +26,7 @@ import traceback
 from pathlib import Path
 
 from . import discovery
-from .accounts import ADMIN_NAME, AuthError, Accounts, default_path, is_admin
+from .accounts import ADMIN_NAME, AuthError, Accounts, default_path
 from .brain import LEVELS
 from .net import FEATURES, PORT, PROTO, Conn, version_tuple
 from .room import Room, clean_name
@@ -105,9 +105,13 @@ class Server:
         except AuthError:
             self.log("пароль админа короче 4 символов — генерирую случайный")
             created = self.accounts.ensure_admin(None)
-        if created:
-            self.log(f"админ «{ADMIN_NAME}» создан; пароль: {created} (задаётся при первом запуске "
-                     f"--admin-password/SPELLGUNNERS_ADMIN_PASSWORD; сменить — users reset {ADMIN_NAME})")
+        if created:                   # пароль в журнал — только сгенерированный (заданный владелец и так знает)
+            shown = "задан при запуске" if (admin_password or os.environ.get("SPELLGUNNERS_ADMIN_PASSWORD")) \
+                and created == str(admin_password or os.environ.get("SPELLGUNNERS_ADMIN_PASSWORD")) else created
+            self.log(f"админ «{ADMIN_NAME}» создан; пароль: {shown} (сменить — users reset {ADMIN_NAME})")
+        elif not self.accounts.is_admin(ADMIN_NAME):
+            self.log(f"аккаунт «{ADMIN_NAME}» есть, но не отмечен админом (заведён до админки?) — выдать права: "
+                     f"python -m duel.server users admin {ADMIN_NAME}")
         self.fails = {}               # адрес -> [моменты неудачных входов]
         self.finder_sock = None       # отвечает на поиск игр в сети (None — поиск выключен)
         if discovery_port is not None:
@@ -150,12 +154,25 @@ class Server:
     # ------------------------------------------------------------------ боты сервера
 
     def is_admin_conn(self, conn):
-        return bool(getattr(conn, "user", None)) and is_admin(conn.user)
+        return bool(getattr(conn, "user", None)) and self.accounts.is_admin(conn.user)
 
     def bots_info(self):
-        """Загруженные сети: [{name, size}]. Без папки (тесты, сервер в памяти) — пусто."""
+        """Загруженные сети: [{name, size}]. Без папки (тесты, сервер в памяти) — пусто. Читает папку, только
+        если она изменилась (лобби спрашивает список на каждое обновление каждого игрока)."""
         if self.bots_dir is None:
             return []
+        try:
+            stamp = self.bots_dir.stat().st_mtime_ns
+        except OSError:
+            stamp = None
+        cached = getattr(self, "_bots_cache", None)
+        if cached and cached[0] == stamp and stamp is not None:
+            return cached[1]
+        out = self._read_bots()
+        self._bots_cache = (stamp, out)
+        return out
+
+    def _read_bots(self):
         out = []
         try:
             files = sorted(self.bots_dir.glob("*.json"))
@@ -199,7 +216,7 @@ class Server:
 
     def validate_bot(self, raw):
         """Проверить JSON сети до записи: формат, наблюдение и рабочие слои."""
-        from .ai_env import GOALS, obs_size
+        from .ai_env import GOALS, N_ITEMS, obs_size
         from .ai_policy import Policy
         if len(raw) > BOT_MAX:
             raise ValueError("size")
@@ -212,7 +229,8 @@ class Server:
         if goals is not None and (not isinstance(goals, list) or len(goals) != len(GOALS)):
             raise ValueError("goals")
         policy = Policy(data)
-        policy.logits([0.0] * policy.obs_size)       # заодно проверяет размеры слоёв
+        policy.check_shapes(len(GOALS), N_ITEMS)      # слои сходятся, головы — нужной ширины
+        policy.logits([0.0] * policy.obs_size)
         return data
 
     def store_bot(self, conn, name, raw):
@@ -237,6 +255,7 @@ class Server:
             self.bot_error(conn, "storage", name)
             self.log(f"админ: не записал сеть «{name}» — {e}")
             return
+        self._bots_cache = None           # список сетей — заново
         conn.send({"type": "bot_uploaded", "name": name})
         self.broadcast_bots()
         self.log(f"админ загрузил сеть «{name}» ({len(raw)} байт)")
@@ -298,6 +317,7 @@ class Server:
             self.log(f"админ: не удалил сеть «{name}» — {e}")
             return
         conn.send({"type": "bot_deleted", "name": name})
+        self._bots_cache = None
         self.broadcast_bots()
         self.log(f"админ удалил сеть «{name}»")
 
@@ -534,7 +554,7 @@ class Server:
             return None
         room = Room(self.next_room, name=name, bot=self.bot, clock=self.clock, log=self.log,
                     record=self.record_match if self.records else None, replays=self.dump_dir, mode=mode,
-                    bot_level=self.normalize_bot_level(bot_level), bot_levels=self.bot_levels(),
+                    bot_level=self.normalize_bot_level(bot_level), bot_levels=self.bot_levels,      # список — живой: новые сети видны и в уже открытых комнатах
                     bots_dir=self.bots_dir)
         self.rooms[room.id] = room
         self.next_room += 1
@@ -801,7 +821,7 @@ class Server:
         conn.user = user
         if kind == "register":
             self.regs.setdefault(ip, []).append(now)
-        conn.send({"type": "auth", "ok": True, "user": user, "token": token, "admin": is_admin(user)})
+        conn.send({"type": "auth", "ok": True, "user": user, "token": token, "admin": self.accounts.is_admin(user)})
         self.log(f"{ip}: вошёл «{user}»" + (" (новый аккаунт)" if kind == "register" else ""))
 
     def answer_finders(self):
@@ -1023,10 +1043,10 @@ def start_in_thread(port=PORT, bot=False, log=None, discovery_port=discovery.DIS
 
 
 def users_command(argv):
-    """python -m duel.server users [--db ПУТЬ] list | reset ИМЯ | ban ИМЯ | unban ИМЯ | delete ИМЯ"""
+    """python -m duel.server users [--db ПУТЬ] list | reset ИМЯ | ban ИМЯ | unban ИМЯ | delete ИМЯ | admin papanja"""
     ap = argparse.ArgumentParser(prog="python -m duel.server users", description="Аккаунты сервера")
     ap.add_argument("--db", default=str(default_path()), help="файл базы сервера")
-    ap.add_argument("action", choices=["list", "reset", "ban", "unban", "delete"])
+    ap.add_argument("action", choices=["list", "reset", "ban", "unban", "delete", "admin"])
     ap.add_argument("name", nargs="?")
     args = ap.parse_args(argv)
     acc = Accounts(args.db)
@@ -1036,13 +1056,18 @@ def users_command(argv):
             for name, created, banned, sessions in rows:
                 when = time.strftime("%Y-%m-%d", time.localtime(created))
                 print(f"{name:16}  с {when}  входов: {sessions}" +
-                      ("  ЗАБЛОКИРОВАН" if banned else "") + ("  АДМИН" if is_admin(name) else ""))
+                      ("  ЗАБЛОКИРОВАН" if banned else "") + ("  АДМИН" if acc.is_admin(name) else ""))
             print(f"всего: {len(rows)}")
             return 0
         if not args.name:
             ap.error("нужно имя аккаунта")
         if args.action == "reset":
             print(f"новый пароль для «{args.name}»: {acc.reset_password(args.name)}")
+        elif args.action == "admin":          # выдать права админа (ник — только papanja)
+            if not args.name or args.name.lower() != ADMIN_NAME:
+                raise SystemExit(f"админом может быть только «{ADMIN_NAME}»")
+            acc.make_admin(args.name)
+            print(f"«{args.name}» — админ")
         elif args.action in ("ban", "unban"):
             acc.set_banned(args.name, args.action == "ban")
             print(f"«{args.name}» {'заблокирован' if args.action == 'ban' else 'разблокирован'}")

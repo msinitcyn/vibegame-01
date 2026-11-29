@@ -147,7 +147,9 @@ class SmartBot:
         """Решение на такт — с геометрией поля своей партии (2×2 — поле больше, duel/field.py)."""
         geo = getattr(self.match, "geo", None)
         with field.use(geo):
-            return self._act()
+            action = self._act()
+        buy, self.buy_next = getattr(self, "buy_next", None), None
+        return (*action, buy)         # покупка — частью команды такта (попадает в повтор, как и всё остальное)
 
     def _act(self):
         """Решение на такт: (движение, выстрел, удар, ячейка, прицел, до курсора)."""
@@ -164,8 +166,10 @@ class SmartBot:
         foe, foe_vel, threats = self.perceived()
         self.item_cd = max(0.0, self.item_cd - STEP)
         self.buy_cd = max(0.0, self.buy_cd - STEP)
-        if self.buy_cd <= 0 and self.try_buy(me):
-            self.buy_cd = 0.5
+        if self.buy_cd <= 0:
+            self.buy_next = self.try_buy(me)
+            if self.buy_next:
+                self.buy_cd = 0.5
         self.think_left -= STEP
         if self.think_left <= 0:
             self.think_left = self.L["think"] * self.rng.uniform(0.8, 1.2)
@@ -453,15 +457,15 @@ class SmartBot:
         return best, max(0.0, best_score)
 
     def try_buy(self, me):
-        """Стоим на магазине — купить самый нужный товар из его ассортимента."""
+        """Стоим на магазине — что купить (самый нужный товар из ассортимента) или None. Покупает матч — по
+        команде такта (Command.buy), как и у людей."""
         shop = self.match.shop_for(me)
         if shop is None:
-            return False
+            return None
         want = self.shop_want(me, shop)
         if not want:
-            return False
-        kind = max(want, key=lambda k: self.item_value(me, shop, k))
-        return self.match.buy(me, kind)
+            return None
+        return max(want, key=lambda k: self.item_value(me, shop, k))
 
     def steal_target(self, me, foe):
         """Пачка на чужой земле у самой границы (не глубже STEAL_DEPTH), путь — не через арену, соперник не рядом,

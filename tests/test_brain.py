@@ -191,7 +191,7 @@ def test_bot_collects_money_and_buys_in_own_shop():
     m.red.x, m.red.y = 900, 650
     bot = SmartBot(m, "blue", "hard", 1)
     run(m, {"blue": bot, "red": Idle()}, 3.0)
-    assert m.blue.money < 30 and m.stats["blue"]["picked"]
+    assert m.blue.money < 30 and m.stats["blue"]["bought"]
 
 
 def test_bot_buys_from_enemy_shop_and_ignores_short_money():
@@ -204,7 +204,7 @@ def test_bot_buys_from_enemy_shop_and_ignores_short_money():
     m.blue.money = 30
     bot = SmartBot(m, "blue", "hard", 1)
     run(m, {"blue": bot, "red": Idle()}, 1.0)
-    assert m.blue.money == 10 and m.stats["blue"]["picked"].get("triple")
+    assert m.blue.money == 10 and m.stats["blue"]["bought"].get("triple")
     m.stats["blue"]["picked"].clear()
     m.blue.money = 5
     m.blue.x, m.blue.y = shop.x, shop.y

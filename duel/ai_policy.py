@@ -47,6 +47,20 @@ class Policy:
         self.goal_head, self.item_head = data["goal_head"], data["item_head"]
         self.rng = random.Random(seed)
 
+    def check_shapes(self, goals, items):
+        """Слои сходятся по размерам (zip в _dense молча обрезал бы лишнее), головы — goals целей и items ячеек.
+        ValueError — нет."""
+        width = self.obs_size
+        for k, layer in enumerate(list(self.layers) + [self.goal_head, self.item_head]):
+            w, b = layer["w"], layer["b"]
+            if not isinstance(w, list) or not isinstance(b, list) or len(w) != len(b) or not w \
+                    or any(not isinstance(row, list) or len(row) != width for row in w):
+                raise ValueError(f"слой {k}: размеры не сходятся")
+            if k < len(self.layers):
+                width = len(w)
+        if len(self.goal_head["w"]) != goals or len(self.item_head["w"]) != items:
+            raise ValueError("головы сети — не той ширины")
+
     def logits(self, obs):
         x = list(obs)
         for layer in self.layers:
@@ -58,6 +72,21 @@ class Policy:
             raise ValueError(f"наблюдение {len(obs)} чисел, сеть ждёт {self.obs_size}")
         g, it = self.logits(obs)
         return _pick(g, goal_mask, temperature, self.rng), _pick(it, item_mask, temperature, self.rng)
+
+
+_shared = {}                      # путь -> (время изменения файла, данные): одну сеть разбираем один раз
+
+
+def load_shared(path, seed=1):
+    """Сеть из файла path, разобранная один раз на всех (сервер: у каждого места свой Policy со своим rng, но
+    JSON до 4 МБ не разбирается заново для каждого места и комнаты); файл поменялся — читаем снова."""
+    from pathlib import Path
+    path = Path(path)
+    stamp = path.stat().st_mtime_ns
+    hit = _shared.get(path)
+    if hit is None or hit[0] != stamp:
+        hit = _shared[path] = (stamp, json.loads(path.read_text(encoding="utf-8")))
+    return Policy(hit[1], seed)
 
 
 def load(name, seed=1):

@@ -268,3 +268,15 @@ def test_account_texts_every_language():
         for why in ("bad", "taken", "short", "name", "banned", "wait", "expired"):
             assert i18n.t("acc.err." + why)
     i18n.set_lang("en")
+
+
+def test_admin_is_the_account_the_server_marked_not_the_nickname():
+    """Ник papanja, занятый до появления админки, прав не даёт; выдаёт их только владелец (users admin)."""
+    from duel.accounts import ADMIN_NAME, Accounts
+    acc = Accounts()
+    acc.register(ADMIN_NAME, "чужой-пароль")              # кто-то занял ник раньше
+    assert acc.ensure_admin("1234") is None and not acc.is_admin(ADMIN_NAME)
+    acc.make_admin(ADMIN_NAME)                            # владелец сервера решил: это он
+    assert acc.is_admin(ADMIN_NAME) and not acc.is_admin("Маша")
+    fresh = Accounts()
+    assert fresh.ensure_admin("1234") == "1234" and fresh.is_admin(ADMIN_NAME)

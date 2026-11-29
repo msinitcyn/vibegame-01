@@ -573,6 +573,7 @@ openspec/            спецификации и изменения (OpenSpec)
 .venv/bin/python -m duel.server users list            # аккаунты: имя, когда создан, сколько входов
 .venv/bin/python -m duel.server users reset Маша      # новый пароль (печатается), старые входы — всё
 .venv/bin/python -m duel.server users ban Маша        # заблокировать (unban — вернуть), delete — удалить
+.venv/bin/python -m duel.server users admin papanja  # выдать права админа (если аккаунт papanja заведён до админки)
 ```
 
 **Боты сервера.** Захардкоженный админ — аккаунт **`papanja`**. При первом запуске сервер создаёт его и печатает пароль в лог; свой пароль можно задать сразу:
