@@ -790,8 +790,14 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
             elif kind == "mob_dead":
                 self.popups.append([t("popup.mobdead"), ev[1], ev[2], POPUP_TIME, MOB_IDLE_COLOR])
             elif kind == "wave":
-                n, count, hp = ev[1:]
-                text = t("wave.popup", n=n, count=count, hp=hp) if count else t("wave.stronger", n=n)
+                n, count = ev[1], ev[2]
+                hps = ev[3:]
+                hp_min, hp_max = (hps[0], hps[-1]) if hps else (0, 0)
+                if count:
+                    hp = str(hp_min) if hp_min == hp_max else f"{hp_min}–{hp_max}"
+                    text = t("wave.popup", n=n, count=count, hp=hp)
+                else:
+                    text = t("wave.full", n=n)
                 self.popups.append([text, WIDTH / 2, TOP + 60, POPUP_TIME * 2, MOB_IDLE_COLOR])
 
     def side_hero(self, pid):

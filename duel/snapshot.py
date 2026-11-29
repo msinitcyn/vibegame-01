@@ -72,7 +72,8 @@ def _snapshot(match):
                   "owner": o.id, "on": what, "age": _t(age)} for x, y, o, what, age, u in m.hits],
         "mobs": [{
             "id": x.id, "x": _xy(x.x), "y": _xy(x.y), "r": _xy(x.radius), "hp": x.hp,
-            "max_hp": x.max_hp, "ranged": x.ranged, "facing": x.facing, "flash": _t(x.flash),
+            "max_hp": x.max_hp, "ranged": x.ranged, "tier": getattr(x, "tier", "weak"),
+            "facing": x.facing, "flash": _t(x.flash),
             "windup": _t(x.windup), "swing": _t(x.swing), "swing_dir": _t(x.swing_dir), "swing_hit": x.swing_hit,
             "zombie": _pid(x.zombie_of), "zombie_life": _t(x.zombie_life), "heal_fx": _t(x.heal_fx),
             "swap": _t(x.swap), "swap_by": _pid(x.swap_by), "peace": _t(x.peace),

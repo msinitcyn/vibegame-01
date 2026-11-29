@@ -689,12 +689,16 @@ class Mob:
     кто попал последним, и бьёт при касании. Дальнобойный (ranged) вместо этого держится
     на расстоянии и стреляет снарядами. Артефакты не берёт, эффекты на него не действуют."""
 
-    def __init__(self, x, y, hp=None, ranged=False):
+    def __init__(self, x, y, hp=None, ranged=False, tier="weak", money=None):
         hp = MOB_HP if hp is None else hp
         self.id = None
         self.x, self.y = x, y
         self.hp = self.max_hp = hp
         self.ranged = ranged
+        self.tier = tier                 # weak / medium / strong — для цвета полоски и денег
+        self.ring = None                 # кольцо спавна: outer / middle / inner
+        self.slot = None                 # номер слота в кольце (для проверки занятости)
+        self.money = MONEY_DROP if money is None else money
         self.shot_cd = MOB_SHOT_COOLDOWN
         self.detour = None            # обход стены: (стена, высота торца, куда проходить)
         self.radius = MOB_RADIUS

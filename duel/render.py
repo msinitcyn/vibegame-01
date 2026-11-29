@@ -48,6 +48,7 @@ from .config import (
     MELEE_RANGE,
     GEAR_REACH,
     MOB_IDLE_COLOR,
+    MOB_TIER_COLORS,
     MOB_SHOT_COLOR,
     MOB_SHOT_R,
     MOB_WINDUP,
@@ -513,7 +514,8 @@ def draw_mob(surf, m, font=None, heroes=DEFAULT_HERO):
                           side_color(heroes, m["swap_by"]), m["swap"])
     draw_heal_on(surf, pos, m, pygame.time.get_ticks() / 1000)      # зомби вылечили
     color = (side_color(heroes, zombie) if zombie else
-             side_color(heroes, m["target"]) if m["target"] else MOB_IDLE_COLOR)
+             side_color(heroes, m["target"]) if m["target"] else
+             MOB_TIER_COLORS.get(m.get("tier"), MOB_IDLE_COLOR))
     fx_mage.draw_hp_bar(surf, pos[0], fx_mage.hp_bar_top(pos[1], m["r"]), m["hp"], m["max_hp"], 0,
                           color, m["flash"] > 0, font)
 

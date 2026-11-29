@@ -20,7 +20,7 @@
     ("money", pid, n)             подобрал денежную награду
     ("buy", pid, kind)            купил артефакт в магазине
     ("mob_dead", x, y)            моб погиб
-    ("wave", n, count, hp)        пришла волна мобов (count — сколько новых, hp — их жизни)
+    ("wave", n, count, hp_min, hp_max)   пришла волна мобов (count — сколько новых, hp — диапазон жизней)
 """
 import math
 import random
@@ -28,7 +28,6 @@ import random
 from . import field
 from .commands import REACH_FAR, Command
 from .config import (
-    MOB_LATE_EXTRA,
     START_AMMO,
     TARGET_RADIUS,
     CARRY_MAX,
@@ -36,7 +35,6 @@ from .config import (
     LAND_DAMAGE,
     BULLET_DAMAGE,
     SENTRY_DAMAGE,
-    MOB_HP_STEP,
     RESPAWN_TIME,
     TEAM_LIVES,
     PEACE_FX,
@@ -110,19 +108,18 @@ from .config import (
     GEAR_STACK,
     GEAR_ITEMS,
     GEAR_REACH,
-    MOB_COUNT,
     MOB_DAMAGE,
     MOB_DELAY,
     MOB_EVERY,
-    MOB_EVERY_MIN,
-    MOB_HP,
-    MOB_MAX,
-    MOB_MAX_HP,
     MOB_RADIUS,
     MOB_RANGED_EVERY,
+    MOB_RING_RADIUS,
+    MOB_RING_SLOTS,
     MOB_SHOT_R,
-    MOB_SPEEDUP,
+    MOB_SLOT_CLEAR,
     MOB_SWING_TIME,
+    MOB_TIERS,
+    MOB_WAVE_PLAN,
     RED,
     RED_LAND,
     SHIELD_GAP,
@@ -1090,7 +1087,7 @@ class Match:
         m = MONEY_RADIUS + 4
         x = max(FIELD_LEFT + m, min(FIELD_RIGHT - m, mob.x))
         y = max(TOP + m, min(BOTTOM - m, mob.y))
-        self.money.append(Money(x, y, MONEY_DROP))
+        self.money.append(Money(x, y, getattr(mob, "money", MONEY_DROP)))
 
     def bullet_speed(self, owner):
         """Множитель скорости пуль owner: «быстрые пули» у него; «пули соперника замирают» у цели — стоят."""
@@ -1124,10 +1121,8 @@ class Match:
         """Мобы: волнами в середину поля, идут на обидчика, бьют при касании."""
         self.match_time += dt
         if self.match_time >= self.next_wave:
-            maxed = self.spawn_mob_wave()
-            if maxed:                         # дошли до максимума — дальше волны всё чаще
-                self.wave_interval = max(MOB_EVERY_MIN, self.wave_interval - MOB_SPEEDUP)
-            self.next_wave += self.wave_interval
+            self.spawn_mob_wave()
+            self.next_wave += MOB_EVERY       # интервал постоянный, волны не ускоряются
         for m in self.mobs:
             if not m.alive:
                 continue                      # добит ударом между тактами — уберётся ниже
@@ -1304,23 +1299,76 @@ class Match:
                     break
         self.mob_shots = [s for s in self.mob_shots if s.alive]
 
+    def mob_slot_counts(self):
+        """Слотов в кольцах: в 2×2 арена больше — слотов в 1.5 раза больше."""
+        scale = field.FIELD_2V2 if self.mode == "2v2" else 1.0
+        return {ring: max(1, round(n * scale)) for ring, n in MOB_RING_SLOTS.items()}
+
+    def mob_ring_point(self, ring, i, n):
+        """Точка слота i из n на кольце (радиус — доля ARENA_R)."""
+        radius = MOB_RING_RADIUS[ring] * ARENA_R
+        offset = 0.0 if ring == "outer" else math.pi / n      # среднее и внутреннее — в шахматку
+        angle = offset + 2 * math.pi * i / n
+        return ARENA[0] + radius * math.cos(angle), ARENA[1] + radius * math.sin(angle)
+
+    def mob_slot_free(self, x, y):
+        """Слот свободен, если на нём не стоит моб и рядом нет колонны."""
+        if any(math.hypot(x - m.x, y - m.y) < MOB_SLOT_CLEAR for m in self.mobs):
+            return False
+        return not any(g.alive and math.hypot(x - g.x, y - g.y) <= g.radius + MOB_RADIUS + 4
+                       for g in self.guardians)
+
+    def spawn_tier_mob(self, tier, ranged=False):
+        """Моб tier в свободный слот своего кольца. Нет свободного слота — не спавним."""
+        ring = MOB_TIERS[tier]["ring"]
+        n = self.mob_slot_counts()[ring]
+        free = []
+        for i in range(n):
+            x, y = self.mob_ring_point(ring, i, n)
+            if self.mob_slot_free(x, y):
+                free.append((i, x, y))
+        if not free:
+            return False
+        i, x, y = self.rng.choice(free)
+        j = 5.0
+        x += self.rng.uniform(-j, j)
+        y += self.rng.uniform(-j, j)
+        data = MOB_TIERS[tier]
+        money = max(1, round(MONEY_DROP * data["money_mult"]))
+        m = Mob(x, y, hp=data["hp"], ranged=ranged, tier=tier, money=money)
+        m.ring, m.slot = ring, i
+        self.mobs.append(m)
+        return True
+
+    def wave_composition(self, k):
+        """(слабые, средние, сильные) для волны k (с нуля). После таблицы — +1 в каждое кольцо."""
+        crowd = 2 if self.mode == "2v2" else 1
+        if k < len(MOB_WAVE_PLAN):
+            weak, medium, strong = MOB_WAVE_PLAN[k]
+        else:
+            extra = k - len(MOB_WAVE_PLAN) + 1
+            weak, medium, strong = 3 + extra, 7 + extra, 6 + extra
+        caps = self.mob_slot_counts()
+        return {"weak": min(caps["outer"], weak * crowd),
+                "medium": min(caps["middle"], medium * crowd),
+                "strong": min(caps["inner"], strong * crowd)}
+
     def spawn_mob_wave(self):
-        """Волна k (с нуля): MOB_COUNT + k мобов по MOB_HP + k·MOB_HP_STEP жизней; живых мобов не трогает.
-        Не больше MOB_MAX мобов на поле и MOB_MAX_HP жизней. Возвращает True, если волна
-        дошла до максимума (дальше волны будут приходить всё чаще)."""
+        """Волна k: состав из MOB_WAVE_PLAN, дальше +1 моб в каждое кольцо за волну до слотов."""
         k = self.mob_wave
         self.mob_wave += 1
-        # уже живые мобы не меняются: сильнее становятся только новые волны
-        late = max(0, k - (MOB_MAX_HP - MOB_HP) // MOB_HP_STEP)   # волны после максимума жизней — мобов прибавляется больше
-        crowd = len(self.players) // 2             # 2×2 — мобов вдвое больше (поле больше, магов больше)
-        want, hp = (MOB_COUNT + k + late * MOB_LATE_EXTRA) * crowd, min(MOB_HP + k * MOB_HP_STEP, MOB_MAX_HP)
-        count = max(0, min(want, MOB_MAX * crowd - len(self.mobs)))
-        for i in range(count):
-            x, y = self.free_mob_spot()
-            # каждый MOB_RANGED_EVERY-й моб волны — дальнобойный
-            self.mobs.append(Mob(x, y, hp, ranged=(i + 1) % MOB_RANGED_EVERY == 0))
-        self.emit("wave", k + 1, count, hp)
-        return want >= MOB_MAX * crowd and MOB_HP + k * MOB_HP_STEP >= MOB_MAX_HP
+        counts = self.wave_composition(k)
+        total_cap = sum(self.mob_slot_counts().values())
+        spawned = 0
+        for tier in ("weak", "medium", "strong"):
+            for j in range(counts[tier]):
+                if len(self.mobs) >= total_cap:
+                    break
+                if self.spawn_tier_mob(tier, ranged=(j + 1) % MOB_RANGED_EVERY == 0):
+                    spawned += 1
+        hps = [MOB_TIERS[t]["hp"] for t, c in counts.items() if c]
+        self.emit("wave", k + 1, spawned, min(hps or [0]), max(hps or [0]))
+        return spawned
 
     def free_mob_spot(self):
         """Случайное место в круглой арене: не на другом мобе и не поверх колонны."""

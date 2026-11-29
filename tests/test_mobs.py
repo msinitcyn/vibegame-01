@@ -6,17 +6,16 @@ import pytest
 from duel.config import (
     MOB_DAMAGE,
     BULLET_DAMAGE,
-    MOB_HP_STEP,
     BULLET_SPEED,
     MAX_HP,
     MOB_COUNT,
     MOB_DELAY,
     MOB_EVERY,
-    MOB_EVERY_MIN,
     MOB_HP,
-    MOB_MAX,
-    MOB_MAX_HP,
-    MOB_SPEEDUP,
+    MOB_TIERS,
+    MOB_TOTAL_SLOTS,
+    MONEY_DROP,
+    MOB_RING_RADIUS,
     SHIELD_HP,
 )
 from duel.entities import Bullet
@@ -43,77 +42,85 @@ def shoot_mob(match, mob, shooter):
 def test_first_wave_right_at_start(match):
     match.next_wave = MOB_DELAY                  # как в настоящей игре
     step(match)
-    assert len(match.mobs) == MOB_COUNT and all(m.hp == MOB_HP for m in match.mobs)
+    assert len(match.mobs) == MOB_COUNT
+    assert all(m.tier == "weak" and m.hp == MOB_HP and m.money == 4 for m in match.mobs)
 
 
-def test_mobs_appear_in_random_places_and_stand():
+def test_mobs_appear_on_their_ring_slots_and_stand():
     from duel.config import ARENA, ARENA_R
     places = []
     for seed in range(5):
         match = new_match(seed=seed)
         mobs = spawn(match)
         assert all(math.hypot(m.x - ARENA[0], m.y - ARENA[1]) + m.radius <= ARENA_R for m in mobs)   # в арене
+        radius = MOB_RING_RADIUS["outer"] * ARENA_R
+        assert all(abs(math.hypot(m.x - ARENA[0], m.y - ARENA[1]) - radius) <= 8 for m in mobs)
         places.append(tuple((round(m.x), round(m.y)) for m in mobs))
-    assert len(set(places)) == len(places)      # каждый раз в других местах
+    assert len(set(places)) > 1                 # слоты одни, но выбор и разброс разные
     before = [(m.x, m.y) for m in match.mobs]
     step(match, 2.0)
     assert [(m.x, m.y) for m in match.mobs] == before
 
 
-def test_waves_grow_and_cap(match):
-    """Каждая волна — на 1 моба и MOB_HP_STEP жизней больше, но не больше MOB_MAX мобов и MOB_MAX_HP жизней.
-    Живые мобы при новой волне не меняются."""
+def test_waves_grow_and_fill_slots(match):
+    """Волны идут по таблице: слабые всегда, потом средние и сильные; больше слотов не влезает."""
     match.spawn_mob_wave()
     first = list(match.mobs)
-    assert len(first) == MOB_COUNT and all(m.hp == MOB_HP for m in first)
+    assert len(first) == MOB_COUNT and all(m.hp == 4 for m in first)
     match.spawn_mob_wave()
-    new = [m for m in match.mobs if m not in first]
-    assert len(match.mobs) == min(MOB_MAX, MOB_COUNT + (MOB_COUNT + 1))
-    assert all(m.hp == MOB_HP for m in first)            # старые — без прибавки
-    assert all(m.hp == MOB_HP + MOB_HP_STEP for m in new)   # новые — сильнее
-    for _ in range(10):
+    assert len(match.mobs) == 10 and all(m.tier == "weak" for m in match.mobs)
+    assert all(m.hp == 4 for m in first)            # старые не меняются
+    for _ in range(20):
         match.spawn_mob_wave()
-        assert len(match.mobs) <= MOB_MAX
-        assert all(m.hp <= MOB_MAX_HP for m in match.mobs)
-    assert len(match.mobs) == MOB_MAX
+        assert len(match.mobs) <= MOB_TOTAL_SLOTS
+        assert all(m.hp == MOB_TIERS[m.tier]["hp"] for m in match.mobs)
+        assert all(m.money == round(MONEY_DROP * MOB_TIERS[m.tier]["money_mult"]) for m in match.mobs)
+    assert len(match.mobs) == MOB_TOTAL_SLOTS
 
 
 def test_full_field_wave_changes_nobody(match):
-    while len(match.mobs) < MOB_MAX and match.mob_wave < 30:
+    while len(match.mobs) < MOB_TOTAL_SLOTS and match.mob_wave < 30:
         match.spawn_mob_wave()
-    assert len(match.mobs) == MOB_MAX
+    assert len(match.mobs) == MOB_TOTAL_SLOTS
     before = [(m.hp, m.max_hp) for m in match.mobs]
     match.spawn_mob_wave()
     assert [(m.hp, m.max_hp) for m in match.mobs] == before
 
 
-def test_waves_speed_up_after_max(match):
-    """До максимума — каждые MOB_EVERY с; потом каждая следующая на MOB_SPEEDUP с раньше, до MOB_EVERY_MIN."""
+def test_wave_interval_stays_fifteen_seconds(match):
+    """После третьей минуты волны не ускоряются — интервал всегда MOB_EVERY."""
     match.next_wave = 0
     times, wave = [], 0
-    for _ in range(int(260 / DT)):
-        match.step(DT)
+    for _ in range(int(95 / DT)):
         match.blue.hp = match.red.hp = 10
+        match.step(DT)
         if match.mob_wave != wave:
             wave = match.mob_wave
             times.append(match.match_time)
     gaps = [round(b - a) for a, b in zip(times, times[1:])]
-    from duel.config import MOB_LATE_EXTRA
-    k_max = next(k for k in range(100)                     # волна, на которой дошли до максимума
-                 if MOB_COUNT + k + max(0, k - (MOB_MAX_HP - MOB_HP) // MOB_HP_STEP) * MOB_LATE_EXTRA >= MOB_MAX
-                 and MOB_HP + k * MOB_HP_STEP >= MOB_MAX_HP)
-    assert gaps[:k_max] == [MOB_EVERY] * k_max
-    after = gaps[k_max:]
-    expected = [max(MOB_EVERY_MIN, MOB_EVERY - MOB_SPEEDUP * (i + 1)) for i in range(len(after))]
-    assert after == expected and after[-1] == MOB_EVERY_MIN
+    assert len(gaps) >= 5 and all(g == MOB_EVERY for g in gaps)
+
+
+def test_after_third_minute_adds_one_to_each_ring(match):
+    from collections import Counter
+    def counts(wave):
+        match.mobs = []
+        match.mob_wave = wave
+        match.spawn_mob_wave()
+        return Counter(m.tier for m in match.mobs)
+    assert counts(12) == Counter({"weak": 3, "medium": 7, "strong": 6})     # 13-я волна, 3:00
+    assert counts(13) == Counter({"weak": 4, "medium": 8, "strong": 6})     # +1 слабый, средние добились
+    assert counts(21) == Counter({"weak": 12, "medium": 8, "strong": 6})    # 22-я — все слоты
+    assert counts(30) == Counter({"weak": 12, "medium": 8, "strong": 6})    # дальше не меняется
 
 
 def test_wounded_mob_not_healed_by_wave(match):
     m = spawn(match)[0]
     shoot_mob(match, m, match.blue)
-    assert m.hp == MOB_HP - BULLET_DAMAGE
+    hp = MOB_TIERS["weak"]["hp"]
+    assert m.hp == hp - BULLET_DAMAGE
     match.spawn_mob_wave()
-    assert m.hp == MOB_HP - BULLET_DAMAGE and m.max_hp == MOB_HP
+    assert m.hp == hp - BULLET_DAMAGE and m.max_hp == hp
 
 
 def test_wave_timer_draws(game):
@@ -164,9 +171,9 @@ def test_shield_absorbs_mob_hit(match):
     assert b.hp == MAX_HP and b.shield_hits == SHIELD_HP - MOB_DAMAGE
 
 
-def test_mob_dies_after_three_hits(match):
+def test_mob_dies_after_two_hits(match):
     m = spawn(match)[0]
-    for _ in range(MOB_HP):
+    for _ in range(MOB_HP // BULLET_DAMAGE):
         shoot_mob(match, m, match.blue)
     assert m not in match.mobs and len(match.mobs) == MOB_COUNT - 1
 
