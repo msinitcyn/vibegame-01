@@ -1,0 +1,204 @@
+"""Мобы: волны по слотам колец арены, ходьба и удары, снаряды, смерть.
+
+Примесь к Match (duel/match.py): методы работают с состоянием партии self."""
+import math
+from .. import field
+from ..field import F
+from ..config import (
+    SENTRY_DAMAGE,
+    FAST_BULLET_FACTOR,
+    MONEY_DROP,
+    MOB_EVERY,
+    MOB_RADIUS,
+    MOB_RANGED_EVERY,
+    MOB_RING_RADIUS,
+    MOB_RING_SLOTS,
+    MOB_SHOT_R,
+    MOB_SLOT_CLEAR,
+    MOB_SWING_TIME,
+    MOB_TIERS,
+    MOB_WAVE_PLAN,
+    SHIELD_GAP,
+    SLOW_BULLET_FACTOR,
+)
+from ..entities import Mob
+
+
+
+class MobsRules:
+    def bury_mobs(self):
+        """Погибшие мобы: обычный оставляет деньги, зомби — нет; мёртвые и пули — с поля."""
+        for m in self.mobs:
+            if not m.alive:
+                if m.zombie_of is None:
+                    self.drop_money(m)
+                else:
+                    self.emit("mob_dead", m.x, m.y)   # зомби деньги не роняет
+        self.mobs = [m for m in self.mobs if m.alive]
+        self.bullets = [b for b in self.bullets if b.alive]
+
+    def chaser_speed(self, target):
+        """Множитель скорости моба (и его снаряда), идущего на target: быстрее, если у соперника
+        target «быстрые пули»; вдвое медленнее, если у target «пули соперника замирают»."""
+        k = FAST_BULLET_FACTOR if "fastshots" in self.other(self.hero_of(target)).effects else 1.0
+        if "slowfoe" in target.effects:
+            k *= SLOW_BULLET_FACTOR
+        return k
+
+    def update_mobs(self, dt):
+        """Мобы: волнами в середину поля, идут на обидчика, бьют при касании."""
+        self.match_time += dt
+        if self.match_time >= self.next_wave:
+            self.spawn_mob_wave()
+            self.next_wave += MOB_EVERY       # интервал постоянный, волны не ускоряются
+        for m in self.mobs:
+            if not m.alive:
+                continue                      # добит ударом между тактами — уберётся ниже
+            x0, y0 = m.x, m.y
+            if m.zombie_of is not None:       # зомби Тьмы — своя логика
+                self.update_zombie(m, dt)
+                if m.alive:
+                    self.leash(m)
+                p = None
+            else:
+                if m.target is not None and (self.hidden(m.target) or not getattr(m.target, "alive", True)
+                                             or getattr(m.target, "dead_at", None) is not None):
+                    m.target = None           # невидимку не видно, двойник исчез — моб теряет цель
+                p = m.update(dt, self.chaser_speed(m.target) if m.target else 1.0, self.walls)
+            if self.blocked(m.x, m.y, m.radius):      # сквозь деревья не пройти: шаг по одной оси или стоять
+                nx, ny = m.x, m.y
+                if not self.blocked(nx, y0, m.radius):
+                    m.x, m.y = nx, y0
+                elif not self.blocked(x0, ny, m.radius):
+                    m.x, m.y = x0, ny
+                else:
+                    m.x, m.y = x0, y0
+            if m.swing == MOB_SWING_TIME:     # удар только что случился (попал или мимо) — звук
+                self.emit("mob_swing", m.x, m.y, m.swing_hit)
+            if p and not p.shield_absorb(m.damage):   # щит гасит и удар моба; сильные бьют больнее
+                self.hurt_unit(p, m.damage)
+            shot = m.shoot(dt) if m.zombie_of is None else None
+            if shot:
+                self.mob_shots.append(shot)
+        for st in self.sentries:              # лесные стражи стреляют по сопернику хозяина (невидимку не видят)
+            foe = self.other(st.owner)
+            shot = st.update(dt, foe)
+            if shot and not self.hidden(foe):
+                self.mob_shots.append(shot)
+        self.sentries = [st for st in self.sentries if st.alive]
+        self.update_mob_shots(dt)
+        self.update_beams(dt)
+
+    def update_mob_shots(self, dt):
+        """Снаряды мобов: скорость — как у движения мобов на эту цель; попадают в любого мага."""
+        for s in self.mob_shots:
+            if not s.alive:
+                continue                      # сбит (лучом)
+            prev_x, prev_y = s.x, s.y
+            s.update(dt, self.chaser_speed(s.target))
+            if s.alive and (self.blocked(s.x, s.y, MOB_SHOT_R) or self.ring_stops(prev_x, prev_y, s.x, s.y)):
+                s.alive = False                   # деревья и огненная стена (изнутри) гасят снаряд
+            for w in self.walls:              # зеркало отражает снаряд — он становится пулей хозяина
+                b = w.reflect_shot(s, (prev_x, prev_y)) if s.alive else None
+                if b:
+                    self.bullets.append(b)
+            if not s.alive:
+                continue
+            for p in list(self.players) + self.clones:     # и двойников: моб мог злиться на двойника
+                if (s.owner is not None and self.hero_of(p).team == s.owner.team) or not getattr(p, "alive", True) \
+                        or getattr(p, "offstage", False):     # свои снаряды (лесные стражи Природы) не ранят ни хозяина, ни союзника
+                    continue                  # семя стража не ранит Природу и её двойников; «за кадром» — тоже
+                guard = SHIELD_GAP if "shield" in p.effects else 0
+                if math.hypot(s.x - p.x, s.y - p.y) < p.radius + guard + MOB_SHOT_R:
+                    s.alive = False
+                    dmg = SENTRY_DAMAGE if s.owner is not None else s.damage   # семя стража — заклинание, снаряд крипа — свой урон
+                    if not p.shield_absorb(dmg):
+                        self.hurt_unit(p, dmg)
+                    break
+        self.mob_shots = [s for s in self.mob_shots if s.alive]
+
+    def mob_slot_counts(self):
+        """Слотов в кольцах: в 2×2 арена больше — слотов в 1.5 раза больше."""
+        scale = field.FIELD_2V2 if self.mode == "2v2" else 1.0
+        return {ring: max(1, round(n * scale)) for ring, n in MOB_RING_SLOTS.items()}
+
+    def mob_ring_point(self, ring, i, n):
+        """Точка слота i из n на кольце (радиус — доля ARENA_R)."""
+        radius = MOB_RING_RADIUS[ring] * F().arena_r
+        offset = 0.0 if ring == "outer" else math.pi / n      # среднее и внутреннее — в шахматку
+        angle = offset + 2 * math.pi * i / n
+        return F().arena[0] + radius * math.cos(angle), F().arena[1] + radius * math.sin(angle)
+
+    def mob_slot_free(self, x, y):
+        """Слот свободен, если на нём не стоит моб и рядом нет колонны."""
+        if any(math.hypot(x - m.x, y - m.y) < MOB_SLOT_CLEAR for m in self.mobs):
+            return False
+        return not any(g.alive and math.hypot(x - g.x, y - g.y) <= g.radius + MOB_RADIUS + 4
+                       for g in self.guardians)
+
+    def spawn_tier_mob(self, tier, ranged=False):
+        """Моб tier в свободный слот своего кольца. Нет свободного слота — не спавним."""
+        ring = MOB_TIERS[tier]["ring"]
+        n = self.mob_slot_counts()[ring]
+        free = []
+        for i in range(n):
+            x, y = self.mob_ring_point(ring, i, n)
+            if self.mob_slot_free(x, y):
+                free.append((i, x, y))
+        if not free:
+            return False
+        i, x, y = self.rng.choice(free)
+        j = 5.0
+        x += self.rng.uniform(-j, j)
+        y += self.rng.uniform(-j, j)
+        data = MOB_TIERS[tier]
+        money = max(1, round(MONEY_DROP * data["money_mult"]))
+        m = Mob(x, y, hp=data["hp"], ranged=ranged, tier=tier, money=money, damage=data["damage"])
+        m.ring, m.slot = ring, i
+        self.mobs.append(m)
+        return True
+
+    def wave_composition(self, k):
+        """(слабые, средние, сильные) для волны k (с нуля). После таблицы — +1 в каждое кольцо."""
+        crowd = 2 if self.mode == "2v2" else 1
+        if k < len(MOB_WAVE_PLAN):
+            weak, medium, strong = MOB_WAVE_PLAN[k]
+        else:
+            extra = k - len(MOB_WAVE_PLAN) + 1
+            weak, medium, strong = 3 + extra, 7 + extra, 6 + extra
+        caps = self.mob_slot_counts()
+        return {"weak": min(caps["outer"], weak * crowd),
+                "medium": min(caps["middle"], medium * crowd),
+                "strong": min(caps["inner"], strong * crowd)}
+
+    def spawn_mob_wave(self):
+        """Волна k: состав из MOB_WAVE_PLAN, дальше +1 моб в каждое кольцо за волну до слотов."""
+        k = self.mob_wave
+        self.mob_wave += 1
+        counts = self.wave_composition(k)
+        total_cap = sum(self.mob_slot_counts().values())
+        spawned = 0
+        for tier in ("weak", "medium", "strong"):
+            for j in range(counts[tier]):
+                if len(self.mobs) >= total_cap:
+                    break
+                if self.spawn_tier_mob(tier, ranged=(j + 1) % MOB_RANGED_EVERY == 0):
+                    spawned += 1
+        hps = [MOB_TIERS[t]["hp"] for t, c in counts.items() if c]
+        self.emit("wave", k + 1, spawned, min(hps or [0]), max(hps or [0]))
+        return spawned
+
+    def free_mob_spot(self):
+        """Случайное место в круглой арене: не на другом мобе и не поверх колонны."""
+        r = MOB_RADIUS
+        for _ in range(80):
+            a = self.rng.uniform(0, 2 * math.pi)
+            d = (F().arena_r - r - 4) * math.sqrt(self.rng.random())    # равномерно по площади круга
+            x, y = F().arena[0] + d * math.cos(a), F().arena[1] + d * math.sin(a)
+            if any(math.hypot(x - m.x, y - m.y) <= 2 * r + 6 for m in self.mobs):
+                continue
+            if any(g.alive and math.hypot(x - g.x, y - g.y) <= g.radius + r + 4
+                   for g in self.guardians):
+                continue
+            return x, y
+        return F().arena                                     # запасное место в центре — колонн там нет
