@@ -33,7 +33,7 @@ def unit(size):
 
 
 # Деньги: моб оставляет эту сумму, её нужно подобрать касанием.
-MONEY_DROP = 8
+MONEY_DROP = 12
 MONEY_RADIUS = unit(12)
 MONEY_LIFETIME = 20.0
 MONEY_COLOR = (255, 210, 80)
@@ -308,16 +308,16 @@ AMMO_COLOR = (230, 200, 90)
 MOB_DELAY = 0.0                  # первая волна — сразу
 MOB_EVERY = 15.0                 # интервал между волнами — всегда такой
 MOB_COUNT = 4                    # мобов в первой волне (все — слабые)
-MOB_HP = 4                       # жизней у слабого моба (по умолчанию для Mob)
+MOB_HP = 6                       # жизней у слабого моба (по умолчанию для Mob)
 MOB_TIERS = {
-    "weak": {"hp": 4, "money_mult": 0.5, "ring": "outer"},
-    "medium": {"hp": 8, "money_mult": 1.0, "ring": "middle"},
-    "strong": {"hp": 12, "money_mult": 2.0, "ring": "inner"},
+    "weak": {"hp": 6, "money_mult": 0.5, "ring": "outer"},
+    "medium": {"hp": 12, "money_mult": 1.0, "ring": "middle"},
+    "strong": {"hp": 18, "money_mult": 2.0, "ring": "inner"},
 }
 MOB_RING_SLOTS = {"outer": 12, "middle": 8, "inner": 6}   # 1×1; в 2×2 умножается на 1.5
 MOB_TOTAL_SLOTS = sum(MOB_RING_SLOTS.values())
 MOB_MAX = MOB_TOTAL_SLOTS         # больше мобов на поле не бывает
-MOB_MAX_HP = 12                   # больше жизней у моба не бывает
+MOB_MAX_HP = 18                   # больше жизней у моба не бывает
 MOB_RING_RADIUS = {"outer": 0.76, "middle": 0.50, "inner": 0.263}   # доля ARENA_R
 # Состав волн: (слабые, средние, сильные). После последней волны +1 в каждое кольцо за волну.
 MOB_WAVE_PLAN = (

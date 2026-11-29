@@ -523,7 +523,7 @@ TEXTS = {
         "note.5": "Повтор любого эффекта добавляет время (щиту — и удары). Двойникам передаются щит, "
                   "оружие, размер, скорость, «не стреляет».",
         "note.6": "Патроны: в начале {ammo}, выстрел — 1. Пачки по {pack} подбираются сразу.",
-        "note.7": "Мобы: волна каждые {every} с в трёх кольцах арены — внешние слабые (4 жизни, 4 деньги), средние (8, 8), сильные (12, 16). Слабые есть в каждой волне; после третьей минуты волна добавляет по одному мобу в каждом кольце, пока не заполнит слоты. Всего не больше {mmax} мобов. Каждый {ranged}-й моб — дальнобойный (зелёный, с кристаллом): держится на расстоянии и стреляет не дальше {range} px.",
+        "note.7": "Мобы: волна каждые {every} с в трёх кольцах арены — внешние слабые (6 жизней, 6 денег), средние (12, 12), сильные (18, 24). Слабые есть в каждой волне; после третьей минуты волна добавляет по одному мобу в каждом кольце, пока не заполнит слоты. Всего не больше {mmax} мобов. Каждый {ranged}-й моб — дальнобойный (зелёный, с кристаллом): держится на расстоянии и стреляет не дальше {range} px.",
         "note.8": "Дебаффы снимает только время или очищение.",
         "note.9": "Ближний удар (E / правый Shift / L1, L2) — только по мобам рядом: {melee} урона, "
                   "без патронов, раз в {melee_cd} с.",
@@ -1146,7 +1146,7 @@ TEXTS = {
         "note.5": "Repeating any effect adds time (and hits for the shield). Clones get the shield, "
                   "weapons, size, speed and \"can't shoot\".",
         "note.6": "Ammo: {ammo} at start, 1 per shot. Packs of {pack} are picked up instantly.",
-        "note.7": "Mobs: a wave every {every} s in three rings of the arena — outer weak (4 lives, 4 coins), middle (8, 8), inner strong (12, 16). Every wave has some weak mobs; after the third minute each wave adds one mob to every ring until the slots are full. At most {mmax} mobs. One mob in {ranged} is ranged (green, with a crystal): it keeps its distance and shoots up to {range} px.",
+        "note.7": "Mobs: a wave every {every} s in three rings of the arena — outer weak (6 lives, 6 coins), middle (12, 12), inner strong (18, 24). Every wave has some weak mobs; after the third minute each wave adds one mob to every ring until the slots are full. At most {mmax} mobs. One mob in {ranged} is ranged (green, with a crystal): it keeps its distance and shoots up to {range} px.",
         "note.8": "Debuffs are removed only by time or cleanse.",
         "note.9": "Melee (E / right Shift / L1, L2) hits only nearby mobs: {melee} damage, "
                   "no ammo, once every {melee_cd} s.",
@@ -1733,7 +1733,7 @@ TEXTS = {
         "note.5": "Saman vaikutuksen toisto lisää aikaa (kilvelle myös osumia). Kloonit saavat kilven, "
                   "aseet, koon, nopeuden ja \"ei voi ampua\".",
         "note.6": "Ammukset: alussa {ammo}, laukaus vie 1. {pack} ammuksen laatikot poimitaan heti.",
-        "note.7": "Hirviöt: aalto {every} s välein areenan kolmella renkaalla — ulommat heikot (4 elämää, 4 kolikkoa), keskimmäiset (8, 8), sisimmät vahvat (12, 16). Joka aallossa on heikkoja; kolmannen minuutin jälkeen aalto lisää yhden hirviön joka renkaalle, kunnes paikat täyttyvät. Enintään {mmax} hirviötä. Joka {ranged}. hirviö ampuu kaukaa (vihreä, kristallipäinen): pysyy etäällä ja ampuu enintään {range} px päähän.",
+        "note.7": "Hirviöt: aalto {every} s välein areenan kolmella renkaalla — ulommat heikot (6 elämää, 6 kolikkoa), keskimmäiset (12, 12), sisimmät vahvat (18, 24). Joka aallossa on heikkoja; kolmannen minuutin jälkeen aalto lisää yhden hirviön joka renkaalle, kunnes paikat täyttyvät. Enintään {mmax} hirviötä. Joka {ranged}. hirviö ampuu kaukaa (vihreä, kristallipäinen): pysyy etäällä ja ampuu enintään {range} px päähän.",
         "note.8": "Heikennykset poistuvat vain ajan kanssa tai puhdistuksella.",
         "note.9": "Lähilyönti (E / oikea Shift / L1, L2) osuu vain lähellä oleviin hirviöihin: "
                   "{melee} vahinkoa, ilman ammuksia, kerran {melee_cd} s välein.",

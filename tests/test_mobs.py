@@ -43,7 +43,8 @@ def test_first_wave_right_at_start(match):
     match.next_wave = MOB_DELAY                  # как в настоящей игре
     step(match)
     assert len(match.mobs) == MOB_COUNT
-    assert all(m.tier == "weak" and m.hp == MOB_HP and m.money == 4 for m in match.mobs)
+    assert all(m.tier == "weak" and m.hp == MOB_HP and
+               m.money == round(MONEY_DROP * MOB_TIERS["weak"]["money_mult"]) for m in match.mobs)
 
 
 def test_mobs_appear_on_their_ring_slots_and_stand():
@@ -66,10 +67,10 @@ def test_waves_grow_and_fill_slots(match):
     """Волны идут по таблице: слабые всегда, потом средние и сильные; больше слотов не влезает."""
     match.spawn_mob_wave()
     first = list(match.mobs)
-    assert len(first) == MOB_COUNT and all(m.hp == 4 for m in first)
+    assert len(first) == MOB_COUNT and all(m.hp == MOB_TIERS["weak"]["hp"] for m in first)
     match.spawn_mob_wave()
     assert len(match.mobs) == 10 and all(m.tier == "weak" for m in match.mobs)
-    assert all(m.hp == 4 for m in first)            # старые не меняются
+    assert all(m.hp == MOB_TIERS["weak"]["hp"] for m in first)   # старые не меняются
     for _ in range(20):
         match.spawn_mob_wave()
         assert len(match.mobs) <= MOB_TOTAL_SLOTS
@@ -171,7 +172,7 @@ def test_shield_absorbs_mob_hit(match):
     assert b.hp == MAX_HP and b.shield_hits == SHIELD_HP - MOB_DAMAGE
 
 
-def test_mob_dies_after_two_hits(match):
+def test_mob_dies_after_three_hits(match):
     m = spawn(match)[0]
     for _ in range(MOB_HP // BULLET_DAMAGE):
         shoot_mob(match, m, match.blue)
