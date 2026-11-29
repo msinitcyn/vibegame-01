@@ -79,3 +79,17 @@ def test_target_zone_and_range_draw(game, foe_item, monkeypatch):
     game.armed = {"blue": (0, "foe_freeze")}
     game.draw()
     game.armed = {}
+
+
+def test_armed_lasso_draws_range_and_capture_area(game):
+    game.match.blue.items[0] = "lasso"
+    game.refresh_snap()
+    game.armed = {"blue": (0, "lasso")}
+    game.draw_armed_previews(game.screen)              # ренж + область, без ошибок
+
+
+def test_armed_fire_ring_draws_range_and_area(game):
+    game.match.blue.items[0] = "firering"
+    game.refresh_snap()
+    game.armed = {"blue": (0, "firering")}
+    game.draw_armed_previews(game.screen)

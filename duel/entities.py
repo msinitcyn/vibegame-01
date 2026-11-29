@@ -461,8 +461,8 @@ class Guardian:
 
 
 class FireRing:
-    """«Огненный круг»: кольцо радиусом FIRE_RING_R вокруг точки at (см. Match.ring_spot). Стену не пересекает ни
-    один маг; сопернику хозяина у стены больно; пули изнутри наружу гаснут."""
+    """«Огненный круг»: кольцо радиусом FIRE_RING_R вокруг точки at (см. Match.ring_spot). Стену не пересекает
+    никто, кроме огненного мага; сопернику хозяина у стены больно; пули изнутри наружу гаснут."""
 
     def __init__(self, owner, at, players):
         self.id = None
@@ -472,7 +472,9 @@ class FireRing:
         self.inside = {p for p in players if math.hypot(p.x - self.x, p.y - self.y) < FIRE_RING_R}
 
     def keep(self, p):
-        """Удержать мага по свою сторону стены."""
+        """Удержать мага по свою сторону стены. Огненный маг проходит сквозь неё свободно."""
+        if getattr(p, "hero", None) == "fire":
+            return
         dx, dy = p.x - self.x, p.y - self.y
         d = math.hypot(dx, dy)
         if d == 0:

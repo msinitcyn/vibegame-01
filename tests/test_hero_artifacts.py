@@ -262,6 +262,7 @@ def ring_match():
     from duel.config import FIRE_RING_R
     m = new_match()
     b, r = m.blue, m.red
+    r.hero = "frost"                                        # не огненный: круг его держит
     b.x, b.y, r.x, r.y = 150, TOP + 200, 450, TOP + 300      # соперник в радиусе кольца
     r.hp = 1000
     b.aim, b.reach = math.atan2(r.y - b.y, r.x - b.x), math.hypot(r.x - b.x, r.y - b.y)   # курсор — на сопернике
@@ -617,8 +618,8 @@ def test_deflect_and_nofire_pictures_draw():
     assert surf.get_bounding_rect().w > 0
 
 
-def test_lasso_catches_nearest_to_cursor_never_misses():
-    """Лассо цепляет того, кто ближе к курсору: соперника или его двойника; промахнуться нельзя."""
+def test_lasso_area_catches_clone_and_misses_outside():
+    """Лассо накрывает область: двойник в ней — пойман, далёкая цель — нет."""
     from duel.entities import Clone
     m = new_match()
     b, r = m.blue, m.red
@@ -636,5 +637,34 @@ def test_lasso_catches_nearest_to_cursor_never_misses():
         return events
     throw(clone.x - 40, clone.y + 60)                                     # ближе двойник
     assert "lassoed" in clone.effects and "lassoed" not in r.effects
-    throw(b.x - 300, b.y - 200)                                           # далеко от обоих — всё равно ближайший
-    assert "lassoed" in r.effects
+    throw(b.x - 300, b.y - 200)                                           # область далеко — промах
+    assert "lassoed" not in r.effects
+
+
+def test_lasso_area_catches_two_enemy_heroes():
+    from duel.match import Match
+    m = Match(mode="2v2")
+    b, r, r2 = m.blue, m.red, m.player("red2")
+    b.x, b.y, b.aim, b.reach = 200, 300, 0.0, 380
+    r.x, r.y = 560, 300
+    r2.x, r2.y = 585, 300
+    b.add_item("lasso")
+    m.apply_item(b, "lasso")
+    assert "lassoed" in r.effects and "lassoed" in r2.effects
+
+
+def test_fire_mage_leaves_fire_ring_others_do_not():
+    from duel.config import FIRE_RING_R
+    from duel.entities import FireRing
+    m = new_match()
+    b, r = m.blue, m.red
+    b.hero, r.hero = "fire", "frost"
+    b.x, b.y = 500, 250
+    r.x, r.y = 500, 250
+    ring = FireRing(b, (500, 300), [b, r])
+    b.y = 150
+    ring.keep(b)                                       # огненный проходит
+    assert b.y == 150
+    r.y = 150
+    ring.keep(r)                                       # остальных держит
+    assert r.y > 150 and abs(math.hypot(r.x - 500, r.y - 300) - (FIRE_RING_R - r.radius)) < 1

@@ -12,6 +12,8 @@ from .config import (
     BEAM_LENGTH,
     FIRE_RING_R,
     FIRE_RING_RANGE,
+    LASSO_R,
+    LASSO_RANGE,
     WALL_H,
     WALL_MIN,
     WALL_RANGE,
@@ -630,19 +632,12 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
         near = [u for u in allies if math.hypot(u["x"] - mx, u["y"] - my) <= u["r"] + ALLY_PICK]
         return min(near, key=lambda u: math.hypot(u["x"] - mx, u["y"] - my)) if near else None
 
-    def lasso_under_cursor(self, pid):
-        """Кого зацепит лассо (как решит сервер): соперник или его двойник, кто ближе к курсору. Невидимого соперника
-        подсказка не выдаёт: если ближе всех он — не показываем ничего."""
-        if self.reach_for(pid) >= REACH_FAR or self.mouse_pos is None:
-            return None
-        mx, my = self.mouse_pos
-        foe_id = "red" if pid == "blue" else "blue"
-        units = [q for q in self.snap.get("players", []) if q["id"] == foe_id]
-        units += [c for c in self.snap.get("clones", []) if c.get("owner") == foe_id]
-        if not units:
-            return None
-        u = min(units, key=lambda u: math.hypot(u["x"] - mx, u["y"] - my))
-        return None if "invisible" in u.get("effects", {}) and "owner" not in u else u   # невидимого не выдаём
+    def lasso_spot(self, p, pid):
+        """Куда упадёт лассо на экране — как Match.lasso_spot."""
+        rng = min(LASSO_RANGE, self.reach_for(pid))
+        x = max(F().left + LASSO_R, min(F().right - LASSO_R, p["x"] + math.cos(p["aim"] or 0.0) * rng))
+        y = max(TOP + LASSO_R, min(F().bottom - LASSO_R, p["y"] + math.sin(p["aim"] or 0.0) * rng))
+        return x, y
 
     def target_zone(self, p, pid, kind, aim):
         """Центр зоны целевого артефакта на экране — как Match.target_center: курсор, не дальше ITEM_RANGE."""
@@ -711,6 +706,7 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
             if kind in ITEM_TARGETS:              # целевой артефакт: зона у курсора, цель в ней, круг дальности
                 self.draw_target_zone(s, p, pid, kind, aim, color, t)
             if kind == "firering":
+                pygame.draw.circle(s, (*color,), (int(p["x"]), int(p["y"])), int(FIRE_RING_RANGE), 1)
                 reach = self.reach_for(pid)
                 d = min(FIRE_RING_RANGE, reach)
                 x = max(FIRE_RING_R, min(F().width - FIRE_RING_R, p["x"] + math.cos(aim) * d))
@@ -735,17 +731,28 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
                     pygame.draw.line(s, (16, 12, 20), a, b, 5)
                     pygame.draw.line(s, (220, 230, 255), a, b, 3)
                 pygame.draw.line(s, color, (cx, cy), (cx + math.cos(aim) * 14, cy + math.sin(aim) * 14), 2)
-            elif kind == "lasso":                 # кого зацепит лассо: соперника или его двойника под курсором
-                u = self.lasso_under_cursor(pid)
-                if u is not None:
-                    rr = u["r"] + 9
-                    for i in range(0, 20, 2):
-                        a0 = (i - t * 4) * 2 * math.pi / 20
-                        a1 = a0 + 2 * math.pi / 20
-                        pa = (u["x"] + math.cos(a0) * rr, u["y"] + math.sin(a0) * rr)
-                        pb = (u["x"] + math.cos(a1) * rr, u["y"] + math.sin(a1) * rr)
-                        pygame.draw.line(s, (16, 12, 20), pa, pb, 4)
-                        pygame.draw.line(s, (255, 150, 60), pa, pb, 2)
+            elif kind == "lasso":                 # область захвата: все враги внутри круга
+                cx, cy = self.lasso_spot(p, pid)
+                pygame.draw.circle(s, (*color,), (int(p["x"]), int(p["y"])), int(LASSO_RANGE), 1)
+                n = 24
+                for i in range(0, n, 2):           # пунктирная область захвата
+                    a0 = (i + t * 4) * 2 * math.pi / n
+                    a1 = a0 + 2 * math.pi / n
+                    pts = [(cx + math.cos(a) * LASSO_R, cy + math.sin(a) * LASSO_R) for a in (a0, (a0 + a1) / 2, a1)]
+                    pygame.draw.lines(s, (16, 12, 20), False, pts, 4)
+                    pygame.draw.lines(s, (255, 150, 60), False, pts, 2)
+                team = p.get("team") or pid
+                units = [u for u in self.snap.get("players", [])
+                         if (u.get("team") or u["id"]) != team and u.get("dead") is None and not u.get("out")]
+                for c in self.snap.get("clones", []):
+                    owner = next((q for q in self.snap.get("players", []) if q["id"] == c.get("owner")), None)
+                    if owner is not None and (owner.get("team") or owner["id"]) != team:
+                        units.append(c)
+                for u in units:                    # кого накроет — кольцо вокруг
+                    if math.hypot(u["x"] - cx, u["y"] - cy) <= LASSO_R + u.get("r", 12):
+                        rr = u.get("r", 12) + 7
+                        pygame.draw.circle(s, (16, 12, 20), (int(u["x"]), int(u["y"])), int(rr), 4)
+                        pygame.draw.circle(s, (255, 230, 120), (int(u["x"]), int(u["y"])), int(rr), 2)
             elif kind == "heal":                  # кого вылечит: союзника под курсором (зомби, двойник) или себя
                 u = self.ally_under_cursor(pid) or p
                 rr = u["r"] + 10

@@ -10,6 +10,7 @@ from ..config import (
     GEAR_FX,
     HEAL_FX,
     LASSO_SPEED,
+    LASSO_R,
     BEAR_HP,
     MOB_HIT_COOLDOWN,
     MOB_REACH_EXTRA,
@@ -36,7 +37,7 @@ from ..config import (
     MOB_SWING_TIME,
     TOP,
 )
-from ..entities import Beam, Clone, FireRing, Mob, Player, Sentry, TreeWall, Wall, in_arena, zone_at
+from ..entities import Beam, Clone, FireRing, Mob, Sentry, TreeWall, Wall, in_arena, zone_at
 from ..items import BAD_EFFECTS, ITEMS
 
 
@@ -188,13 +189,18 @@ class ItemsRules:
     def use_trees(self, p, foe):          # стена деревьев по прицелу
         self.trees.append(TreeWall(p))
 
-    def use_lasso(self, p, foe):          # огненное лассо — в того, на кого нацелено: соперника или его двойника
-        target = self.lasso_target(p)
-        if isinstance(target, Player):
-            self.give(target, "lassoed")
-        else:
-            target.apply("lassoed")           # угадал не того — тянет двойника
-        target.lasso_by = p                   # кто тянет (в 2×2 врагов двое)
+    def use_lasso(self, p, foe):          # огненное лассо — в область: все враги в ней
+        x, y = self.lasso_spot(p)
+        for enemy in self.enemies(p):
+            if enemy.dead_at is not None or getattr(enemy, "out", False):
+                continue
+            if math.hypot(enemy.x - x, enemy.y - y) <= LASSO_R + enemy.radius:
+                self.give(enemy, "lassoed")
+                enemy.lasso_by = p
+            for clone in self.clones_of(enemy):
+                if math.hypot(clone.x - x, clone.y - y) <= LASSO_R + clone.radius:
+                    clone.apply("lassoed")
+                    clone.lasso_by = p
 
     def use_beam(self, p, foe):           # летящий луч по прицелу
         self.beams.append(Beam(p))

@@ -15,6 +15,8 @@ from ..config import (
     BEAM_DAMAGE,
     FIRE_RING_R,
     FIRE_RING_RANGE,
+    LASSO_R,
+    LASSO_RANGE,
     HIT_SHOW,
     BULLET_R,
     FAST_BULLET_FACTOR,
@@ -264,6 +266,23 @@ class CombatRules:
         d = FIRE_RING_RANGE if p.reach is None else min(FIRE_RING_RANGE, p.reach)
         x = max(F().left + FIRE_RING_R, min(F().right - FIRE_RING_R, p.x + math.cos(p.aim) * d))
         y = max(TOP + FIRE_RING_R, min(F().bottom - FIRE_RING_R, p.y + math.sin(p.aim) * d))
+        return x, y
+
+    def lasso_spot(self, p):
+        """Куда падает лассо: по прицелу/курсору, не дальше LASSO_RANGE; центр не у края поля.
+        Без курсора (стик, бот) — в ближайшего врага, чтобы зона вообще кого-то накрыла."""
+        if p.reach is None:
+            foes = [q for q in self.enemies(p) if q.dead_at is None and not getattr(q, "out", False)]
+            if foes:
+                def off(u):
+                    a = math.atan2(u.y - p.y, u.x - p.x) - p.aim
+                    return abs((a + math.pi) % (2 * math.pi) - math.pi)
+                u = min(foes, key=off)
+                return (max(F().left + LASSO_R, min(F().right - LASSO_R, u.x)),
+                        max(TOP + LASSO_R, min(F().bottom - LASSO_R, u.y)))
+        d = LASSO_RANGE if p.reach is None else min(LASSO_RANGE, p.reach)
+        x = max(F().left + LASSO_R, min(F().right - LASSO_R, p.x + math.cos(p.aim) * d))
+        y = max(TOP + LASSO_R, min(F().bottom - LASSO_R, p.y + math.sin(p.aim) * d))
         return x, y
 
     def hit_at(self, b, what, unit=None, owner=None):
