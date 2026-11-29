@@ -171,3 +171,18 @@ def test_evasion_blocks_mob_shot():
     hp = r.hp
     m.update_mob_shots(DT)
     assert r.hp == hp and not shot.alive
+
+
+def test_water_volley_is_armed_and_item_stays(game):
+    g = game
+    g.start(heroes={"blue": "water", "red": "fire"})
+    b = g.match.blue
+    b.add_item("watertrio")
+    slot = b.items.index("watertrio")
+    g.refresh_snap()
+    g.press("blue", "slot", slot)
+    assert g.armed.get("blue") == (slot, "watertrio")
+    g.press("blue", "fire")
+    assert g.pending["blue"].use_slot == slot
+    assert b.items[slot] == "watertrio"          # заряд ещё не истрачен
+    g.start()

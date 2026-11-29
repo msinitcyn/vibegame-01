@@ -349,10 +349,11 @@ class InputMixin:
         cmd = self.pending.setdefault(pid, Command())
         if action == "fire":
             armed = self.armed_slot(pid)
-            if armed is not None and not self.settings.get("quick_items", True):
-                cmd.use_slot = armed          # медленный режим: выбранный артефакт — по кнопке атаки
-                p = snap_player(self.snap, pid) or {}
-                if (p.get("items") or [None] * (armed + 1))[armed] != "watertrio":
+            p = snap_player(self.snap, pid) or {}
+            charges = (p.get("items") or [None] * (armed + 1))[armed] if armed is not None else None
+            if armed is not None and (not self.settings.get("quick_items", True) or charges == "watertrio"):
+                cmd.use_slot = armed          # медленный режим/зарядный артефакт — по кнопке атаки
+                if charges != "watertrio":
                     self.armed.pop(pid, None)  # у Водяного залпа ещё есть заряды — оставляем выбранным
                 return
             cmd.fire = True
@@ -376,6 +377,10 @@ class InputMixin:
         kind = items[slot] if 0 <= slot < len(items) else None
         if kind is None:
             self.armed.pop(pid, None)
+            return
+        if kind == "watertrio":            # зарядный артефакт: выбрать, потом ЛКМ (и так 3 раза)
+            self.armed[pid] = (slot, kind)
+            self.popup(t("popup.armed", item=item_name(kind)), pid, ring_color(kind))
             return
         if self.settings.get("quick_items", True):
             self.pending[pid].use_slot = slot     # быстро: сразу применить
