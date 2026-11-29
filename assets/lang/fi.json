@@ -560,7 +560,7 @@
  "item.immune": "tammenkuori",
  "item.sentries": "metsän vartijat",
  "help.immune": "{immune} s kaikki heikennykset poistuvat eivätkä vastustajan artefaktit vaikuta sinuun (heikennykset, lasso, tulirengas). Vahinko sattuu silti.",
- "help.sentries": "Vastustajan maalle kasvaa {sentry_time} s ajaksi {sentries} ampuvaa puuta: ne ampuvat häntä {sentry_range} px etäisyydeltä. Puulla on {sentry_hp} elämää.",
+ "help.sentries": "Artefakti, jossa on {sentries} latausta: jokainen käyttö istuttaa yhden ampuva puun kursorin kohtaan. Vahti seisoo {sentry_time} s ja ampuu vastustajaa {sentry_range} px etäisyydellä. Puulla on {sentry_hp} elämää.",
  "popup.immune": "immuuni",
  "sec.hero": "Sankarien artefaktit",
  "sec.gear": "Varusteet (vain hirviöareenalla)",

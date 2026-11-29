@@ -13,7 +13,7 @@ from . import keys
 from .snapshot import player as snap_player
 from . import config
 from . import settings
-from .config import HEIGHT, TOP, WIDTH
+from .config import CHARGE_ITEMS, HEIGHT, TOP, WIDTH
 from .gamepad import (
     PAD_AIM_RESET,
     PAD_DOWN,
@@ -378,7 +378,7 @@ class InputMixin:
         if kind is None:
             self.armed.pop(pid, None)
             return
-        if kind == "watertrio":            # зарядный артефакт: выбрать, потом ЛКМ (и так 3 раза)
+        if kind in CHARGE_ITEMS:          # зарядный артефакт: выбрать, потом ЛКМ на каждый заряд
             self.armed[pid] = (slot, kind)
             self.popup(t("popup.armed", item=item_name(kind)), pid, ring_color(kind))
             return

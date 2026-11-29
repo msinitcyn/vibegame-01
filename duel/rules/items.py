@@ -4,6 +4,7 @@
 import math
 from ..field import F
 from ..config import (
+    CHARGE_ITEMS,
     PEACE_FX,
     CLEANSE_FX,
     CLEAR_FX,
@@ -11,15 +12,12 @@ from ..config import (
     HEAL_FX,
     LASSO_SPEED,
     LASSO_R,
-    WATER_SHOTS,
     BEAR_HP,
     MOB_HIT_COOLDOWN,
     MOB_REACH_EXTRA,
     MOB_SPEED,
     MOB_WINDUP,
     ZOMBIE_LEASH,
-    SENTRY_COUNT,
-    SENTRY_R,
     ZOMBIE_MAX,
     ZOMBIE_RADIUS,
     CLONE_SCATTER,
@@ -52,14 +50,15 @@ class ItemsRules:
             return                            # запрет артефактов: ячейка не тратится
         if p.stunned:
             return                            # «Толчки»: пока земля уходит из-под ног — не колдует
-        if kind == "watertrio":               # 3 заряда: каст не тратит артефакт целиком
-            if p.cooldown > 0:
+        max_charges = CHARGE_ITEMS.get(kind)
+        if max_charges is not None:           # зарядный артефакт: каст не тратит предмет целиком
+            if kind == "watertrio" and p.cooldown > 0:
                 return
-            left = p.item_charges.get(slot, WATER_SHOTS)
+            left = p.item_charges.get(slot, max_charges)
             if left <= 0:
                 return
             p.item_charges[slot] = left - 1
-            self.water_fire(p)
+            self.apply_item(p, kind)
             used = self.stats[p.id]["used"]
             used[kind] = used.get(kind, 0) + 1
             p.expose(EXPOSE_CAST)
@@ -192,9 +191,8 @@ class ItemsRules:
         p.cleanse_fx = CLEANSE_FX             # анимация очищения
         self.drop_bad_effects(p)
 
-    def use_sentries(self, p, foe):       # деревья-стрелки на земле соперника
-        for _ in range(SENTRY_COUNT):
-            self.sentries.append(Sentry(p, *foe.random_spot(SENTRY_R + 6)))
+    def use_sentries(self, p, foe):       # один страж в выбранную точку; зарядов три
+        self.sentries.append(Sentry(p, *self.sentry_spot(p)))
 
     def use_firering(self, p, foe):       # огненное кольцо — по прицелу, под курсор (не дальше дальности)
         self.rings.append(FireRing(p, self.ring_spot(p), self.players))

@@ -396,7 +396,11 @@ def sentry_match():
     m.next_wave = 1e9
     b, r = m.blue, m.red
     r.hp = 1000
-    m.apply_item(b, "sentries")
+    b.add_item("sentries")
+    slot = b.items.index("sentries")
+    b.aim, b.reach = 0.0, 700
+    for _ in range(3):                       # три заряда — три стража
+        m.use_item(b, slot)
     return m, b, r
 
 
@@ -668,3 +672,23 @@ def test_fire_mage_leaves_fire_ring_others_do_not():
     r.y = 150
     ring.keep(r)                                       # остальных держит
     assert r.y > 150 and abs(math.hypot(r.x - 500, r.y - 300) - (FIRE_RING_R - r.radius)) < 1
+
+
+def test_sentries_have_three_charges_and_follow_aim():
+    from duel.config import SENTRY_COUNT
+    from duel.snapshot import snapshot
+    m = new_match()
+    m.set_heroes({"blue": "nature", "red": "fire"})
+    m.next_wave = 1e9
+    b = m.blue
+    b.add_item("sentries")
+    slot = b.items.index("sentries")
+    assert snapshot(m)["players"][0]["charges"][slot] == SENTRY_COUNT
+    b.aim, b.reach = 0.0, 500
+    m.use_item(b, slot)
+    first = (m.sentries[-1].x, m.sentries[-1].y)
+    b.reach = 650
+    m.use_item(b, slot)
+    second = (m.sentries[-1].x, m.sentries[-1].y)
+    assert first != second                          # природный сам выбирает точку
+    assert b.item_charges[slot] == SENTRY_COUNT - 2

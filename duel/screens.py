@@ -18,6 +18,8 @@ from .config import (
     ACID_RANGE,
     WATER_R,
     WATER_RANGE,
+    SENTRY_R,
+    SENTRY_PLACE_RANGE,
     WALL_H,
     WALL_MIN,
     WALL_RANGE,
@@ -651,6 +653,13 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
         y = max(TOP + LASSO_R, min(F().bottom - LASSO_R, p["y"] + math.sin(p["aim"] or 0.0) * rng))
         return x, y
 
+    def sentry_spot(self, p, pid):
+        """Куда встанет лесной страж — как Match.sentry_spot."""
+        rng = min(SENTRY_PLACE_RANGE, self.reach_for(pid))
+        x = max(F().left + SENTRY_R, min(F().right - SENTRY_R, p["x"] + math.cos(p["aim"] or 0.0) * rng))
+        y = max(TOP + SENTRY_R, min(F().bottom - SENTRY_R, p["y"] + math.sin(p["aim"] or 0.0) * rng))
+        return x, y
+
     def water_spot(self, p, pid):
         """Куда упадёт водяной выстрел (и лужа) на экране — как Match.water_fire."""
         rng = min(WATER_RANGE, self.reach_for(pid))
@@ -731,6 +740,11 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
             t = pygame.time.get_ticks() / 1000
             if kind in ITEM_TARGETS:              # целевой артефакт: зона у курсора, цель в ней, круг дальности
                 self.draw_target_zone(s, p, pid, kind, aim, color, t)
+            if kind == "sentries":              # страж: ренж и точка посадки
+                cx, cy = self.sentry_spot(p, pid)
+                pygame.draw.circle(s, (*color,), (int(p["x"]), int(p["y"])), int(SENTRY_PLACE_RANGE), 1)
+                pygame.draw.circle(s, (16, 12, 20), (int(cx), int(cy)), int(SENTRY_R) + 5, 4)
+                pygame.draw.circle(s, (120, 230, 120), (int(cx), int(cy)), int(SENTRY_R) + 5, 2)
             if kind == "watertrio":             # водяной выстрел: ренж и будущая лужа
                 cx, cy = self.water_spot(p, pid)
                 pygame.draw.circle(s, (*color,), (int(p["x"]), int(p["y"])), int(WATER_RANGE), 1)

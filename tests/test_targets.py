@@ -93,3 +93,10 @@ def test_armed_fire_ring_draws_range_and_area(game):
     game.refresh_snap()
     game.armed = {"blue": (0, "firering")}
     game.draw_armed_previews(game.screen)
+
+
+def test_armed_sentries_preview_draws(game):
+    game.match.blue.items[0] = "sentries"
+    game.refresh_snap()
+    game.armed = {"blue": (0, "sentries")}
+    game.draw_armed_previews(game.screen)

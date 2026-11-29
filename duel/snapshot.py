@@ -10,7 +10,7 @@
 import math
 
 from . import field
-from .config import BEAR_HP, WATER_SHOTS
+from .config import BEAR_HP, CHARGE_ITEMS
 
 
 def _xy(v):
@@ -52,7 +52,7 @@ def _snapshot(match):
             "shield_flash": _t(p.shield_flash), "shield_break": _t(p.shield_break), "reveal": _t(p.reveal),
             "exposed": _t(p.exposed),
             "items": list(p.items),
-            "charges": [p.item_charges.get(i, WATER_SHOTS if p.items[i] == "watertrio" else 0)
+            "charges": [p.item_charges.get(i, CHARGE_ITEMS.get(p.items[i], 0))
                         for i in range(len(p.items))],
             "queue": list(p.queue), "gear": list(p.gear), "money": p.money,
             "hit_flash": _t(p.hit_flash), "melee_flash": _t(p.melee_flash), "heal_fx": _t(p.heal_fx),

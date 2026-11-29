@@ -26,6 +26,8 @@ from ..config import (
     SHOT_FLASH,
     WATER_RANGE,
     WATER_CAST_CD,
+    SENTRY_R,
+    SENTRY_PLACE_RANGE,
     FAST_BULLET_FACTOR,
     MELEE_COOLDOWN,
     MELEE_DAMAGE,
@@ -314,6 +316,13 @@ class CombatRules:
         d = LASSO_RANGE if p.reach is None else min(LASSO_RANGE, p.reach)
         x = max(F().left + LASSO_R, min(F().right - LASSO_R, p.x + math.cos(p.aim) * d))
         y = max(TOP + LASSO_R, min(F().bottom - LASSO_R, p.y + math.sin(p.aim) * d))
+        return x, y
+
+    def sentry_spot(self, p):
+        """Куда природный ставит лесного стража: под курсор, не дальше SENTRY_PLACE_RANGE."""
+        d = SENTRY_PLACE_RANGE if p.reach is None else min(SENTRY_PLACE_RANGE, p.reach)
+        x = max(F().left + SENTRY_R, min(F().right - SENTRY_R, p.x + math.cos(p.aim) * d))
+        y = max(TOP + SENTRY_R, min(F().bottom - SENTRY_R, p.y + math.sin(p.aim) * d))
         return x, y
 
     def acid_spot(self, p):

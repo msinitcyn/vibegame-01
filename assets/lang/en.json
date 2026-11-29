@@ -596,7 +596,7 @@
  "item.immune": "oak bark",
  "item.sentries": "forest sentries",
  "help.immune": "For {immune} s all debuffs are removed and the opponent's artifacts don't affect you (debuffs, lasso, ring of fire). Damage still hurts.",
- "help.sentries": "{sentries} shooting trees grow on the opponent's land for {sentry_time} s: they shoot at them within {sentry_range} px. Each tree has {sentry_hp} lives.",
+ "help.sentries": "An artifact with {sentries} charges: each use places one shooting tree at the cursor. The sentry stands for {sentry_time} s and shoots at the opponent within {sentry_range} px. Each tree has {sentry_hp} lives.",
  "popup.immune": "immune",
  "sec.hero": "Hero artifacts",
  "sec.gear": "Gear (only in the mob arena)",
