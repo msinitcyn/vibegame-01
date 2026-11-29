@@ -527,7 +527,7 @@ openspec/            спецификации и изменения (OpenSpec)
 В проекте подключён [OpenSpec](https://github.com/Fission-AI/OpenSpec) — spec-driven development: сначала спецификация изменения, потом код.
 
 - CLI: `openspec` (стоит в `~/.local/bin`, версия 2.1). Обновить: `npm install -g --prefix ~/.local @fission-ai/openspec@latest`, потом `openspec update` в проекте.
-- Папки: `openspec/specs/` — текущие спецификации игры, `openspec/changes/` — предлагаемые изменения, `openspec/changes/archive/` — завершённые. `openspec/config.yaml` — контекст проекта и правила (язык артефактов — русский).
+- Папки: `openspec/specs/` — текущие спецификации игры (7 областей: match, artifacts, teams, bots, network, client, tooling; числа — только именами констант), `openspec/changes/` — изменения в работе. Завершённое изменение архивируется (`openspec archive`), а папку архива можно чистить: история — в git. `openspec/config.yaml` — контекст проекта и правила (язык — русский).
 - Скиллы для Claude Code лежат в `.agents/skills/` (ссылки — в `.claude/skills/`).
 - Текущая игра описана в `openspec/specs/` (24 раздела): `battlefield` (поле и движение), `shooting` (стрельба, жизни, победа), `ammo`, `artifacts` (магазин, инвентарь, очередь, стаки), `artifact-effects` (что делает каждый артефакт), `mobs`, `melee` (ближний удар), `controls`, `menus`, `settings` (языки), `hud` (статус), `audio-graphics`. Проверка формата: `openspec validate --specs --strict`.
 
