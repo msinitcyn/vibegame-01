@@ -338,3 +338,17 @@ def test_quick_item_use_is_default(game):
     game.update(DT)
     assert "speed" in r.effects and r.items[0] is None
     assert not game.armed
+
+
+def test_slow_item_use_applies_on_attack(game, monkeypatch):
+    monkeypatch.setitem(game.settings, "quick_items", False)
+    game.armed = {}
+    game.start(10, {"blue": "fire", "red": "frost"}, bot=False)
+    game.countdown = 0
+    game.match.blue.items[0] = "speed"
+    game.refresh_snap()
+    game.press("blue", "slot", 0)                 # первое нажатие — выбрать
+    assert game.armed.get("blue") == (0, "speed")
+    game.press("blue", "fire")                    # атака применяет выбранное
+    assert game.pending["blue"].use_slot == 0 and not game.pending["blue"].fire
+    assert "blue" not in game.armed

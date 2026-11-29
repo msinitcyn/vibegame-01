@@ -225,6 +225,7 @@ class ChatMixin:
             self.chat_system(tr("cmd.help"))
             if self.test_context() and (self.test_mode_on() or self.has_bots()):
                 self.chat_system(tr("cmd.help_test"))
+                self.chat_system(tr("cmd.target_help"))
         elif cmd == "give":
             self.test_give(args)
         elif cmd == "items":

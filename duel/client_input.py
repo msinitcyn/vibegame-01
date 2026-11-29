@@ -421,6 +421,11 @@ class InputMixin:
             return
         cmd = self.pending.setdefault(pid, Command())
         if action == "fire":
+            armed = self.armed_slot(pid)
+            if armed is not None and not self.settings.get("quick_items", True):
+                cmd.use_slot = armed          # медленный режим: выбранный артефакт — по кнопке атаки
+                self.armed.pop(pid, None)
+                return
             cmd.fire = True
         elif action == "melee":
             cmd.melee = True

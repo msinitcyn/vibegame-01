@@ -437,7 +437,8 @@ TEXTS = {
         "cmd.drops_on": "Мобы снова роняют деньги",
         "console.hint": "Enter — выполнить · Esc или ~ — закрыть · PgUp/PgDn — листать",
         "console.scrolled": "пролистано назад: {n}",
-        "cmd.help_test": "Тестовый режим: /give [кому] <арт>, /ammo [кому] [N], /hp [кому] N, /items, /bot [кому] stop|fire|play|stand|walk|noshoot|shoot|use N (только боты), /drops on|off. Кому: me, all, bots, left/right [first/second].",
+        "cmd.help_test": "Тестовый режим: /give [кому] <арт>, /ammo [кому] [N], /hp [кому] N, /items, /bot [кому] stop|fire|play|stand|walk|noshoot|shoot|use N (только боты), /drops on|off.",
+        "cmd.target_help": "Цель (target) — кому применяется команда: me — себе, all — всем, bots — всем ботам, left/right — стороне, first — капитану, second — напарнику. Например: right first — правый капитан, left second — левый напарник; blue/red/blue2/red2 — конкретный маг.",
         "cmd.need_bot": "Эта команда — только в игре с ботом",
         "cmd.give_usage": "/give [кому] <артефакт> — кому: me, all, bots, left/right [first/second]. Пример: /give right first lasso",
         "cmd.no_item": "Нет артефакта «{name}» (или их несколько). Коды — /items",
@@ -534,7 +535,7 @@ TEXTS = {
         "note.5": "Повтор любого эффекта добавляет время (щиту — и удары). Двойникам передаются щит, "
                   "оружие, размер, скорость, «не стреляет».",
         "note.6": "Патроны: в начале {ammo}, выстрел — 1. Пачки по {pack} подбираются сразу.",
-        "note.7": "Мобы: волна каждые {every} с в трёх кольцах арены — внешние слабые (6 жизней, 6 денег), средние (12, 12), сильные (18, 24, бьют на 2). Слабые есть в каждой волне; после третьей минуты волна добавляет по одному мобу в каждом кольце, пока не заполнит слоты. Всего не больше {mmax} мобов. Каждый {ranged}-й моб — дальнобойный (зелёный, с кристаллом): держится на расстоянии и стреляет не дальше {range} px.",
+        "note.7": "Мобы: волна каждые {every} с в трёх кольцах арены — внешние слабые (6 жизней, 6 денег), средние (12, 12, бьют на 2), сильные (18, 24, бьют на 3). Слабые есть в каждой волне; после третьей минуты волна добавляет по одному мобу в каждом кольце, пока не заполнит слоты. Всего не больше {mmax} мобов. Каждый {ranged}-й моб — дальнобойный (зелёный, с кристаллом): держится на расстоянии и стреляет не дальше {range} px.",
         "note.8": "Дебаффы снимает только время или очищение.",
         "note.9": "Ближний удар (E / правый Shift / L1, L2) — только по мобам рядом: {melee} урона, "
                   "без патронов, раз в {melee_cd} с.",
@@ -1071,7 +1072,8 @@ TEXTS = {
         "cmd.drops_on": "Mobs drop money again",
         "console.hint": "Enter — run · Esc or ~ — close · PgUp/PgDn — scroll",
         "console.scrolled": "scrolled back: {n}",
-        "cmd.help_test": "Test mode: /give [target] <item>, /ammo [target] [N], /hp [target] N, /items, /bot [target] stop|fire|play|stand|walk|noshoot|shoot|use N (bots only), /drops on|off. Target: me, all, bots, left/right [first/second].",
+        "cmd.help_test": "Test mode: /give [target] <item>, /ammo [target] [N], /hp [target] N, /items, /bot [target] stop|fire|play|stand|walk|noshoot|shoot|use N (bots only), /drops on|off.",
+        "cmd.target_help": "Target — who the command applies to: me, all, bots, left/right (side), first/second (captain/mate). Example: right first is the right captain, left second is the left mate; blue/red/blue2/red2 is a concrete mage.",
         "cmd.need_bot": "This command works only in a game with a bot",
         "cmd.give_usage": "/give [target] <artifact> — target: me, all, bots, left/right [first/second]. Example: /give right first lasso",
         "cmd.no_item": "No artifact “{name}” (or several match). Codes — /items",
@@ -1168,7 +1170,7 @@ TEXTS = {
         "note.5": "Repeating any effect adds time (and hits for the shield). Clones get the shield, "
                   "weapons, size, speed and \"can't shoot\".",
         "note.6": "Ammo: {ammo} at start, 1 per shot. Packs of {pack} are picked up instantly.",
-        "note.7": "Mobs: a wave every {every} s in three rings of the arena — outer weak (6 lives, 6 coins), middle (12, 12), inner strong (18, 24, hit for 2). Every wave has some weak mobs; after the third minute each wave adds one mob to every ring until the slots are full. At most {mmax} mobs. One mob in {ranged} is ranged (green, with a crystal): it keeps its distance and shoots up to {range} px.",
+        "note.7": "Mobs: a wave every {every} s in three rings of the arena — outer weak (6 lives, 6 coins), middle (12, 12, hit for 2), inner strong (18, 24, hit for 3). Every wave has some weak mobs; after the third minute each wave adds one mob to every ring until the slots are full. At most {mmax} mobs. One mob in {ranged} is ranged (green, with a crystal): it keeps its distance and shoots up to {range} px.",
         "note.8": "Debuffs are removed only by time or cleanse.",
         "note.9": "Melee (E / right Shift / L1, L2) hits only nearby mobs: {melee} damage, "
                   "no ammo, once every {melee_cd} s.",
@@ -1669,7 +1671,8 @@ TEXTS = {
         "cmd.drops_on": "Hirviöt pudottavat taas rahaa",
         "console.hint": "Enter — suorita · Esc tai ~ — sulje · PgUp/PgDn — selaa",
         "console.scrolled": "selattu taaksepäin: {n}",
-        "cmd.help_test": "Testitila: /give [kohde] <artefakti>, /ammo [kohde] [N], /hp [kohde] N, /items, /bot [kohde] stop|fire|play|stand|walk|noshoot|shoot|use N (vain botit), /drops on|off. Kohde: me, all, bots, left/right [first/second].",
+        "cmd.help_test": "Testitila: /give [kohde] <artefakti>, /ammo [kohde] [N], /hp [kohde] N, /items, /bot [kohde] stop|fire|play|stand|walk|noshoot|shoot|use N (vain botit), /drops on|off.",
+        "cmd.target_help": "Kohde — kenelle komento tehdään: me, all, bots, left/right (puoli), first/second (kapteeni/parikaveri). Esim. right first on oikea kapteeni, left second on vasen parikaveri; blue/red/blue2/red2 on tietty maagi.",
         "cmd.need_bot": "Tämä komento toimii vain bottia vastaan",
         "cmd.give_usage": "/give [kohde] <artefakti> — kohde: me, all, bots, left/right [first/second]. Esim. /give right first lasso",
         "cmd.no_item": "Ei artefaktia ”{name}” (tai niitä on useita). Koodit — /items",
@@ -1766,7 +1769,7 @@ TEXTS = {
         "note.5": "Saman vaikutuksen toisto lisää aikaa (kilvelle myös osumia). Kloonit saavat kilven, "
                   "aseet, koon, nopeuden ja \"ei voi ampua\".",
         "note.6": "Ammukset: alussa {ammo}, laukaus vie 1. {pack} ammuksen laatikot poimitaan heti.",
-        "note.7": "Hirviöt: aalto {every} s välein areenan kolmella renkaalla — ulommat heikot (6 elämää, 6 kolikkoa), keskimmäiset (12, 12), sisimmät vahvat (18, 24, lyövät 2). Joka aallossa on heikkoja; kolmannen minuutin jälkeen aalto lisää yhden hirviön joka renkaalle, kunnes paikat täyttyvät. Enintään {mmax} hirviötä. Joka {ranged}. hirviö ampuu kaukaa (vihreä, kristallipäinen): pysyy etäällä ja ampuu enintään {range} px päähän.",
+        "note.7": "Hirviöt: aalto {every} s välein areenan kolmella renkaalla — ulommat heikot (6 elämää, 6 kolikkoa), keskimmäiset (12, 12, lyövät 2), sisimmät vahvat (18, 24, lyövät 3). Joka aallossa on heikkoja; kolmannen minuutin jälkeen aalto lisää yhden hirviön joka renkaalle, kunnes paikat täyttyvät. Enintään {mmax} hirviötä. Joka {ranged}. hirviö ampuu kaukaa (vihreä, kristallipäinen): pysyy etäällä ja ampuu enintään {range} px päähän.",
         "note.8": "Heikennykset poistuvat vain ajan kanssa tai puhdistuksella.",
         "note.9": "Lähilyönti (E / oikea Shift / L1, L2) osuu vain lähellä oleviin hirviöihin: "
                   "{melee} vahinkoa, ilman ammuksia, kerran {melee_cd} s välein.",

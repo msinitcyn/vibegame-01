@@ -500,22 +500,22 @@ def test_drop_lies_where_mob_died(match):
     assert (coin.x, coin.y) == (ARENA[0] + 40, ARENA[1])
 
 
-def test_strong_mob_hits_for_two(match):
+def test_strong_mob_hits_for_three(match):
     from duel.entities import Mob
     b = match.blue
     b.hp = 10
-    m = Mob(b.x + b.radius + MOB_RADIUS + 4, b.y, hp=18, tier="strong", damage=2)
+    m = Mob(b.x + b.radius + MOB_RADIUS + 4, b.y, hp=18, tier="strong", damage=3)
     m.target = b
     match.mobs = [m]
     step(match, 0.5)
-    assert b.hp == 8                                  # сильный бьёт на 2, а не на 1
+    assert b.hp == 7                                  # сильный бьёт на 3
 
 
-def test_strong_ranged_shot_has_damage_two(match):
+def test_strong_ranged_shot_has_damage_three(match):
     from duel.entities import Mob
     b = match.blue
-    m = Mob(b.x + 100, b.y, hp=18, ranged=True, tier="strong", damage=2)
+    m = Mob(b.x + 100, b.y, hp=18, ranged=True, tier="strong", damage=3)
     m.target = b
     m.shot_cd = 0
     shot = m.shoot(0.0)
-    assert shot is not None and shot.damage == 2
+    assert shot is not None and shot.damage == 3

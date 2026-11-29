@@ -311,8 +311,8 @@ MOB_COUNT = 4                    # мобов в первой волне (все
 MOB_HP = 6                       # жизней у слабого моба (по умолчанию для Mob)
 MOB_TIERS = {
     "weak": {"hp": 6, "damage": 1, "money_mult": 0.5, "ring": "outer"},
-    "medium": {"hp": 12, "damage": 1, "money_mult": 1.0, "ring": "middle"},
-    "strong": {"hp": 18, "damage": 2, "money_mult": 2.0, "ring": "inner"},
+    "medium": {"hp": 12, "damage": 2, "money_mult": 1.0, "ring": "middle"},
+    "strong": {"hp": 18, "damage": 3, "money_mult": 2.0, "ring": "inner"},
 }
 MOB_RING_SLOTS = {"outer": 12, "middle": 8, "inner": 6}   # 1×1; в 2×2 умножается на 1.5
 MOB_TOTAL_SLOTS = sum(MOB_RING_SLOTS.values())

@@ -99,6 +99,7 @@ def test_chat_commands(game):
 
     fake = Fake()
     game.net, game.me, game.state, game.warmup = fake, "blue", "play", False
+    game.net_seats, game.net_test_mode = {}, False
     game.chat_reset()
     game.net_stats_reset()
     game.show_netstats = False
