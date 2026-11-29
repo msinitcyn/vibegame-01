@@ -752,6 +752,7 @@ class MenusMixin:
         last = getattr(self, "heroes", None) or DEFAULT_HERO
         self.pick_hp = hp
         self.pick_bot = bot
+        self.test_mode = False             # тестовый режим выбирается заново для каждой партии
         self.init_seats(mode, bot)
         self.pick = {pid: {"hero": last[pid], "ok": False} for pid in PLAYER_IDS}
         self.pick_spell = {pid: None for pid in PLAYER_IDS}     # чьё заклинание смотрит игрок (вверх/вниз)

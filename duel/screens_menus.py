@@ -148,6 +148,7 @@ class MenuScreensMixin:
         pygame.draw.line(s, (50, 54, 70), (half, 16), (half, HEIGHT - 60), 2)
         for side, pid in enumerate(("blue", "red")):
             self.draw_pick_half(pid, pygame.Rect(side * half, PICK_TOP, half, HEIGHT - 58 - PICK_TOP))
+        self.draw_test_toggle(HEIGHT - 58)
         img = self.small.render(tr("pick.hint"), True, GREY)
         s.blit(img, img.get_rect(center=(WIDTH // 2, HEIGHT - 22)))
         self.back_button()

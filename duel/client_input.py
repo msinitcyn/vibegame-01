@@ -220,11 +220,7 @@ class InputMixin:
             elif self.net_can_hold.get(self.me):
                 self.net.send({"type": "pause"})
         elif row == "test":               # чекбокс «Тестовый режим» — на всю комнату
-            if self.net_match():
-                self.net_test_mode = not self.net_test_mode
-                self.net.send({"type": "test_mode", "on": self.net_test_mode})
-            else:
-                self.test_mode = not self.test_mode
+            self.toggle_test_mode()
         elif row == "resume":
             self.paused = False
             self.held.clear()

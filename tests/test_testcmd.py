@@ -413,3 +413,12 @@ def test_server_test_mode_allows_human_targets(monkeypatch):
         wait(srv, lambda: "lasso" in srv.room.match.player(b.you).items, clients=(a, b))
     finally:
         srv.close()
+
+
+def test_local_pick_has_test_mode_checkbox(game):
+    game.open_pick(config.TEST_HP)
+    game.draw_pick()
+    rect = next(h[0] for h in game.hits if h[0].h == 24 and h[0].w >= 240)
+    game.on_mouse_move(rect.center)
+    game.on_mouse_button(1, rect.center)
+    assert game.test_mode is True

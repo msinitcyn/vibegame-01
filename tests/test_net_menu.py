@@ -711,3 +711,15 @@ def test_leave_button_on_pick_goes_to_lobby(game):
     leave[1]()
     assert game.state == "lobby" and game.net is None and game.lobby_conn
     masha.close()
+
+
+def test_net_pick_has_test_mode_checkbox(game):
+    srv = own_server_lobby(game)
+    game.on_key(pygame.KSCAN_B)                   # комната с ботом — экран выбора героев
+    frames(game, lambda: game.net and game.net_seats)
+    game.draw_lobby()
+    rect = next(h[0] for h in game.hits if h[0].h == 24 and h[0].w >= 240)
+    game.on_mouse_move(rect.center)
+    game.on_mouse_button(1, rect.center)
+    assert game.net_test_mode is True
+    frames(game, lambda: srv.room.test_mode)

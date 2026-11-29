@@ -52,6 +52,7 @@ from .config import (
     MOB_SWING_TIME,
     MOB_WINDUP,
     MOB_HP,
+    MOB_DAMAGE,
     MOB_RADIUS,
     MOB_SPEED,
     AMMO_LIFETIME,
@@ -689,7 +690,7 @@ class Mob:
     кто попал последним, и бьёт при касании. Дальнобойный (ranged) вместо этого держится
     на расстоянии и стреляет снарядами. Артефакты не берёт, эффекты на него не действуют."""
 
-    def __init__(self, x, y, hp=None, ranged=False, tier="weak", money=None):
+    def __init__(self, x, y, hp=None, ranged=False, tier="weak", money=None, damage=None):
         hp = MOB_HP if hp is None else hp
         self.id = None
         self.x, self.y = x, y
@@ -699,6 +700,7 @@ class Mob:
         self.ring = None                 # кольцо спавна: outer / middle / inner
         self.slot = None                 # номер слота в кольце (для проверки занятости)
         self.money = MONEY_DROP if money is None else money
+        self.damage = MOB_DAMAGE if damage is None else damage   # сильные бьют больнее
         self.shot_cd = MOB_SHOT_COOLDOWN
         self.detour = None            # обход стены: (стена, высота торца, куда проходить)
         self.radius = MOB_RADIUS
@@ -833,18 +835,19 @@ class Mob:
         if math.hypot(p.x - self.x, p.y - self.y) > MOB_RANGE:
             return None
         self.shot_cd = MOB_SHOT_COOLDOWN
-        return MobShot(self.x, self.y, p)
+        return MobShot(self.x, self.y, p, damage=self.damage)
 
 
 class MobShot:
     """Снаряд дальнобойного моба: летит прямо в точку, где была цель в момент выстрела,
     исчезает, пролетев MOB_RANGE или у края поля. Стены на него не действуют."""
 
-    def __init__(self, x, y, target, owner=None):
+    def __init__(self, x, y, target, owner=None, damage=1):
         self.id = None
         self.x, self.y = x, y
         self.target = target
         self.owner = owner            # маг, чей это снаряд (страж Природы), — его не ранит
+        self.damage = damage          # урон снаряда моба (у сильных — 2)
         d = math.hypot(target.x - x, target.y - y) or 1.0
         self.dx, self.dy = (target.x - x) / d, (target.y - y) / d
         self.travelled = 0.0

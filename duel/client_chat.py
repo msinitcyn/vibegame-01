@@ -62,6 +62,14 @@ class ChatMixin:
             return bool(getattr(self, "net_test_mode", False))
         return bool(getattr(self, "test_mode", False))
 
+    def toggle_test_mode(self):
+        """Чекбокс в выборе героев/паузе: локально — в партии, по сети — на всю комнату."""
+        if self.net_match() and self.me:
+            self.net_test_mode = not self.net_test_mode
+            self.net.send({"type": "test_mode", "on": self.net_test_mode})
+        else:
+            self.test_mode = not self.test_mode
+
     def local_bots(self):
         """Боты своего матча: {цвет: бот} (2×2 — напарники, тест — красный, разминка)."""
         bots = dict(getattr(self, "mates", {}) or {})

@@ -14,6 +14,7 @@ from duel.config import (
     MOB_HP,
     MOB_TIERS,
     MOB_TOTAL_SLOTS,
+    MOB_RADIUS,
     MONEY_DROP,
     MOB_RING_RADIUS,
     SHIELD_HP,
@@ -497,3 +498,24 @@ def test_drop_lies_where_mob_died(match):
     kill_mob_at(match, match.red, ARENA[0] + 40, ARENA[1])   # в арене — деньги тоже в арене
     coin = match.money[0]
     assert (coin.x, coin.y) == (ARENA[0] + 40, ARENA[1])
+
+
+def test_strong_mob_hits_for_two(match):
+    from duel.entities import Mob
+    b = match.blue
+    b.hp = 10
+    m = Mob(b.x + b.radius + MOB_RADIUS + 4, b.y, hp=18, tier="strong", damage=2)
+    m.target = b
+    match.mobs = [m]
+    step(match, 0.5)
+    assert b.hp == 8                                  # сильный бьёт на 2, а не на 1
+
+
+def test_strong_ranged_shot_has_damage_two(match):
+    from duel.entities import Mob
+    b = match.blue
+    m = Mob(b.x + 100, b.y, hp=18, ranged=True, tier="strong", damage=2)
+    m.target = b
+    m.shot_cd = 0
+    shot = m.shoot(0.0)
+    assert shot is not None and shot.damage == 2

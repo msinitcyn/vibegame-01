@@ -89,6 +89,18 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
         """«←» в левом верхнем углу — назад (как Esc)."""
         self.button((44, 30), "←", lambda: self.on_key(pygame.KSCAN_ESCAPE), w=56)
 
+    def draw_test_toggle(self, y):
+        """Чекбокс «Тестовый режим» в выборе героев: включён — команды консоли в любой партии."""
+        label = tr("pause.test_on" if self.test_mode_on() else "pause.test_off")
+        img = self.small.render(label, True, WHITE)
+        rect = pygame.Rect(0, 0, max(240, img.get_width() + 24), 24)
+        rect.midtop = (WIDTH // 2, y)
+        on = self.test_mode_on()
+        pygame.draw.rect(self.screen, (40, 46, 66) if on else (22, 25, 35), rect, border_radius=8)
+        pygame.draw.rect(self.screen, AMMO_COLOR if on else GREY, rect, 2 if on else 1, border_radius=8)
+        self.screen.blit(img, img.get_rect(center=rect.center))
+        self.hit(rect, self.toggle_test_mode)
+
     def slot_key(self, pid, i):
         """Подпись клавиши под ячейкой. В сети и в разминке своим магом управляют обе раскладки —
         подписываем 1–4 (рядом с WASD) у себя, у соперника и у зрителя — ничего."""

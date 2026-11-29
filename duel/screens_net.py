@@ -302,6 +302,7 @@ class NetScreensMixin:
             self.button((WIDTH // 2, HEIGHT - 78), tr("net.btn_leave"), lambda: self.on_key(pygame.KSCAN_ESCAPE), w=200)
             hint = tr("net.watch_hint")
         else:
+            self.draw_test_toggle(HEIGHT - 124)
             self.button((WIDTH // 2 - 110, HEIGHT - 78), tr("net.btn_unready") if self.my_ready() else tr("net.btn_ready"),
                         lambda: self.send_ready(not self.my_ready()), w=200)
             self.button((WIDTH // 2 + 110, HEIGHT - 78), tr("net.btn_leave"), self.quit_match, w=200)

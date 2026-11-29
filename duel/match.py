@@ -108,7 +108,6 @@ from .config import (
     GEAR_STACK,
     GEAR_ITEMS,
     GEAR_REACH,
-    MOB_DAMAGE,
     MOB_DELAY,
     MOB_EVERY,
     MOB_RADIUS,
@@ -1147,8 +1146,8 @@ class Match:
                     m.x, m.y = x0, y0
             if m.swing == MOB_SWING_TIME:     # удар только что случился (попал или мимо) — звук
                 self.emit("mob_swing", m.x, m.y, m.swing_hit)
-            if p and not p.shield_absorb(MOB_DAMAGE):   # щит гасит и удар моба
-                self.hurt_unit(p, MOB_DAMAGE)
+            if p and not p.shield_absorb(m.damage):   # щит гасит и удар моба; сильные бьют больнее
+                self.hurt_unit(p, m.damage)
             shot = m.shoot(dt) if m.zombie_of is None else None
             if shot:
                 self.mob_shots.append(shot)
@@ -1229,8 +1228,8 @@ class Match:
             if m.swing_hit:
                 if isinstance(target, Mob):
                     target.hurt(owner)
-                elif not target.shield_absorb(MOB_DAMAGE):
-                    self.hurt_player(target, MOB_DAMAGE)
+                elif not target.shield_absorb(m.damage):
+                    self.hurt_player(target, m.damage)
             return
         if dist > reach:
             step = min(MOB_SPEED * dt, dist - reach)
@@ -1294,8 +1293,9 @@ class Match:
                 guard = SHIELD_GAP if "shield" in p.effects else 0
                 if math.hypot(s.x - p.x, s.y - p.y) < p.radius + guard + MOB_SHOT_R:
                     s.alive = False
-                    if not p.shield_absorb(SENTRY_DAMAGE if s.owner is not None else MOB_DAMAGE):   # семя лесного стража — заклинание (урон ×2), снаряд крипа — нет
-                        self.hurt_unit(p, SENTRY_DAMAGE if s.owner is not None else MOB_DAMAGE)
+                    dmg = SENTRY_DAMAGE if s.owner is not None else s.damage   # семя стража — заклинание, снаряд крипа — свой урон
+                    if not p.shield_absorb(dmg):
+                        self.hurt_unit(p, dmg)
                     break
         self.mob_shots = [s for s in self.mob_shots if s.alive]
 
@@ -1335,7 +1335,7 @@ class Match:
         y += self.rng.uniform(-j, j)
         data = MOB_TIERS[tier]
         money = max(1, round(MONEY_DROP * data["money_mult"]))
-        m = Mob(x, y, hp=data["hp"], ranged=ranged, tier=tier, money=money)
+        m = Mob(x, y, hp=data["hp"], ranged=ranged, tier=tier, money=money, damage=data["damage"])
         m.ring, m.slot = ring, i
         self.mobs.append(m)
         return True
