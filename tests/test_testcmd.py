@@ -422,3 +422,20 @@ def test_local_pick_has_test_mode_checkbox(game):
     game.on_mouse_move(rect.center)
     game.on_mouse_button(1, rect.center)
     assert game.test_mode is True
+
+
+def test_console_gives_new_water_items_and_money(game):
+    set_lang("en")
+    game.start(config.TEST_HP, {"blue": "water", "red": "fire"}, bot=False)
+    game.countdown = 0
+    try:
+        game.test_mode = True
+        for kind in ("watertrio", "acidrain", "evasion", "foe_slow"):
+            game.chat_command(f"give {kind}")
+            assert kind in game.match.blue.items or kind in game.match.blue.queue
+        game.chat_command("money 250")
+        assert game.match.blue.money == 250
+        game.chat_command("money right first 100")
+        assert game.match.red.money == 100
+    finally:
+        game.start()

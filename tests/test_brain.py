@@ -35,6 +35,7 @@ def test_bot_dodges_incoming_bullet():
     def shot(walk):
         m = Match(seed=3, heroes={"blue": "fire", "red": "frost"})
         m.mobs.clear()
+        m.next_wave = 1e9
         me, foe = m.blue, m.red
         foe.x, foe.y = me.x + 480, me.y
         bot = SmartBot(m, "blue", "normal", 1)
@@ -172,6 +173,7 @@ def test_earth_uses_firmground_to_loot_arena():
     from duel.config import ARENA
     m = Match(seed=5, heroes={"blue": "earth", "red": "fire"})
     m.mobs.clear()
+    m.next_wave = 1e9
     m.blue.x, m.blue.y = ARENA[0] - 230, ARENA[1]
     m.red.x, m.red.y = 950, 650
     m.blue.add_item("firmground")

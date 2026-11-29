@@ -346,7 +346,7 @@ MOB_TIERS = {
     "medium": {"hp": 12, "damage": 2, "money_mult": 1.0, "ring": "middle"},
     "strong": {"hp": 18, "damage": 3, "money_mult": 2.0, "ring": "inner"},
 }
-MOB_RING_SLOTS = {"outer": 12, "middle": 8, "inner": 6}   # 1×1; в 2×2 умножается на 1.5
+MOB_RING_SLOTS = {"outer": 10, "middle": 6, "inner": 6}    # 1×1; в 2×2 умножается на 1.5
 MOB_TOTAL_SLOTS = sum(MOB_RING_SLOTS.values())
 MOB_MAX = MOB_TOTAL_SLOTS         # больше мобов на поле не бывает
 MOB_MAX_HP = 18                   # больше жизней у моба не бывает

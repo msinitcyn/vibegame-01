@@ -17,6 +17,7 @@ from .items import INSTANT_ITEMS, ITEMS, item_name
 
 HP_MAX_GIVE = 99999                  # /hp: не больше стольких жизней
 AMMO_MAX_GIVE = 999                  # /ammo: не больше стольких патронов за раз
+MONEY_MAX_GIVE = 99999               # /money: не больше стольких денег за раз
 BOT_MODES = ("play", "stop", "fire", "stand", "walk", "noshoot", "shoot")
 
 # слова команд чата (и русские) — разбирает client_chat
@@ -153,6 +154,13 @@ def run(match, bots, pid, msg):
             p.max_hp = n
             done = True
         return done
+    if do == "money":
+        n = msg.get("n")
+        if not isinstance(n, int) or isinstance(n, bool) or not 1 <= n <= MONEY_MAX_GIVE:
+            return False
+        for t in targets:
+            match.player(t).money += n
+        return True
     if do == "drops" and isinstance(msg.get("on"), bool):
         match.drops = msg["on"]
         return True

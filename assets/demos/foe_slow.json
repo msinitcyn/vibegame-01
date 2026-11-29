@@ -1,15 +1,15 @@
 {
   "heroes": {"blue": "water", "red": "fire"},
   "view": [300, 80, 420, 210],
-  "length": 4.6,
+  "length": 5.2,
   "setup": {
-    "blue": {"x": 360, "y": 180},
-    "red": {"x": 620, "y": 180}
+    "blue": {"x": 340, "y": 180},
+    "red": {"x": 680, "y": 180}
   },
   "script": [
     {"t": 0.0, "do": "aim", "who": "blue", "at": "red"},
     {"t": 0.0, "do": "aim", "who": "red", "at": "blue"},
-    {"t": 0.45, "do": "cast", "who": "blue", "item": "foe_slow"},
-    {"t": [1.0, 4.0], "do": "move", "who": "red", "dir": [1, 0]}
+    {"t": [0.15, 4.9], "do": "move", "who": "red", "dir": [-1, 0]},
+    {"t": 1.6, "do": "cast", "who": "blue", "item": "foe_slow"}
   ]
 }

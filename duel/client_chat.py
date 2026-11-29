@@ -33,6 +33,7 @@ COMMANDS = {
     "bot": ("bot", "бот"),
     "ammo": ("ammo", "патроны", "пт"),
     "hp": ("hp", "жизни", "хп"),
+    "money": ("money", "деньги", "деньга", "монеты"),
     "drops": ("drops", "drop", "дроп", "выпадение"),
 }
 
@@ -242,6 +243,8 @@ class ChatMixin:
             self.test_ammo(args)
         elif cmd == "hp":
             self.test_hp(args)
+        elif cmd == "money":
+            self.test_money(args)
         elif cmd == "drops":
             on = True if args and args[0] in testcmd.ON_WORDS else False if args and args[0] in testcmd.OFF_WORDS else None
             if on is None:
@@ -306,6 +309,23 @@ class ChatMixin:
             return
         if self.test_send({"do": "hp", "n": int(rest[0]), "targets": targets}):
             self.chat_system(tr("cmd.hp_target", n=rest[0], targets=self.test_target_label(targets)))
+
+    def test_money(self, args):
+        """/money [кому] N — деньги (1–99999), по умолчанию себе."""
+        targets, rest = self.test_targets(args)
+        if len(rest) == len(args):
+            if rest and rest[-1] in testcmd.FOE_WORDS:
+                targets, rest = sorted(self.test_bot_pids()), rest[:-1]
+            elif rest and rest[-1] in testcmd.ME_WORDS:
+                targets, rest = [self.me or "blue"], rest[:-1]
+        if not targets:
+            self.chat_system(tr("cmd.no_target"))
+            return
+        if len(rest) != 1 or not rest[0].isdigit() or not 1 <= int(rest[0]) <= testcmd.MONEY_MAX_GIVE:
+            self.chat_system(tr("cmd.money_usage"))
+            return
+        if self.test_send({"do": "money", "n": int(rest[0]), "targets": targets}):
+            self.chat_system(tr("cmd.money_target", n=rest[0], targets=self.test_target_label(targets)))
 
     def test_bot_cmd(self, args):
         """/bot [кому] stop | fire | play | use N — только на ботов."""

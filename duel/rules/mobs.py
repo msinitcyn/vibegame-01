@@ -169,7 +169,7 @@ class MobsRules:
         if k < len(MOB_WAVE_PLAN):
             weak, medium, strong = MOB_WAVE_PLAN[k]
         else:
-            extra = k - len(MOB_WAVE_PLAN) + 1
+            extra = (k - len(MOB_WAVE_PLAN)) // 2 + 1      # прирост раз в две волны
             weak, medium, strong = 3 + extra, 7 + extra, 6 + extra
         caps = self.mob_slot_counts()
         return {"weak": min(caps["outer"], weak * crowd),
