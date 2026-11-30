@@ -176,6 +176,9 @@ class MobsRules:
                 for p in self.players:
                     if "alpha" in p.effects and math.hypot(m.x - p.x, m.y - p.y) < 260:
                         m.target = self.other(p)
+            for p in self.players:
+                if "pelts" in p.effects and math.hypot(m.x - p.x, m.y - p.y) < 260:
+                    m.armor = 0.5
             x0, y0 = m.x, m.y
             if m.zombie_of is not None:       # зомби Тьмы — своя логика
                 self.update_zombie(m, dt)

@@ -436,6 +436,7 @@ class Summon:
         self.alive = True
         self.facing = 1
         self.flash = 0.0
+        self.holes = []               # «Стена на границе»: дырки от попаданий
 
     def hurt(self, n):
         self.hp -= n
@@ -796,6 +797,7 @@ class Mob:
         self.flash = 0.0
         self.facing = 1
         self.alive = True
+        self.armor = 1.0              # «Шкуры»: мобы, бьющие соперника, получают броню
         self.zombie_of = None         # «Восставшие мертвецы»: маг-хозяин зомби
         self.zombie_life = 0.0
         self.swap = 0.0               # «Мобы на соперника»: сколько ещё видна анимация перенаправления
@@ -812,6 +814,8 @@ class Mob:
         self.swap_dir = None if target is None else math.atan2(target.y - self.y, target.x - self.x)
 
     def hurt(self, attacker, damage=1):
+        if self.armor != 1.0:
+            damage *= self.armor
         """Попадание: моб злится на того, кто ударил (маг или двойник)."""
         self.hp -= damage
         self.flash = 0.12

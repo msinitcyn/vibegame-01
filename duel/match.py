@@ -300,6 +300,8 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
             return
         if "redemption" in p.effects:
             p.redemption_damage = getattr(p, "redemption_damage", 0) + n
+        if "bloodrage" in p.effects:
+            n = min(n, max(0, p.hp - 1))
         p.hp -= n
         p.hit_flash = 0.12
         self.stats[p.id]["damage_taken"] += n

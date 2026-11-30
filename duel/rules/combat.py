@@ -220,8 +220,12 @@ class CombatRules:
         for sm in self.summons:           # призывы тоже можно убить пулями
             if b.alive and sm.alive and sm.owner.team != b.owner.team and \
                     math.hypot(b.x - sm.x, b.y - sm.y) < sm.radius + BULLET_R:
+                if sm.kind == "biome" and any(math.hypot(b.x - hx, b.y - hy) < 12 for hx, hy in sm.holes):
+                    continue
                 b.alive = False
                 sm.hurt(b.damage)
+                if sm.kind == "biome":
+                    sm.holes.append((b.x, b.y))
                 self.hit_at(b, "sentry", sm)
         for g in self.guardians:          # колонны арены: пули всегда отскакивают
             if b.alive and g.alive and math.hypot(b.x - g.x, b.y - g.y) < g.radius + BULLET_R:
