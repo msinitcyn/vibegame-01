@@ -666,5 +666,19 @@
  "help.rapid": "Pause between shots {rapid_cd} s instead of {cd} s, {rapid} s.",
  "help.wavy": "Your bullets fly in a sine wave for {wavy} s — hard to predict.",
  "help.clones": "{clones} clones look just like you: they roam, shoot and pick up artifacts for you. {clone_hp} lives each, up to {clone_time} s.",
- "help.wall": "A mirror for {wall_time} s — placed under the cursor (up to {wall_range} px) facing away from you, at any angle: opponent bullets reflect off it and become yours — able to bounce off the walls again; your own fly through. Mobs can't pass it."
+ "help.wall": "A mirror for {wall_time} s — placed under the cursor (up to {wall_range} px) facing away from you, at any angle: opponent bullets reflect off it and become yours — able to bounce off the walls again; your own fly through. Mobs can't pass it.",
+ "item.hex": "hex",
+ "help.hex": "For {hex_time} s the opponent takes {hexed}× damage from bullets and melee.",
+ "item.ratesteal": "rate theft",
+ "help.ratesteal": "Steals the opponent's rate of fire: you get rapid fire for {rapid} s, they are slowed for {speedsteal} s.",
+ "item.shadowstep": "step into shadow",
+ "help.shadowstep": "You step behind the opponent, into a free spot inside the field and outside walls.",
+ "item.whirlpool": "whirlpool",
+ "help.whirlpool": "A whirlpool pulls every enemy within {pull_r} px toward you by {pull_force} px.",
+ "item.napalm": "napalm",
+ "help.napalm": "Burns every mob in the arena within {napalm_r} px for {napalm_dmg} damage.",
+ "item.wolf": "wolf",
+ "help.wolf": "Summons a wolf for {wolf_time} s: it chases the opponent and bites for {wolf_dmg} damage.",
+ "item.cloud": "cloud",
+ "help.cloud": "Summons a cloud for {cloud_time} s: it shoots the opponent within {cloud_range} px for {cloud_dmg} damage."
 }

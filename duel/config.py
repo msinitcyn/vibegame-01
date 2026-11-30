@@ -80,6 +80,13 @@ ITEM_PRICES = {'triple': 20,
  'acidrain': 40,
  'evasion': 25,
  'foe_slow': 20,
+ 'hex': 30,
+ 'ratesteal': 35,
+ 'shadowstep': 35,
+ 'whirlpool': 40,
+ 'napalm': 35,
+ 'wolf': 40,
+ 'cloud': 40,
  'boots': 20,
  'armor': 20,
  'gun': 20,
@@ -215,6 +222,7 @@ SUMMONS = {
 HERO_SHOP_SIZE = 4
 PULL_RADIUS = 260
 PULL_FORCE = 180
+PULL_TIME = 0.8
 NAPALM_RADIUS = 300
 NAPALM_DAMAGE = 8
 DASH_DISTANCE = 180
@@ -229,6 +237,7 @@ ITEM_LEVEL = {
     "rapid": 2, "mobswap": 2, "wall": 2, "beam": 2, "invisible": 2,
     "landswap": 4, "quake": 3, "speedsteal": 2, "firmground": 2,
     "watertrio": 3, "acidrain": 4, "evasion": 2, "foe_slow": 2,
+    "hex": 2, "ratesteal": 3, "shadowstep": 4, "whirlpool": 3, "napalm": 3, "wolf": 3, "cloud": 4,
 }                                # остальные — уровень 1
 ITEM_HERO_LEVEL = {1: 1, 2: 3, 3: 5, 4: 7}           # купить артефакт уровня N может герой не ниже этого уровня
 LEVEL_WEIGHT = {1: 1.0, 2: 0.7, 3: 0.4, 4: 0.2}      # относительная частота выпадения
@@ -245,7 +254,9 @@ HERO_ONLY_ITEMS = {"beam": "light", "clearfoe": "light", "mobpeace": "light", "i
                    "lasso": "fire", "firering": "fire", "triple": "fire", "rapid": "fire",
                    "zombies": "dark", "mobswap": "dark", "clones": "dark", "wall": "dark",
                    "landswap": "earth", "firmground": "earth", "speedsteal": "earth", "quake": "earth",
-                   "watertrio": "water", "acidrain": "water", "evasion": "water", "foe_slow": "water"}
+                   "watertrio": "water", "acidrain": "water", "evasion": "water", "foe_slow": "water",
+                   "hex": "witch", "ratesteal": "shadow", "shadowstep": "shadow", "whirlpool": "tide",
+                   "napalm": "bomber", "wolf": "beastmaster", "cloud": "storm"}
 
 
 

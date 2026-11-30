@@ -21,6 +21,7 @@ from ..config import (
     MOB_WAVE_PLAN,
     SHIELD_GAP,
     TOP,
+    PULL_TIME,
     SLOW_BULLET_FACTOR,
     MISS_CHANCE,
 )
@@ -50,6 +51,24 @@ class MobsRules:
         if "slowfoe" in target.effects:
             k *= SLOW_BULLET_FACTOR
         return k
+
+    def update_pull_zones(self, dt):
+        """Зоны притяжения/отталкивания: каждый такт тянут врагов к центру или от него."""
+        for z in self.pull_zones:
+            if not z.alive:
+                continue
+            z.life -= dt
+            for q in self.enemies(z.owner):
+                d = math.hypot(q.x - z.x, q.y - z.y)
+                if q.dead_at is None and 0 < d <= z.radius:
+                    step = min(z.force * dt / PULL_TIME, d)
+                    sign = 1 if z.push else -1
+                    q.x += (q.x - z.x) / d * sign * step
+                    q.y += (q.y - z.y) / d * sign * step
+                    self.constrain(q)
+            if z.life <= 0:
+                z.alive = False
+        self.pull_zones = [z for z in self.pull_zones if z.alive]
 
     def update_summons(self, dt):
         """Общие призывы: время жизни, погоня/выстрелы, исчезновение."""
@@ -91,6 +110,7 @@ class MobsRules:
     def update_mobs(self, dt):
         """Мобы: волнами в середину поля, идут на обидчика, бьют при касании."""
         self.update_summons(dt)
+        self.update_pull_zones(dt)
         self.match_time += dt
         if self.match_time >= self.next_wave:
             self.spawn_mob_wave()

@@ -213,4 +213,5 @@ def test_full_roster_24_factions_and_tables():
 def test_new_hero_shop_uses_faction_founder_or_common():
     from duel.items import shop_items
     assert {"triple", "rapid", "lasso", "firering"} <= set(shop_items("phoenix")["land"])
-    assert set(shop_items("wind")["land"]) == set(shop_items("wind")["neutral"])
+    wind = shop_items("wind")["land"]
+    assert len(wind) == 4 and set(wind) <= set(shop_items("wind")["neutral"])

@@ -31,7 +31,7 @@ from .config import (
 from . import field
 from .entities import in_arena, zone_at
 from .heroes import stat_of
-from .items import BAD_EFFECTS, ITEMS, need_level
+from .items import ARTIFACTS, BAD_EFFECTS, ITEMS, need_level
 
 STEP = 1 / 60
 DIRS = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)]
@@ -95,8 +95,10 @@ FARM_AMMO = 12                    # меньше — мобов не трога�
 AMMO_PLENTY = 40                  # столько патронов — «хватает», за дальней пачкой не идёт
 
 SELF_COMBAT = {"triple", "rapid", "shield", "shrink", "clones", "sentries", "trees", "beam", "zombies", "bear",
-               "invisible", "slowfoe", "clearfoe", "speedsteal", "watertrio", "evasion"}
-FOE_TARGETED = {"foe_grow", "foe_nofire", "foe_invert", "foe_noitems", "lasso", "quake", "foe_slow"}
+               "invisible", "slowfoe", "clearfoe", "speedsteal", "watertrio", "evasion",
+               "shadowstep", "wolf", "cloud"}
+FOE_TARGETED = {"foe_grow", "foe_nofire", "foe_invert", "foe_noitems", "lasso", "quake", "foe_slow",
+                "hex", "ratesteal", "whirlpool"}
 FOE_SHOT_GAP = 0.8               # издалека по сопернику — не чаще (от дальней пули уворачиваются: 3 из 4 мимо)
 FOE_SHOT_NEAR = 300               # ближе — стреляет как может
 PUNISH_DIST = 130
@@ -724,6 +726,10 @@ class SmartBot:
                                   for x in self.match.mobs) if foe else False
                 ok = foe is not None and ((fd < 280 and me.ammo >= 4) or fd < 140 or
                                           (fd < 420 and mobs_on_foe) or ("bear" in foe_p.effects and fd < 300))
+            elif kind == "napalm":                # Напалм — когда в арене есть мобы
+                ok = any(x.alive for x in self.match.mobs) and me.level >= 1
+            elif kind in ARTIFACTS and ARTIFACTS[kind].bot == "farm":
+                ok = any(x.alive for x in self.match.mobs)
             elif kind == "landswap":
                 ok = foe is not None and zone_at(*foe) == self.foe().team   # соперник у себя — земля станет чужой
             elif kind in FOE_TARGETED:

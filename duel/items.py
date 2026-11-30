@@ -21,6 +21,12 @@ from .config import (
     LASSO_R,
     LASSO_RANGE,
     WATER_SHOTS,
+    PULL_RADIUS,
+    PULL_FORCE,
+    NAPALM_RADIUS,
+    NAPALM_DAMAGE,
+    HEX_TAKEN,
+    SUMMONS,
     WATER_R,
     WATER_TIME,
     WATER_DPS,
@@ -54,6 +60,7 @@ from .config import (
     GEAR_STACK,
     HEAL_AMOUNT,
     HEROES,
+    HERO_SHOP_SIZE,
     RAPID_FACTOR,
     RETIRED_ITEMS,
     SELF_RING,
@@ -146,6 +153,15 @@ ARTIFACTS = {
     "acidrain": _art("land", (120, 220, 120), 4, "water", steps=(_custom("acidrain"),), bot="farm"),
     "evasion": _art("self", (150, 230, 255), 2, "water", steps=(_give("self", "evasion"),), bot="escape"),
     "foe_slow": _art("foe", (90, 170, 210), 2, "water", steps=(_give("foe", "slow"),), bot="fight"),
+    # пилотные артефакты новых героев
+    "hex": _art("foe", (150, 90, 200), 2, "witch", steps=(_give("foe", "hexed"),), bot="fight"),
+    "ratesteal": _art("foe", (255, 190, 80), 3, "shadow", steps=(("steal", "rapid", "sapped"),), bot="fight"),
+    "shadowstep": _art("self", (90, 70, 130), 4, "shadow", steps=(("teleport", "behind"),), bot="escape"),
+    "whirlpool": _art("foe", (70, 170, 210), 3, "tide", steps=(("pull", PULL_RADIUS, PULL_FORCE),), bot="fight"),
+    "napalm": _art("land", (230, 120, 40), 3, "bomber",
+                   steps=(("damage_area", "mobs", "arena", NAPALM_RADIUS, NAPALM_DAMAGE),), bot="farm"),
+    "wolf": _art("self", (170, 130, 80), 3, "beastmaster", steps=(("summon", "wolf", "chase"),), bot="fight"),
+    "cloud": _art("self", (150, 190, 220), 4, "storm", steps=(("summon", "cloud", "turret"),), bot="fight"),
     # снаряжение
     "boots": _art("gear", (205, 150, 95)),
     "armor": _art("gear", (185, 200, 220)),
@@ -170,7 +186,8 @@ HELP_SECTIONS = [
     ("hero", ["beam", "clearfoe", "mobpeace", "invisible", "icewalk", "foe_freeze", "shield", "slowfoe",
               "trees", "bear", "immune", "sentries", "lasso", "firering", "triple", "rapid",
               "zombies", "mobswap", "clones", "wall", "landswap", "firmground", "speedsteal", "quake",
-              "watertrio", "acidrain", "evasion", "foe_slow"]),
+              "watertrio", "acidrain", "evasion", "foe_slow",
+              "hex", "ratesteal", "shadowstep", "whirlpool", "napalm", "wolf", "cloud"]),
 ]
 
 
@@ -189,13 +206,14 @@ def shop_items(hero):
     """Артефакты магазина стороны: снаряжение мобов, общие и личные для героя."""
     available = tuple(kind for kind in ITEMS if kind not in RETIRED_ITEMS)
     neutral = tuple(kind for kind in available if kind not in GEAR_ITEMS and kind not in HERO_ONLY_ITEMS)
-    land = tuple(kind for kind in available if HERO_ONLY_ITEMS.get(kind) == hero)
-    if not land:                          # у героя ещё нет своих — товары основателя фракции
-        faction = HERO_FACTION.get(hero)
-        founder = next((h for h in HEROES
-                        if HERO_FACTION.get(h) == faction and any(HERO_ONLY_ITEMS.get(k) == h for k in available)),
-                       None)
-        land = tuple(kind for kind in available if HERO_ONLY_ITEMS.get(kind) == founder) if founder else neutral
+    own = tuple(kind for kind in available if HERO_ONLY_ITEMS.get(kind) == hero)
+    faction = HERO_FACTION.get(hero)
+    faction_heroes = [h for h in HEROES if HERO_FACTION.get(h) == faction]
+    first = faction_heroes[0] if faction_heroes else None
+    founder = first if first and any(HERO_ONLY_ITEMS.get(k) == first for k in available) else None
+    extra = (tuple(kind for kind in available if HERO_ONLY_ITEMS.get(kind) == founder)
+             if founder else neutral)
+    land = tuple(dict.fromkeys(own + extra))[:HERO_SHOP_SIZE]
     return {
         "mob": tuple(kind for kind in GEAR_ITEMS if kind in available),
         "neutral": neutral,
@@ -234,6 +252,12 @@ def item_help(kind):
         miss_pct=round(MISS_CHANCE * 100), evasion=f"{d['evasion']:g}", water_slow=round(WATER_SLOW * 100), slow_time=f"{DURATION['slow']:g}",
         gear_speed=GEAR_SPEED, gear_hp=GEAR_HP, gear_fire=f"{GEAR_FIRE:g}".replace(".", t("decimal")),
         gear_reach=GEAR_REACH, gear_stack=GEAR_STACK,
+        hexed=f"{HEX_TAKEN:g}".replace(".", t("decimal")), hex_time=f"{d['hexed']:g}",
+        pull_r=PULL_RADIUS, pull_force=PULL_FORCE,
+        napalm_r=NAPALM_RADIUS, napalm_dmg=NAPALM_DAMAGE,
+        wolf_time=f"{SUMMONS['wolf']['time']:g}", wolf_dmg=SUMMONS['wolf']['damage'],
+        cloud_time=f"{SUMMONS['cloud']['time']:g}", cloud_range=SUMMONS['cloud']['range'],
+        cloud_dmg=SUMMONS['cloud']['damage'],
         landswap=f"{d['landswap']:g}", firmground=f"{d['firmground']:g}", steal=round(SPEEDSTEAL * 100),
         speedsteal=f"{d['sapped']:g}", quakes=QUAKE_PULSES, quake_every=f"{QUAKE_EVERY:g}".replace(".", t("decimal")),
         quake_stun=f"{QUAKE_STUN:g}".replace(".", t("decimal")),
@@ -242,11 +266,12 @@ def item_help(kind):
 
 
 ATTACK_ITEMS = WEAPON_ITEMS + ("clones", "wall", "fastshots", "beam", "trees", "zombies", "bear", "mobswap",
-                              "sentries", "landswap", "watertrio", "acidrain")
+                              "sentries", "landswap", "watertrio", "acidrain",
+                              "hex", "ratesteal", "shadowstep", "whirlpool", "napalm", "wolf", "cloud")
 # эффект на игроке -> артефакт, чей значок показывать в статусе (если имена различаются)
 EFFECT_ICON = {"lassoed": "lasso", "raising": "zombies", "cloning": "clones", "grow2": "foe_grow", "freeze": "foe_freeze", "nofire": "foe_nofire",
                "invert": "foe_invert", "noitems": "foe_noitems", "quickstep": "speedsteal", "sapped": "speedsteal",
-               "slow": "foe_slow", "evasion": "evasion", "watertrio": "watertrio", "hexed": "foe_slow"}
+               "slow": "foe_slow", "evasion": "evasion", "watertrio": "watertrio", "hexed": "hex"}
 INSTANT_ITEMS = ()                                  # срабатывают при подборе, минуя инвентарь
 # дебаффы: снимаются только временем или очищением, ничем другим
 

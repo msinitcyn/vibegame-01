@@ -127,6 +127,7 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
         self.ice = []                 # «Ледяная тропа»: куски следа
         self.water = []               # «Водяной залп»: лужи Воды
         self.summons = []             # общие призывы (волк, туча…)
+        self.pull_zones = []          # зоны притяжения/отталкивания
         self.acid = []                # «Кислотный дождь»: облака/анимации
         self.hits = []                # попадания пуль для анимации: [x, y, чья пуля, во что, сколько прошло]
         self.deflects = []            # «Дубовая кора» отбила: [артефакт, откуда x, y, в кого, сколько прошло] (картинка)

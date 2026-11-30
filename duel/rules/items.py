@@ -157,24 +157,10 @@ class ItemsRules:
         elif kind == "steal":
             self.give(p, step[1])
             self.give(foe, step[2])
-        elif kind == "pull":
+        elif kind in ("pull", "push"):
             radius, force = step[1], step[2]
-            for q in self.enemies(p):
-                d = math.hypot(q.x - p.x, q.y - p.y)
-                if q.dead_at is None and d <= radius and d > 0:
-                    step_d = min(force, d)
-                    q.x += (p.x - q.x) / d * step_d
-                    q.y += (p.y - q.y) / d * step_d
-                    self.constrain(q)
-        elif kind == "push":
-            radius, force = step[1], step[2]
-            for q in self.enemies(p):
-                d = math.hypot(q.x - p.x, q.y - p.y)
-                if q.dead_at is None and d <= radius and d > 0:
-                    step_d = min(force, max(0.0, radius - d))
-                    q.x += (q.x - p.x) / d * step_d
-                    q.y += (q.y - p.y) / d * step_d
-                    self.constrain(q)
+            from ..entities import PullZone
+            self.pull_zones.append(PullZone(p, p.x, p.y, radius, force, push=(kind == "push")))
         elif kind == "teleport":
             if step[1] == "behind":
                 x = foe.x - foe.dir * (foe.radius + p.radius + 12)

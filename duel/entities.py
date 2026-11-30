@@ -56,6 +56,7 @@ from .config import (
     SUMMON_HP,
     SUMMON_TIME,
     SUMMONS,
+    PULL_TIME,
     MOB_DAMAGE,
     MOB_RADIUS,
     MOB_SPEED,
@@ -423,6 +424,20 @@ class Summon:
         self.flash = 0.12
         if self.hp <= 0:
             self.alive = False
+
+
+class PullZone:
+    """Зона притяжения/отталкивания: действует PULL_TIME секунд на врагов в радиусе."""
+
+    def __init__(self, owner, x, y, radius, force, push=False):
+        self.id = None
+        self.owner = owner
+        self.x, self.y = x, y
+        self.radius = radius
+        self.force = force
+        self.push = push
+        self.life = PULL_TIME
+        self.alive = True
 
 
 class Sentry:

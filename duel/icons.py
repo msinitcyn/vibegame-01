@@ -232,6 +232,39 @@ def _draw_icon(surf, kind, center, r):
         pygame.draw.line(surf, color, P(-0.2, -0.12), P(0.02, -0.02), max(1, w))
         pygame.draw.line(surf, color, P(0.38, -0.3), P(0.38, 0.38), w)
         pygame.draw.polygon(surf, color, [P(0.38, 0.55), P(0.22, 0.28), P(0.54, 0.28)])
+    elif kind == "hex":                           # череп с глазом-порчей
+        pygame.draw.circle(surf, color, P(0, -0.08), r * 0.4)
+        pygame.draw.rect(surf, color, (*P(-0.22, 0.18), r * 0.44, r * 0.28))
+        for u in (-0.16, 0.16):
+            pygame.draw.circle(surf, (255, 230, 50), P(u, -0.12), max(2, r * 0.1))
+        pygame.draw.line(surf, (20, 16, 26), P(-0.3, 0.45), P(0.3, 0.45), max(1, w // 2))
+    elif kind == "ratesteal":                     # три пули и стрелка вверх
+        for v in (-0.3, 0.0, 0.3):
+            pygame.draw.rect(surf, color, (*P(-0.2, v - 0.08), r * 0.48, r * 0.14))
+        pygame.draw.line(surf, color, P(-0.5, 0.45), P(-0.5, -0.45), w)
+        pygame.draw.polygon(surf, color, [P(-0.5, -0.65), P(-0.68, -0.35), P(-0.32, -0.35)])
+    elif kind == "shadowstep":                    # силуэт и след
+        pygame.draw.circle(surf, (25, 22, 34), P(0, -0.2), r * 0.25)
+        pygame.draw.polygon(surf, (25, 22, 34), [P(-0.32, 0.0), P(0.32, 0.0), P(0.18, 0.45), P(-0.18, 0.45)])
+        for u in (-0.55, -0.35, -0.15):
+            pygame.draw.circle(surf, color, P(u, 0.32), max(1, r * 0.05))
+    elif kind == "whirlpool":                     # спираль
+        pygame.draw.arc(surf, color, (*P(-0.5, -0.5), r, r), 0.2, 5.5, max(2, w))
+        pygame.draw.circle(surf, color, P(0.05, 0.05), r * 0.12)
+    elif kind == "napalm":                        # огненная капля
+        pygame.draw.polygon(surf, color, [P(0, -0.65), P(0.4, 0.1), P(0.24, 0.42), P(-0.24, 0.42), P(-0.4, 0.1)])
+        pygame.draw.circle(surf, (255, 235, 120), P(0, 0.18), r * 0.12)
+    elif kind == "wolf":                          # морда волка
+        pygame.draw.polygon(surf, color, [P(-0.55, -0.45), P(-0.25, -0.1), P(-0.55, 0.1)])
+        pygame.draw.polygon(surf, color, [P(0.55, -0.45), P(0.25, -0.1), P(0.55, 0.1)])
+        pygame.draw.circle(surf, color, P(0, 0.05), r * 0.38)
+        for u in (-0.14, 0.14):
+            pygame.draw.circle(surf, (255, 220, 70), P(u, -0.02), max(2, r * 0.07))
+    elif kind == "cloud":                         # туча и молния
+        for u, v, rr in ((-0.28, -0.25, 0.22), (0, -0.38, 0.3), (0.3, -0.22, 0.2)):
+            pygame.draw.circle(surf, color, P(u, v), r * rr)
+        pygame.draw.rect(surf, color, (*P(-0.4, -0.28), r * 0.8, r * 0.24), border_radius=3)
+        pygame.draw.polygon(surf, (255, 230, 80), [P(0.05, 0.05), P(-0.12, 0.38), P(0.02, 0.38), P(-0.06, 0.62), P(0.22, 0.24), P(0.06, 0.24)])
     elif kind == "boots":                         # сапог
         pygame.draw.polygon(surf, color, [P(-0.3, -0.55), P(0.05, -0.55), P(0.05, 0.1), P(0.55, 0.22),
                                           P(0.55, 0.45), P(-0.3, 0.45)])

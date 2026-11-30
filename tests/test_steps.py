@@ -25,6 +25,7 @@ def test_steal_pull_teleport_and_clear_bullets():
     assert "rapid" in b.effects and "sapped" in r.effects
     r.x, r.y = b.x + 100, b.y
     m.apply_step(b, r, ("pull", 200, PULL_FORCE))
+    m.update_pull_zones(0.4)
     assert r.x < b.x + 100
     r.x, r.y = b.x + 120, b.y
     m.apply_step(b, r, ("teleport", "behind"))
@@ -75,6 +76,7 @@ def test_damage_push_and_dash_steps():
     assert r.hp == hp - 2
     r.x, r.y = b.x + 80, b.y
     m.apply_step(b, r, ("push", 200, 50))
+    m.update_pull_zones(0.4)
     assert r.x > b.x + 80
     r.x, r.y = b.x + 20, b.y
     m.apply_step(b, r, ("dash", 100))
