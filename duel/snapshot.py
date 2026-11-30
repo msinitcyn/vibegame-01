@@ -54,8 +54,10 @@ def _snapshot(match):
             "factions": list(getattr(p, "factions", ())),
             "heroes_played": list(getattr(p, "heroes_played", [p.hero])),
             "picking": bool(getattr(p, "picking", False)),
-            "pick_left": max(0.0, round(getattr(p, "pick_until", 0) - m.match_time, 3))
+            "pick_left": max(0.0, round((getattr(p, "pick_until", None) or 0) - m.match_time, 3))
             if getattr(p, "picking", False) else 0.0,
+            "last_killed": getattr(p, "last_killed_hero", None),
+            "pick_options": m.pick_candidates(p) if getattr(p, "picking", False) else [],
             "mirage": [round(getattr(p, "mirage_x", p.x), 1), round(getattr(p, "mirage_y", p.y), 1)]
             if "mirage" in p.effects else None,
             "xp_next": XP_LEVELS[level_for(p.xp)] if level_for(p.xp) < len(XP_LEVELS) else None,

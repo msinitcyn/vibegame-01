@@ -9,7 +9,7 @@ import pygame
 import pytest
 
 from duel import i18n
-from duel.config import HEROES, ITEM_PRICES
+from duel.config import ITEM_PRICES
 from duel.net import PROTO, Conn, connect, parse_address
 from duel.room import HOLD, SEND_EVERY, SILENCE
 from duel.server import JOIN_WAIT, Server, start_in_thread
@@ -584,19 +584,15 @@ def test_client_pause_notice(game):
 
 # ------------------------------------------------------------------ герои
 
-def test_draft_in_room_and_first_hero(server):
+def test_room_heroes_from_different_factions(server):
     a, b = Client(server), Client(server)
+    a.conn.send({"type": "hero", "hero": "frost"})
+    b.conn.send({"type": "hero", "hero": "water"})       # та же фракция — отказ
+    b.conn.send({"type": "hero", "hero": "fire"})
     a.ready(); b.ready()
-    wait(server, lambda: server.room.phase == "draft", clients=(a, b))
-    side = server.room.draft_side()
-    faction = next(f for f in __import__("duel.heroes", fromlist=["FACTIONS"]).FACTIONS
-                   if f not in server.room.draft_taken)
-    (a if a.you == side else b).conn.send({"type": "faction", "faction": faction})
-    wait(server, lambda: faction in server.room.draft_taken, clients=(a, b))
-    finish_draft(server)
     wait(server, lambda: server.room.phase == "play", clients=(a, b))
-    assert all(p.factions for p in server.room.match.players)
-    assert all(p.heroes_played for p in server.room.match.players)
+    from duel.heroes import HERO_FACTION
+    assert HERO_FACTION[server.room.match.blue.hero] != HERO_FACTION[server.room.match.red.hero]
 
 
 def test_bot_drafts_and_gets_first_hero():
@@ -850,36 +846,5 @@ def test_reconnect_sends_net_report_and_server_logs_reason(game):
         srv.stop()
 
 
-def test_draft_timer_and_first_hero_hidden(server):
-    a, b = Client(server), Client(server)
-    a.ready(); b.ready()
-    wait(server, lambda: server.room.phase == "draft", clients=(a, b))
-    side = server.room.draft_side()
-    server.room.draft_until = server.room.clock() - 1
-    wait(server, lambda: server.room.draft_turn > 0, clients=(a, b))
-    assert server.room.draft[side]
-    finish_draft(server)
-    # первый герой уже скрыт от соперника до старта
-    wait(server, lambda: server.room.phase in ("countdown", "play"), clients=(a, b))
 
 
-
-
-def test_first_hero_hidden_until_start(server):
-    a, b = Client(server), Client(server)
-    a.ready(); b.ready()
-    wait(server, lambda: server.room.phase == "draft", clients=(a, b))
-    while server.room.phase == "draft":
-        side = server.room.draft_side()
-        faction = next(f for f in __import__("duel.heroes", fromlist=["FACTIONS"]).FACTIONS
-                       if f not in server.room.draft_taken)
-        server.room.draft_take(side, faction)
-    assert server.room.phase == "hero"
-    side = "blue"
-    faction = server.room.draft[side][0]
-    from duel.heroes import HERO_FACTION
-    hero = next(h for h in HEROES if HERO_FACTION.get(h) == faction)
-    (a if a.you == side else b).conn.send({"type": "first_hero", "hero": hero})
-    wait(server, lambda: server.room.first_heroes.get(side) == hero, clients=(a, b))
-    for c in (a, b):
-        assert c.last()["seats"][side]["hero"] is None

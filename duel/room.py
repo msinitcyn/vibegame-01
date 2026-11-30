@@ -269,10 +269,13 @@ class Room:
         if self.mode == "2v2":                # герой команды — у всех мест команды
             return {pid: self.team_hero[team_of(pid)] for pid in self.pids}
         out = {pid: s.hero for pid, s in self.seats.items() if not s.free}
+        from .heroes import HERO_FACTION
         for pid in self.bot_seats():
+            used = {HERO_FACTION.get(h) for h in out.values()}
             h = self.bot_heroes.get(pid)
-            if h is None or h in out.values():
-                h = self.bot_heroes[pid] = self.rng.choice([x for x in HEROES if x not in out.values()])
+            if h is None or h in out.values() or HERO_FACTION.get(h) in used:
+                free = [x for x in HEROES if x not in out.values() and HERO_FACTION.get(x) not in used]
+                h = self.bot_heroes[pid] = self.rng.choice(free or [x for x in HEROES if x not in out.values()])
             out[pid] = h
         return out
 
@@ -483,8 +486,14 @@ class Room:
                 if self.switch_seat(pid, msg.get("seat")) != pid:
                     return None               # места поменялись — остальное — в следующем такте
             elif kind == "hero":
-                if self.mode != "1v1":
-                    pass
+                if self.mode == "1v1" and self.phase == "lobby":
+                    from .heroes import HERO_FACTION
+                    hero = msg.get("hero")
+                    other = "red" if pid == "blue" else "blue"
+                    oh = self.seat_heroes().get(other)
+                    if isinstance(hero, str) and hero in HEROES and hero not in self.taken_heroes(pid) \
+                            and (not oh or HERO_FACTION.get(oh) != HERO_FACTION.get(hero)):
+                        s.hero, s.ready = hero, False
             elif kind == "faction":
                 if self.phase == "draft":
                     self.draft_take(pid, msg.get("faction"))
@@ -604,10 +613,7 @@ class Room:
     def tick(self):
         self.tick_no += 1
         if self.phase == "lobby" and self.all_ready():
-            if self.mode == "1v1":
-                self.start_draft()
-            else:
-                self.start_countdown()
+            self.start_countdown()
             for s in self.seats.values():
                 s.ready = False
             self.log("все готовы — отсчёт")
@@ -834,13 +840,7 @@ class Room:
 
     def start_countdown(self):
         """Все готовы: герои по местам, отсчёт перед партией (0 — сразу в бой)."""
-        if self.mode == "1v1":
-            for pid in self.pids:
-                self.first_heroes.setdefault(pid, next(
-                    h for h in __import__("duel.config", fromlist=["HEROES"]).HEROES
-                    if __import__("duel.heroes", fromlist=["HERO_FACTION"]).HERO_FACTION.get(h) == self.draft[pid][0]))
-                self.seats[pid].hero = self.first_heroes[pid]
-        self.match.set_heroes(self.seat_heroes(), factions=self.draft if self.mode == "1v1" else None)
+        self.match.set_heroes(self.seat_heroes())
         self.countdown = float(config.COUNTDOWN)
         self.phase = "countdown" if self.countdown > 0 else "play"
 

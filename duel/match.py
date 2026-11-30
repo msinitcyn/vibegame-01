@@ -42,7 +42,6 @@ from .config import (
     BLUE,
     DEFAULT_HERO,
     HEROES,
-    RESPAWN_PICK_TIME,
     SHOP_RADIUS,
     ASH_HP_SHARE,
     JUDGEMENT_DPS,
@@ -234,15 +233,22 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
 
     def _step(self, dt, commands=None):
         commands = commands or {}
+        if any(getattr(p, "picking", False) for p in self.players) and not self.winner:
+            for p in self.players:
+                if not getattr(p, "picking", False):
+                    continue
+                c = commands.get(p.id)
+                if c is not None and getattr(c, "pick", None) in self.pick_candidates(p):
+                    p.next_hero = c.pick
+                if p.next_hero is not None:
+                    self.next_life(p)
+            self.number_new()
+            events, self.events = self.events, []
+            return events
         if not self.winner:
             # нажатия — раньше движения, как и раньше при обработке клавиш перед кадром
             for p in self.players:
                 c = commands.get(p.id)
-                if c is not None and getattr(c, "pick", None) and getattr(p, "picking", False) \
-                        and self.match_time < p.pick_until:
-                    candidates = self.faction_heroes(p.factions[self.lives - p.lives])
-                    if c.pick in candidates:
-                        p.next_hero = c.pick
                 if c is None or p.dead_at is not None:      # погибший больше ничего не делает
                     continue
                 if c.aim is not None:     # прицел — до выстрела этого такта
@@ -338,17 +344,19 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
                     continue
                 p.lives -= 1
                 self.emit("dead", p.id)
-                if p.lives > 0 and not self.winner:     # жизни остались: выбор героя следующей фракции
+                if p.lives > 0 and not self.winner:     # жизни остались: пауза и выбор нового героя
                     self.sell_out(p)
-                    p.respawn_at = self.match_time + DEATH_TIME
+                    p.respawn_at = None
                     p.picking = True
-                    p.pick_until = self.match_time + RESPAWN_PICK_TIME
+                    p.pick_until = None
                     p.next_hero = None
-            elif p.dead_at is not None and getattr(p, "respawn_at", None) is not None and not self.winner:
-                if p.next_hero is None and self.match_time >= p.pick_until - 1e-9:
-                    p.next_hero = self.faction_heroes(p.factions[self.lives - p.lives])[0]
-                if p.next_hero is not None and self.match_time >= p.respawn_at - 1e-9:
-                    self.next_life(p)
+                    p.last_killed_hero = p.hero
+                    foe = self.other(p)
+                    foe.x = foe.start_x
+                    foe.y = foe.start_y if foe.start_y is not None else (TOP + F().bottom) / 2
+                    self.constrain(foe)
+            elif p.dead_at is not None and getattr(p, "picking", False) and p.next_hero is not None:
+                self.next_life(p)
         dead = [p for p in self.players if p.dead_at is not None and p.lives <= 0]
         if dead and not self.winner:
             if self.end_at is None:
@@ -372,11 +380,20 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
         from .heroes import HERO_FACTION
         return [h for h in HEROES if HERO_FACTION.get(h) == faction]
 
+    def pick_candidates(self, p):
+        """Кого можно выбрать после гибели: не убитого и не фракцию живого соперника."""
+        from .heroes import HERO_FACTION
+        foe = self.other(p)
+        killed = getattr(p, "last_killed_hero", None)
+        foe_faction = HERO_FACTION.get(foe.hero)
+        return [h for h in HEROES if h != killed and HERO_FACTION.get(h) != foe_faction]
+
     def next_life(self, p):
-        """Следующая жизнь: выбранный герой следующей фракции; уровень и опыт остаются."""
-        i = self.lives - p.lives
-        faction = p.factions[min(i, len(p.factions) - 1)]
-        p.hero = p.next_hero or self.faction_heroes(faction)[0]
+        """Новая жизнь после выбора: выбранный герой, уровень и опыт остаются."""
+        hero = p.next_hero
+        if hero not in self.pick_candidates(p):
+            return False
+        p.hero = hero
         p.heroes_played.append(p.hero)
         p.picking = False
         p.pick_until = None
@@ -385,6 +402,7 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
         self.emit("hero", p.id, p.hero)
         self.respawn(p)
         p.ammo = stat_of(p, "ammo")
+        return True
 
     def update_teams(self):
         """2×2: погиб — команда теряет возрождение, маг через RESPAWN_TIME появляется на своей земле с полными

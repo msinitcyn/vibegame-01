@@ -769,7 +769,7 @@ class MenusMixin:
         self.draft_order = config.DRAFT_ORDER[:2 * self.pick_lives]
         self.draft_first = random.choice(("blue", "red"))
         self.draft_turn = 0
-        self.pick_phase = "draft" if mode == "1v1" else "hero"
+        self.pick_phase = "hero"
         self.state = "pick"
         self._draft_bot_auto()
         if self.pick_phase == "draft":
@@ -926,7 +926,8 @@ class MenusMixin:
             me["ready"] = False
             return
         hero = me["hero"]
-        if me["ok"] or HERO_FACTION.get(hero) != me.get("faction"):
+        other = self.pick["red" if pid == "blue" else "blue"]
+        if me["ok"] or (other.get("ok") and HERO_FACTION.get(hero) == HERO_FACTION.get(other.get("hero"))):
             return
         line[:] = [hero]
         me["ok"] = True
@@ -944,7 +945,8 @@ class MenusMixin:
         self._pick_maybe_start()
 
     def _pick_maybe_start(self):
-        if all(q.get("ok") and q.get("ready") for q in self.pick.values()):
+        if all(q.get("ok") and q.get("ready") for q in self.pick.values()) \
+                and HERO_FACTION.get(self.pick["blue"]["hero"]) != HERO_FACTION.get(self.pick["red"]["hero"]):
             seats, bots = self.seat_args()
             heroes = {side: q["lineup"][0] for side, q in self.pick.items()}
             factions = ({side: list(self.draft[side]) for side in self.draft}
@@ -1011,12 +1013,7 @@ class MenusMixin:
         p = next((q for q in self.snap.get("players", []) if q["id"] == pid), None)
         if not p or not p.get("picking"):
             return []
-        played = len(p.get("heroes_played") or [])
-        factions = p.get("factions") or ()
-        if played >= len(factions):
-            return []
-        faction = factions[played]
-        return [h for h in HEROES if HERO_FACTION.get(h) == faction]
+        return list(p.get("pick_options") or [])
 
     def pick_field_key(self, sc):
         for pid in self.human_pids():

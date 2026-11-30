@@ -532,12 +532,6 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
         commands = {}
         for pid in self.human_pids():
             cmd = self.pending[pid]
-            candidates = self.pick_field_candidates(pid)
-            if candidates:
-                idx = self.pick_field.get(pid, 0) % len(candidates)
-                pl = next(q for q in self.snap["players"] if q["id"] == pid)
-                if pl.get("pick_left", 0) <= 0 or cmd.pick is None:
-                    cmd.pick = candidates[idx]
             cmd.move = self.walk_move(pid, self.axis(pid, held))
             cmd.aim = self.aim_for(pid, cmd.move)
             cmd.reach = self.reach_for(pid)
@@ -548,7 +542,7 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
             commands[pid] = Command(*b.act())
         for pid in [p.id for p in self.match.players if p.picking and p.id not in self.human_pids()]:
             p = self.match.player(pid)
-            candidates = self.match.faction_heroes(p.factions[self.match.lives - p.lives])
+            candidates = self.match.pick_candidates(p)
             cmds = commands.get(pid) or Command()
             cmds.pick = pick_hero(p, self.match.other(p), candidates)
             commands[pid] = cmds

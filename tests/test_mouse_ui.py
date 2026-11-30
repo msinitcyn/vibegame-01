@@ -81,14 +81,15 @@ def test_pick_heroes_with_mouse(game):
     game.settings["aim_mode"] = "move"
     game.open_pick(10)
     redraw(game, game.draw_pick)
-    side = game.draft_side()
-    factions = [h[0] for h in game.hits if h[0].w == 68 and
-                (h[0].x < WIDTH // 2) == (side == "blue")]
-    click(game, factions[0].center)               # взять фракцию в свой ход
-    assert game.draft[side]
-    pick_lineup(game, "blue", ["nature", "frost"], ready=False)
-    pick_lineup(game, "red", ["dark", "light", "water"])
-    pick_lineup(game, "blue", [], ready=True)
+    heroes = [h[0] for h in game.hits if h[0].w == 78 and h[0].x < WIDTH // 2]
+    click(game, heroes[0].center)                  # выбрать героя
+    assert game.pick["blue"]["stage"] == 2
+    redraw(game, game.draw_pick)
+    choose = next(h[0] for h in game.hits if h[0].w == 164)
+    click(game, choose.center)                     # кнопка Choose
+    assert game.pick["blue"]["ok"]
+    pick_lineup(game, "red", ["fire"])
+    game.pick_ready("blue")
     assert game.state == "play"
 
 
