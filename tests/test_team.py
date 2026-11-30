@@ -1,6 +1,8 @@
 """Режим 2×2 (duel/field.py, Match(mode="2v2")): команды, поле больше, возрождения, победа команды, экран."""
 import pygame
 
+from tests.test_heroes import pick_lineup
+
 from duel import config, field
 from duel.brain import SmartBot
 from duel.commands import Command
@@ -114,11 +116,10 @@ def test_pick_2v2_dropdowns_captain_and_start(game):
     assert cap in ("kb:blue", "kb:red")
     other = "kb:red" if cap == "kb:blue" else "kb:blue"
     assert game.pick_side(cap) == "blue" and game.pick_side(other) is None   # героя листает только капитан
-    c = game.controls[cap[3:]]
-    game.on_key(c.fire[0])                               # капитан подтвердил
-    assert game.state == "pick"
     hero = next(h for h in ("dark", "light") if h != game.pick["blue"]["hero"])
-    game.pick_mouse("red", hero, click=True)             # героя красных ботов — щелчком: поехали
+    pick_lineup(game, "blue", [hero])                    # капитан выбрал одного героя
+    game.pick_mouse("red", "fire", click=True)            # герой красных ботов — сразу готов
+    game.pick_ready("blue")
     assert game.state == "play" and game.match.mode == "2v2"
     assert set(game.mates) == {"red", "red2"} and game.test_bot is None
     assert game.layout_pid("red") == "blue2" and game.aim_by_move("blue2") and not game.aim_by_move("blue")
@@ -142,9 +143,8 @@ def test_pick_1v1_two_dropdowns_bot_side(game):
     assert game.seat_who["red"].startswith("bot:") and game.pick_side("kb:red") == "red"   # не играет — листает бота
     game.set_seat("blue", "bot:hard")                    # оба — боты
     assert game.pick_side("kb:blue") == "blue"
-    game.pick["blue"]["hero"], game.pick["red"]["hero"] = "fire", "earth"
-    game.pick_confirm("blue", True)
-    game.pick_confirm("red", True)
+    pick_lineup(game, "blue", ["fire", "frost", "nature"])
+    pick_lineup(game, "red", ["earth", "light", "dark"])
     assert game.state == "play" and game.test_bot and set(game.mates) == {"blue"} and game.human_pids() == []
     game.start()
 

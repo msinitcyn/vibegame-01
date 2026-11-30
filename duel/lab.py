@@ -483,7 +483,14 @@ def close_report(d):
         say(f"    {RU[hero]:8} {sum(hs) / len(hs):4.1f}   {100 * sum(h >= blowout_hp() for h in hs) / len(hs):3.0f}%   (побед {len(hs)})")
 
 
-RU = {"fire": "огонь", "frost": "лёд", "nature": "природа", "dark": "тьма", "light": "свет", "earth": "земля", "water": "вода"}
+RU = {
+    "fire": "огонь", "phoenix": "феникс", "bomber": "подрывник", "sun": "солнце",
+    "light": "свет", "priest": "жрец", "warden": "страж", "paladin": "паладин",
+    "wind": "ветер", "storm": "гроза", "tornado": "смерч", "mist": "туман",
+    "frost": "лёд", "water": "вода", "tide": "прилив", "abyss": "бездна",
+    "dark": "тьма", "shadow": "тень", "necro": "некромант", "witch": "ведьма",
+    "earth": "земля", "nature": "природа", "crystal": "кристалл", "beastmaster": "звероуст",
+}
 
 
 def left(w, n):

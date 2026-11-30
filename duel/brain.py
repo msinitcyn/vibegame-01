@@ -59,6 +59,23 @@ STYLES = {
     "dark":   {"aggro": 0.85, "farm": 1.0, "range": 250},
     "light":  {"aggro": 0.9, "farm": 0.9, "range": 270},
     "earth":  {"aggro": 0.95, "farm": 0.9, "range": 230},
+    "phoenix": {"aggro": 0.9, "farm": 0.7, "range": 230},
+    "bomber": {"aggro": 0.8, "farm": 0.95, "range": 210},
+    "sun": {"aggro": 0.9, "farm": 0.8, "range": 400},
+    "priest": {"aggro": 0.7, "farm": 0.8, "range": 300},
+    "warden": {"aggro": 0.8, "farm": 0.7, "range": 420},
+    "paladin": {"aggro": 0.95, "farm": 0.8, "range": 180},
+    "wind": {"aggro": 0.9, "farm": 0.8, "range": 220},
+    "storm": {"aggro": 0.8, "farm": 0.7, "range": 460},
+    "tornado": {"aggro": 0.9, "farm": 0.8, "range": 300},
+    "mist": {"aggro": 0.8, "farm": 0.8, "range": 280},
+    "tide": {"aggro": 0.8, "farm": 0.8, "range": 260},
+    "abyss": {"aggro": 0.85, "farm": 0.8, "range": 250},
+    "shadow": {"aggro": 1.0, "farm": 0.6, "range": 180},
+    "necro": {"aggro": 0.8, "farm": 1.0, "range": 260},
+    "witch": {"aggro": 0.85, "farm": 0.8, "range": 330},
+    "crystal": {"aggro": 0.85, "farm": 0.8, "range": 250},
+    "beastmaster": {"aggro": 0.85, "farm": 0.9, "range": 240},
 }
 DEFAULT_STYLE = {"aggro": 0.9, "farm": 0.9, "range": 240}
 

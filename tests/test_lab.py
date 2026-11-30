@@ -44,6 +44,7 @@ def test_lab_game_result_and_report(capsys):
 
 def test_lab_overrides_apply_inside_game():
     job = lab.jobs_for(1, ("normal", "hero"), ("normal", "hero"), ["MAX_HP=1"], 60, 5)[0]
+    job["heroes"] = ("frost", "fire")
     r = lab.play(job)
     assert r["length"] < 40                 # с одной жизнью партия короткая
     assert Match(seed=1).blue.hp == config.MAX_HP
@@ -52,7 +53,7 @@ def test_lab_overrides_apply_inside_game():
 def test_hero_pairs_cover_every_ordered_pair():
     import random
     pairs = lab.hero_pairs(60, random.Random(1))
-    assert len(set(pairs)) == 42 and all(a != b for a, b in pairs)
+    assert len(set(pairs)) == 60 and all(a != b for a, b in pairs)
 
 
 def test_lab_game_saved_as_replay_plays_the_same(tmp_path):

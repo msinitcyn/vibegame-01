@@ -118,14 +118,14 @@ def test_two_pads_both_players_no_mouse(game):
 
 
 def test_two_keyboards_without_gamepad(game):
+    from tests.test_heroes import pick_lineup
     game.pads.pads = []
     game.heroes = None
     game.settings["aim_mode"] = "stick"
     game.open_pick(100)
     assert game.seat_who == {"blue": "kb:blue", "red": "kb:red"}
-    game.on_key(pygame.KSCAN_SPACE)                    # геймпад не нужен: правая раскладка целится по движению
-    assert game.pick["blue"]["ok"]
-    game.on_key(pygame.KSCAN_RETURN)
+    pick_lineup(game, "blue", ["frost", "water", "earth"])
+    pick_lineup(game, "red", ["fire", "dark", "light"])
     assert game.state == "play" and game.aim_by_move("red") and not game.aim_by_move("blue")
     game.start()
 
@@ -307,9 +307,10 @@ def test_move_mode_hotseat_without_pad(sens):
     game.settings["aim_mode"] = "move"
     game.pads.pads = []
     game.heroes = None
+    from tests.test_heroes import pick_lineup
     game.open_pick(100)
-    game.on_key(pygame.KSCAN_SPACE)
-    game.on_key(pygame.KSCAN_RETURN)
+    pick_lineup(game, "blue", ["frost", "water", "earth"])
+    pick_lineup(game, "red", ["fire", "dark", "light"])
     assert game.state == "play"                          # клавиатуры хватает
 
 

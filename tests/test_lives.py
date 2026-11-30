@@ -62,21 +62,21 @@ def test_replay_keeps_lineups_and_lives():
 
 
 def test_pick_screen_takes_three_in_order(game):
-    import pygame
-    from tests.test_heroes import open_pick
+    from tests.test_heroes import open_pick, pick_lineup
     open_pick(game)
-    for _ in range(3):
-        game.on_key(pygame.KSCAN_SPACE)          # левый берёт героя, курсор — на следующего свободного
+    pick_lineup(game, "blue", ["frost", "water", "earth"], ready=False)
     assert game.pick["blue"]["ok"] and len(game.pick["blue"]["lineup"]) == 3
-    game.on_key(pygame.KSCAN_SPACE)              # ещё раз — снять последнего
+    game.pick_confirm("blue", False)
     assert not game.pick["blue"]["ok"] and len(game.pick["blue"]["lineup"]) == 2
-    game.on_key(pygame.KSCAN_SPACE)
+    game.pick_set_hero("blue", "earth")
+    game.pick["blue"]["stage"] = 2
+    game.pick_confirm("blue", True)
     blue = list(game.pick["blue"]["lineup"])
-    for _ in range(3):
-        game.on_key(pygame.KSCAN_RETURN)
+    pick_lineup(game, "red", ["fire", "dark", "light"], ready=False)
     red = game.pick["red"]["lineup"]
-    assert not set(blue) & set(red)              # героя из тройки соперника взять нельзя
-    game.draw_pick()
+    assert not set(blue) & set(red)
+    game.pick_ready("blue")
+    game.pick_ready("red")
     assert game.state == "play" and game.match.blue.lineup == blue and game.match.red.lineup == red
     assert game.match.lives == 3
     game.draw()

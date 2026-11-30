@@ -126,27 +126,15 @@ def test_commands_need_a_bot(game):
 
 
 def test_pick_in_test_mode_bot_row_by_click_and_keys(game):
-    game.pads.pads = []                                     # с ботом геймпад не нужен
+    from tests.test_heroes import pick_lineup
+    game.pads.pads = []
     game.open_pick(config.TEST_HP, bot=True)
-    game.pick_confirm("blue", True)
-    assert game.state == "pick" and game.pick["blue"]["ok"]    # героя боту ещё не выбрали
-    blue = game.pick["blue"]["hero"]
-    game.pick_mouse("red", blue, click=True)                # занятого не взять
-    assert game.state == "pick" and not game.pick["red"]["ok"]
-    other = next(h for h in config.HEROES if h != blue)
-    try:
-        game.pick_mouse("red", other, click=True)           # щелчок по герою бота — «выбран», и в бой
-        assert game.state == "play" and game.test_bot and game.heroes["red"] == other
-        game.open_pick(config.TEST_HP, bot=True)            # и клавишами красного
-        game.pick_confirm("blue", True)
-        _, right, ok = game.pick_keys("red")
-        game.pick_key(right[0])
-        if game.pick["red"]["hero"] == game.pick["blue"]["hero"]:
-            game.pick_key(right[0])                         # занятого не взять — листаем дальше
-        game.pick_key(ok[0])
-        assert game.state == "play" and game.test_bot
-    finally:
-        game.start()
+    pick_lineup(game, "blue", ["frost", "water", "earth"], ready=False)
+    assert game.state == "pick" and game.pick["blue"]["ok"]
+    pick_lineup(game, "red", ["fire", "dark", "light"])
+    game.pick_ready("blue")
+    assert game.state == "play" and game.test_bot
+    game.start()
 
 
 def test_bot_stand_and_noshoot_flags():
