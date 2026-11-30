@@ -58,6 +58,37 @@ def _draw_icon(surf, kind, center, r):
     pygame.draw.circle(surf, ICON_BG, center, r)
     pygame.draw.circle(surf, ring, center, r, 2)
 
+    if kind == "bloodrage":                       # сердце с пламенем: ярость крови
+        pygame.draw.circle(surf, color, P(-0.24, -0.18), r * 0.27)
+        pygame.draw.circle(surf, color, P(0.24, -0.18), r * 0.27)
+        pygame.draw.polygon(surf, color, [P(-0.5, -0.02), P(0.5, -0.02), P(0, 0.58)])
+        pygame.draw.polygon(surf, (255, 235, 120), [P(0, -0.3), P(0.2, 0.05), P(0, 0.3), P(-0.2, 0.05)])
+        return
+    if kind == "ash":                             # пепел и поднимающийся феникс
+        pygame.draw.ellipse(surf, (80, 65, 60), (*P(-0.52, 0.18), r * 1.04, r * 0.38))
+        pygame.draw.ellipse(surf, color, (*P(-0.42, 0.12), r * 0.84, r * 0.22))
+        pygame.draw.polygon(surf, color, [P(0, -0.62), P(0.22, -0.2), P(0.08, 0.05), P(0, 0.2),
+                                          P(-0.12, 0.02), P(-0.28, -0.24)])
+        pygame.draw.line(surf, (255, 225, 130), P(0, -0.35), P(0, 0.08), max(1, w))
+        return
+    if kind == "firewings":                       # крылья с огненным следом
+        pygame.draw.polygon(surf, color, [P(-0.1, -0.1), P(-0.7, -0.5), P(-0.48, 0.18), P(-0.12, 0.25)])
+        pygame.draw.polygon(surf, color, [P(0.1, -0.1), P(0.7, -0.5), P(0.48, 0.18), P(0.12, 0.25)])
+        pygame.draw.polygon(surf, (255, 230, 120), [P(0, -0.5), P(0.16, -0.1), P(0, 0.45), P(-0.16, -0.1)])
+        pygame.draw.line(surf, (255, 180, 70), P(-0.12, 0.48), P(0, 0.62), max(1, w))
+        pygame.draw.line(surf, (255, 180, 70), P(0.12, 0.48), P(0, 0.62), max(1, w))
+        return
+    if kind == "heat":                            # жар: солнце с лучами и волнами
+        pygame.draw.circle(surf, color, P(0, 0.12), r * 0.28, max(2, w))
+        for k in range(8):
+            a = k * math.pi / 4
+            pygame.draw.line(surf, color, P(0.4 * math.cos(a), 0.12 + 0.4 * math.sin(a)),
+                             P(0.62 * math.cos(a), 0.12 + 0.62 * math.sin(a)), max(1, w))
+        for i, u in enumerate((-0.42, -0.14, 0.14, 0.42)):
+            pygame.draw.arc(surf, (255, 220, 90), (*P(u - 0.08, -0.66), r * 0.24, r * 0.3),
+                            2.9, 6.1, max(1, w))
+        return
+
     if kind == "triple":
         for v in (-0.5, 0, 0.5):
             pygame.draw.line(surf, color, P(-0.5, 0), P(0.55, v), w)
