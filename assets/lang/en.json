@@ -683,6 +683,7 @@
  "help.cloud": "Summons a cloud for {cloud_time} s: it shoots the opponent within {cloud_range} px for {cloud_dmg} damage.",
  "pick.draft_your": "Draft: your turn — choose a faction",
  "pick.draft_wait": "Draft: opponent is choosing",
+ "pick.draft_hero": "Choose your first hero",
  "pick.after_death": "Next hero: {hero}",
  "item.bloodrage": "Blood Rage",
  "help.bloodrage": "Blood Rage. A faction artifact with its own effect.",

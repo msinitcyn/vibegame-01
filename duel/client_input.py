@@ -85,7 +85,19 @@ class InputMixin:
             return
         if getattr(self, "pick_field_key", None) and self.pick_field_key(sc):
             return
-        if self.net and self.net_waiting:          # выбор героя по сети
+        if self.net and self.net_waiting:          # драфт/первый герой по сети
+            if getattr(self, "net_phase", "") == "draft":
+                if sc in (pygame.KSCAN_LEFT, pygame.KSCAN_A):
+                    self.net_faction_step(-1)
+                elif sc in (pygame.KSCAN_RIGHT, pygame.KSCAN_D):
+                    self.net_faction_step(1)
+                elif sc in (pygame.KSCAN_RETURN, pygame.KSCAN_KP_ENTER, pygame.KSCAN_SPACE):
+                    self.net_send_faction()
+                return
+            if getattr(self, "net_phase", "") == "hero":
+                if sc in (pygame.KSCAN_RETURN, pygame.KSCAN_KP_ENTER, pygame.KSCAN_SPACE):
+                    self.net_send_first_hero()
+                return
             if sc in (pygame.KSCAN_RETURN, pygame.KSCAN_KP_ENTER, pygame.KSCAN_SPACE):
                 self.send_ready(not self.my_ready())
             elif sc in (pygame.KSCAN_LEFT, pygame.KSCAN_A, pygame.KSCAN_RIGHT, pygame.KSCAN_D):

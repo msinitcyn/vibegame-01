@@ -4,7 +4,7 @@ import pytest
 
 from duel import config, i18n
 from duel.match import STEP
-from tests.test_network import Client, make_server, playing, wait
+from tests.test_network import Client, finish_draft, make_server, playing, wait
 
 
 @pytest.fixture
@@ -61,6 +61,8 @@ def test_server_countdown_phase(three):
         a, b = Client(srv), Client(srv)
         for c in (a, b):
             c.ready()
+        wait(srv, lambda: srv.room.phase in ("draft", "hero", "countdown"), clients=(a, b))
+        finish_draft(srv)
         wait(srv, lambda: srv.room.phase == "countdown", clients=(a, b))
         wait(srv, lambda: a.states() and a.last()["countdown"] > 0, clients=(a, b))
         assert a.last()["phase"] == "countdown" and not a.last()["waiting"]

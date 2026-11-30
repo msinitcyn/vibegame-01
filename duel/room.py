@@ -127,6 +127,13 @@ class Room:
         self.bot_heroes = {}          # герой бота на месте: случайный; человек взял его же — бот берёт другого
         self.tick_no = 0              # номер такта комнаты (для плавной анимации у клиентов)
         self.phase = "lobby"
+        self.draft = {"blue": [], "red": []}
+        self.draft_taken = set()
+        self.draft_first = None
+        self.draft_turn = 0
+        self.draft_until = 0.0
+        self.first_heroes = {}
+        self.hero_until = 0.0
         self.events = []              # события с прошлого снимка
         self.games = 0                # номер партии: клиент не сглаживает между партиями
         self.countdown = 0.0          # фаза countdown: секунд до начала партии
@@ -279,7 +286,7 @@ class Room:
         self.games += 1
         self.recent = deque(maxlen=RECENT_TICKS)
         self.recorder = None
-        self.match = Match(mode=self.mode)
+        self.match = Match(mode=self.mode, lives=config.LIVES if self.mode == "1v1" else 1)
         self.hold, self.resume, self.pause_cool = None, 0.0, 0.0
         self.pauses = {pid: config.PAUSE_LIMIT for pid in self.pids}
         self.pending = {pid: Command() for pid in self.pids}
@@ -293,6 +300,13 @@ class Room:
     def to_lobby(self, why):
         self.log(why + " — снова лобби")
         self.phase = "lobby"
+        self.draft = {"blue": [], "red": []}
+        self.draft_taken = set()
+        self.draft_first = None
+        self.draft_turn = 0
+        self.draft_until = 0.0
+        self.first_heroes = {}
+        self.hero_until = 0.0
         self.new_match()
 
     def free_seat(self, pid, why, close=True):
@@ -442,6 +456,9 @@ class Room:
                 reach = msg.get("reach")              # до курсора (новые игры; старые не шлют — на всю дальность)
                 if isinstance(reach, (int, float)) and not isinstance(reach, bool) and math.isfinite(reach):
                     c.reach = max(0.0, min(float(reach), REACH_FAR))
+                pick = msg.get("pick")
+                if isinstance(pick, str) and pick in HEROES:
+                    c.pick = pick
             elif kind == "buy":              # покупка в магазине: проверяет Match.buy (ассортимент, цена, место)
                 kind_item = msg.get("kind")
                 if self.phase == "play" and not self.match.winner and isinstance(kind_item, str):
@@ -466,10 +483,17 @@ class Room:
                 if self.switch_seat(pid, msg.get("seat")) != pid:
                     return None               # места поменялись — остальное — в следующем такте
             elif kind == "hero":
-                hero = msg.get("hero")
-                if isinstance(hero, str) and self.phase == "lobby" and hero in HEROES \
-                        and hero not in self.taken_heroes(pid) and hero != s.hero:
-                    s.hero, s.ready = hero, False
+                if self.mode != "1v1":
+                    pass
+            elif kind == "faction":
+                if self.phase == "draft":
+                    self.draft_take(pid, msg.get("faction"))
+            elif kind == "first_hero":
+                if self.phase == "hero":
+                    self.first_hero_take(pid, msg.get("hero"))
+            elif kind == "pick":
+                if self.phase == "play" and isinstance(msg.get("hero"), str):
+                    self.pending[pid].pick = msg.get("hero")[:32]
             elif kind == "bot":               # бот на свободное место — сразу и «готов» за себя
                 if self.phase == "lobby" and not self.bot and self.mode == "1v1":
                     self.bot = True
@@ -547,7 +571,7 @@ class Room:
         now = self.clock()
         out = {}
         bots = self.bot_seats()
-        heroes = self.seat_heroes()
+        heroes = self.seat_heroes() if self.phase not in ("draft", "hero") else {}
         for pid, s in self.seats.items():
             if s.conn:
                 who = "human"
@@ -580,7 +604,10 @@ class Room:
     def tick(self):
         self.tick_no += 1
         if self.phase == "lobby" and self.all_ready():
-            self.start_countdown()
+            if self.mode == "1v1":
+                self.start_draft()
+            else:
+                self.start_countdown()
             for s in self.seats.values():
                 s.ready = False
             self.log("все готовы — отсчёт")
@@ -589,6 +616,24 @@ class Room:
             self.bot_heroes = {}              # бот выбирает заново
             self.phase = "lobby"
             self.log("реванш — выбор героя")
+        if self.phase == "draft":
+            if self.clock() >= self.draft_until:
+                free = [f for f in __import__("duel.heroes", fromlist=["FACTIONS"]).FACTIONS
+                        if f not in self.draft_taken]
+                self.draft_take(self.draft_side(), self.rng.choice(free))
+            self.draft_bot_auto()
+        elif self.phase == "hero":
+            for pid in self.pids:
+                if pid not in self.first_heroes and pid in self.bot_seats():
+                    self.first_hero_take(pid, next(
+                        h for h in __import__("duel.config", fromlist=["HEROES"]).HEROES
+                        if __import__("duel.heroes", fromlist=["HERO_FACTION"]).HERO_FACTION.get(h) == self.draft[pid][0]))
+            if self.clock() >= self.hero_until:
+                for pid in self.pids:
+                    if pid not in self.first_heroes:
+                        self.first_hero_take(pid, next(
+                            h for h in __import__("duel.config", fromlist=["HEROES"]).HEROES
+                            if __import__("duel.heroes", fromlist=["HERO_FACTION"]).HERO_FACTION.get(h) == self.draft[pid][0]))
         paused = any(s.away_until is not None for s in self.seats.values())
         if self.phase != "play":
             self.hold, self.resume = None, 0.0
@@ -617,12 +662,16 @@ class Room:
                 self.log_stats()
         if self.tick_no % SEND_EVERY == 0:
             msg = {"type": "state", "room": self.id, "tick": self.tick_no, "game": self.games,
-                   "phase": self.phase, "waiting": self.phase == "lobby", "paused": paused,
+                   "phase": self.phase, "waiting": self.phase in ("lobby", "draft", "hero"), "paused": paused,
                    "countdown": round(self.countdown if self.phase == "countdown" else self.resume, 2),
                    "hold": self.hold, "menus": {pid: s.in_menu for pid, s in self.seats.items() if s.conn},
                    "pauses": dict(self.pauses), "can_hold": {pid: self.can_hold(pid) for pid in self.pids},
                    "stats": {pid: s.stats for pid, s in self.seats.items() if s.conn and s.stats},
                    "seats": self.seats_info(), "spectators": len(self.spectators),
+                   "draft": {"order": list(config.DRAFT_ORDER), "taken": {p: list(v) for p, v in self.draft.items()},
+                             "turn": self.draft_side() if self.phase == "draft" else None,
+                             "left": max(0, round(self.draft_until - self.clock(), 1)) if self.phase == "draft" else 0,
+                             "first_done": {p: p in self.first_heroes for p in self.pids}},
                    "mode": self.mode, "captains": dict(self.captain),
                    "bot_level": self.bot_level, "bots": self.bot_levels(), "test_mode": self.test_mode,
                    "snap": snapshot(self.match), "events": self.events}
@@ -724,9 +773,74 @@ class Room:
                                    "effects": {k: round(v, 3) for k, v in p.effects.items()}} for p in m.players},
                 "recent": list(self.recent)}
 
+    def draft_side(self, i=None):
+        i = self.draft_turn if i is None else i
+        ch = config.DRAFT_ORDER[i]
+        return self.draft_first if ch == "A" else ("red" if self.draft_first == "blue" else "blue")
+
+    def start_draft(self):
+        """1×1: после готовности — драфт фракций, затем первый герой."""
+        self.phase = "draft"
+        self.draft = {"blue": [], "red": []}
+        self.draft_taken = set()
+        self.draft_first = self.rng.choice(("blue", "red"))
+        self.draft_turn = 0
+        self.draft_until = self.clock() + config.DRAFT_PICK_TIME
+        self.first_heroes = {}
+        self.hero_until = 0.0
+        for s in self.seats.values():
+            s.hero = None
+            s.ready = False
+        self.draft_bot_auto()
+        self.log("драфт фракций")
+
+    def draft_bot_auto(self):
+        from .brain import draft_pick
+        while self.phase == "draft" and self.draft_turn < len(config.DRAFT_ORDER):
+            side = self.draft_side()
+            if side not in self.bot_seats():
+                break
+            free = [f for f in __import__("duel.heroes", fromlist=["FACTIONS"]).FACTIONS
+                    if f not in self.draft_taken]
+            self.draft_take(side, draft_pick(free, self.draft[side], [], self.rng))
+
+    def draft_take(self, pid, faction):
+        from .heroes import FACTIONS
+        if self.phase != "draft" or self.draft_side() != pid or faction not in FACTIONS                 or faction in self.draft_taken:
+            return False
+        self.draft[pid].append(faction)
+        self.draft_taken.add(faction)
+        self.draft_turn += 1
+        self.draft_until = self.clock() + config.DRAFT_PICK_TIME
+        if self.draft_turn >= len(config.DRAFT_ORDER):
+            self.phase = "hero"
+            self.hero_until = self.clock() + config.FIRST_HERO_TIME
+            self.draft_bot_auto()
+        self.draft_bot_auto()
+        return True
+
+    def first_hero_take(self, pid, hero):
+        from .heroes import HERO_FACTION
+        if self.phase != "hero" or not self.draft[pid]:
+            return False
+        if HERO_FACTION.get(hero) != self.draft[pid][0]:
+            return False
+        self.first_heroes[pid] = hero
+        self.seats[pid].hero = hero
+        self.draft_bot_auto()
+        if all(p in self.first_heroes for p in self.pids):
+            self.start_countdown()
+        return True
+
     def start_countdown(self):
         """Все готовы: герои по местам, отсчёт перед партией (0 — сразу в бой)."""
-        self.match.set_heroes(self.seat_heroes())
+        if self.mode == "1v1":
+            for pid in self.pids:
+                self.first_heroes.setdefault(pid, next(
+                    h for h in __import__("duel.config", fromlist=["HEROES"]).HEROES
+                    if __import__("duel.heroes", fromlist=["HERO_FACTION"]).HERO_FACTION.get(h) == self.draft[pid][0]))
+                self.seats[pid].hero = self.first_heroes[pid]
+        self.match.set_heroes(self.seat_heroes(), factions=self.draft if self.mode == "1v1" else None)
         self.countdown = float(config.COUNTDOWN)
         self.phase = "countdown" if self.countdown > 0 else "play"
 
@@ -739,6 +853,11 @@ class Room:
             elif pid in bots:
                 self.bots[pid].match = self.match         # партия могла смениться (реванш)
                 commands[pid] = Command(*self.bots[pid].act())
+                p = self.match.player(pid)
+                if p.picking:
+                    from .brain import pick_hero
+                    commands[pid].pick = pick_hero(p, self.match.other(p),
+                                                   self.match.faction_heroes(p.factions[self.match.lives - p.lives]))
         # нажатия — один раз; направление и прицел держатся до следующей команды клиента
         self.pending = {pid: Command(move=self.pending[pid].move) for pid in self.pids}
         self.rec().tick(commands)

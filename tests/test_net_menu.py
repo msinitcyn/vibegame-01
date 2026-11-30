@@ -24,6 +24,9 @@ def frames(game, until, timeout=3.0, keep=()):
                 game.warm_frame(1 / 60)
         elif game.state in ("lobby", "account", "entry", "entering") and game.lobby_conn:
             game.lobby_frame()
+        elif game.net and getattr(game, "net_phase", "") in ("draft", "hero"):
+            game.net_auto_draft()
+            game.net_frame(1 / 60)
         elif game.net and not game.net_frame(1 / 60):
             game.leave_net(i18n.t(game.net_end), voluntary=False)
         time.sleep(1 / 240)
@@ -46,8 +49,26 @@ class Bob:
             self.msgs.append(m)
             if m["type"] == "challenged":
                 self.conn.send({"type": "answer", "from": m["from"], "accept": self.accept})
-            elif m["type"] == "seat" and self.auto_ready:
-                self.conn.send({"type": "ready", "ready": True})
+            elif m["type"] == "seat":
+                self.you = m.get("you")
+                if self.auto_ready:
+                    self.conn.send({"type": "ready", "ready": True})
+            elif m["type"] == "state" and getattr(self, "you", None):
+                d = m.get("draft") or {}
+                if m.get("phase") == "draft" and d.get("turn") == self.you:
+                    taken = set()
+                    for xs in (d.get("taken") or {}).values():
+                        taken.update(xs or [])
+                    free = [f for f in ("fire", "light", "air", "water", "dark", "earth") if f not in taken]
+                    if free:
+                        self.conn.send({"type": "faction", "faction": free[0]})
+                elif m.get("phase") == "hero" and not (d.get("first_done") or {}).get(self.you):
+                    f = ((d.get("taken") or {}).get(self.you) or [None])[0]
+                    if f:
+                        from duel.config import HEROES
+                        from duel.heroes import HERO_FACTION
+                        h = next(x for x in HEROES if HERO_FACTION.get(x) == f)
+                        self.conn.send({"type": "first_hero", "hero": h})
         self.conn.send({"type": "cmd", "move": [0, 0]})
 
     def got(self, kind):

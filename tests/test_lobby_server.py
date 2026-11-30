@@ -5,7 +5,7 @@ import pytest
 
 from duel.net import Conn
 from duel.server import CHALLENGE_TIME
-from tests.test_network import Clock, make_server, wait
+from tests.test_network import Clock, finish_draft, make_server, wait
 
 
 class Member:
@@ -134,6 +134,8 @@ def test_bot_game(server):
     room = server.room
     assert room.bot and room.phase == "lobby"
     papa.send({"type": "ready", "ready": True})
+    wait(server, lambda: room.phase in ("draft", "hero", "countdown", "play"), clients=())
+    finish_draft(server)
     wait(server, lambda: room.phase == "play", clients=())
     assert room.seat_heroes()["red"]                         # бот с героем
 
@@ -152,6 +154,8 @@ def test_leaving_closes_game_for_both(server):
     papa, masha = duel(server)
     for m in (papa, masha):
         m.send({"type": "ready", "ready": True})
+    wait(server, lambda: server.room and server.room.phase in ("draft", "hero", "countdown", "play"))
+    finish_draft(server)
     wait(server, lambda: server.room and server.room.phase == "play")
     masha.send({"type": "leave"})
     assert papa.got("room_closed")["why"] == "left"

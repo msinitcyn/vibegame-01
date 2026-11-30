@@ -296,6 +296,9 @@ class NetScreensMixin:
 
     def draw_lobby(self):
         """Выбор героя по сети тем же экраном, что локально: слоты, ряд земель, большая карточка."""
+        if getattr(self, "net_phase", "") in ("draft", "hero"):
+            self.draw_net_draft()
+            return
         s = self.screen
         s.fill(BG)
         self._net_pick_model()
@@ -564,3 +567,33 @@ class NetScreensMixin:
         for i, text in enumerate(lines[:2]):
             img = self.font.render(text, True, WHITE)
             s.blit(img, img.get_rect(center=(WIDTH // 2, HEIGHT // 2 - 12 * (len(lines) - 1) + i * 28)))
+
+
+    def draw_net_draft(self):
+        """Сетевой драфт: чей ход, взятые фракции и таймер."""
+        s = self.screen
+        s.fill(BG)
+        d = getattr(self, "net_draft", {}) or {}
+        title = tr("pick.draft_your") if d.get("turn") == self.me else tr("pick.draft_wait") \
+            if self.net_phase == "draft" else tr("pick.draft_hero")
+        img = self.big.render(title, True, WHITE)
+        s.blit(img, img.get_rect(center=(WIDTH // 2, 60)))
+        for i, side in enumerate(("blue", "red")):
+            taken = (d.get("taken") or {}).get(side) or []
+            x = WIDTH // 4 + i * WIDTH // 2
+            img = self.font.render(tr("name." + side), True, BLUE if side == "blue" else (220, 80, 80))
+            s.blit(img, img.get_rect(center=(x, 140)))
+            for j, faction in enumerate(taken):
+                r = pygame.Rect(0, 0, 70, 34)
+                r.center = (x - 120 + j * 80, 200)
+                pygame.draw.rect(s, (30, 34, 48), r, border_radius=6)
+                pygame.draw.rect(s, BLUE if side == "blue" else (220, 80, 80), r, 1, border_radius=6)
+                img = self.tiny_text.render(tr("faction." + faction), True, WHITE)
+                s.blit(img, img.get_rect(center=r.center))
+        left = d.get("left", 0)
+        if self.net_phase == "draft":
+            img = self.font.render(f"{left:.0f}", True, WHITE)
+            s.blit(img, img.get_rect(center=(WIDTH // 2, HEIGHT - 130)))
+        img = self.small.render(tr("pick.after_death", hero=""), True, GREY)
+        s.blit(img, img.get_rect(center=(WIDTH // 2, HEIGHT - 34)))
+        pygame.display.flip()

@@ -66,6 +66,8 @@ def run(seconds=None):
         g.send_ready(True)                        # лобби: игрок готов, соперник — бот
         while frames < 60:
             assert time.monotonic() < deadline, "сетевая партия не началась"
+            if getattr(g, "net_phase", "") in ("draft", "hero"):
+                g.net_auto_draft()
             assert g.net_frame(STEP), "связь с сервером пропала"
             if not g.net_waiting:
                 g.draw()
