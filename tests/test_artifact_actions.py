@@ -221,3 +221,13 @@ def test_artifact_actions(kind):
         m.apply_item(b, "alpha"); m.update_mobs(DT); assert mob.target is r
     else:
         raise AssertionError(kind)
+
+
+def test_every_artifact_has_a_visible_icon():
+    import pygame
+    from duel.icons import draw_icon
+    for kind in ARTIFACTS:
+        surf = pygame.Surface((48, 48))
+        surf.fill((0, 0, 0))
+        draw_icon(surf, kind, (24, 24), 18)
+        assert len({tuple(surf.get_at((x, y)))[:3] for x in range(48) for y in range(48)}) > 2, kind

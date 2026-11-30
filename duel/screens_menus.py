@@ -162,7 +162,8 @@ class MenuScreensMixin:
             self.draw_pick_half(pid, pygame.Rect(side * half, PICK_TOP, half, HEIGHT - 116 - PICK_TOP))
         self.draw_pick_ready()
         self.draw_test_toggle(HEIGHT - 58)
-        img = self.small.render(tr("pick.hint"), True, GREY)
+        hint_key = "pick.hint_draft" if getattr(self, "pick_phase", "hero") == "draft" else "pick.hint_hero"
+        img = self.small.render(tr(hint_key), True, GREY)
         s.blit(img, img.get_rect(center=(WIDTH // 2, HEIGHT - 22)))
         self.back_button()
         self.draw_seats_row({pid: HERO_COLOR[self.pick[pid]["hero"]] for pid in ("blue", "red")})   # кто играет
@@ -190,7 +191,10 @@ class MenuScreensMixin:
         self._pick_on_hero = on_hero
         if label is None and getattr(self, "pick_phase", "hero") == "draft":
             mine = self.draft_side() == pid
-            label = tr("pick.draft_your" if mine else "pick.draft_wait")
+            label = tr("pick.draft_your_n", n=len(self.draft[pid]), total=self.pick_lives) if mine \
+                else tr("pick.draft_wait")
+        if label is None and getattr(self, "pick_phase", "hero") == "hero":
+            label = tr("pick.hero_hint")
         if label is None:
             left, right, ok = self.pick_keys(pid)
             first = (lambda ks: ks[0] if ks else None)
@@ -228,12 +232,11 @@ class MenuScreensMixin:
             img = self.small.render(tr("faction." + faction), True,
                                     (120, 125, 140) if taken else WHITE if cur else (215, 220, 235))
             s.blit(img, img.get_rect(center=r.center))
-            for side in ("blue", "red"):
-                if faction in getattr(self, "draft", {}).get(side, []):
-                    n = self.draft[side].index(faction) + 1
-                    pygame.draw.circle(s, HERO_COLOR[self.faction_heroes(faction)[0]], (r.x + 10, r.y + 10), 8)
-                    s.blit(self.tiny_text.render(str(n), True, (10, 10, 16)),
-                           self.tiny_text.render(str(n), True, (10, 10, 16)).get_rect(center=(r.x + 10, r.y + 10)))
+            if faction in getattr(self, "draft", {}).get(pid, []):
+                n = self.draft[pid].index(faction) + 1
+                pygame.draw.circle(s, self.side_color(pid), (r.right - 10, r.y + 10), 8)
+                img = self.tiny_text.render(str(n), True, (10, 10, 16))
+                s.blit(img, img.get_rect(center=(r.right - 10, r.y + 10)))
             if cur:
                 pygame.draw.line(s, color, (r.left + 6, r.bottom), (r.right - 6, r.bottom), 3)
 
@@ -280,9 +283,20 @@ class MenuScreensMixin:
     def _pick_hero_click(self, pid, hero, click):
         self.pick_set_hero(pid, hero)
         if click:
+            if getattr(self, "pick_phase", "hero") == "hero" and self.pick[pid].get("hero") == hero \
+                    and self.pick[pid].get("stage") == 2:
+                self._pick_choose_click(pid)
+                return
             self.pick[pid]["stage"] = 2
             spells = self.pick_spells(pid)
             self.pick_spell[pid] = spells[0] if spells else None
+
+    def _pick_choose_click(self, pid):
+        on = getattr(self, "_pick_on_hero", None)
+        if on is not None:
+            on(pid, self.pick[pid]["hero"], True)
+        else:
+            self.pick_confirm(pid, True)
 
     def _pick_spell_click(self, pid, kind, click):
         self.pick_spell[pid] = kind
@@ -354,6 +368,13 @@ class MenuScreensMixin:
         elif not getattr(self, "pick_in_movie", False):     # в ролике подсказки нет
             img = self.small.render(tr("pick.spells_hint"), True, GREY)
             s.blit(img, img.get_rect(center=(card.centerx, icons_y + icon_r + 26)))
+        if getattr(self, "pick_phase", "hero") == "hero" and not me.get("ok") and interactive:
+            btn = pygame.Rect(card.centerx - 82, card.bottom - 30, 164, 24)
+            pygame.draw.rect(s, (30, 34, 48), btn, border_radius=6)
+            pygame.draw.rect(s, color, btn, 1, border_radius=6)
+            img = self.small.render(tr("pick.choose_button"), True, WHITE)
+            s.blit(img, img.get_rect(center=btn.center))
+            self.hit(btn, lambda pid=pid: self._pick_choose_click(pid))
         if me["ok"]:
             pygame.draw.rect(s, color, card, 3, border_radius=10)
 
