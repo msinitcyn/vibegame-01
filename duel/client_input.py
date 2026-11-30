@@ -246,7 +246,7 @@ class InputMixin:
             elif btn == B.CONTROLLER_BUTTON_A:
                 self.pick_confirm(pid, True)
             elif btn in back:             # снять выбор; если ничего не выбрано — назад в меню
-                if self.pick[pid]["ok"]:
+                if self.pick[pid]["ok"] or self.pick[pid].get("lineup"):
                     self.pick_confirm(pid, False)
                 else:
                     self.state = "menu"

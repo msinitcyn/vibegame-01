@@ -39,7 +39,6 @@ from .config import (
     FPS,
     HEIGHT,
     HERO_COLOR,
-    MAX_HP,
     MOB_IDLE_COLOR,
     MONEY_COLOR,
     POPUP_TIME,
@@ -177,7 +176,7 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
         self.help_full = False                    # «Подробнее»: сценка во весь экран
         self.settings_index = 0
         self.state = "menu"
-        self.start_hp = MAX_HP
+        self.start_hp = None              # None — жизни героев (/hp в консоли — свои)
         self.net, self.me, self.pad_index = None, None, pad
         self.host_server = None       # свой сервер («Создать игру»), работает в фоновом потоке
         self.net_port = PORT          # порт своего сервера (тесты ставят 0 — любой свободный)
@@ -363,11 +362,13 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
     def players(self):
         return self.match.players
 
-    def start(self, hp=MAX_HP, heroes=None, bot=False, mode="1v1", seats=None, seat_bots=None):
+    def start(self, hp=None, heroes=None, bot=False, mode="1v1", seats=None, seat_bots=None, lives=None):
         """Новая партия (тест — бот за красного; /hp и тестовые команды) — после отсчёта.
         mode="2v2" — команды по двое. seats — {устройство: маг} с экрана выбора, seat_bots — {маг: уровень}
-        (остальные маги — боты); без seats — люди за blue и red как раньше, напарники в 2×2 — боты."""
+        (остальные маги — боты); без seats — люди за blue и red как раньше, напарники в 2×2 — боты.
+        hp=None — жизни героев; lives — жизней у игрока в 1×1 (None — config.LIVES)."""
         self.start_hp = hp
+        self.lives = config.LIVES if lives is None else lives
         self.mode = mode
         self.seats = seats
         self.seat_bots = dict(seat_bots or {})
@@ -403,7 +404,8 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
 
     def restart(self, seed=None):
         # без зерна — каждый раз новая партия; герои — выбранные перед партией
-        self.match = Match(self.start_hp, seed, getattr(self, "heroes", None), getattr(self, "mode", "1v1"))
+        self.match = Match(self.start_hp, seed, getattr(self, "heroes", None), getattr(self, "mode", "1v1"),
+                           lives=getattr(self, "lives", 1))
         if getattr(self, "test_bot", None):   # новая партия — бот снова играет (/bot stop — на одну партию)
             self.test_bot = make_game_bot(self.match, "red", self.level_of("red"), 7)
         # остальные маги без людей — боты (уровень — с экрана выбора или из настроек)

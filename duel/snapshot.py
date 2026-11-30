@@ -50,6 +50,7 @@ def _snapshot(match):
         "players": [{
             "id": p.id, "hero": p.hero, "x": _xy(p.x), "y": _xy(p.y), "r": _xy(p.radius), "aim": _t(p.aim),
             "reach": stat_of(p, "melee_range"), "level": p.level, "xp": p.xp,
+            "lives": getattr(p, "lives", 1), "lineup": list(getattr(p, "lineup", [p.hero])),
             "xp_next": XP_LEVELS[level_for(p.xp)] if level_for(p.xp) < len(XP_LEVELS) else None,
             "hp": p.hp, "max_hp": BEAR_HP if "bear" in p.effects else p.max_hp,
             "ammo": p.ammo, "effects": _effects(p), "shield_hits": p.shield_hits,

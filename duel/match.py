@@ -29,6 +29,9 @@ from . import field
 from .commands import Command
 from .field import F
 from .config import (
+    DEATH_BONUS,
+    ITEM_PRICES,
+    SELL_SHARE,
     LAND_DAMAGE,
     RESPAWN_TIME,
     TEAM_LIVES,
@@ -63,10 +66,12 @@ STEP, NO_AMMO_EVERY, ALLY_PICK = common.STEP, common.NO_AMMO_EVERY, common.ALLY_
 class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
     """Партия: состояние и шаг. Правила по системам — в примесях duel/rules/ (бой, артефакты, земля,
     экономика, мобы); здесь — создание партии, игроки и команды, шаг и его порядок, возрождения, итог."""
-    def __init__(self, hp=None, seed=None, heroes=None, mode="1v1"):
+    def __init__(self, hp=None, seed=None, heroes=None, mode="1v1", lives=1):
         """mode: "1v1" — синий против красного; "2v2" — команды blue1, blue2 против red1, red2 на поле в 1,5 раза
-        больше (duel/field.py), у команды TEAM_LIVES возрождений."""
+        больше (duel/field.py), у команды TEAM_LIVES возрождений. heroes: сторона -> герой или тройка героев
+        (порядок выхода); lives — жизней у игрока в 1×1 (каждая — следующий герой тройки; 1 — до первой гибели)."""
         self.mode = mode
+        self.lives = lives if mode == "1v1" else 1
         self.field = field.for_mode(mode)     # своё поле партии: правила берут размеры через F()
         with field.use(self.field):
             self._init(hp, seed, heroes)
@@ -106,6 +111,7 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
         for p in self.players:
             p.rng = self.rng
             p.reset(hp)
+            p.lives = self.lives
         self.bullets = []
         self.artifacts = []
         self.money = []               # денежные награды на поле (подбираются касанием)
@@ -146,6 +152,8 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
         heroes = heroes or {}
         for p in self.players:                # 2×2: герой команды (одна стихия на команду) или свой
             hero = heroes.get(p.id) or heroes.get(p.team) or DEFAULT_HERO[p.team]
+            p.lineup = list(hero) if isinstance(hero, (list, tuple)) else [hero]   # порядок выхода героев
+            hero = p.lineup[0]
             changed = getattr(p, "hero", None) != hero
             p.hero = hero
             if changed and hasattr(p, "hp") and not getattr(self, "match_time", 0):   # до начала — числа героя
@@ -283,14 +291,40 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
         for p in self.players:                # погиб — звук и вылетающий дух; партия идёт, пока дух улетает
             if p.hp <= 0 and p.dead_at is None:
                 p.dead_at = self.match_time
+                p.lives -= 1
                 self.emit("dead", p.id)
-        dead = [p for p in self.players if p.dead_at is not None]
+                if p.lives > 0 and not self.winner:     # жизни остались: распродажа, потом — следующий герой
+                    self.sell_out(p)
+                    p.respawn_at = self.match_time + DEATH_TIME
+            elif p.dead_at is not None and getattr(p, "respawn_at", None) is not None \
+                    and self.match_time >= p.respawn_at - 1e-9 and not self.winner:
+                self.next_life(p)
+        dead = [p for p in self.players if p.dead_at is not None and p.lives <= 0]
         if dead and not self.winner:
             if self.end_at is None:
                 self.end_at = self.match_time + DEATH_TIME
             if self.match_time >= self.end_at - 1e-9:      # анимация кончилась — итог
-                alive = [p for p in self.players if p.dead_at is None]
-                self.winner = alive[0] if len(alive) == 1 else "draw"   # погибли оба — ничья
+                alive = [p for p in self.players if p.lives > 0]
+                self.winner = alive[0] if len(alive) == 1 else "draw"   # погибли оба последними жизнями — ничья
+
+    def sell_out(self, p):
+        """Гибель с запасом жизней: артефакты (ячейки, очередь) и снаряжение продаются за SELL_SHARE цены,
+        плюс DEATH_BONUS; новый герой начинает без них. Деньги остаются у игрока."""
+        kinds = [k for k in p.items if k] + list(p.queue) + list(p.gear)
+        gain = sum(int(ITEM_PRICES.get(k, 0) * SELL_SHARE) for k in kinds) + DEATH_BONUS
+        p.items = [None] * len(p.items)
+        p.item_charges, p.queue, p.gear = {}, [], []
+        p.money += gain
+        self.emit("sold", p.id, gain)
+
+    def next_life(self, p):
+        """Следующая жизнь: следующий герой тройки (тройка кончилась — последний), жизни — его, на уровне игрока
+        (опыт и уровень остаются); дальше — как возрождение."""
+        i = min(self.lives - p.lives, len(p.lineup) - 1)
+        p.hero = p.lineup[i]
+        p.max_hp = stat_of(p, "hp") if self.start_hp is None else self.start_hp
+        self.respawn(p)
+        p.ammo = stat_of(p, "ammo")
 
     def update_teams(self):
         """2×2: погиб — команда теряет возрождение, маг через RESPAWN_TIME появляется на своей земле с полными

@@ -144,3 +144,10 @@ class FakePad:
                 pygame.CONTROLLER_AXIS_LEFTX: self.stick_x,
                 pygame.CONTROLLER_AXIS_RIGHTX: self.right_x,
                 pygame.CONTROLLER_AXIS_RIGHTY: self.right_y}.get(axis, 0)
+
+
+@pytest.fixture(autouse=True)
+def classic_lives(request, monkeypatch):
+    """Старые тесты экрана выбора и партий — классика (одна жизнь, один герой); жизни — в test_lives."""
+    if request.module.__name__.split(".")[-1] != "test_lives":
+        monkeypatch.setattr(duel.config, "LIVES", 1)

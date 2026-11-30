@@ -11,7 +11,8 @@ import pygame
 from .platform import WEB
 from . import keys
 from . import settings
-from .config import DEFAULT_HERO, HELP_BASICS, HELP_LANDS, INTRO_MOVIE, HELP_PAGES, HELP_TABS, HERO_ONLY_ITEMS, HEROES, MAX_HP
+from . import config
+from .config import DEFAULT_HERO, HELP_BASICS, HELP_LANDS, INTRO_MOVIE, HELP_PAGES, HELP_TABS, HERO_ONLY_ITEMS, HEROES
 from .items import HELP_SECTIONS
 from .i18n import get_lang, guess_lang, LANGS, set_lang, t
 from .ai_env import bot_levels
@@ -215,7 +216,7 @@ class MenusMixin:
         elif action == "admin":
             self.open_admin()
         elif action == "team":
-            self.open_pick(MAX_HP, mode="2v2")     # обычная партия; больше жизней — /hp в консоли
+            self.open_pick(None, mode="2v2")     # обычная партия; больше жизней — /hp в консоли
         elif action == "net":
             if WEB:                           # в браузере — сразу на свой сервер (с которого открыта страница)
                 self.connect_web()
@@ -229,7 +230,7 @@ class MenusMixin:
             self.state = "update"
             self.updater.start()
         else:
-            self.open_pick(MAX_HP)
+            self.open_pick(None)
 
     # ------------------------------------------------------------------ «Повторы»
 
@@ -754,7 +755,8 @@ class MenusMixin:
         self.pick_bot = bot
         self.test_mode = False             # тестовый режим выбирается заново для каждой партии
         self.init_seats(mode, bot)
-        self.pick = {pid: {"hero": last[pid], "ok": False} for pid in PLAYER_IDS}
+        last = {pid: (h[0] if isinstance(h, (list, tuple)) else h) for pid, h in last.items()}
+        self.pick = {pid: {"hero": last[pid], "ok": False, "lineup": []} for pid in PLAYER_IDS}
         self.pick_spell = {pid: None for pid in PLAYER_IDS}     # чьё заклинание смотрит игрок (вверх/вниз)
         self.state = "pick"
 
@@ -776,16 +778,37 @@ class MenusMixin:
             p["hero"] = HEROES[(HEROES.index(p["hero"]) + step) % len(HEROES)]
             self.pick_spell[pid] = None           # другой герой — снова его портрет
 
+    def pick_need(self):
+        """Сколько героев выбирает каждый: в 1×1 — тройку (по жизни на героя, config.LIVES), в 2×2 — одного."""
+        return max(1, config.LIVES) if self.seat_mode == "1v1" else 1
+
     def pick_confirm(self, pid, ok):
-        """Подтвердить (или снять) выбор; героя, подтверждённого соперником, взять нельзя. Героя стороны ботов
-        выбирают щелчком или клавишами того, кто не играет."""
-        other = self.pick["red" if pid == "blue" else "blue"]
-        if ok and other["ok"] and other["hero"] == self.pick[pid]["hero"]:
+        """Взять героя в свою тройку (по порядку выхода) или снять последнего; тройка набрана — сторона готова.
+        Героя из своей тройки и из тройки соперника взять нельзя. Героя стороны ботов выбирают щелчком или
+        клавишами того, кто не играет."""
+        me, other = self.pick[pid], self.pick["red" if pid == "blue" else "blue"]
+        line = me.setdefault("lineup", [])
+        if not ok:
+            if line:
+                line.pop()
+            me["ok"] = False
             return
-        self.pick[pid]["ok"] = ok
+        hero = me["hero"]
+        if me["ok"] or hero in line or hero in other.get("lineup", []):
+            return
+        line.append(hero)
+        me["ok"] = len(line) >= self.pick_need()
+        if not me["ok"]:                      # курсор — на следующего свободного героя
+            busy = set(line) | set(other.get("lineup", []))
+            free = [h for h in HEROES if h not in busy]
+            if free:
+                i = HEROES.index(hero)
+                me["hero"] = min(free, key=lambda h: (HEROES.index(h) - i) % len(HEROES))
+                self.pick_spell[pid] = None
         if all(p["ok"] for p in self.pick.values()):
             seats, bots = self.seat_args()
-            heroes = {side: p["hero"] for side, p in self.pick.items()}
+            heroes = {side: (list(p["lineup"]) if len(p["lineup"]) > 1 else p["lineup"][0])
+                      for side, p in self.pick.items()}
             self.start(self.pick_hp, heroes, bot="red" in bots and self.seat_mode == "1v1",
                        mode=self.seat_mode, seats=seats, seat_bots=bots)
 

@@ -50,7 +50,7 @@ def test_confirmed_cursor_does_not_move_and_esc(game):
     open_pick(game)
     game.on_key(pygame.KSCAN_SPACE)
     game.on_key(pygame.KSCAN_D)
-    assert game.pick["blue"] == {"hero": "frost", "ok": True}
+    assert game.pick["blue"] == {"hero": "frost", "ok": True, "lineup": ["frost"]}
     game.on_key(pygame.KSCAN_ESCAPE)
     assert game.state == "menu"
 

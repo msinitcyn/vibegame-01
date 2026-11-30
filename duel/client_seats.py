@@ -83,6 +83,7 @@ class SeatsMixin:
         for side in TEAMS:                                 # сменились игроки — сторона подтверждает заново
             if side in getattr(self, "pick", {}):
                 self.pick[side]["ok"] = False
+                self.pick[side]["lineup"] = []
 
 
     def update_captains(self):

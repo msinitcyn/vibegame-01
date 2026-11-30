@@ -493,7 +493,10 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
         с таймерами (сначала оружие, потом остальное, стены, двойники) и очередь подобранных
         артефактов (после «│», до QUEUE_SHOWN и «+N»). p — маг из снимка snap."""
         ammo = p["ammo"]
-        chips = [("+", f"Lv{p.get('level', 1)}", MONEY_COLOR),     # уровень героя (текст, без значка)
+        chips = [("+", f"Lv{p.get('level', 1)}", MONEY_COLOR)]     # уровень героя (текст, без значка)
+        if len(p.get("lineup") or ()) > 1:        # 1×1 на жизни: жизней осталось (xN)
+            chips.append(("+", f"x{p.get('lives', 1)}", BAD_TEXT))
+        chips += [
                  ("money", str(p.get("money", 0)), MONEY_COLOR),
                  ("ammo", str(ammo), AMMO_COLOR if ammo > 0 else BAD_TEXT)]
         effects = sorted(p["effects"].items(), key=lambda e: (e[0] not in WEAPON_ITEMS, -e[1]))

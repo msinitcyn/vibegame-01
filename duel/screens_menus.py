@@ -184,7 +184,8 @@ class MenuScreensMixin:
         for i, hero in enumerate(HEROES):
             r = pygame.Rect(x0 + i * (size + gap), top + 34, size, size)
             cur = me["hero"] == hero
-            taken = other["ok"] and other["hero"] == hero
+            taken = hero in other.get("lineup", [])
+            order = me.get("lineup", []).index(hero) + 1 if hero in me.get("lineup", []) else None
             if interactive:
                 self.hit(r, lambda pid=pid, hero=hero: (on_hero or self.pick_mouse)(pid, hero, True),
                          lambda pid=pid, hero=hero: (on_hero or self.pick_mouse)(pid, hero))
@@ -199,6 +200,10 @@ class MenuScreensMixin:
             if taken:
                 img = self.tiny_text.render(tr("pick.taken"), True, WHITE)
                 s.blit(img, img.get_rect(midbottom=(r.centerx, r.bottom - 2)))
+            if order:                             # место героя в тройке (порядок выхода)
+                pygame.draw.circle(s, HERO_COLOR[hero], (r.x + 12, r.y + 12), 10)
+                img = self.tiny_text.render(str(order), True, (10, 10, 16))
+                s.blit(img, img.get_rect(center=(r.x + 12, r.y + 12)))
         y = top + 34 + size + 12
         self.draw_pick_card(pid, pygame.Rect(area.x + 18, y, area.w - 36, area.bottom - y - 8), bot,
                             interactive=interactive)
