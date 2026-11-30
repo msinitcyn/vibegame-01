@@ -89,7 +89,33 @@ def _draw_icon(surf, kind, center, r):
                             2.9, 6.1, max(1, w))
         return
 
-    if kind == "triple":
+    if kind == "explosive":                       # пуля и взрыв
+        for k in range(8):
+            a = k * math.pi / 4
+            pygame.draw.line(surf, color, P(0.36 * math.cos(a), 0.36 * math.sin(a)),
+                             P(0.68 * math.cos(a), 0.68 * math.sin(a)), max(2, w))
+        pygame.draw.circle(surf, color, P(0, 0), r * 0.34)
+        pygame.draw.circle(surf, (255, 240, 150), P(0, 0), r * 0.14)
+        pygame.draw.rect(surf, (40, 35, 40), (*P(-0.22, 0.22), r * 0.44, r * 0.16), border_radius=3)
+        return
+    if kind == "mine":                            # мина с шипами
+        for k in range(8):
+            a = k * math.pi / 4
+            pygame.draw.line(surf, color, P(0.4 * math.cos(a), 0.4 * math.sin(a)),
+                             P(0.72 * math.cos(a), 0.72 * math.sin(a)), max(2, w))
+        pygame.draw.circle(surf, (35, 35, 42), P(0, 0), r * 0.4)
+        pygame.draw.circle(surf, color, P(0, 0), r * 0.4, max(2, w))
+        pygame.draw.circle(surf, (255, 220, 70), P(0, 0), r * 0.12)
+        return
+    if kind == "rocket":                          # ракета с выхлопом
+        pygame.draw.polygon(surf, color, [P(0, -0.68), P(0.24, -0.2), P(0.24, 0.3), P(-0.24, 0.3), P(-0.24, -0.2)])
+        pygame.draw.polygon(surf, (70, 65, 75), [P(-0.24, 0.05), P(-0.52, 0.4), P(-0.24, 0.35)])
+        pygame.draw.polygon(surf, (70, 65, 75), [P(0.24, 0.05), P(0.52, 0.4), P(0.24, 0.35)])
+        pygame.draw.circle(surf, (180, 235, 255), P(0, -0.3), r * 0.1)
+        pygame.draw.polygon(surf, (255, 210, 70), [P(-0.14, 0.32), P(0.14, 0.32), P(0, 0.68)])
+        pygame.draw.polygon(surf, (255, 120, 40), [P(-0.08, 0.34), P(0.08, 0.34), P(0, 0.56)])
+        return
+
         for v in (-0.5, 0, 0.5):
             pygame.draw.line(surf, color, P(-0.5, 0), P(0.55, v), w)
             pygame.draw.circle(surf, color, P(0.55, v), r * 0.12)
@@ -283,9 +309,13 @@ def _draw_icon(surf, kind, center, r):
     elif kind == "whirlpool":                     # спираль
         pygame.draw.arc(surf, color, (*P(-0.5, -0.5), r, r), 0.2, 5.5, max(2, w))
         pygame.draw.circle(surf, color, P(0.05, 0.05), r * 0.12)
-    elif kind == "napalm":                        # огненная капля
-        pygame.draw.polygon(surf, color, [P(0, -0.65), P(0.4, 0.1), P(0.24, 0.42), P(-0.24, 0.42), P(-0.4, 0.1)])
-        pygame.draw.circle(surf, (255, 235, 120), P(0, 0.18), r * 0.12)
+    elif kind == "napalm":                        # канистра и горящая лужа
+        pygame.draw.polygon(surf, color, [P(-0.34, -0.55), P(0.34, -0.55), P(0.42, 0.0), P(0.28, 0.3),
+                                          P(-0.28, 0.3), P(-0.42, 0.0)])
+        pygame.draw.line(surf, (65, 55, 35), P(-0.18, -0.62), P(0.18, -0.62), max(2, w))
+        pygame.draw.polygon(surf, (255, 210, 70), [P(0, 0.36), P(0.3, 0.58), P(0.12, 0.68),
+                                                   P(-0.2, 0.64), P(-0.34, 0.52)])
+        pygame.draw.circle(surf, (255, 120, 40), P(0, 0.52), r * 0.08)
     elif kind == "wolf":                          # морда волка
         pygame.draw.polygon(surf, color, [P(-0.55, -0.45), P(-0.25, -0.1), P(-0.55, 0.1)])
         pygame.draw.polygon(surf, color, [P(0.55, -0.45), P(0.25, -0.1), P(0.55, 0.1)])
