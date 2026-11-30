@@ -13,6 +13,7 @@ from . import keys
 from . import settings
 from . import config
 from .config import DEFAULT_HERO, HELP_BASICS, HELP_LANDS, INTRO_MOVIE, HELP_PAGES, HELP_TABS, HERO_ONLY_ITEMS, HEROES
+from .heroes import FACTIONS, HERO_FACTION
 from .items import HELP_SECTIONS
 from .i18n import get_lang, guess_lang, LANGS, set_lang, t
 from .ai_env import bot_levels
@@ -756,13 +757,52 @@ class MenusMixin:
         self.test_mode = False             # тестовый режим выбирается заново для каждой партии
         self.init_seats(mode, bot)
         last = {pid: (h[0] if isinstance(h, (list, tuple)) else h) for pid, h in last.items()}
-        self.pick = {pid: {"hero": last[pid], "ok": False, "lineup": []} for pid in PLAYER_IDS}
+        self.pick = {pid: {"hero": last[pid], "ok": False, "ready": False, "lineup": [],
+                           "stage": 0, "faction": HERO_FACTION.get(last[pid], "fire")}
+                     for pid in PLAYER_IDS}
         self.pick_spell = {pid: None for pid in PLAYER_IDS}     # чьё заклинание смотрит игрок (вверх/вниз)
         self.state = "pick"
 
     def pick_spells(self, pid):
         """Заклинания (артефакты) героя, которого сейчас смотрит игрок."""
         return self.land_items(self.pick[pid]["hero"])
+
+    def faction_heroes(self, faction):
+        return [h for h in HEROES if HERO_FACTION.get(h) == faction]
+
+    def pick_set_faction(self, pid, faction):
+        p = self.pick[pid]
+        p["faction"] = faction
+        heroes = self.faction_heroes(faction)
+        if p["hero"] not in heroes:
+            p["hero"] = heroes[0]
+            self.pick_spell[pid] = None
+
+    def pick_set_hero(self, pid, hero):
+        p = self.pick[pid]
+        p["hero"] = hero
+        p["faction"] = HERO_FACTION.get(hero, p.get("faction", "fire"))
+        self.pick_spell[pid] = None
+
+    def pick_enter(self, pid):
+        """«Выбрать»: фракция -> герои -> артефакты -> взять героя в тройку."""
+        p = self.pick[pid]
+        if p.get("ok"):
+            return
+        if p.get("stage", 0) < 2:
+            p["stage"] = p.get("stage", 0) + 1
+            if p["stage"] == 2 and self.pick_spell.get(pid) is None:
+                spells = self.pick_spells(pid)
+                self.pick_spell[pid] = spells[0] if spells else None
+            return
+        self.pick_confirm(pid, True)
+
+    def pick_back(self, pid):
+        p = self.pick[pid]
+        if p.get("stage", 0):
+            p["stage"] -= 1
+            if p["stage"] < 2:
+                self.pick_spell[pid] = None
 
     def pick_spell_step(self, pid, step):
         """Вверх/вниз (клавиши игрока, крестовина): листать заклинания героя; за краем — снова маг."""
@@ -774,9 +814,22 @@ class MenusMixin:
 
     def pick_move(self, pid, step):
         p = self.pick[pid]
-        if not p["ok"]:
-            p["hero"] = HEROES[(HEROES.index(p["hero"]) + step) % len(HEROES)]
-            self.pick_spell[pid] = None           # другой герой — снова его портрет
+        if p.get("ok"):
+            return
+        stage = p.get("stage", 0)
+        if stage == 0:
+            i = FACTIONS.index(p.get("faction", "fire"))
+            self.pick_set_faction(pid, FACTIONS[(i + step) % len(FACTIONS)])
+        elif stage == 1:
+            heroes = self.faction_heroes(p.get("faction", "fire"))
+            i = heroes.index(p["hero"]) if p["hero"] in heroes else 0
+            self.pick_set_hero(pid, heroes[(i + step) % len(heroes)])
+        else:
+            spells = self.pick_spells(pid)
+            if spells:
+                cur = self.pick_spell.get(pid)
+                i = spells.index(cur) if cur in spells else 0
+                self.pick_spell[pid] = spells[(i + step) % len(spells)]
 
     def pick_need(self):
         """Сколько героев выбирает каждый: в 1×1 — тройку (по жизни на героя, config.LIVES), в 2×2 — одного."""
@@ -798,17 +851,31 @@ class MenusMixin:
             return
         line.append(hero)
         me["ok"] = len(line) >= self.pick_need()
+        me["ready"] = False
         if not me["ok"]:                      # курсор — на следующего свободного героя
             busy = set(line) | set(other.get("lineup", []))
             free = [h for h in HEROES if h not in busy]
             if free:
                 i = HEROES.index(hero)
-                me["hero"] = min(free, key=lambda h: (HEROES.index(h) - i) % len(HEROES))
-                self.pick_spell[pid] = None
-        if all(p["ok"] for p in self.pick.values()):
+                nxt = min(free, key=lambda h: (HEROES.index(h) - i) % len(HEROES))
+                self.pick_set_hero(pid, nxt)
+        me["stage"] = 1
+        if me["ok"] and self.side_is_bot(pid):
+            me["ready"] = True
+        self._pick_maybe_start()
+
+    def pick_ready(self, pid, on=True):
+        p = self.pick.get(pid)
+        if p is None or not p.get("ok"):
+            return
+        p["ready"] = bool(on)
+        self._pick_maybe_start()
+
+    def _pick_maybe_start(self):
+        if all(q.get("ok") and q.get("ready") for q in self.pick.values()):
             seats, bots = self.seat_args()
-            heroes = {side: (list(p["lineup"]) if len(p["lineup"]) > 1 else p["lineup"][0])
-                      for side, p in self.pick.items()}
+            heroes = {side: (list(q["lineup"]) if len(q["lineup"]) > 1 else q["lineup"][0])
+                      for side, q in self.pick.items()}
             self.start(self.pick_hp, heroes, bot="red" in bots and self.seat_mode == "1v1",
                        mode=self.seat_mode, seats=seats, seat_bots=bots)
 
@@ -825,34 +892,43 @@ class MenusMixin:
         """Каждый игрок — своими клавишами (по умолчанию левый A/D и Пробел, правый ←/→ и Enter);
         Esc — меню (если открыт список «кто играет» — закрыть его)."""
         self.mouse_quiet = True               # выбрали клавиатурой — дрожание мыши не перебивает
+        if sc == pygame.KSCAN_TAB and all(p.get("ok") for p in self.pick.values()):
+            for pid, p in self.pick.items():  # Tab — готовность, когда все тройки набраны
+                self.pick_ready(pid, not p.get("ready"))
+            return
         if self.seats_key(sc):                # Tab — к спискам «кто играет»
             return
         if sc == pygame.KSCAN_ESCAPE:
-            self.state = "menu"
+            if any(p.get("stage", 0) for p in self.pick.values()):
+                for p in self.pick.values():
+                    p["stage"] = 0
+            else:
+                self.state = "menu"
             return
         for layout in ("blue", "red"):
             pid = self.pick_side("kb:" + layout)
             if pid is None:
                 continue
             c = self.controls[layout]
-            left, right, ok = tuple(c.left), tuple(c.right), tuple(c.fire) + tuple(c.melee)
+            left, right = tuple(c.left), tuple(c.right)
             if sc in left or sc in right:
                 self.pick_move(pid, -1 if sc in left else 1)
                 return
             if sc in c.up or sc in c.down:        # вверх/вниз — заклинания героя (сценка)
                 self.pick_spell_step(pid, -1 if sc in c.up else 1)
                 return
-            if sc in ok:
-                self.pick_confirm(pid, not self.pick[pid]["ok"])
+            if sc in c.fire:
+                self.pick_enter(pid)
+                return
+            if sc in c.melee:
+                self.pick_back(pid)
                 return
 
     def pick_mouse(self, pid, hero, click=False):
-        """Выбор героев: наведение — этот герой; щелчок по выбранному — подтвердить (ещё раз — снять)."""
+        """Совместимость: наведение выбирает героя, щелчок берёт его в тройку."""
         p = self.pick[pid]
-        if not p["ok"] and p["hero"] != hero:
-            p["hero"] = hero
-            self.pick_spell[pid] = None
-            if not click:
-                return
+        if p.get("ok"):
+            return
+        self.pick_set_hero(pid, hero)
         if click:
-            self.pick_confirm(pid, not p["ok"])
+            self.pick_confirm(pid, True)

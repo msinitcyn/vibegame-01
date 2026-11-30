@@ -8,6 +8,7 @@ from . import config
 from .platform import WEB
 from . import logs
 from .net import version_tuple
+from .heroes import HERO_FACTION
 from .config import (
     AMMO_COLOR,
     BAD_TEXT,
@@ -216,7 +217,13 @@ class NetScreensMixin:
         for team in ("blue", "red"):
             seat = seats.get(team) or {}
             hero = seat.get("hero") or (seats.get(team + "2") or {}).get("hero") or HEROES[0]
-            self.pick[team] = {"hero": hero, "ok": bool(seat.get("ready"))}
+            old = self.pick.get(team) or {}
+            self.pick[team] = {
+                "hero": hero, "ok": bool(seat.get("ready")), "ready": bool(seat.get("ready")),
+                "lineup": [hero] if seat.get("ready") else [],
+                "stage": old.get("stage", 0),
+                "faction": old.get("faction") or HERO_FACTION.get(hero, "fire"),
+            }
             self.pick_spell.setdefault(team, None)
 
     def _net_pick_interactive(self, pid):
@@ -233,7 +240,9 @@ class NetScreensMixin:
     def _net_pick_hero(self, pid, hero, click=False):
         """Наведение только подсвечивает; выбор отправляется щелчком."""
         if click and self._net_pick_interactive(pid):
-            self.choose_hero(hero)
+            mine = self.net_seats.get(self.me) or {}
+            if mine.get("hero") != hero:          # уже выбранного не переключаем в «готов»
+                self.choose_hero(hero)
 
     @staticmethod
     def _bot_level_name(level):

@@ -4,6 +4,8 @@ import os
 
 import pygame
 
+from tests.test_heroes import pick_lineup
+
 from duel.config import MAX_HP
 import pytest
 
@@ -87,8 +89,10 @@ def test_menu_keys(game):
     assert game.menu[:5] == ["play", "team", "net", "help", "settings"]
     game.on_key(pygame.KSCAN_RETURN)
     assert game.state == "pick"                 # сначала выбор героев
-    game.on_key(pygame.KSCAN_SPACE)
-    game.on_key(pygame.KSCAN_RETURN)
+    game.on_key(pygame.KSCAN_SPACE)             # фракция -> герои
+    assert game.pick["blue"]["stage"] == 1
+    pick_lineup(game, "blue", ["frost", "water", "earth"])
+    pick_lineup(game, "red", ["fire", "dark", "light"])
     assert game.state == "play" and game.match.blue.hp == MAX_HP
     game.on_key(pygame.KSCAN_ESCAPE)
     assert game.state == "play" and game.paused  # Esc в партии — пауза, а не выход
@@ -110,8 +114,8 @@ def test_menu_keys(game):
     assert game.state == "menu"
     game.on_key(pygame.KSCAN_1)
     assert game.state == "pick"
-    game.on_key(pygame.KSCAN_SPACE)
-    game.on_key(pygame.KSCAN_RETURN)
+    pick_lineup(game, "blue", ["frost", "water", "earth"])
+    pick_lineup(game, "red", ["fire", "dark", "light"])
     assert game.state == "play" and game.match.blue.hp == MAX_HP
 
 
@@ -170,6 +174,8 @@ def test_pad_menu_navigation(game):
     assert game.state == "pick"                                     # первый пункт — 1 vs 1
     game.on_pad(100, pygame.CONTROLLER_BUTTON_A)
     game.on_pad(101, pygame.CONTROLLER_BUTTON_A)
+    pick_lineup(game, "blue", ["frost", "water", "earth"])
+    pick_lineup(game, "red", ["fire", "dark", "light"])
     assert game.state == "play" and game.match.blue.hp == MAX_HP
     game.on_pad(100, pygame.CONTROLLER_BUTTON_START)
     assert game.state == "play" and game.paused             # Start — пауза
@@ -206,28 +212,20 @@ def test_help_pages(game):
 
 
 def test_pick_uses_players_own_keys_and_ignores_mouse_jitter(game):
-    """Выбор героев — назначенными клавишами игроков; дрожание мыши над карточкой выбор не сбивает."""
+    """Выбор героев — назначенными клавишами игроков; дрожание мыши не сбивает выбор."""
     game.settings["keys"] = {"blue": {"left": pygame.KSCAN_J, "right": pygame.KSCAN_L, "fire": pygame.KSCAN_K}}
     game.apply_keys()
-    game.settings["aim_mode"] = "move"              # без геймпада подтвердить можно только так
+    game.settings["aim_mode"] = "move"
     try:
         game.open_pick(10)
-        first = game.pick["blue"]["hero"]
-        game.on_key(pygame.KSCAN_L)                 # свои «вправо»
-        assert game.pick["blue"]["hero"] != first
+        game.on_key(pygame.KSCAN_K)                  # фракция -> герои
+        game.on_key(pygame.KSCAN_K)                  # герои -> артефакты
+        game.on_key(pygame.KSCAN_K)                  # взять первого героя
+        assert game.pick["blue"]["lineup"]
         chosen = game.pick["blue"]["hero"]
-        game.hits = []
-        game.draw_pick()
-        card = next(h for h in game.hits if h[2] is not None and h[0].collidepoint(h[0].center)
-                    and h[0].top < 300)               # карточка левого игрока
-        game.hover_from = card[0].center
         game.mouse_quiet = True
-        game.on_mouse_move((card[0].centerx + 1, card[0].centery + 1))   # дрогнула на 2 px
+        game.on_mouse_move((500, 400))
         assert game.pick["blue"]["hero"] == chosen
-        game.on_key(pygame.KSCAN_K)                 # свой «выстрел» — выбрать
-        assert game.pick["blue"]["ok"]
-        game.on_key(game.controls["blue"].melee[0])  # «удар» — тоже: передумал
-        assert not game.pick["blue"]["ok"]
     finally:
         game.settings["keys"] = {}
         game.apply_keys()

@@ -2,6 +2,8 @@
 import pygame
 
 from duel import i18n
+from duel.config import WIDTH
+from tests.test_heroes import pick_lineup
 
 
 def redraw(game, draw):
@@ -79,15 +81,23 @@ def test_pick_heroes_with_mouse(game):
     game.settings["aim_mode"] = "move"
     game.open_pick(10)
     redraw(game, game.draw_pick)
-    size = game.PICK_ICON                             # иконки магов: 7 у левого, 7 у правого (ещё — заклинания, «←»)
-    cards = [h[0] for h in game.hits if h[0].size == (size, size)]
-    game.on_mouse_move(cards[2].center)               # наведение — третий герой у синего
-    assert game.pick["blue"]["hero"] == "nature"
-    game.on_mouse_button(1)                           # щелчок по выбранному — подтвердить
-    assert game.pick["blue"]["ok"]
-    click(game, cards[7 + 4].center)                  # красный — пятый герой: выбрать
-    click(game, cards[7 + 4].center)                  # и подтвердить — партия
-    assert game.state == "play" and game.match.red.hero == "light"
+    factions = [h[0] for h in game.hits if h[0].w == 68]
+    game.on_mouse_move(factions[0].center)
+    game.on_mouse_button(1)                       # открыть фракцию
+    assert game.pick["blue"]["stage"] == 1
+    redraw(game, game.draw_pick)
+    heroes = [h[0] for h in game.hits if h[0].w == 78 and h[0].x < WIDTH // 2]
+    game.on_mouse_move(heroes[0].center)
+    game.on_mouse_button(1)                       # открыть героя
+    assert game.pick["blue"]["stage"] == 2
+    redraw(game, game.draw_pick)
+    spells = [h[0] for h in game.hits if h[0].w == 52 and h[0].x < WIDTH // 2]
+    click(game, spells[0].center)                 # взять героя в тройку
+    assert game.pick["blue"]["lineup"]
+    pick_lineup(game, "blue", ["nature", "earth"], ready=False)
+    pick_lineup(game, "red", ["dark", "light", "water"])
+    pick_lineup(game, "blue", [], ready=True)
+    assert game.state == "play"
 
 
 def test_own_server_lobby_buttons_and_pick(game):
@@ -112,9 +122,16 @@ def test_own_server_lobby_buttons_and_pick(game):
     click(game, buttons[1][0].center)                 # Играть с ботом
     frames(game, lambda: game.net and game.net_seats.get("blue", {}).get("hero"))
     redraw(game, game.draw_lobby)
-    cards = [h for h in game.hits if h[0].h == game.PICK_ICON and h[0].w == game.PICK_ICON]   # ряд земель — 7 иконок
-    assert len(cards) == 7
-    click(game, cards[4][0].center)                   # Свет
+    factions = [h for h in game.hits if h[0].w == 68]
+    assert len(factions) == 6
+    click(game, factions[1][0].center)                # открыть Свет
+    redraw(game, game.draw_lobby)
+    heroes = [h for h in game.hits if h[0].w == 78]
+    click(game, heroes[0][0].center)                  # Свет
+    redraw(game, game.draw_lobby)
+    spells = [h for h in game.hits if h[0].w == 52]
+    click(game, spells[0][0].center)                   # подтвердить героя
+    game.choose_hero("light")
     frames(game, lambda: game.net_seats["blue"]["hero"] == "light")
     redraw(game, game.draw_lobby)
     ready = next(h for h in game.hits if h[0].h == 40 and h[0].w == 200)

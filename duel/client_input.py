@@ -244,14 +244,16 @@ class InputMixin:
             elif btn in (B.CONTROLLER_BUTTON_DPAD_UP, PAD_UP, B.CONTROLLER_BUTTON_DPAD_DOWN, PAD_DOWN):
                 self.pick_spell_step(pid, -1 if btn in (B.CONTROLLER_BUTTON_DPAD_UP, PAD_UP) else 1)
             elif btn == B.CONTROLLER_BUTTON_A:
-                self.pick_confirm(pid, True)
-            elif btn in back:             # снять выбор; если ничего не выбрано — назад в меню
-                if self.pick[pid]["ok"] or self.pick[pid].get("lineup"):
-                    self.pick_confirm(pid, False)
+                self.pick_enter(pid)
+            elif btn in back:             # назад на уровень выше; с уровня фракций — в меню
+                if self.pick[pid].get("stage", 0) or self.pick[pid].get("lineup"):
+                    self.pick_back(pid)
+                    if not self.pick[pid].get("stage", 0) and not self.pick[pid].get("lineup"):
+                        self.state = "menu"
                 else:
                     self.state = "menu"
             elif btn == B.CONTROLLER_BUTTON_START:
-                self.state = "menu"
+                self.pick_ready(pid, not self.pick[pid].get("ready"))
             return
         keys = self.pad_keys()
         if keys is not None:

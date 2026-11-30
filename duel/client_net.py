@@ -329,6 +329,7 @@ class NetClientMixin:
         self.net_addr, self.net_token, self.net_room = address, seat.get("token"), seat.get("room")
         self.net_seats, self.net_phase, self.net_paused = {}, "lobby", False
         self.net_test_mode = False
+        self.pick, self.pick_spell = {}, {}
         self.net_bot_level, self.net_bot_levels = "normal", ["easy", "normal", "hard"]
         self.net_hold, self.net_menus, self.net_pauses, self.net_can_hold = None, {}, {}, {}
         self.menu_sent = False
