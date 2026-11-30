@@ -120,6 +120,10 @@ def _snapshot(match):
                       for g in m.guardians if g.alive],
         "rings": [{"id": r.id, "owner": r.owner.id, "x": _xy(r.x), "y": _xy(r.y), "life": _t(r.life)}
                   for r in m.rings],
+        "summons": [{"id": s.id, "owner": s.owner.id, "kind": s.kind, "x": _xy(s.x), "y": _xy(s.y),
+                     "r": _xy(s.radius), "hp": s.hp, "max_hp": s.max_hp, "life": _t(s.life),
+                     "behavior": s.behavior, "flash": _t(s.flash)}
+                    for s in m.summons],
         "clones": [{"id": c.id, "owner": c.owner.id, "x": _xy(c.x), "y": _xy(c.y), "aim": _t(c.aim),
                     "r": _xy(c.radius), "life": _t(c.life), "hit_flash": _t(c.hit_flash), "heal_fx": _t(c.heal_fx),
                     "effects": _effects(c), "shield_hits": c.shield_hits,

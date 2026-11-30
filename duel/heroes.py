@@ -5,6 +5,7 @@
 (BASE_SPEED, MAX_HP…). Константы читаются в момент вызова: лаборатория их крутит.
 """
 from . import config
+from . import effects
 
 FACTIONS = ("fire", "light", "air", "water", "dark", "earth")     # по кругу
 
@@ -65,9 +66,17 @@ def level_for(xp):
 
 
 def stat_of(u, name):
-    """Характеристика мага или его двойника/призыва (по герою и уровню хозяина)."""
+    """Характеристика мага или его двойника/призыва (по герою и уровню хозяина).
+
+    Эффекты учитываются только для боевых характеристик; скорость умножается отдельно в `Player.speed`.
+    """
     who = u if hasattr(u, "hero") else getattr(u, "owner", None)
-    return stat_at(getattr(who, "hero", None), name, getattr(who, "level", 1))
+    v = stat_at(getattr(who, "hero", None), name, getattr(who, "level", 1))
+    if name in ("shot_cd", "damage", "melee_damage", "range"):
+        m = effects.mult(u, name)
+        if m != 1.0:
+            v *= m
+    return v
 
 
 def faction(hero):

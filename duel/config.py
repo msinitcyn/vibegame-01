@@ -186,6 +186,7 @@ ACID_RANGE = FIRE_RING_RANGE     # дальность каста
 ACID_DAMAGE = 2                  # урон за тик всем в области
 ACID_TIME = 5.0                  # сколько стоит кислотное облако
 ACID_TICK = 0.8                  # как часто капает кислота
+HEX_TAKEN = 1.5                    # «Порча»: получаемый урон ×1.5
 MISS_CHANCE = 0.5                # «Промахи»: шанс, что дальнее попадание не нанесёт урон
 WATER_SLOW = 0.40                # «Замедление»: на сколько процентов медленнее (0.40 — на 40 %)
 FIRE_RING_TIME = 6.0             # сколько горит
@@ -199,6 +200,25 @@ SENTRY_EVERY = 1.2               # пауза между выстрелами, �
 SENTRY_HP = 6                    # жизней у дерева
 SENTRY_R = unit(20)              # размер дерева, пикс
 SENTRY_PLACE_RANGE = 700         # докуда природный может поставить стража
+# Призывы (общий набор поведений)
+SUMMON_R = unit(16)
+SUMMON_HP = 8
+SUMMON_TIME = 10.0
+SUMMON_SPEED = 150
+SUMMON_DAMAGE = 3
+SUMMON_RANGE = 300
+SUMMON_EVERY = 1.2
+SUMMONS = {
+    "wolf": {"hp": 8, "time": 10.0, "speed": 160, "damage": 3, "range": 150, "every": 1.0, "behavior": "chase"},
+    "cloud": {"hp": 6, "time": 8.0, "speed": 0, "damage": 2, "range": 300, "every": 1.2, "behavior": "turret"},
+}
+HERO_SHOP_SIZE = 4
+PULL_RADIUS = 260
+PULL_FORCE = 180
+NAPALM_RADIUS = 300
+NAPALM_DAMAGE = 8
+DASH_DISTANCE = 180
+
 # Артефакты с зарядами: один предмет — несколько применений, как у водяного залпа.
 CHARGE_ITEMS = {"watertrio": WATER_SHOTS, "sentries": SENTRY_COUNT}
 # Уровни артефактов 1..4: чем выше, тем реже и только из толстых мобов
@@ -499,26 +519,6 @@ MIN_SHOT_COOLDOWN = 0.07         # быстрее этого не стреляе
 ICON_BG = (35, 38, 52)
 
 # эффекты на игроке: длительность
-DURATION = {"grow2": 7, "shrink": 7, "freeze": 3.0, "speed": 7, "nofire": 4, "slowfoe": 5,
-            "shield": 7, "invert": 5, "noitems": 5, "fastshots": 7,
-            "mobpeace": 8,                # «Мир с мобами»: попадания не злят мобов
-            "invisible": 6,               # «Невидимость»: мага почти не видно, мобы его не замечают
-            "icewalk": 8,                 # «Ледяная тропа»: чужая земля не жжёт, за магом — лёд
-            "lassoed": 3,                 # «Огненное лассо»: соперника тянет к Огню
-            "raising": 0.6,
-            "cloning": 0.6,               # «Двойники»: магический шум, пока появляются (только картинка)               # «Восставшие мертвецы»: сколько видно кольцо оживления
-            "bear": 10,                   # «Медведь»: сколько маг — медведь
-            # Земля
-            "landswap": 6,                # «Смена земель»: земли меняются хозяевами (у того, кто применил)
-            "firmground": 8,              # «Твёрдая почва»: арена мобов не жжёт
-            "quickstep": 6, "sapped": 6,  # «Кража скорости»: у Земли быстрее, у соперника медленнее
-            "quake": 3.8,                 # «Толчки»: QUAKE_PULSES раз через QUAKE_EVERY с соперник замирает
-            "immune": 6,                  # «Дубовая кора»: артефакты соперника на Природу не действуют
-            "watertrio": 10,              # «Водяной залп»: следующие WATER_SHOTS выстрелов оставляют лужи
-            "evasion": 6,                 # «Промахи»: шанс увернуться от дальнего попадания
-            "slow": 5,                    # «Замедление»: соперник медленнее; складывается с землёй
-            # улучшения оружия
-            "triple": WEAPON_TIME, "wavy": WEAPON_TIME, "rapid": WEAPON_TIME}
 RAPID_FACTOR = 0.4               # пауза между выстрелами x0.4
 SPEEDSTEAL = 0.15                # «Кража скорости»: соперник медленнее на 15 %, Земля быстрее на 15 %
 QUAKE_PULSES = 3                 # «Толчки»: сколько раз соперник замирает
@@ -564,3 +564,9 @@ CLONE_EFFECTS = ("shield", "triple", "wavy", "rapid", "grow2", "shrink", "speed"
 # Сервер в интернете — первой строкой «Играть по сети» и у компьютерной игры, и в браузере.
 PUBLIC_SERVER = ("Spellgunners", "wss://spellgunners.duckdns.org/")    # сервер в интернете (docs/deploy-aws.md)
 WEB_SERVER = PUBLIC_SERVER[1]
+
+# производные таблицы эффектов (duel/effects.py) — старые имена оставлены для потребителей
+from .effects import bad_effects as _bad_effects, durations as _durations, weapon_effects as _weapon_effects  # noqa: E402
+DURATION = _durations()
+BAD_EFFECTS = _bad_effects()
+WEAPON_ITEMS = _weapon_effects()

@@ -107,6 +107,10 @@ class CombatRules:
             for st in self.sentries:
                 if st.owner is foe and math.hypot(st.x - p.x, st.y - p.y) <= p.radius + st.radius + reach:
                     st.hurt(damage)
+            for sm in self.summons:
+                if sm.alive and sm.owner.team == foe.team and \
+                        math.hypot(sm.x - p.x, sm.y - p.y) <= p.radius + sm.radius + reach:
+                    sm.hurt(damage)
 
     def update_bullets(self, dt):
         """Пули летят и попадают: деревья и огненная стена, зеркало, мобы, лесные стражи, колонны арены,
@@ -159,6 +163,12 @@ class CombatRules:
                 st.hurt(b.damage)
                 self.hit_at(b, "sentry", st)
                 self.splash(b, st)
+        for sm in self.summons:           # призывы тоже можно убить пулями
+            if b.alive and sm.alive and sm.owner.team != b.owner.team and \
+                    math.hypot(b.x - sm.x, b.y - sm.y) < sm.radius + BULLET_R:
+                b.alive = False
+                sm.hurt(b.damage)
+                self.hit_at(b, "sentry", sm)
         for g in self.guardians:          # колонны арены: пули всегда отскакивают
             if b.alive and g.alive and math.hypot(b.x - g.x, b.y - g.y) < g.radius + BULLET_R:
                 g.reflect(b)

@@ -20,10 +20,15 @@ from ..config import (
     MOB_TIERS,
     MOB_WAVE_PLAN,
     SHIELD_GAP,
+    TOP,
     SLOW_BULLET_FACTOR,
     MISS_CHANCE,
+    SUMMON_SPEED,
+    SUMMON_DAMAGE,
+    SUMMON_RANGE,
+    SUMMON_EVERY,
 )
-from ..entities import Mob
+from ..entities import Bullet, Mob
 
 
 
@@ -50,8 +55,46 @@ class MobsRules:
             k *= SLOW_BULLET_FACTOR
         return k
 
+    def update_summons(self, dt):
+        """Общие призывы: время жизни, погоня/выстрелы, исчезновение."""
+        for s in self.summons:
+            if not s.alive:
+                continue
+            s.life -= dt
+            s.flash = max(0.0, s.flash - dt)
+            if s.life <= 0 or getattr(s.owner, "dead_at", None) is not None:
+                s.alive = False
+                continue
+            foes = [q for q in self.enemies(s.owner) if q.dead_at is None and not q.offstage]
+            if not foes:
+                continue
+            target = min(foes, key=lambda q: math.hypot(q.x - s.x, q.y - s.y))
+            d = math.hypot(target.x - s.x, target.y - s.y)
+            s.facing = 1 if target.x >= s.x else -1
+            s.cooldown = max(0.0, s.cooldown - dt)
+            if s.behavior == "chase":
+                reach = s.radius + target.radius + 8
+                if d > reach:
+                    step = min(SUMMON_SPEED * dt, d - reach)
+                    s.x += (target.x - s.x) / d * step
+                    s.y += (target.y - s.y) / d * step
+                elif s.cooldown <= 0:
+                    s.cooldown = SUMMON_EVERY
+                    if not target.shield_absorb(SUMMON_DAMAGE):
+                        self.hurt_player(target, SUMMON_DAMAGE)
+            elif s.behavior == "turret" and d <= SUMMON_RANGE and s.cooldown <= 0:
+                s.cooldown = SUMMON_EVERY
+                dx, dy = (target.x - s.x) / (d or 1), (target.y - s.y) / (d or 1)
+                b = Bullet(s.x, s.y, dx * 400, dy * 400, s.owner)
+                b.damage, b.range, b.splash = SUMMON_DAMAGE, SUMMON_RANGE, 0
+                self.bullets.append(b)
+            s.x = max(F().left + s.radius, min(F().right - s.radius, s.x))
+            s.y = max(TOP + s.radius, min(F().bottom - s.radius, s.y))
+        self.summons = [s for s in self.summons if s.alive]
+
     def update_mobs(self, dt):
         """Мобы: волнами в середину поля, идут на обидчика, бьют при касании."""
+        self.update_summons(dt)
         self.match_time += dt
         if self.match_time >= self.next_wave:
             self.spawn_mob_wave()

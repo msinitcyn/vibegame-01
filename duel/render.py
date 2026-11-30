@@ -608,6 +608,18 @@ def draw_shop(surf, shop, heroes):
     surf.blit(img, img.get_rect(midbottom=(int(shop["x"]), int(shop["y"] + shop["r"]))))
 
 
+def draw_summon(surf, sm, heroes):
+    """Общий призыв: кружок цвета стороны с иконкой артефакта."""
+    color = side_color(heroes, sm["owner"])
+    x, y, r = int(sm["x"]), int(sm["y"]), int(sm["r"])
+    pygame.draw.circle(surf, (12, 12, 18), (x, y), r + 3)
+    pygame.draw.circle(surf, color, (x, y), r, 2)
+    if sm.get("kind") in ITEMS:
+        draw_icon(surf, sm["kind"], (x, y), max(5, r - 5), level=False)
+    else:
+        pygame.draw.circle(surf, color, (x, y), max(3, r - 6))
+
+
 def draw_field(surf, snap, font, viewer=None):
     """Все объекты поля в порядке слоёв: стены, артефакты, пачки, двойники, мобы,
     снаряды, пули, маги. Цвета и маги — по героям сторон."""
@@ -643,6 +655,8 @@ def draw_field(surf, snap, font, viewer=None):
         draw_fire_ring(surf, ring, snap.get("time", 0))
     for st in snap.get("sentries", []):
         draw_sentry(surf, st, heroes)
+    for sm in snap.get("summons", []):
+        draw_summon(surf, sm, heroes)
     by_id = {p["id"]: p for p in snap["players"]}
     for p in snap["players"]:
         raising = p.get("effects", {}).get("raising")

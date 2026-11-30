@@ -10,7 +10,6 @@ from .config import (
     BEAM_LENGTH,
     ICE_LIFE,
     BEAR_HP,
-    ITEM_LEVEL,
     SENTRY_COUNT,
     SENTRY_HP,
     SENTRY_RANGE,
@@ -43,6 +42,7 @@ from .config import (
     CLONE_HP,
     CLONE_TIME,
     DURATION,
+    WEAPON_ITEMS,
     FAST_BULLET_FACTOR,
     FOE_RING,
     GEAR_FIRE,
@@ -54,7 +54,6 @@ from .config import (
     GEAR_STACK,
     HEAL_AMOUNT,
     HEROES,
-    HERO_ONLY_ITEMS,
     RAPID_FACTOR,
     RETIRED_ITEMS,
     SELF_RING,
@@ -66,6 +65,7 @@ from .config import (
 )
 from .i18n import t
 from .heroes import HERO_FACTION
+from . import config as _config
 
 
 # Все артефакты полезные. kind: (на кого действует, цвет значка). Название — item_name(kind).
@@ -78,50 +78,88 @@ ITEM_TARGETS = {}                 # артефакт -> frozenset флагов; 
 ITEM_RANGE = {}                   # артефакт -> дальность от мага, px; нет — без ограничения
 
 
-ITEMS = {
-    "triple": ("self", (255, 210, 60)),
-    "shrink": ("self", (90, 230, 230)),
-    "speed": ("self", (120, 255, 120)),
-    "wall": ("self", (225, 235, 255)),
-    "rapid": ("self", (255, 160, 40)),
-    "slowfoe": ("self", (120, 210, 170)),
-    "fastshots": ("self", (255, 150, 70)),
-    "shield": ("self", (120, 200, 255)),
-    "heal": ("self", (255, 90, 120)),
-    "clones": ("self", (200, 200, 210)),
-    "wavy": ("self", (255, 140, 255)),
-    "clearfoe": ("self", (150, 255, 200)),
-    "cleanse": ("self", (210, 255, 230)),
-    "mobpeace": ("self", (235, 245, 255)),
-    "invisible": ("self", (255, 250, 215)),
-    "mobswap": ("self", (255, 120, 210)),
-    "beam": ("self", (255, 236, 140)),        # артефакты героев (выпадают только «своему»)
-    "icewalk": ("self", (190, 235, 255)),
-    "trees": ("self", (100, 210, 90)),
-    "lasso": ("foe", (255, 130, 50)),
-    "zombies": ("self", (175, 230, 140)),
-    "bear": ("self", (200, 140, 80)),
-    "immune": ("self", (215, 175, 95)),
-    "sentries": ("self", (80, 190, 110)),
-    "firering": ("foe", (255, 110, 40)),
-    "landswap": ("self", (196, 150, 84)),     # Земля
-    "firmground": ("self", (170, 140, 100)),
-    "speedsteal": ("foe", (120, 205, 110)),
-    "quake": ("foe", (214, 150, 70)),
-    "foe_grow": ("foe", (190, 120, 255)),
-    "foe_freeze": ("foe", (170, 220, 255)),
-    "foe_nofire": ("foe", (255, 110, 90)),
-    "foe_invert": ("foe", (255, 200, 90)),
-    "foe_noitems": ("foe", (255, 130, 170)),
-    "watertrio": ("self", (80, 200, 235)),     # Вода
-    "acidrain": ("land", (120, 220, 120)),
-    "evasion": ("self", (150, 230, 255)),
-    "foe_slow": ("foe", (90, 170, 210)),
-    "boots": ("gear", (205, 150, 95)),        # снаряжение (пассивное, GEAR_ITEMS) — в свои ячейки
-    "armor": ("gear", (185, 200, 220)),
-    "gun": ("gear", (230, 205, 120)),
-    "sword": ("gear", (225, 235, 250)),
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Art:
+    target: str                    # self | foe | land | gear
+    color: tuple
+    level: int = 1
+    hero: str | None = None
+    charges: int = 0
+    steps: tuple = ()
+    bot: str = "any"               # fight | farm | escape | any (подсказка боту)
+    targets: frozenset = frozenset()
+    range: int | None = None
+
+
+def _give(who, effect):
+    return ("give", who, effect)
+
+
+def _custom(name):
+    return ("custom", name)
+
+
+def _art(target, color, level=1, hero=None, charges=0, steps=(), bot="any"):
+    return Art(target, color, level, hero, charges, steps, bot)
+
+
+ARTIFACTS = {
+    # общие
+    "triple": _art("self", (255, 210, 60), 1, "fire", steps=(_give("self", "triple"),)),
+    "shrink": _art("self", (90, 230, 230), steps=(_give("self", "shrink"),)),
+    "speed": _art("self", (120, 255, 120), steps=(_give("self", "speed"),)),
+    "wall": _art("self", (225, 235, 255), 2, "dark", steps=(_custom("wall"),)),
+    "rapid": _art("self", (255, 160, 40), 2, "fire", steps=(_give("self", "rapid"),)),
+    "slowfoe": _art("self", (120, 210, 170), 2, "frost", steps=(_give("self", "slowfoe"),)),
+    "fastshots": _art("self", (255, 150, 70), steps=(_give("self", "fastshots"),)),
+    "shield": _art("self", (120, 200, 255), 2, "frost", steps=(_give("self", "shield"),)),
+    "heal": _art("self", (255, 90, 120), steps=(_custom("heal"),), bot="escape"),
+    "clones": _art("self", (200, 200, 210), 3, "dark", steps=(_custom("clones"),), bot="fight"),
+    "wavy": _art("self", (255, 140, 255), steps=(_give("self", "wavy"),)),
+    "clearfoe": _art("self", (150, 255, 200), 1, "light", steps=(_custom("clearfoe"),), bot="fight"),
+    "cleanse": _art("self", (210, 255, 230), 2, steps=(_custom("cleanse"),), bot="escape"),
+    "mobpeace": _art("self", (235, 245, 255), 1, "light", steps=(_custom("mobpeace"),), bot="escape"),
+    "invisible": _art("self", (255, 250, 215), 2, "light", steps=(_custom("invisible"),), bot="escape"),
+    "mobswap": _art("self", (255, 120, 210), 2, "dark", steps=(_custom("mobswap"),), bot="fight"),
+    "beam": _art("self", (255, 236, 140), 2, "light", steps=(_custom("beam"),), bot="fight"),
+    "icewalk": _art("self", (190, 235, 255), 3, "frost", steps=(_give("self", "icewalk"),)),
+    "trees": _art("self", (100, 210, 90), 3, "nature", steps=(_custom("trees"),), bot="fight"),
+    "lasso": _art("foe", (255, 130, 50), 4, "fire", steps=(_custom("lasso"),), bot="fight"),
+    "zombies": _art("self", (175, 230, 140), 3, "dark", steps=(_custom("zombies"),), bot="fight"),
+    "bear": _art("self", (200, 140, 80), 4, "nature", steps=(_custom("bear"),), bot="fight"),
+    "immune": _art("self", (215, 175, 95), 3, "nature", steps=(_custom("immune"),), bot="escape"),
+    "sentries": _art("self", (80, 190, 110), 3, "nature", 3, (_custom("sentries"),), "fight"),
+    "firering": _art("foe", (255, 110, 40), 4, "fire", steps=(_custom("firering"),), bot="fight"),
+    "landswap": _art("self", (196, 150, 84), 4, "earth", steps=(_custom("landswap"),)),
+    "firmground": _art("self", (170, 140, 100), 2, "earth", steps=(_give("self", "firmground"),)),
+    "speedsteal": _art("foe", (120, 205, 110), 2, "earth", steps=(_custom("speedsteal"),), bot="fight"),
+    "quake": _art("foe", (214, 150, 70), 3, "earth", steps=(_give("foe", "quake"),), bot="fight"),
+    "foe_grow": _art("foe", (190, 120, 255), steps=(_give("foe", "grow2"),), bot="fight"),
+    "foe_freeze": _art("foe", (170, 220, 255), 2, "frost", steps=(_give("foe", "freeze"),), bot="fight"),
+    "foe_nofire": _art("foe", (255, 110, 90), 2, steps=(_give("foe", "nofire"),), bot="fight"),
+    "foe_invert": _art("foe", (255, 200, 90), steps=(_give("foe", "invert"),), bot="fight"),
+    "foe_noitems": _art("foe", (255, 130, 170), 2, steps=(_give("foe", "noitems"),), bot="fight"),
+    "watertrio": _art("self", (80, 200, 235), 3, "water", 3, (_custom("watertrio"),), "fight"),
+    "acidrain": _art("land", (120, 220, 120), 4, "water", steps=(_custom("acidrain"),), bot="farm"),
+    "evasion": _art("self", (150, 230, 255), 2, "water", steps=(_give("self", "evasion"),), bot="escape"),
+    "foe_slow": _art("foe", (90, 170, 210), 2, "water", steps=(_give("foe", "slow"),), bot="fight"),
+    # снаряжение
+    "boots": _art("gear", (205, 150, 95)),
+    "armor": _art("gear", (185, 200, 220)),
+    "gun": _art("gear", (230, 205, 120)),
+    "sword": _art("gear", (225, 235, 250)),
 }
+
+ITEMS = {name: (a.target, a.color) for name, a in ARTIFACTS.items()}
+ITEM_LEVEL = {name: a.level for name, a in ARTIFACTS.items()}
+HERO_ONLY_ITEMS = {name: a.hero for name, a in ARTIFACTS.items() if a.hero}
+CHARGE_ITEMS = {name: a.charges for name, a in ARTIFACTS.items() if a.charges}
+BAD_EFFECTS = _config.BAD_EFFECTS
+ITEM_TARGETS = {name: a.targets for name, a in ARTIFACTS.items() if a.targets}
+ITEM_RANGE = {name: a.range for name, a in ARTIFACTS.items() if a.range is not None}
 
 # Справка: группы артефактов (экран «Артефакты» в меню). Заголовок — section_title(id).
 HELP_SECTIONS = [
@@ -203,16 +241,14 @@ def item_help(kind):
     return t(f"help.{kind}", **numbers)
 
 
-WEAPON_ITEMS = ("triple", "wavy", "rapid")      # улучшения оружия: на WEAPON_TIME
 ATTACK_ITEMS = WEAPON_ITEMS + ("clones", "wall", "fastshots", "beam", "trees", "zombies", "bear", "mobswap",
                               "sentries", "landswap", "watertrio", "acidrain")
 # эффект на игроке -> артефакт, чей значок показывать в статусе (если имена различаются)
 EFFECT_ICON = {"lassoed": "lasso", "raising": "zombies", "cloning": "clones", "grow2": "foe_grow", "freeze": "foe_freeze", "nofire": "foe_nofire",
                "invert": "foe_invert", "noitems": "foe_noitems", "quickstep": "speedsteal", "sapped": "speedsteal",
-               "slow": "foe_slow", "evasion": "evasion", "watertrio": "watertrio"}
+               "slow": "foe_slow", "evasion": "evasion", "watertrio": "watertrio", "hexed": "foe_slow"}
 INSTANT_ITEMS = ()                                  # срабатывают при подборе, минуя инвентарь
 # дебаффы: снимаются только временем или очищением, ничем другим
-BAD_EFFECTS = ("grow2", "freeze", "nofire", "invert", "noitems", "sapped", "quake", "lassoed", "slow")   # снимают очищение и кора
 
 
 def ring_color(kind):

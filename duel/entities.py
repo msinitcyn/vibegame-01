@@ -9,7 +9,6 @@ from .config import (
     QUAKE_EVERY,
     QUAKE_PULSES,
     QUAKE_STUN,
-    SPEEDSTEAL,
     SHOT_FLASH,
     GUARDIAN_POST,
     GUARDIAN_RADIUS,
@@ -21,8 +20,6 @@ from .config import (
     SENTRY_RANGE,
     SENTRY_TIME,
     CLONE_HP,
-    BEAR_SIZE,
-    BEAR_SPEED,
     BULLET_WALL_BOUNCES,
     FREEZE_BREAK_DAMAGE,
     FIRE_RING_HEAT,
@@ -33,7 +30,6 @@ from .config import (
     ACID_R,
     ACID_TIME,
     ACID_TICK,
-    WATER_SLOW,
     HERO_FADE,
     ICE_LIFE,
     ICE_R,
@@ -56,6 +52,9 @@ from .config import (
     MOB_SWING_TIME,
     MOB_WINDUP,
     MOB_HP,
+    SUMMON_R,
+    SUMMON_HP,
+    SUMMON_TIME,
     MOB_DAMAGE,
     MOB_RADIUS,
     MOB_SPEED,
@@ -93,6 +92,7 @@ from .config import (
     WAVE_FREQ,
 )
 from .items import WEAPON_ITEMS
+from .effects import EFFECTS, has_flag, mult
 from .heroes import stat, stat_of
 
 
@@ -159,22 +159,13 @@ class Unit:
 
     @property
     def radius(self):
-        # эффекты перемножаются: ×2 и уменьшение вместе дают обычный размер
-        r = self.base_radius
-        if "grow2" in self.effects:
-            r *= 2
-        if "shrink" in self.effects:
-            r *= 0.5
-        if "bear" in self.effects:
-            r *= BEAR_SIZE
-        return r
+        # эффекты перемножаются в порядке таблицы: ×2 и уменьшение вместе дают обычный размер
+        m = mult(self, "size")
+        return self.base_radius * m if m != 1.0 else self.base_radius
 
     @property
     def speed_mult(self):
-        return ((1.8 if "speed" in self.effects else 1.0) * (BEAR_SPEED if "bear" in self.effects else 1.0)
-                * (1 + SPEEDSTEAL if "quickstep" in self.effects else 1.0)        # «Кража скорости» у Земли
-                * (1 - SPEEDSTEAL if "sapped" in self.effects else 1.0)           # …и у соперника
-                * (1 - WATER_SLOW if "slow" in self.effects else 1.0))            # «Замедление» Воды
+        return mult(self, "speed")
 
     @property
     def stunned(self):
@@ -188,11 +179,11 @@ class Unit:
 
     @property
     def frozen(self):
-        return "freeze" in self.effects or self.stunned
+        return has_flag(self, "frozen") or self.stunned
 
     @property
     def can_fire(self):
-        return "nofire" not in self.effects and "bear" not in self.effects and not self.stunned   # медведь не стреляет
+        return not has_flag(self, "nofire") and not self.stunned   # «не стреляет» и медведь — флаг таблицы
 
     def apply(self, effect):
         """Эффекты складываются: разные действуют одновременно, повтор того же добавляет время.
@@ -204,7 +195,7 @@ class Unit:
             if effect not in active and len(active) >= WEAPON_MAX:
                 # новое улучшение вытесняет то, у которого меньше всего времени
                 del self.effects[min(active, key=self.effects.get)]
-        if effect == "quake":                 # толчки не копятся — начинаются заново (три толчка)
+        if EFFECTS[effect].stack == "reset":  # толчки не копятся — начинаются заново
             self.effects[effect] = DURATION[effect]
         else:
             self.effects[effect] = self.effects.get(effect, 0) + DURATION[effect]
@@ -395,12 +386,37 @@ class Player(Unit):
         if not self.can_fire or self.cooldown > 0 or self.ammo <= 0:
             return []
         self.ammo -= 1                # веер тоже тратит один патрон
-        base = stat_of(self, "shot_cd") - GEAR_FIRE * self.gear.count("gun")             # автомат: минус за каждый стак
-        self.cooldown = max(MIN_SHOT_COOLDOWN, base * (RAPID_FACTOR if "rapid" in self.effects else 1))
+        cd_mult = mult(self, "shot_cd")
+        base = stat_of(self, "shot_cd") - GEAR_FIRE * self.gear.count("gun") * cd_mult  # автомат: минус до множителя
+        self.cooldown = max(MIN_SHOT_COOLDOWN, base)
         self.shot_flash = SHOT_FLASH
         # пуля летит по прицелу; движение на направление не влияет
         return make_bullets(self, self.x, self.y, self.aim, self.radius,
                             self.shot_offsets(), "wavy" in self.effects)
+
+
+class Summon:
+    """Общий призыв: хозяин, жизни, время жизни и поведение из набора."""
+
+    def __init__(self, owner, kind, x, y, behavior="chase"):
+        self.id = None
+        self.owner = owner
+        self.kind = kind
+        self.behavior = behavior
+        self.x, self.y = x, y
+        self.radius = SUMMON_R
+        self.hp = self.max_hp = SUMMON_HP
+        self.life = SUMMON_TIME
+        self.cooldown = 0.0
+        self.alive = True
+        self.facing = 1
+        self.flash = 0.0
+
+    def hurt(self, n):
+        self.hp -= n
+        self.flash = 0.12
+        if self.hp <= 0:
+            self.alive = False
 
 
 class Sentry:
