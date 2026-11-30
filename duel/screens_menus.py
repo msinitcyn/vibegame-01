@@ -138,12 +138,24 @@ class MenuScreensMixin:
         s.blit(img, img.get_rect(center=(WIDTH // 2, 220)))
         pygame.display.flip()
 
+    def draw_pick_backgrounds(self):
+        """Фон всего экрана — земля выбранной фракции: у левой половины своя, у правой своя."""
+        for side, pid in enumerate(("blue", "red")):
+            p = self.pick.get(pid) or {}
+            faction = p.get("faction", "fire")
+            heroes = self.faction_heroes(faction)
+            bg = self.land_picture(heroes[0], (WIDTH // 2, HEIGHT))
+            self.screen.blit(bg, (side * (WIDTH // 2), 0))
+        shade = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+        shade.fill((8, 8, 14, 55))
+        self.screen.blit(shade, (0, 0))
+
     def draw_pick(self):
         """Выбор героев за одним компьютером: экран пополам — левый игрок слева, правый справа. Сверху у
         каждого — маленькие иконки магов, внизу — большая карточка выбранного: маг на своей земле и его
         заклинания; навести на заклинание (или вверх/вниз) — его сценка."""
         s = self.screen
-        s.fill(BG)
+        self.draw_pick_backgrounds()
         half = WIDTH // 2
         pygame.draw.line(s, (50, 54, 70), (half, 16), (half, HEIGHT - 60), 2)
         for side, pid in enumerate(("blue", "red")):
@@ -166,12 +178,11 @@ class MenuScreensMixin:
                         lambda pid=pid, ready=ready: self.pick_ready(pid, not ready), w=190,
                         sel=ready, color=AMMO_COLOR if p.get("ok") and not ready else None)
 
-    PICK_ICON = 64                     # иконка мага в ряду выбора, пикс (7 героев влезают в половину)
+    PICK_ICON = 64                     # иконка героя в ряду выбора, пикс
 
     def draw_pick_half(self, pid, area, interactive=True, on_hero=None, label=None, bot=None):
         """Половина выбора: всегда видны фракции, герои выбранной фракции и карточка героя."""
         s = self.screen
-        me = self.pick[pid]
         if bot is None:
             bot = self.side_is_bot(pid)
         dev = self.side_device(pid)
@@ -186,12 +197,6 @@ class MenuScreensMixin:
                 label = tr("pick.bot" if bot else "pick.keys",
                            left=keys.label(first(left)), right=keys.label(first(right)),
                            ok=" / ".join(keys.label(k) for k in ok[:1] + ok[-1:]) if ok else keys.label(None))
-        faction_heroes = self.faction_heroes(me.get("faction", "fire"))
-        # один непрерывный фон выбранной фракции на все три полосы
-        s.blit(self.land_picture(faction_heroes[0], area.size), area.topleft)
-        shade = pygame.Surface(area.size, pygame.SRCALPHA)
-        shade.fill((8, 8, 14, 70))
-        s.blit(shade, area)
         img = self.small.render(label, True, WHITE)
         s.blit(img, img.get_rect(center=(area.centerx, top + 16)))
         self._draw_pick_factions(pid, area, top + 32, interactive, on_hero)

@@ -299,6 +299,7 @@ class NetScreensMixin:
         s = self.screen
         s.fill(BG)
         self._net_pick_model()
+        self.draw_pick_backgrounds()
         half = WIDTH // 2
         for side, team in enumerate(("blue", "red")):
             x = side * half
