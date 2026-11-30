@@ -116,6 +116,7 @@ class Scene:
         d = self.data
         self.rate = max(0.05, float(d.get("speed", 1.0) or 1.0))
         m = Match(seed=int(d.get("seed", 1)), heroes=d.get("heroes") or {})
+        m.level_gate = False                  # сценки и ролики покупают что угодно
         m.ammo_timer = {p: 1e9 for p in m.players}
         m.next_wave = 1e9
         setup = d.get("setup") or {}

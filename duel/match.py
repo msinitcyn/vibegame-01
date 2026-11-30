@@ -48,7 +48,7 @@ from .config import (
 )
 from .entities import Clone, Guardian, Player, Shop
 
-from .heroes import stat
+from .heroes import level_for, stat, stat_of
 from .rules.combat import CombatRules
 from .rules import common
 from .rules.economy import EconomyRules
@@ -73,6 +73,7 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
 
     def _init(self, hp, seed, heroes):
         self.start_hp = hp                    # жизни, заданные партии (тесты, сцены); None — жизни героя
+        self.level_gate = True                # артефакт продают герою не ниже need_level (сцены и тесты магазина — без)
         self.seed = random.randrange(2 ** 32) if seed is None else seed
         self.rng = random.Random(self.seed)
         self.last_id = 0
@@ -316,6 +317,21 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
                 self.end_at = self.match_time + DEATH_TIME
             if self.match_time >= self.end_at - 1e-9:
                 self.winner = "draw" if len(gone) == 2 else ("red" if gone[0] == "blue" else "blue")
+
+    def gain_xp(self, p, n):
+        """Опыт магу; набрал на уровень — характеристики растут на прирост героя (жизни — и запас, и сами)."""
+        p.xp += n
+        level = level_for(p.xp)
+        while p.level < level:
+            before = stat_of(p, "hp")
+            p.level += 1
+            dhp = stat_of(p, "hp") - before
+            p.max_hp += dhp
+            if p.bear_saved is not None:
+                p.bear_saved += dhp                # медведь: прибавка — магу, который вернётся
+            else:
+                p.hp += dhp
+            self.emit("level", p.id, p.level)
 
     def respawn(self, p):
         """Возрождение (2×2): на своей земле, где появлялся, с полными жизнями, без эффектов и лассо."""

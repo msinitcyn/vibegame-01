@@ -37,12 +37,30 @@ def stat(hero, name):
     return own[name] if name in own else getattr(config, STATS[name])
 
 
+INT_STATS = ("hp", "ammo", "damage", "melee_damage")    # целые: прирост копится, засчитывается целыми
+
+
+def growth(hero, name):
+    """Прирост характеристики за уровень (config.HERO_GROWTH[герой], иначе config.GROWTH)."""
+    own = config.HERO_GROWTH.get(hero) or {}
+    return own[name] if name in own else config.GROWTH.get(name, 0)
+
+
+def stat_at(hero, name, level=1):
+    """Характеристика героя на уровне level."""
+    v = stat(hero, name) + growth(hero, name) * (level - 1)
+    return int(v + 1e-9) if name in INT_STATS else v
+
+
+def level_for(xp):
+    """Уровень по опыту (с 1)."""
+    return sum(1 for need in config.XP_LEVELS if xp >= need)
+
+
 def stat_of(u, name):
-    """Характеристика мага или его двойника/призыва (по герою хозяина)."""
-    hero = getattr(u, "hero", None)
-    if hero is None and getattr(u, "owner", None) is not None:
-        hero = getattr(u.owner, "hero", None)
-    return stat(hero, name)
+    """Характеристика мага или его двойника/призыва (по герою и уровню хозяина)."""
+    who = u if hasattr(u, "hero") else getattr(u, "owner", None)
+    return stat_at(getattr(who, "hero", None), name, getattr(who, "level", 1))
 
 
 def faction(hero):

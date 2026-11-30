@@ -56,3 +56,49 @@ def test_splash_hurts_mobs_around_the_hit(monkeypatch):
     hp = [x.hp for x in mine]
     d = config.BULLET_DAMAGE
     assert hp == [10 - d, 10 - d, 10]          # попал в первого, сплеш задел второго, дальнего — нет
+
+
+def test_mob_kill_gives_xp_and_level_grows_stats():
+    from duel.heroes import stat_of
+    m = Match(seed=1, heroes={"blue": "frost", "red": "fire"})
+    b = m.blue
+    hp, max_hp = b.hp, b.max_hp
+    mob = Mob(500, 300, hp=1, tier="strong")
+    m.mobs = [mob]
+    mob.hurt(b, 5)
+    m.bury_mobs()
+    assert b.xp == config.XP_MOB["strong"] and b.level == 2
+    g = config.GROWTH
+    assert b.max_hp == max_hp + g["hp"] and b.hp == hp + g["hp"]
+    assert stat_of(b, "speed") == config.BASE_SPEED + g["speed"]
+    assert ("level", "blue", 2) in m.events
+
+
+def test_zombie_kill_gives_no_xp():
+    m = Match(seed=1)
+    z = Mob(500, 300, hp=1)
+    z.zombie_of = m.red
+    m.mobs = [z]
+    z.hurt(m.blue, 5)
+    m.bury_mobs()
+    assert m.blue.xp == 0
+
+
+def test_int_stats_grow_by_whole_steps():
+    from duel.heroes import stat_at
+    d = config.BULLET_DAMAGE
+    assert stat_at("fire", "damage", 1) == d and stat_at("fire", "damage", 5) == d + int(4 * config.GROWTH["damage"])
+
+
+def test_high_level_artifact_needs_hero_level():
+    from duel.items import need_level
+    m = Match(seed=1, heroes={"blue": "fire", "red": "frost"})
+    b = m.blue
+    shop = next(s for s in m.shops if s.kind == "blue")
+    b.x, b.y = shop.x, shop.y
+    b.money = 999
+    assert config.ITEM_LEVEL["firering"] == 4 and need_level("firering") == config.ITEM_HERO_LEVEL[4]
+    assert not m.buy(b, "firering") and b.money == 999          # слаб — не продают, деньги целы
+    b.level = config.ITEM_HERO_LEVEL[4]
+    assert m.buy(b, "firering")
+    assert need_level("boots") == 1

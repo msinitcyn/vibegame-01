@@ -4,7 +4,7 @@
 import math
 from ..commands import REACH_FAR
 from ..field import F
-from ..heroes import stat
+from ..heroes import stat_of
 from ..config import (
     TARGET_RADIUS,
     GEAR_SWORD_FROM,
@@ -84,14 +84,14 @@ class CombatRules:
         «не стреляет», запретом артефактов."""
         if p.melee_cd > 0 or p.stunned:
             return
-        p.melee_cd = stat(p.hero, "melee_cd")
+        p.melee_cd = stat_of(p, "melee_cd")
         p.melee_flash = MELEE_FLASH
         p.expose(EXPOSE_SHOT)
         self.emit("melee", p.id)
         bear = "bear" in p.effects            # медведь бьёт дальше и сильнее
-        reach = stat(p.hero, "melee_range") + (BEAR_REACH if bear else 0) + GEAR_REACH * p.gear.count("sword")
+        reach = stat_of(p, "melee_range") + (BEAR_REACH if bear else 0) + GEAR_REACH * p.gear.count("sword")
         swords = max(0, p.gear.count("sword") - GEAR_SWORD_FROM + 1)     # меч с 3-го стака: +1 урона за стак
-        damage = BEAR_MELEE_DAMAGE if bear else stat(p.hero, "melee_damage") + swords
+        damage = BEAR_MELEE_DAMAGE if bear else stat_of(p, "melee_damage") + swords
         for m in self.mobs:
             if m.zombie_of is p:
                 continue                      # своих зомби не бьём

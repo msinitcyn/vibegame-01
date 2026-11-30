@@ -139,6 +139,12 @@ def item_level(kind):
     return ITEM_LEVEL.get(kind, 1)
 
 
+def need_level(kind):
+    """Уровень героя, с которого артефакт можно купить (по уровню артефакта; снаряжение — всегда)."""
+    from . import config
+    return 1 if kind in config.GEAR_ITEMS else config.ITEM_HERO_LEVEL.get(item_level(kind), 1)
+
+
 def shop_items(hero):
     """Артефакты магазина стороны: снаряжение мобов, общие и личные для героя."""
     available = tuple(kind for kind in ITEMS if kind not in RETIRED_ITEMS)

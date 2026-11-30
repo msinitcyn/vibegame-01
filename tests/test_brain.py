@@ -172,6 +172,7 @@ def test_earth_uses_firmground_to_loot_arena():
     """Земля с «Твёрдой почвой» и деньгами в арене — надевает почву и идёт в арену за ними."""
     from duel.config import ARENA
     m = Match(seed=5, heroes={"blue": "earth", "red": "fire"})
+    m.level_gate = False
     m.mobs.clear()
     m.next_wave = 1e9
     m.blue.x, m.blue.y = ARENA[0] - 230, ARENA[1]
@@ -186,6 +187,7 @@ def test_earth_uses_firmground_to_loot_arena():
 
 def test_bot_collects_money_and_buys_in_own_shop():
     m = Match(seed=5, heroes={"blue": "frost", "red": "fire"})
+    m.level_gate = False
     m.mobs.clear()
     m.next_wave = 1e9
     m.ammo_packs.clear()

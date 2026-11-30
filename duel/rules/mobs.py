@@ -5,6 +5,7 @@ import math
 from .. import field
 from ..field import F
 from ..config import (
+    XP_MOB,
     SENTRY_DAMAGE,
     FAST_BULLET_FACTOR,
     MONEY_DROP,
@@ -33,6 +34,9 @@ class MobsRules:
             if not m.alive:
                 if m.zombie_of is None:
                     self.drop_money(m)
+                    killer = getattr(m, "last_attacker", None)
+                    if killer in self.players:          # опыт — магу, добившему моба (двойник — хозяину)
+                        self.gain_xp(killer, XP_MOB.get(m.tier, 1))
                 else:
                     self.emit("mob_dead", m.x, m.y)   # зомби деньги не роняет
         self.mobs = [m for m in self.mobs if m.alive]

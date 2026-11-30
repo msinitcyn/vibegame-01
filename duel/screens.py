@@ -54,7 +54,7 @@ from .fx import earth as fx_earth
 from .icons import draw_ammo_icon, draw_coin, draw_icon
 from .items import ALLY, FOE, ITEM_RANGE, ITEM_TARGETS, LAND, MOB
 from .config import TARGET_RADIUS
-from .items import EFFECT_ICON, ITEMS, WEAPON_ITEMS
+from .items import EFFECT_ICON, ITEMS, WEAPON_ITEMS, need_level
 from .render import draw_field
 from .snapshot import player as snap_player
 from .commands import REACH_FAR
@@ -259,7 +259,13 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
                     self.shop_hover = {"side": side, "kind": kind}
                 draw_icon(s, kind, (x0 + 11, cy), 8, level=False)
                 price = ITEM_PRICES[kind]
-                txt = self.tiny.render(str(price), True, WHITE if hovered else MONEY_COLOR)
+                need = need_level(kind)
+                if p.get("level", 1) < need:      # герой ещё слаб: вместо цены — нужный уровень, значок притушен
+                    pygame.draw.circle(s, (8, 9, 15), (x0 + 11, cy), 9)
+                    draw_icon(s, kind, (x0 + 11, cy), 6, level=False)
+                    txt = self.tiny.render(f"Lv{need}", True, GREY)
+                else:
+                    txt = self.tiny.render(str(price), True, WHITE if hovered else MONEY_COLOR)
                 s.blit(txt, txt.get_rect(midleft=(x0 + 22, cy)))
                 self.shop_hits.append({"rect": rect, "side": side, "kind": kind, "price": price})
         if self.mouse_captured and self.shop_at(cursor):
@@ -487,7 +493,8 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
         с таймерами (сначала оружие, потом остальное, стены, двойники) и очередь подобранных
         артефактов (после «│», до QUEUE_SHOWN и «+N»). p — маг из снимка snap."""
         ammo = p["ammo"]
-        chips = [("money", str(p.get("money", 0)), MONEY_COLOR),
+        chips = [("+", f"Lv{p.get('level', 1)}", MONEY_COLOR),     # уровень героя (текст, без значка)
+                 ("money", str(p.get("money", 0)), MONEY_COLOR),
                  ("ammo", str(ammo), AMMO_COLOR if ammo > 0 else BAD_TEXT)]
         effects = sorted(p["effects"].items(), key=lambda e: (e[0] not in WEAPON_ITEMS, -e[1]))
         for name, t in effects:

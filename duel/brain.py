@@ -30,8 +30,8 @@ from .config import (
 )
 from . import field
 from .entities import in_arena, zone_at
-from .heroes import stat
-from .items import BAD_EFFECTS, ITEMS
+from .heroes import stat_of
+from .items import BAD_EFFECTS, ITEMS, need_level
 
 STEP = 1 / 60
 DIRS = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)]
@@ -432,7 +432,7 @@ class SmartBot:
         have = {k for k in me.items if k} | set(me.queue)
         out = []
         for kind in self.match.shop_stock(shop):
-            if kind in have:
+            if kind in have or (self.match.level_gate and me.level < need_level(kind)):
                 continue
             if kind in GEAR_ITEMS:
                 if me.gear.count(kind) >= GEAR_STACK:
@@ -646,7 +646,7 @@ class SmartBot:
         """Вблизи — меч: соперник или злой моб у самого мага."""
         if me.melee_cd > 0:
             return False
-        reach = me.radius + stat(me.hero, "melee_range") + 12
+        reach = me.radius + stat_of(me, "melee_range") + 12
         foe = self.foe()
         if foe.dead_at is None and "invisible" not in foe.effects and \
                 math.hypot(foe.x - me.x, foe.y - me.y) < reach + foe.radius:

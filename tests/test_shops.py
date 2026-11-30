@@ -1,6 +1,8 @@
 """Магазины и деньги: награда с мобов, баланс в снимке, покупка и клики по полосам."""
 import json
 
+import pytest
+
 from duel.config import (ARENA, BOTTOM, GEAR_ITEMS, GEAR_STACK, ITEM_PRICES, MONEY_DROP, SHOP_RADIUS,
                          SHOP_SPRITE_SIZE, SHOP_X, WIDTH)
 from duel.entities import Mob, Money
@@ -8,6 +10,12 @@ from duel.items import HERO_ONLY_ITEMS, ITEMS, RETIRED_ITEMS, shop_items
 from duel.match import Match
 from duel.snapshot import snapshot
 from tests.conftest import DT
+
+
+@pytest.fixture
+def match(match):
+    match.level_gate = False                  # здесь — механика магазина; уровень героя — test_hero_stats
+    return match
 
 
 def stand(m, p, kind=None):
@@ -177,6 +185,7 @@ def test_shop_click_buys_for_the_strip_side_only(game):
     game.start()
     game.countdown = 0
     game.mouse_captured = False
+    game.match.level_gate = False
     game.match.blue.money = game.match.red.money = 100
     stand(game.match, game.match.blue)
     stand(game.match, game.match.red)

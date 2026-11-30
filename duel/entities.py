@@ -284,6 +284,7 @@ class Player(Unit):
         self.y = (TOP + F().bottom) / 2 if self.start_y is None else self.start_y
         self.hp = self.max_hp = hp
         self.ammo = stat(self.hero, "ammo")
+        self.level, self.xp = 1, 0    # уровень героя и опыт (за мобов)
         self.cooldown = 0.0
         self.melee_cd = 0.0           # перезарядка ближнего удара
         self.melee_flash = 0.0        # сколько ещё виден взмах
@@ -319,7 +320,7 @@ class Player(Unit):
         if slow is None:
             slow = FOE_LAND_SLOW if zone == self.foe_zone else ARENA_SLOW if zone == "arena" else 1.0
         boots = GEAR_SPEED * self.gear.count("boots")          # ботинки: + за каждый стак
-        return (stat(self.hero, "speed") + boots) * self.speed_mult * slow
+        return (stat_of(self, "speed") + boots) * self.speed_mult * slow
 
     @property
     def foe_zone(self):
@@ -394,7 +395,7 @@ class Player(Unit):
         if not self.can_fire or self.cooldown > 0 or self.ammo <= 0:
             return []
         self.ammo -= 1                # веер тоже тратит один патрон
-        base = stat(self.hero, "shot_cd") - GEAR_FIRE * self.gear.count("gun")             # автомат: минус за каждый стак
+        base = stat_of(self, "shot_cd") - GEAR_FIRE * self.gear.count("gun")             # автомат: минус за каждый стак
         self.cooldown = max(MIN_SHOT_COOLDOWN, base * (RAPID_FACTOR if "rapid" in self.effects else 1))
         self.shot_flash = SHOT_FLASH
         # пуля летит по прицелу; движение на направление не влияет

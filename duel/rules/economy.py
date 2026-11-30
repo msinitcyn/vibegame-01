@@ -16,7 +16,7 @@ from ..config import (
     TOP,
 )
 from ..entities import AmmoPack, Money, zone_at
-from ..items import INSTANT_ITEMS, shop_items
+from ..items import INSTANT_ITEMS, need_level, shop_items
 
 
 
@@ -117,6 +117,8 @@ class EconomyRules:
             return False
         if kind in GEAR_ITEMS and p.gear.count(kind) >= GEAR_STACK:
             return False                      # снаряжение уже на максимуме — деньги не тратим
+        if self.level_gate and p.level < need_level(kind):
+            return False                      # герой ещё слаб для этого артефакта
         price = ITEM_PRICES.get(kind)
         if price is None or p.money < price or not self.can_carry(p, kind):
             return False

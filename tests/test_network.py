@@ -250,6 +250,7 @@ def test_shop_buy_over_network(server):
     playing(server, a, b)
     m = server.room.match
     blue = m.blue
+    m.level_gate = False
     shop = next(s for s in m.shops if s.kind == "blue")
     kind = m.shop_stock(shop)[0]
     blue.x, blue.y = shop.x, shop.y
