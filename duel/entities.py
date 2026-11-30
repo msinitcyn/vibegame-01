@@ -62,7 +62,6 @@ from .config import (
     AMMO_LIFETIME,
     ARTIFACT_LIFETIME,
     BASE_RADIUS,
-    BASE_SPEED,
     BULLET_R,
     BULLET_SPEED,
     CLONE_EFFECTS,
@@ -80,15 +79,11 @@ from .config import (
     CLONE_TURN_EVERY,
     DURATION,
     INVENTORY_SIZE,
-    MAX_HP,
     RAPID_FACTOR,
     SHIELD_GAP,
     SHIELD_FLASH,
     REVEAL_TIME,
     SHIELD_HP,
-    BULLET_DAMAGE,
-    SHOT_COOLDOWN,
-    START_AMMO,
     TOP,
     WALL_H,
     WALL_OFFSET,
@@ -98,6 +93,7 @@ from .config import (
     WAVE_FREQ,
 )
 from .items import WEAPON_ITEMS
+from .heroes import stat, stat_of
 
 
 def make_bullets(owner, x, y, angle, radius, offsets, wavy=False):
@@ -110,6 +106,7 @@ def make_bullets(owner, x, y, angle, radius, offsets, wavy=False):
         edge = radius + BULLET_R + 2
         b = Bullet(x + cos * edge, y + sin * edge, BULLET_SPEED * cos, BULLET_SPEED * sin, owner)
         b.wave_nx, b.wave_ny = -sin, cos
+        b.range, b.damage, b.splash = stat_of(owner, "range"), stat_of(owner, "damage"), stat_of(owner, "splash")
         if wavy:
             rng = owner.rng
             b.wave_amp = rng.uniform(*WAVE_AMP)
@@ -252,7 +249,7 @@ class Unit:
             return False
         if math.hypot(b.x - self.x, b.y - self.y) >= self.radius + SHIELD_GAP + BULLET_R:
             return False
-        return self.shield_absorb(BULLET_DAMAGE)
+        return self.shield_absorb(b.damage)
 
     def shield_absorb(self, n=1):
         """Щит гасит удар целиком и тратит на него n из запаса (SHIELD_HP). Возвращает True, если щит был."""
@@ -282,11 +279,11 @@ class Player(Unit):
         self.reset()
 
     def reset(self, hp=None):
-        hp = MAX_HP if hp is None else hp       # по умолчанию — из конфига в момент вызова (лаборатория крутит)
+        hp = stat(self.hero, "hp") if hp is None else hp     # по умолчанию — жизни героя (config в момент вызова)
         self.x = self.start_x
         self.y = (TOP + F().bottom) / 2 if self.start_y is None else self.start_y
         self.hp = self.max_hp = hp
-        self.ammo = START_AMMO
+        self.ammo = stat(self.hero, "ammo")
         self.cooldown = 0.0
         self.melee_cd = 0.0           # перезарядка ближнего удара
         self.melee_flash = 0.0        # сколько ещё виден взмах
@@ -322,7 +319,7 @@ class Player(Unit):
         if slow is None:
             slow = FOE_LAND_SLOW if zone == self.foe_zone else ARENA_SLOW if zone == "arena" else 1.0
         boots = GEAR_SPEED * self.gear.count("boots")          # ботинки: + за каждый стак
-        return (BASE_SPEED + boots) * self.speed_mult * slow
+        return (stat(self.hero, "speed") + boots) * self.speed_mult * slow
 
     @property
     def foe_zone(self):
@@ -397,7 +394,7 @@ class Player(Unit):
         if not self.can_fire or self.cooldown > 0 or self.ammo <= 0:
             return []
         self.ammo -= 1                # веер тоже тратит один патрон
-        base = SHOT_COOLDOWN - GEAR_FIRE * self.gear.count("gun")             # автомат: минус за каждый стак
+        base = stat(self.hero, "shot_cd") - GEAR_FIRE * self.gear.count("gun")             # автомат: минус за каждый стак
         self.cooldown = max(MIN_SHOT_COOLDOWN, base * (RAPID_FACTOR if "rapid" in self.effects else 1))
         self.shot_flash = SHOT_FLASH
         # пуля летит по прицелу; движение на направление не влияет
@@ -518,15 +515,16 @@ class Bullet:
         self.wave_w = 0.0
         self.wave_phase = 0.0
         self.bounces = 0              # сколько раз отскочила от стенок поля (колонны и зеркало — не в счёт)
+        self.range = stat_of(owner, "range")      # путь пули: пролетела столько — гаснет (отскоки его тратят)
+        self.damage = stat_of(owner, "damage")
+        self.splash = stat_of(owner, "splash")
         self.water = False            # «Водяной залп»: в месте падения оставит лужу
         self.travelled = 0.0          # сколько пролетела (для водяного предела)
         self.water_range = None       # докуда летит водяной выстрел
 
     def bounce(self):
-        """Отскок от стенки поля; сверх BULLET_WALL_BOUNCES — пуля гаснет."""
+        """Отскок от стенки поля (гаснет пуля по пути — range, а не по числу отскоков)."""
         self.bounces += 1
-        if self.bounces > BULLET_WALL_BOUNCES:
-            self.alive = False
 
     def update(self, dt):
         self.px, self.py = self.x, self.y
@@ -546,7 +544,10 @@ class Bullet:
                     or (self.water_range is not None and self.travelled >= self.water_range)):
                 self.alive = False
             return
-        # отскок от всех четырёх стенок поля — не больше BULLET_WALL_BOUNCES раз
+        if self.travelled >= self.range:     # путь кончился — пуля гаснет
+            self.alive = False
+            return
+        # отскок от всех четырёх стенок поля
         if self.y - BULLET_R < TOP:
             self.y = TOP + BULLET_R
             self.vy = abs(self.vy)
@@ -1125,7 +1126,8 @@ class Wall:
             b.x, b.y = self.mirror_point(b.x, b.y)
             b.vx, b.vy = self.mirror_vec(b.vx, b.vy)
             b.owner = self.owner                  # теперь это наша пуля
-            b.bounces = 0                         # зеркало — новый запас отскоков от стенок поля
+            b.bounces = 0                         # зеркало — путь пули начинается заново
+            b.travelled = 0.0
             return True
         return False
 

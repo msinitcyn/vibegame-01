@@ -17,7 +17,7 @@ def register(api):
 def melee_reach(p):
     """До края цели: радиус мага + удар (+ меч за стак, + медведь)."""
     bear = "bear" in (p.get("effects") or {})
-    return p["r"] + MELEE_RANGE + GEAR_REACH * list(p.get("gear") or []).count("sword") + (BEAR_REACH if bear else 0)
+    return p["r"] + p.get("reach", MELEE_RANGE) + GEAR_REACH * list(p.get("gear") or []).count("sword") + (BEAR_REACH if bear else 0)
 
 
 def draw(pen, snap, me):

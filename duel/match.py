@@ -29,7 +29,6 @@ from . import field
 from .commands import Command
 from .field import F
 from .config import (
-    START_AMMO,
     LAND_DAMAGE,
     RESPAWN_TIME,
     TEAM_LIVES,
@@ -39,7 +38,6 @@ from .config import (
     FIRE_RING_DPS,
     BLUE,
     DEFAULT_HERO,
-    MAX_HP,
     SHOP_RADIUS,
     SHOP_SPRITE_SIZE,
     SHOP_X,
@@ -50,6 +48,7 @@ from .config import (
 )
 from .entities import Clone, Guardian, Player, Shop
 
+from .heroes import stat
 from .rules.combat import CombatRules
 from .rules import common
 from .rules.economy import EconomyRules
@@ -73,7 +72,7 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
             self._init(hp, seed, heroes)
 
     def _init(self, hp, seed, heroes):
-        hp = MAX_HP if hp is None else hp
+        self.start_hp = hp                    # жизни, заданные партии (тесты, сцены); None — жизни героя
         self.seed = random.randrange(2 ** 32) if seed is None else seed
         self.rng = random.Random(self.seed)
         self.last_id = 0
@@ -145,7 +144,12 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
         """Герои сторон (только вид); по умолчанию — Холод слева, Огонь справа."""
         heroes = heroes or {}
         for p in self.players:                # 2×2: герой команды (одна стихия на команду) или свой
-            p.hero = heroes.get(p.id) or heroes.get(p.team) or DEFAULT_HERO[p.team]
+            hero = heroes.get(p.id) or heroes.get(p.team) or DEFAULT_HERO[p.team]
+            changed = getattr(p, "hero", None) != hero
+            p.hero = hero
+            if changed and hasattr(p, "hp") and not getattr(self, "match_time", 0):   # до начала — числа героя
+                p.hp = p.max_hp = stat(hero, "hp") if self.start_hp is None else self.start_hp
+                p.ammo = stat(hero, "ammo")
 
     def player(self, pid):
         """Маг по номеру; в 2×2 "blue"/"red" — первый маг команды (как в 1×1)."""
@@ -321,7 +325,7 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
         p.bear_saved = p.bear_at = None
         p.reset_effects()
         p.lasso_by = None
-        p.ammo = max(p.ammo, START_AMMO)
+        p.ammo = max(p.ammo, stat(p.hero, "ammo"))
         self.emit("respawn", p.id)
 
     def update_player(self, p, dt, move):

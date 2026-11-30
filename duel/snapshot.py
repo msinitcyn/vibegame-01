@@ -11,6 +11,7 @@ import math
 
 from . import field
 from .config import BEAR_HP, CHARGE_ITEMS
+from .heroes import stat
 
 
 def _xy(v):
@@ -47,6 +48,7 @@ def _snapshot(match):
         "field": list(m.field.size()),
         "players": [{
             "id": p.id, "hero": p.hero, "x": _xy(p.x), "y": _xy(p.y), "r": _xy(p.radius), "aim": _t(p.aim),
+            "reach": stat(p.hero, "melee_range"),
             "hp": p.hp, "max_hp": BEAR_HP if "bear" in p.effects else p.max_hp,
             "ammo": p.ammo, "effects": _effects(p), "shield_hits": p.shield_hits,
             "shield_flash": _t(p.shield_flash), "shield_break": _t(p.shield_break), "reveal": _t(p.reveal),

@@ -22,7 +22,6 @@ from .config import (
     GEAR_ITEMS,
     GEAR_STACK,
     ITEM_PRICES,
-    MELEE_RANGE,
     MOB_SHOT_R,
     MOB_SHOT_SPEED,
     TOP,
@@ -31,6 +30,7 @@ from .config import (
 )
 from . import field
 from .entities import in_arena, zone_at
+from .heroes import stat
 from .items import BAD_EFFECTS, ITEMS
 
 STEP = 1 / 60
@@ -646,7 +646,7 @@ class SmartBot:
         """Вблизи — меч: соперник или злой моб у самого мага."""
         if me.melee_cd > 0:
             return False
-        reach = me.radius + MELEE_RANGE + 12
+        reach = me.radius + stat(me.hero, "melee_range") + 12
         foe = self.foe()
         if foe.dead_at is None and "invisible" not in foe.effects and \
                 math.hypot(foe.x - me.x, foe.y - me.y) < reach + foe.radius:

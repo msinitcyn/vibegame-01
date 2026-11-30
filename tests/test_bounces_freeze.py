@@ -1,5 +1,5 @@
 """Отскоки пуль от стенок (не больше трёх), заморозка тает от попаданий, «Твёрдая почва» — свой для мобов."""
-from duel.config import ARENA, BOTTOM, BULLET_R, BULLET_WALL_BOUNCES, DURATION, FREEZE_BREAK_DAMAGE, TOP, WIDTH
+from duel.config import ARENA, BOTTOM, BULLET_R, BULLET_RANGE, DURATION, FREEZE_BREAK_DAMAGE, TOP, WIDTH
 from duel.entities import Bullet, Mob
 from tests.conftest import DT, new_match, step
 
@@ -17,15 +17,23 @@ def test_bullet_bounces_off_back_wall():
     assert b.alive and b.vx < 0 and b.bounces == 1 and b.x <= WIDTH - BULLET_R
 
 
-def test_bullet_dies_on_third_wall():
+def test_bullet_dies_after_its_range():
+    """Пуля гаснет, пролетев свой путь (range героя); отскоки от стенок этот путь тратят."""
     m = new_match()
     b = Bullet(WIDTH / 2, (TOP + BOTTOM) / 2, 900, 0, m.blue)    # туда-сюда между задними стенками
-    walls = 0
+    assert b.range == BULLET_RANGE
     while b.alive:
-        before = b.bounces
         b.update(DT)
-        walls += b.bounces > before
-    assert BULLET_WALL_BOUNCES == 2 and walls == 3 and b.bounces == 3   # на третьей стенке гаснет
+    assert b.bounces >= 2 and BULLET_RANGE <= b.travelled < BULLET_RANGE + 900 * DT + 1
+
+
+def test_hero_range_is_his_own(monkeypatch):
+    from duel import config
+    monkeypatch.setitem(config.HERO_STATS, "frost", {"range": 300})
+    m = new_match()
+    m.blue.hero = "frost"
+    b = Bullet(100, (TOP + BOTTOM) / 2, 900, 0, m.blue)
+    assert b.range == 300 and b.damage == config.BULLET_DAMAGE
 
 
 def test_mirror_bounce_is_not_counted():

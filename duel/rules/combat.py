@@ -4,10 +4,10 @@
 import math
 from ..commands import REACH_FAR
 from ..field import F
+from ..heroes import stat
 from ..config import (
     TARGET_RADIUS,
     GEAR_SWORD_FROM,
-    BULLET_DAMAGE,
     WALL_MIN,
     WALL_RANGE,
     BEAR_MELEE_DAMAGE,
@@ -29,10 +29,7 @@ from ..config import (
     SENTRY_R,
     SENTRY_PLACE_RANGE,
     FAST_BULLET_FACTOR,
-    MELEE_COOLDOWN,
-    MELEE_DAMAGE,
     MELEE_FLASH,
-    MELEE_RANGE,
     EXPOSE_SHOT,
     GEAR_REACH,
     MOB_SHOT_R,
@@ -87,14 +84,14 @@ class CombatRules:
         «не стреляет», запретом артефактов."""
         if p.melee_cd > 0 or p.stunned:
             return
-        p.melee_cd = MELEE_COOLDOWN
+        p.melee_cd = stat(p.hero, "melee_cd")
         p.melee_flash = MELEE_FLASH
         p.expose(EXPOSE_SHOT)
         self.emit("melee", p.id)
         bear = "bear" in p.effects            # медведь бьёт дальше и сильнее
-        reach = MELEE_RANGE + (BEAR_REACH if bear else 0) + GEAR_REACH * p.gear.count("sword")
+        reach = stat(p.hero, "melee_range") + (BEAR_REACH if bear else 0) + GEAR_REACH * p.gear.count("sword")
         swords = max(0, p.gear.count("sword") - GEAR_SWORD_FROM + 1)     # меч с 3-го стака: +1 урона за стак
-        damage = BEAR_MELEE_DAMAGE if bear else MELEE_DAMAGE + swords
+        damage = BEAR_MELEE_DAMAGE if bear else stat(p.hero, "melee_damage") + swords
         for m in self.mobs:
             if m.zombie_of is p:
                 continue                      # своих зомби не бьём
@@ -152,17 +149,36 @@ class CombatRules:
                 continue                      # свои пули сквозь своих зомби
             if b.alive and m.alive and math.hypot(b.x - m.x, b.y - m.y) < m.radius + BULLET_R:
                 b.alive = False
-                m.hurt(b.shooter, BULLET_DAMAGE)   # моб злится на того, кто выстрелил (маг или двойник)
+                m.hurt(b.shooter, b.damage)   # моб злится на того, кто выстрелил (маг или двойник)
                 self.hit_at(b, "zombie" if m.zombie_of else "mob", m)
+                self.splash(b, m)
         for st in self.sentries:          # пули соперника рубят стражей
             if b.alive and st.owner is not b.owner and st.alive and \
                     math.hypot(b.x - st.x, b.y - st.y) < st.radius + BULLET_R:
                 b.alive = False
-                st.hurt(BULLET_DAMAGE)
+                st.hurt(b.damage)
                 self.hit_at(b, "sentry", st)
+                self.splash(b, st)
         for g in self.guardians:          # колонны арены: пули всегда отскакивают
             if b.alive and g.alive and math.hypot(b.x - g.x, b.y - g.y) < g.radius + BULLET_R:
                 g.reflect(b)
+
+    def splash(self, b, hit):
+        """Сплеш (характеристика героя): попадание ранит ещё и врагов пули в радиусе b.splash от места
+        попадания — мобов (кроме своих зомби), магов (щит гасит) и их двойников; hit уже ранен."""
+        r = b.splash
+        if not r:
+            return
+        near = lambda u: u is not hit and math.hypot(u.x - b.x, u.y - b.y) <= r + u.radius     # noqa: E731
+        for m in self.mobs:
+            if m.alive and m.zombie_of is not b.owner and near(m):
+                m.hurt(b.shooter, b.damage)
+        for foe in self.enemies(b.owner):
+            if foe.dead_at is None and not foe.offstage and near(foe) and not foe.shield_absorb(b.damage):
+                self.hurt_player(foe, b.damage)
+            for c in self.clones_of(foe):
+                if near(c):
+                    c.hurt(b.damage)
 
     def bullet_hits_side(self, b):
         """Пуля и враги её хозяина (хозяин мог смениться после зеркала): щит, маг, двойники. Своих не ранит.
@@ -193,8 +209,9 @@ class CombatRules:
                 target.evade_flash = 0.45     # «Промахи»: пуля дошла, но урона нет
                 self.hit_at(b, "miss", target)
             else:
-                self.hurt_player(target, BULLET_DAMAGE)
+                self.hurt_player(target, b.damage)
                 self.hit_at(b, "mage", target)
+                self.splash(b, target)
             return True
         for c in self.clones:
             if not c.alive or c.owner is not target:
@@ -205,8 +222,9 @@ class CombatRules:
                 return True
             if math.hypot(b.x - c.x, b.y - c.y) < c.radius + BULLET_R:
                 b.alive = False
-                c.hurt(BULLET_DAMAGE)
+                c.hurt(b.damage)
                 self.hit_at(b, "mage", c)
+                self.splash(b, c)
                 return True
         return False
 
