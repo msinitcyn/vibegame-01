@@ -1,6 +1,7 @@
 """Значки артефактов — одинаковые на поле, в инвентаре и в справке."""
 
 import math
+import zlib
 
 import pygame
 
@@ -56,45 +57,6 @@ def _draw_icon(surf, kind, center, r):
     w = max(2, int(r / 6))
     pygame.draw.circle(surf, ICON_BG, center, r)
     pygame.draw.circle(surf, ring, center, r, 2)
-
-    fire = {"bloodrage", "ash", "firewings", "heat", "explosive", "mine", "rocket", "burnstrip", "lens", "scorch", "flash"}
-    light = {"heal_mobs", "holy_ground", "blessing", "redemption", "seal_shop", "dome", "guard_aura", "oath",
-             "wrath", "judgement", "blessed_blade", "trial"}
-    air = {"teleport", "shopsteal", "overclock", "gust", "homing", "chain", "static", "tornado", "airpit",
-           "bulletvortex", "updraft", "fog", "haze", "mirage", "cloudwall"}
-    water = {"regen", "wave", "ebb", "anchor", "tentacle", "pressure", "dive"}
-    dark = {"spellsteal", "backstab", "damage_steal", "bone_cage", "raise_mob", "harvest", "evil_eye", "mark", "cauldron"}
-    earth = {"biome_wall", "thorns", "shards", "druze", "hawk", "pelts", "alpha", "walls"}
-    if kind in fire:                               # огонь: капля пламени
-        pygame.draw.polygon(surf, color, [P(0, -0.65), P(0.45, 0.1), P(0.25, 0.5), P(0, 0.6),
-                                          P(-0.25, 0.5), P(-0.45, 0.1)])
-        pygame.draw.circle(surf, (255, 235, 130), P(0, 0.2), r * 0.14)
-        return
-    if kind in light:                              # свет: солнце и лучи
-        pygame.draw.circle(surf, color, P(0, 0), r * 0.35, max(2, w))
-        for k in range(8):
-            a = k * math.pi / 4
-            pygame.draw.line(surf, color, P(0.45 * math.cos(a), 0.45 * math.sin(a)),
-                             P(0.65 * math.cos(a), 0.65 * math.sin(a)), max(1, w))
-        return
-    if kind in air:                                # воздух: вихрь
-        pygame.draw.arc(surf, color, (*P(-0.55, -0.55), r * 1.1, r * 1.1), 0.2, 5.7, max(2, w))
-        pygame.draw.arc(surf, color, (*P(-0.3, -0.25), r * 0.8, r * 0.8), 2.8, 6.1, max(1, w))
-        pygame.draw.circle(surf, color, P(0, 0), r * 0.1)
-        return
-    if kind in water:                              # вода: капля
-        pygame.draw.polygon(surf, color, [P(0, -0.65), P(0.42, 0.05), P(0.28, 0.45), P(-0.28, 0.45), P(-0.42, 0.05)])
-        pygame.draw.circle(surf, (180, 245, 255), P(-0.12, 0.2), r * 0.1)
-        return
-    if kind in dark:                               # тьма: глаз
-        pygame.draw.ellipse(surf, color, (*P(-0.6, -0.3), r * 1.2, r * 0.6), max(2, w))
-        pygame.draw.circle(surf, color, P(0, 0), r * 0.16)
-        pygame.draw.circle(surf, (255, 220, 70), P(0, 0), r * 0.07)
-        return
-    if kind in earth:                              # земля: кристалл
-        pygame.draw.polygon(surf, color, [P(0, -0.7), P(0.45, -0.1), P(0.25, 0.55), P(-0.25, 0.55), P(-0.45, -0.1)])
-        pygame.draw.line(surf, color, P(0, -0.5), P(0, 0.35), max(1, w))
-        return
 
     if kind == "triple":
         for v in (-0.5, 0, 0.5):
@@ -326,22 +288,13 @@ def _draw_icon(surf, kind, center, r):
         pygame.draw.line(surf, (140, 95, 55), P(0, 0.25), P(0, 0.55), w)
         pygame.draw.circle(surf, (200, 160, 70), P(0, 0.6), max(2, r * 0.08))
     else:
-        # Значок по умолчанию для остальных артефактов: руна из линий, но у каждого своя.
-        h = sum((i + 1) * ord(ch) for i, ch in enumerate(kind)) % 6
-        if h == 0:                               # ромб
-            pygame.draw.polygon(surf, color, [P(0, -0.55), P(0.5, 0), P(0, 0.55), P(-0.5, 0)], max(2, w))
-        elif h == 1:                             # треугольник и черта
-            pygame.draw.polygon(surf, color, [P(0, -0.55), P(0.5, 0.4), P(-0.5, 0.4)], max(2, w))
-            pygame.draw.line(surf, color, P(0, 0.1), P(0, 0.55), max(1, w))
-        elif h == 2:                             # крест
-            pygame.draw.line(surf, color, P(0, -0.55), P(0, 0.55), max(2, w))
-            pygame.draw.line(surf, color, P(-0.45, 0), P(0.45, 0), max(2, w))
-        elif h == 3:                             # две дуги
-            pygame.draw.arc(surf, color, (*P(-0.45, -0.5), r * 0.9, r * 0.9), 0.2, 2.9, max(2, w))
-            pygame.draw.arc(surf, color, (*P(-0.45, -0.1), r * 0.9, r * 0.9), 3.3, 6.0, max(2, w))
-        elif h == 4:                             # капля
-            pygame.draw.polygon(surf, color, [P(0, -0.6), P(0.4, 0.1), P(0.2, 0.5), P(-0.2, 0.5),
-                                              P(-0.4, 0.1)], max(2, w))
-        else:                                    # круг с лучом
-            pygame.draw.circle(surf, color, P(0, 0), r * 0.38, max(2, w))
-            pygame.draw.line(surf, color, P(0, -0.7), P(0, -0.45), max(2, w))
+        # Уникальный значок: 5×5 руна из битов crc32 — у каждого артефакта свой рисунок.
+        bits = zlib.crc32(kind.encode("utf-8"))
+        cell = r * 0.20
+        for yy in range(5):
+            for xx in range(5):
+                if bits & (1 << (yy * 5 + xx)):
+                    c = P((xx - 2) * 0.24, (yy - 2) * 0.24)
+                    pygame.draw.rect(surf, color, (c[0] - cell / 2, c[1] - cell / 2, cell, cell),
+                                     border_radius=max(1, int(cell / 3)))
+        pygame.draw.circle(surf, color, P(0, 0), r * 0.08)

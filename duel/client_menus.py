@@ -772,6 +772,14 @@ class MenusMixin:
         self.pick_phase = "draft" if mode == "1v1" else "hero"
         self.state = "pick"
         self._draft_bot_auto()
+        if self.pick_phase == "draft":
+            side = self.draft_side()
+            q = self.pick[side]
+            if q.get("faction") in self.draft_taken:
+                free = [f for f in FACTIONS if f not in self.draft_taken]
+                if free:
+                    q["faction"] = free[0]
+                    q["hero"] = next(h for h in HEROES if HERO_FACTION.get(h) == free[0])
 
     def draft_side(self, i=None):
         i = self.draft_turn if i is None else i
@@ -802,6 +810,14 @@ class MenusMixin:
                 q["hero"] = next(h for h in HEROES if HERO_FACTION.get(h) == first)
                 q["stage"] = 1
             self._draft_hero_auto()
+        if self.pick_phase == "draft" and self.draft_turn < len(self.draft_order):
+            side = self.draft_side()
+            q = self.pick[side]
+            if q.get("faction") in self.draft_taken:
+                free = [f for f in FACTIONS if f not in self.draft_taken]
+                if free:
+                    q["faction"] = free[0]
+                    q["hero"] = next(h for h in HEROES if HERO_FACTION.get(h) == free[0])
         self._draft_bot_auto()
         return True
 
