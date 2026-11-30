@@ -9,11 +9,18 @@ from . import config
 FACTIONS = ("fire", "light", "air", "water", "dark", "earth")     # по кругу
 
 HERO_FACTION = {
-    "fire": "fire",
-    "frost": "water", "water": "water",
-    "nature": "earth", "earth": "earth",
-    "light": "light",
-    "dark": "dark",
+    # Огонь
+    "fire": "fire", "phoenix": "fire", "bomber": "fire", "sun": "fire",
+    # Свет
+    "light": "light", "priest": "light", "warden": "light", "paladin": "light",
+    # Воздух
+    "wind": "air", "storm": "air", "tornado": "air", "mist": "air",
+    # Вода
+    "frost": "water", "water": "water", "tide": "water", "abyss": "water",
+    # Тьма
+    "dark": "dark", "shadow": "dark", "necro": "dark", "witch": "dark",
+    # Земля
+    "earth": "earth", "nature": "earth", "crystal": "earth", "beastmaster": "earth",
 }
 
 # характеристика -> общая константа config (значение по умолчанию для всех героев)

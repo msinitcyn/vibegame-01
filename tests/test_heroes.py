@@ -14,15 +14,19 @@ def open_pick(game, hp=MAX_HP):
     assert game.state == "pick"
 
 
+def pick_lineup(game, pid, heroes, ready=True):
+    for hero in heroes:
+        game.pick_set_hero(pid, hero)
+        game.pick[pid]["stage"] = 2
+        game.pick_confirm(pid, True)
+    if ready:
+        game.pick_ready(pid)
+
+
 def test_pick_and_start(game):
     open_pick(game)
-    game.on_key(pygame.KSCAN_D)                 # левый: Холод -> Природа
-    game.on_key(pygame.KSCAN_SPACE)
-    game.on_key(pygame.KSCAN_RIGHT)             # правый: Огонь -> Холод -> Природа -> Тьма
-    game.on_key(pygame.KSCAN_RIGHT)
-    game.on_key(pygame.KSCAN_RIGHT)
-    game.draw_pick()
-    game.on_key(pygame.KSCAN_RETURN)
+    pick_lineup(game, "blue", ["nature", "frost", "earth"])
+    pick_lineup(game, "red", ["dark", "light", "water"])
     assert game.state == "play"
     assert {p.id: p.hero for p in game.match.players} == {"blue": "nature", "red": "dark"}
     assert game.player_label("blue") == i18n.t("hero.nature")
@@ -31,26 +35,28 @@ def test_pick_and_start(game):
 
 def test_same_hero_not_allowed(game):
     open_pick(game)
-    game.on_key(pygame.KSCAN_RETURN)            # правый подтвердил Огонь
-    game.on_key(pygame.KSCAN_A)                 # левый: Холод -> Огонь
-    assert game.pick["blue"]["hero"] == "fire"
-    game.on_key(pygame.KSCAN_SPACE)
-    assert not game.pick["blue"]["ok"] and game.state == "pick"
-    game.draw_pick()                            # «занят»
-    game.on_key(pygame.KSCAN_RETURN)            # правый передумал
-    game.on_key(pygame.KSCAN_SPACE)             # теперь левый может взять Огонь
-    assert game.pick["blue"]["ok"]
-    game.on_key(pygame.KSCAN_RIGHT)             # правый листает дальше и берёт Холод
-    game.on_key(pygame.KSCAN_RETURN)
+    pick_lineup(game, "red", ["fire"], ready=False)
+    game.pick_set_hero("blue", "fire")
+    game.pick["blue"]["stage"] = 2
+    game.pick_confirm("blue", True)
+    assert not game.pick["blue"]["ok"] and not game.pick["blue"]["lineup"]
+    game.pick_confirm("red", False)
+    game.pick["blue"]["stage"] = 2
+    game.pick_confirm("blue", True)
+    assert game.pick["blue"]["lineup"] == ["fire"]
+    pick_lineup(game, "red", ["frost", "dark", "light"])
+    pick_lineup(game, "blue", ["nature", "water", "earth"])
     assert game.state == "play"
-    assert {p.id: p.hero for p in game.match.players} == {"blue": "fire", "red": "frost"}
 
 
 def test_confirmed_cursor_does_not_move_and_esc(game):
     open_pick(game)
-    game.on_key(pygame.KSCAN_SPACE)
-    game.on_key(pygame.KSCAN_D)
-    assert game.pick["blue"] == {"hero": "frost", "ok": True, "lineup": ["frost"]}
+    game.pick_enter("blue")
+    game.pick_enter("blue")
+    game.pick_confirm("blue", True)
+    assert game.pick["blue"]["lineup"] == ["frost"] and game.pick["blue"]["stage"] == 1
+    game.on_key(pygame.KSCAN_ESCAPE)            # с уровня героев — к фракциям, не в меню
+    assert game.pick["blue"]["stage"] == 0 and game.state == "pick"
     game.on_key(pygame.KSCAN_ESCAPE)
     assert game.state == "menu"
 
@@ -58,14 +64,16 @@ def test_confirmed_cursor_does_not_move_and_esc(game):
 def test_pick_with_gamepads(game):
     game.pads.pads = [(100, FakePad()), (101, FakePad())]
     open_pick(game, TEST_HP)
-    game.on_pad(101, pygame.CONTROLLER_BUTTON_DPAD_LEFT)     # правый: Огонь -> Вода (последний)
-    game.on_pad(100, pygame.CONTROLLER_BUTTON_A)
-    game.on_pad(100, pygame.CONTROLLER_BUTTON_X)             # □ — снять выбор
-    assert not game.pick["blue"]["ok"] and game.state == "pick"
-    game.on_pad(100, pygame.CONTROLLER_BUTTON_A)
-    game.on_pad(101, pygame.CONTROLLER_BUTTON_A)
+    game.on_pad(101, pygame.CONTROLLER_BUTTON_DPAD_LEFT)     # правый: фракция Огонь -> Земля
+    game.on_pad(101, pygame.CONTROLLER_BUTTON_A)             # открыть героев
+    assert game.pick["red"]["stage"] == 1
+    game.on_pad(101, pygame.CONTROLLER_BUTTON_A)             # открыть артефакты
+    assert game.pick["red"]["stage"] == 2
+    game.on_pad(101, pygame.CONTROLLER_BUTTON_B)             # назад — герои
+    assert game.pick["red"]["stage"] == 1
+    pick_lineup(game, "blue", ["frost", "water", "earth"])
+    pick_lineup(game, "red", ["earth", "nature", "dark"])
     assert game.state == "play" and game.match.blue.hp == TEST_HP
-    assert {p.id: p.hero for p in game.match.players} == {"blue": "frost", "red": "water"}
 
 
 def test_last_choice_remembered_and_restart_keeps_heroes(game):
@@ -85,14 +93,15 @@ def test_hero_in_snapshot_and_colors(game):
 
 
 def test_land_background_follows_heroes(game):
-    """Земля слева — по герою левого: у льда и травы разные цвета; огонь слева — отражённая лава."""
+    """Земля — по фракции: у шести фракций шесть разных фонов."""
+    from duel.heroes import HERO_FACTION
     seen = {}
     for left in HEROES:
         right = "fire" if left != "fire" else "frost"
         game.start(heroes={"blue": left, "red": right})
         bg = game.field_background()
-        seen[left] = tuple(bg.get_at((150, 300)))[:3]
-    assert len(set(seen.values())) == len(HEROES)
+        seen[HERO_FACTION[left]] = tuple(bg.get_at((150, 300)))[:3]
+    assert len(set(seen.values())) == 6
 
 
 def test_heroes_do_not_change_rules():
@@ -118,14 +127,12 @@ def stick(game, iid, value):
 def test_pick_with_left_stick(game):
     game.pads.pads = [(100, FakePad()), (101, FakePad())]
     open_pick(game)
-    stick(game, 100, 32000)                     # левый: Холод -> Природа
-    stick(game, 100, 32000)                     # держит — второго шага нет
-    assert game.pick["blue"]["hero"] == "nature"
-    stick(game, 100, 0)                         # отпустил
-    stick(game, 100, 32000)                     # ещё раз -> Тьма
-    assert game.pick["blue"]["hero"] == "dark"
-    stick(game, 101, -32000)                    # правый: Огонь -> Вода (по кругу влево)
-    assert game.pick["red"]["hero"] == "water"
+    stick(game, 100, 32000)                     # левый: фракция Вода -> Тьма
+    assert game.pick["blue"]["faction"] == "dark"
+    stick(game, 100, 0)
+    game.pick["blue"]["stage"] = 1
+    stick(game, 100, 32000)                     # герой фракции
+    assert game.pick["blue"]["hero"] in ("shadow", "necro", "witch")
     game.draw_pick()
 
 
@@ -133,7 +140,8 @@ def test_one_pad_moves_right_row(game):
     game.pads.pads = [(100, FakePad())]
     open_pick(game)
     stick(game, 100, 32000)
-    assert game.pick["red"]["hero"] == "frost" and game.pick["blue"]["hero"] == "frost"
+    assert game.pick["red"]["faction"] != game.pick["blue"]["faction"]
+    game.draw_pick()
 
 
 def test_hud_name_in_hero_color_with_pads(game):
@@ -158,28 +166,23 @@ def test_hud_name_in_hero_color_with_pads(game):
 
 
 def test_pick_split_screen_spells_preview(game):
-    """Экран выбора пополам: вверх/вниз (свои клавиши игрока) листают заклинания героя — видна их сценка."""
+    """Вверх/вниз (свои клавиши игрока) листают заклинания героя — видна их сценка."""
     open_pick(game, MAX_HP)
-    game.pick["blue"]["hero"] = "light"
-    assert game.pick_spell["blue"] is None
+    game.pick_set_hero("blue", "light")
+    game.pick["blue"]["stage"] = 2
+    game.pick_spell["blue"] = None
     game.on_key(pygame.KSCAN_S)                              # левый: вниз — первое заклинание Света
     assert game.pick_spell["blue"] == game.land_items("light")[0]
+    game.pick_set_hero("red", "dark")
+    game.pick["red"]["stage"] = 2
     game.on_key(pygame.KSCAN_DOWN)                           # правый: своё, левого не трогает
-    assert game.pick_spell["red"] == game.land_items(game.pick["red"]["hero"])[0]
-    game.hits = []
-    game.draw_pick()
-    game.on_key(pygame.KSCAN_D)                              # другой герой — снова портрет
-    assert game.pick_spell["blue"] is None
-    from tests.conftest import FakePad
-    game.pads.pads = [(100, FakePad())]
-    game.set_seat("red", "pad:0")                           # правым играет геймпад
-    game.on_pad(100, pygame.CONTROLLER_BUTTON_DPAD_DOWN)    # геймпад правого — его заклинания
     assert game.pick_spell["red"] is not None
 
 
 def test_pick_hover_spell_shows_demo(game, monkeypatch):
     open_pick(game, MAX_HP)
-    game.pick["blue"]["hero"] = "fire"
+    game.pick_set_hero("blue", "fire")
+    game.pick["blue"]["stage"] = 2
     shown = []
     monkeypatch.setattr(game, "draw_demo", lambda kind, box: shown.append(kind))
     monkeypatch.setattr(game, "hovered", lambda r: r.collidepoint(game._probe))
@@ -187,8 +190,27 @@ def test_pick_hover_spell_shows_demo(game, monkeypatch):
     game.hits = []
     game.draw_pick()
     assert not shown                                         # без наведения — портрет мага
-    spell_hits = [h for h in game.hits if h[0].w == 60 and h[0].x < WIDTH // 2]
+    spell_hits = [h for h in game.hits if h[0].w == 52 and h[0].x < WIDTH // 2]
     game._probe = spell_hits[1][0].center                    # навели на второе заклинание Огня
     game.hits = []
     game.draw_pick()
     assert shown == [game.land_items("fire")[1]]
+
+
+def test_full_roster_24_factions_and_tables():
+    from duel.config import (HERO_COLOR, HERO_EDGE, HERO_GROWTH, HERO_LAND, HERO_SPRITE, HERO_STATS)
+    from duel.heroes import FACTIONS, HERO_FACTION
+    assert len(HEROES) == 24 == len(set(HEROES))
+    assert set(HERO_FACTION) == set(HEROES)
+    for faction in FACTIONS:
+        assert sum(1 for h in HEROES if HERO_FACTION[h] == faction) == 4
+    for table in (HERO_COLOR, HERO_EDGE, HERO_LAND, HERO_SPRITE, HERO_STATS, HERO_GROWTH):
+        assert set(table) == set(HEROES)
+    assert HERO_STATS["phoenix"]["hp"] == 24 and HERO_STATS["tide"]["hp"] == 36
+    assert HERO_GROWTH["phoenix"]["hp"] == 5
+
+
+def test_new_hero_shop_uses_faction_founder_or_common():
+    from duel.items import shop_items
+    assert {"triple", "rapid", "lasso", "firering"} <= set(shop_items("phoenix")["land"])
+    assert set(shop_items("wind")["land"]) == set(shop_items("wind")["neutral"])

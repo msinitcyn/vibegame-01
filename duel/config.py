@@ -140,8 +140,32 @@ BULLET_SPLASH = 0                # радиус сплеша пули, пикс 
 XP_MOB = {"weak": 1, "medium": 2, "strong": 4}
 XP_LEVELS = (0, 3, 7, 12, 18, 25, 33, 42, 52, 63)    # опыт, с которого начинается уровень 1, 2, 3…
 GROWTH = {"hp": 3, "speed": 2, "damage": 0.25, "melee_damage": 0.5}     # прирост за уровень у всех героев
-HERO_GROWTH = {"fire": {}, "frost": {}, "nature": {}, "dark": {}, "light": {}, "earth": {}, "water": {}}
-HERO_STATS = {"fire": {}, "frost": {}, "nature": {}, "dark": {}, "light": {}, "earth": {}, "water": {}}
+HERO_GROWTH = {h: {} for h in (
+    "fire", "phoenix", "bomber", "sun", "light", "priest", "warden", "paladin",
+    "wind", "storm", "tornado", "mist", "frost", "water", "tide", "abyss",
+    "dark", "shadow", "necro", "witch", "earth", "nature", "crystal", "beastmaster",
+)}
+HERO_GROWTH["phoenix"] = {"hp": 5, "damage": 0.4}
+HERO_STATS = {h: {} for h in HERO_GROWTH}
+HERO_STATS.update({
+    "phoenix": {"hp": 24},
+    "bomber": {"splash": 40, "shot_cd": 0.45},
+    "sun": {"range": 2400},
+    "tide": {"hp": 36, "speed": 118},
+    "abyss": {"melee_range": 30},
+    "crystal": {"hp": 38, "speed": 112},
+    "beastmaster": {"ammo": 16},
+    "priest": {"hp": 34, "speed": 120},
+    "warden": {"hp": 40, "speed": 110, "range": 1600},
+    "paladin": {"hp": 40, "melee_damage": 6, "melee_range": 30, "range": 1200},
+    "shadow": {"hp": 24, "speed": 145, "melee_damage": 6},
+    "necro": {"ammo": 24},
+    "witch": {"range": 1800},
+    "wind": {"speed": 150, "hp": 26},
+    "storm": {"range": 2600, "shot_cd": 0.4},
+    "tornado": {"hp": 32},
+    "mist": {"hp": 28, "speed": 135},
+})
 BEAR_REACH = 45                  # на сколько дальше ближний удар, пикс
 BEAR_MELEE_DAMAGE = 6            # сила ближнего удара медведя
 # «Огненный круг» (Огонь)
@@ -266,22 +290,57 @@ MAGE_WATER_PALETTE = {
 
 # Герои: только вид (правила у всех одинаковые). Сторона поля — blue (слева) / red (справа).
 #   цвет интерфейса и пуль, спрайт мага, фон земли, у какой стороны картинки фона кромка к середине
-HEROES = ("fire", "frost", "nature", "dark", "light", "earth", "water")
-HELP_LANDS = ("neutral", "arena") + HEROES   # «Артефакты»: квадратики земель — нейтральная, мобов, земли героев
-HERO_COLOR = {"fire": (255, 90, 80), "frost": (215, 238, 255), "nature": (110, 225, 100),
-              "dark": (185, 120, 245), "light": (255, 214, 80), "earth": (72, 168, 96),
-              "water": (80, 200, 235)}
-HERO_SPRITE = {"fire": "mage_red", "frost": "mage_blue", "nature": "mage_green", "dark": "mage_black",
-               "light": "mage_yellow", "earth": "mage_earth", "water": "mage_water"}
-HERO_LAND = {"fire": ("bg_lava", "right"), "frost": ("bg_ice", "left"), "nature": ("bg_grass", "left"),
-             "dark": ("bg_ash", "left"), "light": ("bg_light", "left"), "earth": ("bg_earth", "left"),
-             "water": ("bg_water", "left")}
+HEROES = (
+    # по фракциям по кругу: Огонь, Свет, Воздух, Вода, Тьма, Земля; основатель — первым
+    "fire", "phoenix", "bomber", "sun",
+    "light", "priest", "warden", "paladin",
+    "wind", "storm", "tornado", "mist",
+    "frost", "water", "tide", "abyss",
+    "dark", "shadow", "necro", "witch",
+    "earth", "nature", "crystal", "beastmaster",
+)
+HELP_LANDS = ("neutral", "arena", "fire", "frost", "nature", "dark", "light", "earth", "water")  # пока старые 7: справка 24 — отдельным изменением
+HERO_COLOR = {
+    "fire": (255, 90, 80), "phoenix": (255, 145, 70), "bomber": (235, 100, 55), "sun": (255, 200, 70),
+    "light": (255, 214, 80), "priest": (255, 245, 190), "warden": (220, 230, 160), "paladin": (255, 225, 120),
+    "wind": (170, 230, 255), "storm": (150, 190, 255), "tornado": (200, 215, 235), "mist": (210, 230, 240),
+    "frost": (215, 238, 255), "water": (80, 200, 235), "tide": (70, 160, 220), "abyss": (50, 90, 160),
+    "dark": (185, 120, 245), "shadow": (110, 80, 150), "necro": (150, 90, 180), "witch": (205, 90, 200),
+    "earth": (72, 168, 96), "nature": (110, 225, 100), "crystal": (130, 200, 220), "beastmaster": (160, 120, 70),
+}
+HERO_SPRITE = {h: f"mage_{h}" for h in HEROES}
+HERO_SPRITE.update({"fire": "mage_red", "frost": "mage_blue", "nature": "mage_green", "dark": "mage_black",
+                    "light": "mage_yellow", "earth": "mage_earth", "water": "mage_water"})
+HERO_LAND = {
+    "fire": ("bg_lava", "right"), "phoenix": ("bg_lava", "right"), "bomber": ("bg_lava", "right"),
+    "sun": ("bg_lava", "right"),
+    "light": ("bg_light", "left"), "priest": ("bg_light", "left"), "warden": ("bg_light", "left"),
+    "paladin": ("bg_light", "left"),
+    "wind": ("bg_air", "left"), "storm": ("bg_air", "left"), "tornado": ("bg_air", "left"),
+    "mist": ("bg_air", "left"),
+    "frost": ("bg_ice", "left"), "water": ("bg_water", "left"), "tide": ("bg_water", "left"),
+    "abyss": ("bg_water", "left"),
+    "dark": ("bg_ash", "left"), "shadow": ("bg_ash", "left"), "necro": ("bg_ash", "left"),
+    "witch": ("bg_ash", "left"),
+    "earth": ("bg_earth", "left"), "nature": ("bg_grass", "left"), "crystal": ("bg_earth", "left"),
+    "beastmaster": ("bg_earth", "left"),
+}
 DEFAULT_HERO = {"blue": "frost", "red": "fire"}      # с кого начинается выбор у каждой стороны
 # кромка земли героя (светлая линия, тёмная полоса) — ею же красятся края полосы мобов
-HERO_EDGE = {"frost": ("#6ea0d7", "#34547c"), "fire": ("#96320f", "#78280e"),
-             "nature": ("#5aa046", "#284a22"), "dark": ("#783ca0", "#4e2268"),
-             "light": ("#d2a02a", "#7a5a14"), "earth": ("#8a6a3a", "#3e2c16"),
-             "water": ("#56c8e6", "#246e8a")}
+HERO_EDGE = {
+    "fire": ("#96320f", "#78280e"), "phoenix": ("#96320f", "#78280e"), "bomber": ("#96320f", "#78280e"),
+    "sun": ("#96320f", "#78280e"),
+    "light": ("#d2a02a", "#7a5a14"), "priest": ("#d2a02a", "#7a5a14"), "warden": ("#d2a02a", "#7a5a14"),
+    "paladin": ("#d2a02a", "#7a5a14"),
+    "wind": ("#7ab8d8", "#356078"), "storm": ("#7ab8d8", "#356078"), "tornado": ("#7ab8d8", "#356078"),
+    "mist": ("#7ab8d8", "#356078"),
+    "frost": ("#6ea0d7", "#34547c"), "water": ("#56c8e6", "#246e8a"), "tide": ("#56c8e6", "#246e8a"),
+    "abyss": ("#56c8e6", "#246e8a"),
+    "dark": ("#783ca0", "#4e2268"), "shadow": ("#783ca0", "#4e2268"), "necro": ("#783ca0", "#4e2268"),
+    "witch": ("#783ca0", "#4e2268"),
+    "earth": ("#8a6a3a", "#3e2c16"), "nature": ("#5aa046", "#284a22"), "crystal": ("#8a6a3a", "#3e2c16"),
+    "beastmaster": ("#8a6a3a", "#3e2c16"),
+}
 
 MUSIC_VOLUME = 0.2                # громкость музыки при уровне 5 (было 0,4 — жаловались, что громко)
 MUSIC_GAIN = {"menu-01": 0.5}     # громкость отдельных треков (имя файла без .mp3): трек меню громкий сам по себе

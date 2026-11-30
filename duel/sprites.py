@@ -39,6 +39,25 @@ def hex_rgb(h):
     return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
 
 
+def _hex(rgb):
+    return "#%02x%02x%02x" % tuple(max(0, min(255, int(v))) for v in rgb)
+
+
+def _hero_palette(color):
+    """Палитра мага из цвета героя: мантия, тень, блик, украшение."""
+    r, g, b = color
+    return {
+        "#b9d4f0": _hex(color),
+        "#6e96cd": _hex((r * 0.55, g * 0.55, b * 0.55)),
+        "#f0f8ff": _hex((r * 1.2 + 25, g * 1.2 + 25, b * 1.2 + 25)),
+        "#78e1ff": _hex((min(255, r + 60), min(255, g + 60), min(255, b + 20))),
+    }
+
+
+for _hero, _color in HERO_COLOR.items():                 # новые герои — та же модель, другой цвет
+    VARIANTS.setdefault(f"mage_{_hero}", ("mage", _hero_palette(_color)))
+
+
 def recolor(img, palette):
     """Заменяет цвета пикселей по словарю {"#исходный": "#новый"}, прозрачность сохраняется."""
     img = img.copy()

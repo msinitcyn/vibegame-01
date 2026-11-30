@@ -53,6 +53,7 @@ from .config import (
     GEAR_SPEED,
     GEAR_STACK,
     HEAL_AMOUNT,
+    HEROES,
     HERO_ONLY_ITEMS,
     RAPID_FACTOR,
     RETIRED_ITEMS,
@@ -64,6 +65,7 @@ from .config import (
     WEAPON_TIME,
 )
 from .i18n import t
+from .heroes import HERO_FACTION
 
 
 # Все артефакты полезные. kind: (на кого действует, цвет значка). Название — item_name(kind).
@@ -148,10 +150,18 @@ def need_level(kind):
 def shop_items(hero):
     """Артефакты магазина стороны: снаряжение мобов, общие и личные для героя."""
     available = tuple(kind for kind in ITEMS if kind not in RETIRED_ITEMS)
+    neutral = tuple(kind for kind in available if kind not in GEAR_ITEMS and kind not in HERO_ONLY_ITEMS)
+    land = tuple(kind for kind in available if HERO_ONLY_ITEMS.get(kind) == hero)
+    if not land:                          # у героя ещё нет своих — товары основателя фракции
+        faction = HERO_FACTION.get(hero)
+        founder = next((h for h in HEROES
+                        if HERO_FACTION.get(h) == faction and any(HERO_ONLY_ITEMS.get(k) == h for k in available)),
+                       None)
+        land = tuple(kind for kind in available if HERO_ONLY_ITEMS.get(kind) == founder) if founder else neutral
     return {
         "mob": tuple(kind for kind in GEAR_ITEMS if kind in available),
-        "neutral": tuple(kind for kind in available if kind not in GEAR_ITEMS and kind not in HERO_ONLY_ITEMS),
-        "land": tuple(kind for kind in available if HERO_ONLY_ITEMS.get(kind) == hero),
+        "neutral": neutral,
+        "land": land,
     }
 
 

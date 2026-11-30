@@ -62,6 +62,11 @@ def _load():
     for path in sorted((ASSETS / "lang").glob("*.json")):
         with open(path, encoding="utf-8") as f:
             out[path.stem] = json.load(f)
+    base = out.get("en", {})                  # новые тексты можно добавлять только в en
+    for lang, texts in out.items():
+        if lang != "en":
+            for key, text in base.items():
+                texts.setdefault(key, text)
     return out
 
 
