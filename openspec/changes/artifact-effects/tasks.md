@@ -2,20 +2,20 @@
 
 ## 1. Таблица эффектов (поведение не меняется)
 
-- [ ] 1.1 `duel/effects.py`: `Effect` (mods, flags, bad, weapon, stack, duration), `EFFECTS` для всех нынешних эффектов в порядке нынешних умножений; `mult(u, stat)`, `has_flag(u, flag)`
-- [ ] 1.2 `DURATION`, `BAD_EFFECTS`, `WEAPON_ITEMS` — производные от `EFFECTS` (старые имена остаются)
-- [ ] 1.3 `Unit.speed_mult`, `radius`, `can_fire`, `frozen`, пауза выстрела (rapid) — через `mult`/`has_flag`; `apply()` — по `stack`
-- [ ] 1.4 `heroes.stat_of` учитывает `mult` для `shot_cd`, `damage`, `melee_damage`, `range`; урон по магу умножается на `taken`, урон мага — на `dealt`
-- [ ] 1.5 pytest зелёный, `tools/fingerprint.py` совпадает с эталоном (эталон НЕ пересохранять)
-- [ ] 1.6 Тесты: два замедления перемножаются; эффект с `taken` увеличивает урон пули и удара; производные таблицы совпадают с прежними значениями
+- [x] 1.1 `duel/effects.py`: `Effect` (mods, flags, bad, weapon, stack, duration), `EFFECTS` для всех нынешних эффектов в порядке нынешних умножений; `mult(u, stat)`, `has_flag(u, flag)`
+- [x] 1.2 `DURATION`, `BAD_EFFECTS`, `WEAPON_ITEMS` — производные от `EFFECTS` (старые имена остаются)
+- [x] 1.3 `Unit.speed_mult`, `radius`, `can_fire`, `frozen`, пауза выстрела (rapid) — через `mult`/`has_flag`; `apply()` — по `stack`
+- [x] 1.4 `heroes.stat_of` учитывает `mult` для `shot_cd`, `damage`, `melee_damage`, `range`; урон по магу умножается на `taken`, урон мага — на `dealt`
+- [x] 1.5 pytest зелёный, `tools/fingerprint.py` совпадает с эталоном (эталон НЕ пересохранять)
+- [x] 1.6 Тесты: два замедления перемножаются; эффект с `taken` увеличивает урон пули и удара; производные таблицы совпадают с прежними значениями
 
 ## 2. Описания артефактов и шаги (поведение не меняется)
 
-- [ ] 2.1 `Art` и `ARTIFACTS` в `duel/items.py` для всех 28 артефактов + снаряжение; `ITEMS`, `HERO_ONLY_ITEMS`, `ITEM_LEVEL`, `CHARGE_ITEMS`, `ITEM_TARGETS`, `ITEM_RANGE` строятся из `ARTIFACTS`
-- [ ] 2.2 Шаги `give`, `custom` и исполнитель в `ItemsRules.apply_item` (кора и `deflects` — до шагов, событие `used` — после)
-- [ ] 2.3 Простые артефакты (shield, foe_*, speedsteal, quake, icewalk, firmground…) — шагами `give`; остальные — `custom("<имя>")` на старые методы; `ITEM_HANDLERS` убрать
-- [ ] 2.4 pytest зелёный, отпечаток совпадает с эталоном
-- [ ] 2.5 Тест: артефакт только из шага `give(foe, …)` работает без обработчика и отражается корой
+- [x] 2.1 `Art` и `ARTIFACTS` в `duel/items.py` для всех 28 артефактов + снаряжение; `ITEMS`, `HERO_ONLY_ITEMS`, `ITEM_LEVEL`, `CHARGE_ITEMS`, `ITEM_TARGETS`, `ITEM_RANGE` строятся из `ARTIFACTS`
+- [x] 2.2 Шаги `give`, `custom` и исполнитель в `ItemsRules.apply_item` (кора и `deflects` — до шагов, событие `used` — после)
+- [x] 2.3 Простые артефакты (shield, foe_*, speedsteal, quake, icewalk, firmground…) — шагами `give`; остальные — `custom("<имя>")` на старые методы; `ITEM_HANDLERS` убрать
+- [x] 2.4 pytest зелёный, отпечаток совпадает с эталоном
+- [x] 2.5 Тест: артефакт только из шага `give(foe, …)` работает без обработчика и отражается корой
 
 ## 3. Новые шаги и призыв
 

@@ -30,3 +30,15 @@ def test_effect_flags_and_derived_tables():
     assert set(config.WEAPON_ITEMS) == {"triple", "wavy", "rapid"}
     assert config.DURATION["freeze"] == 3.0 and config.DURATION["immune"] == 6
     assert {"freeze", "nofire", "slow"} <= set(config.BAD_EFFECTS)
+
+
+def test_give_step_artifact_and_immune_reflect():
+    m = new_match()
+    b, r = m.blue, m.red
+    m.apply_item(b, "foe_freeze")
+    assert "freeze" in r.effects
+    r.effects.pop("freeze")
+    r.apply("immune")
+    m.apply_item(b, "foe_freeze")
+    assert "freeze" not in r.effects
+    assert m.events[-1][0] == "immune"
