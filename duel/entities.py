@@ -173,6 +173,8 @@ class Unit:
     def stunned(self):
         """«Толчки» Земли: в начале каждого толчка (QUAKE_PULSES раз через QUAKE_EVERY с) — QUAKE_STUN с
         ни ходить, ни стрелять, ни бить, ни применять артефакты."""
+        if has_flag(self, "stun"):
+            return True
         left = self.effects.get("quake")
         if left is None:
             return False
@@ -227,6 +229,8 @@ class Unit:
                 del self.effects[name]
                 if name == "invisible":
                     self.reveal = REVEAL_TIME     # для анимации: невидимость кончилась — проявляется
+        if "regen" in self.effects:
+            self.hp = min(self.max_hp, self.hp + 6 * dt)
         if "shield" not in self.effects:
             self.shield_hits = 0
 
@@ -424,6 +428,19 @@ class Summon:
         self.flash = 0.12
         if self.hp <= 0:
             self.alive = False
+
+
+class Zone:
+    """Область-аура: живёт время, следует за хозяином или стоит на месте."""
+
+    def __init__(self, owner, x, y, radius, life, ally=None, enemy=None, dps=0, follow=False):
+        self.id = None
+        self.owner = owner
+        self.x, self.y = x, y
+        self.radius = radius
+        self.life = life
+        self.ally, self.enemy, self.dps, self.follow = ally, enemy, dps, follow
+        self.alive = True
 
 
 class PullZone:

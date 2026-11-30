@@ -4,6 +4,7 @@
 import math
 from ..commands import REACH_FAR
 from ..field import F
+from ..effects import mult
 from ..heroes import stat_of
 from ..config import (
     TARGET_RADIUS,
@@ -101,6 +102,9 @@ class CombatRules:
             if foe.dead_at is None and math.hypot(foe.x - p.x, foe.y - p.y) <= p.radius + foe.radius + reach:
                 if not foe.shield_absorb(damage):      # щит гасит удар целиком
                     self.hurt_player(foe, damage)
+                    reflect = mult(foe, "reflect")
+                    if reflect != 1.0:
+                        self.hurt_player(p, damage * (reflect - 1.0))
             for c in self.clones_of(foe):
                 if math.hypot(c.x - p.x, c.y - p.y) <= p.radius + c.radius + reach:
                     c.hurt(damage)

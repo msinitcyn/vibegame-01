@@ -52,6 +52,35 @@ class MobsRules:
             k *= SLOW_BULLET_FACTOR
         return k
 
+    def update_zones(self, dt):
+        """Ауры: эффект своим/врагам и урон/лечение в радиусе каждый такт."""
+        for z in self.zones:
+            if not z.alive:
+                continue
+            z.life -= dt
+            if z.follow:
+                z.x, z.y = z.owner.x, z.owner.y
+            for q in list(self.players) + list(self.clones):
+                if getattr(q, "dead_at", None) is not None:
+                    continue
+                if math.hypot(q.x - z.x, q.y - z.y) > z.radius + q.radius:
+                    continue
+                effect = z.ally if q.team == z.owner.team else z.enemy
+                if effect and effect not in q.effects:
+                    q.apply(effect)
+                if z.dps:
+                    if q.team == z.owner.team:
+                        q.hp = min(q.max_hp, q.hp + z.dps * dt)
+                    elif not q.shield_absorb(z.dps * dt):
+                        self.hurt_player(q, z.dps * dt)
+            if z.dps:
+                for mob in self.mobs:
+                    if mob.alive and math.hypot(mob.x - z.x, mob.y - z.y) <= z.radius + mob.radius:
+                        mob.hurt(z.owner, z.dps * dt)
+            if z.life <= 0:
+                z.alive = False
+        self.zones = [z for z in self.zones if z.alive]
+
     def update_pull_zones(self, dt):
         """Зоны притяжения/отталкивания: каждый такт тянут врагов к центру или от него."""
         for z in self.pull_zones:
@@ -97,6 +126,16 @@ class MobsRules:
                     s.cooldown = s.every
                     if not target.shield_absorb(s.damage):
                         self.hurt_player(target, s.damage)
+            elif s.behavior == "block":
+                for m in self.mobs:
+                    if m.alive and math.hypot(m.x - s.x, m.y - s.y) <= s.radius + m.radius + 4:
+                        s.hurt(m.damage)
+            elif s.behavior == "mine" and d <= s.range:
+                for q in foes:
+                    if math.hypot(q.x - s.x, q.y - s.y) <= s.range:
+                        if not q.shield_absorb(s.damage):
+                            self.hurt_player(q, s.damage)
+                s.alive = False
             elif s.behavior == "turret" and d <= s.range and s.cooldown <= 0:
                 s.cooldown = s.every
                 dx, dy = (target.x - s.x) / (d or 1), (target.y - s.y) / (d or 1)
@@ -111,6 +150,7 @@ class MobsRules:
         """Мобы: волнами в середину поля, идут на обидчика, бьют при касании."""
         self.update_summons(dt)
         self.update_pull_zones(dt)
+        self.update_zones(dt)
         self.match_time += dt
         if self.match_time >= self.next_wave:
             self.spawn_mob_wave()

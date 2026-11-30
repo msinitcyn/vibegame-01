@@ -1,19 +1,17 @@
 """Пилотные артефакты новых героев: данные, шаги, магазин и бот."""
-from duel.config import HEX_TAKEN, HERO_SHOP_SIZE, NAPALM_DAMAGE
+from duel.config import HEX_TAKEN, NAPALM_DAMAGE
 from duel.entities import Bullet, Mob
 from duel.field import F
-from duel.items import ARTIFACTS, shop_items
+from duel.items import shop_items
 from duel.snapshot import snapshot
 from tests.conftest import new_match
 
 
 def test_shop_new_hero_gets_own_and_founder():
     witch = shop_items("witch")["land"]
-    assert "hex" in witch and len(witch) == HERO_SHOP_SIZE
-    assert {"zombies", "mobswap", "clones", "wall"} & set(witch)
+    assert set(witch) == {"hex", "evil_eye", "mark", "cauldron"}
     storm = shop_items("storm")["land"]
-    assert "cloud" in storm and len(storm) == HERO_SHOP_SIZE
-    assert all(ARTIFACTS[k].hero in ("storm", None) for k in storm)
+    assert set(storm) == {"cloud", "homing", "chain", "static"}
 
 
 def test_hex_increases_taken_damage():

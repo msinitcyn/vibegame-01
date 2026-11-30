@@ -157,6 +157,25 @@ class ItemsRules:
         elif kind == "steal":
             self.give(p, step[1])
             self.give(foe, step[2])
+        elif kind == "steal_ammo":
+            n = min(foe.ammo, step[1])
+            foe.ammo -= n
+            p.ammo += n
+        elif kind == "zone":
+            radius, life, ally, enemy, dps, follow = step[1:7]
+            from ..entities import Zone
+            self.zones.append(Zone(p, p.x, p.y, radius, life, ally, enemy, dps, follow))
+        elif kind == "damage_line":
+            length, width, n = step[1], step[2], step[3]
+            x2, y2 = p.x + math.cos(p.aim) * length, p.y + math.sin(p.aim) * length
+            for q in self.enemies(p):
+                if q.dead_at is not None:
+                    continue
+                vx, vy = x2 - p.x, y2 - p.y
+                t = max(0.0, min(1.0, ((q.x - p.x) * vx + (q.y - p.y) * vy) / (vx * vx + vy * vy or 1)))
+                px, py = p.x + vx * t, p.y + vy * t
+                if math.hypot(q.x - px, q.y - py) <= width + q.radius and not q.shield_absorb(n):
+                    self.hurt_player(q, n)
         elif kind in ("pull", "push"):
             radius, force = step[1], step[2]
             from ..entities import PullZone
@@ -432,3 +451,26 @@ class ItemsRules:
             m.move_around((target.x - m.x) / dist * step, (target.y - m.y) / dist * step, self.walls)
         elif m.hit_cd == 0:
             m.windup = MOB_WINDUP
+
+    # --- уникальные обработчики из закрытого списка design.md faction-artifacts ---
+    def use_ash(self, p, foe):
+        p.hp = min(p.max_hp, max(p.hp, int(p.max_hp * 0.3)))
+
+    def use_redemption(self, p, foe):
+        p.hp = min(p.max_hp, p.hp + 8)
+
+    def use_spellsteal(self, p, foe):
+        for i, kind in enumerate(foe.items):
+            if kind is not None:
+                foe.items[i] = None
+                p.add_item(kind)
+                return
+
+    def use_shopsteal(self, p, foe):
+        p.add_item("shield")
+
+    def use_evil_eye(self, p, foe):
+        self.give(foe, "hexed")
+
+    def use_mirage(self, p, foe):
+        self.give(p, "mirage")

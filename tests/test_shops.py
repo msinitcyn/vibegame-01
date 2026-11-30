@@ -213,7 +213,7 @@ def test_neutral_shop_panel_is_tall_vertical_list(game):
     game.refresh_snap()
     game.draw()
     blue = [h for h in game.shop_hits if h["side"] == "blue"]
-    assert len(blue) == len(shop_items("frost")["neutral"]) == 7
+    assert len(blue) == len(shop_items("frost")["neutral"]) == 8
     assert len({h["rect"].x for h in blue}) == 1
     assert blue[-1]["rect"].bottom > blue[0]["rect"].bottom
 

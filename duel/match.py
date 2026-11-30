@@ -50,7 +50,7 @@ from .config import (
     TOP,
 )
 from .entities import Clone, Guardian, Player, Shop
-from .effects import mult
+from .effects import has_flag, mult
 
 from .heroes import level_for, stat, stat_of
 from .rules.combat import CombatRules
@@ -128,6 +128,7 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
         self.water = []               # «Водяной залп»: лужи Воды
         self.summons = []             # общие призывы (волк, туча…)
         self.pull_zones = []          # зоны притяжения/отталкивания
+        self.zones = []               # ауры и области земли
         self.acid = []                # «Кислотный дождь»: облака/анимации
         self.hits = []                # попадания пуль для анимации: [x, y, чья пуля, во что, сколько прошло]
         self.deflects = []            # «Дубовая кора» отбила: [артефакт, откуда x, y, в кого, сколько прошло] (картинка)
@@ -256,6 +257,8 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
         получает зомби («Восставшие мертвецы»). hit — попадание (пуля, удар, снаряд), а не горение:
         попадания растапливают заморозку. Погибший больше урона не получает."""
         if p.dead_at is not None:
+            return
+        if has_flag(p, "invuln"):
             return
         taken = mult(p, "taken")
         if taken != 1.0:

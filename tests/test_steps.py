@@ -81,3 +81,14 @@ def test_damage_push_and_dash_steps():
     r.x, r.y = b.x + 20, b.y
     m.apply_step(b, r, ("dash", 100))
     assert F().left <= b.x <= F().right and F().top <= b.y <= F().bottom
+
+
+def test_zone_aura_heals_and_burns():
+    m = new_match(); b, r = m.blue, m.red
+    b.hp = 10
+    m.apply_step(b, r, ("zone", 120, 2.0, None, "slow", 3, True))
+    m.update_zones(0.5)
+    assert b.hp > 10
+    r.x, r.y = b.x, b.y
+    m.update_zones(0.5)
+    assert "slow" in r.effects

@@ -61,6 +61,7 @@ from .config import (
     HEAL_AMOUNT,
     HEROES,
     HERO_SHOP_SIZE,
+    WALL_PACK_COUNT,
     RAPID_FACTOR,
     RETIRED_ITEMS,
     SELF_RING,
@@ -162,6 +163,77 @@ ARTIFACTS = {
                    steps=(("damage_area", "mobs", "arena", NAPALM_RADIUS, NAPALM_DAMAGE),), bot="farm"),
     "wolf": _art("self", (170, 130, 80), 3, "beastmaster", steps=(("summon", "wolf", "chase"),), bot="fight"),
     "cloud": _art("self", (150, 190, 220), 4, "storm", steps=(("summon", "cloud", "turret"),), bot="fight"),
+
+    # Огонь
+    "bloodrage": _art("self", (220, 70, 55), 4, "phoenix", steps=(_give("self", "bloodrage"),), bot="fight"),
+    "ash": _art("self", (190, 80, 45), 4, "phoenix", steps=(_custom("ash"),), bot="escape"),
+    "firewings": _art("self", (255, 120, 40), 3, "phoenix", steps=(("dash", 180), _give("self", "firewings")), bot="escape"),
+    "heat": _art("self", (240, 90, 40), 3, "phoenix", steps=(("damage_area", "all", "self", 180, 2),), bot="fight"),
+    "explosive": _art("self", (240, 120, 40), 2, "bomber", steps=(_give("self", "explosive"),), bot="fight"),
+    "mine": _art("self", (200, 170, 60), 2, "bomber", steps=(("summon", "mine", "mine"),), bot="fight"),
+    "rocket": _art("foe", (240, 90, 30), 3, "bomber", steps=(("damage_area", "all", "foe", 150, 8),), bot="fight"),
+    "burnstrip": _art("land", (250, 110, 30), 2, "sun", steps=(("damage_area", "all", "foe", 160, 3),), bot="farm"),
+    "lens": _art("self", (255, 210, 70), 3, "sun", steps=(("damage_line", 900, 26, 6),), bot="fight"),
+    "scorch": _art("self", (240, 180, 60), 2, "sun", steps=(_give("self", "scorch"),), bot="fight"),
+    "flash": _art("self", (255, 245, 180), 1, "sun", steps=(("clear_bullets",),), bot="escape"),
+    # Свет
+    "heal_mobs": _art("self", (120, 220, 120), 2, "priest", steps=(_give("self", "heal_mobs"),), bot="farm"),
+    "holy_ground": _art("self", (250, 230, 120), 3, "priest", steps=(("damage_area", "all", "self", 180, 2), _give("self", "holy")), bot="fight"),
+    "blessing": _art("self", (250, 240, 180), 2, "priest", steps=(_give("self", "shield"), _give("self", "blessing")), bot="support"),
+    "redemption": _art("self", (255, 220, 120), 4, "priest", steps=(_custom("redemption"),), bot="escape"),
+    "seal_shop": _art("foe", (230, 190, 80), 2, "warden", steps=(_give("foe", "sealed"),), bot="fight"),
+    "dome": _art("self", (180, 220, 255), 3, "warden", steps=(("summon", "wall_block", "block"),), bot="support"),
+    "guard_aura": _art("self", (200, 220, 190), 3, "warden", steps=(_give("self", "guard"),), bot="support"),
+    "oath": _art("self", (240, 220, 170), 2, "warden", steps=(_give("self", "oath"),), bot="fight"),
+    "wrath": _art("self", (240, 100, 70), 3, "paladin", steps=(_give("self", "wrath"),), bot="fight"),
+    "judgement": _art("foe", (230, 200, 90), 2, "paladin", steps=(_give("foe", "judgement"),), bot="fight"),
+    "blessed_blade": _art("self", (250, 235, 150), 3, "paladin", steps=(_give("self", "blessed"),), bot="fight"),
+    "trial": _art("foe", (240, 210, 100), 4, "paladin", steps=(("dash", 140), ("damage", "foe", 6)), bot="fight"),
+    # Воздух
+    "teleport": _art("self", (150, 220, 255), 2, "wind", steps=(("teleport", "foe"),), bot="escape"),
+    "shopsteal": _art("self", (180, 230, 240), 3, "wind", steps=(_custom("shopsteal"),), bot="farm"),
+    "overclock": _art("self", (150, 240, 220), 2, "wind", steps=(_give("self", "overclock"),), bot="escape"),
+    "gust": _art("self", (190, 240, 255), 2, "wind", steps=(("push", 180, 60), ("clear_bullets",)), bot="fight"),
+    "homing": _art("self", (180, 220, 255), 3, "storm", steps=(_give("self", "homing"),), bot="fight"),
+    "chain": _art("foe", (170, 210, 255), 3, "storm", steps=(("damage_area", "all", "foe", 180, 4),), bot="fight"),
+    "static": _art("self", (200, 230, 255), 2, "storm", steps=(_give("self", "static"),), bot="fight"),
+    "tornado": _art("self", (180, 220, 240), 3, "tornado", steps=(("summon", "tornado", "chase"),), bot="fight"),
+    "airpit": _art("foe", (170, 210, 230), 2, "tornado", steps=(_give("foe", "airpit"),), bot="fight"),
+    "bulletvortex": _art("self", (200, 230, 250), 3, "tornado", steps=(_give("self", "vortex"),), bot="fight"),
+    "updraft": _art("self", (220, 240, 255), 2, "tornado", steps=(_give("self", "updraft"),), bot="escape"),
+    "fog": _art("self", (210, 225, 235), 3, "mist", steps=(_give("self", "fog"),), bot="escape"),
+    "haze": _art("foe", (190, 210, 230), 2, "mist", steps=(_give("foe", "haze"),), bot="fight"),
+    "mirage": _art("self", (220, 220, 240), 3, "mist", steps=(_custom("mirage"),), bot="escape"),
+    "cloudwall": _art("self", (230, 235, 245), 3, "mist", steps=(("summon", "wall_block", "block"),), bot="support"),
+    # Вода
+    "regen": _art("self", (100, 220, 220), 3, "tide", steps=(_give("self", "regen"),), bot="escape"),
+    "wave": _art("foe", (80, 190, 240), 3, "tide", steps=(("damage_line", 800, 40, 4),), bot="fight"),
+    "ebb": _art("foe", (90, 180, 230), 2, "tide", steps=(("steal_ammo", 6),), bot="fight"),
+    "anchor": _art("foe", (60, 120, 180), 3, "abyss", steps=(_give("foe", "anchor"),), bot="fight"),
+    "tentacle": _art("self", (50, 100, 150), 3, "abyss", steps=(("summon", "tentacle", "block"),), bot="fight"),
+    "pressure": _art("foe", (40, 90, 140), 2, "abyss", steps=(_give("foe", "pressure"),), bot="fight"),
+    "dive": _art("self", (40, 100, 160), 4, "abyss", steps=(_give("self", "dive"),), bot="escape"),
+    # Тьма
+    "spellsteal": _art("foe", (150, 90, 200), 4, "shadow", steps=(_custom("spellsteal"),), bot="fight"),
+    "backstab": _art("self", (100, 70, 140), 3, "shadow", steps=(_give("self", "backstab"),), bot="fight"),
+    "damage_steal": _art("foe", (120, 80, 170), 3, "necro", steps=(_give("self", "damage_steal"),), bot="fight"),
+    "bone_cage": _art("foe", (190, 190, 170), 2, "necro", steps=(_give("foe", "bone_cage"),), bot="fight"),
+    "raise_mob": _art("self", (120, 160, 100), 3, "necro", steps=(("summon", "zombie", "chase"),), bot="farm"),
+    "harvest": _art("self", (100, 150, 90), 4, "necro", steps=(("heal", "self", 8),), bot="fight"),
+    "evil_eye": _art("foe", (160, 80, 180), 3, "witch", steps=(_custom("evil_eye"),), bot="fight"),
+    "mark": _art("foe", (200, 80, 160), 2, "witch", steps=(_give("foe", "mark"),), bot="fight"),
+    "cauldron": _art("foe", (120, 180, 80), 2, "witch", steps=(("damage_area", "all", "foe", 150, 3),), bot="fight"),
+    # Земля
+    "biome_wall": _art("self", (120, 160, 90), 3, "crystal", steps=(("summon", "wall_block", "block"),), bot="support"),
+    "thorns": _art("self", (150, 190, 100), 2, "crystal", steps=(_give("self", "thorns"),), bot="fight"),
+    "shards": _art("self", (180, 220, 240), 2, "crystal", steps=(_give("self", "shards"),), bot="fight"),
+    "druze": _art("self", (160, 200, 220), 4, "crystal", steps=(("summon", "druze", "block"),), bot="support"),
+    "hawk": _art("self", (180, 150, 90), 3, "beastmaster", steps=(("summon", "hawk", "turret"),), bot="fight"),
+    "pelts": _art("self", (160, 120, 70), 2, "beastmaster", steps=(_give("self", "pelts"),), bot="support"),
+    "alpha": _art("self", (190, 140, 60), 4, "beastmaster", steps=(_give("self", "alpha"),), bot="fight"),
+    # нейтральное
+    "walls": _art("self", (180, 180, 190), 2, charges=WALL_PACK_COUNT,
+                    steps=(("summon", "wall_block", "block"),), bot="support"),
     # снаряжение
     "boots": _art("gear", (205, 150, 95)),
     "armor": _art("gear", (185, 200, 220)),
@@ -189,6 +261,12 @@ HELP_SECTIONS = [
               "watertrio", "acidrain", "evasion", "foe_slow",
               "hex", "ratesteal", "shadowstep", "whirlpool", "napalm", "wolf", "cloud"]),
 ]
+
+# каждый новый артефакт должен быть на странице «герои» в справке
+_help_known = {kind for _, kinds in HELP_SECTIONS for kind in kinds}
+next(kinds for section, kinds in HELP_SECTIONS if section == "hero").extend(
+    kind for kind in ARTIFACTS if kind not in _help_known and kind not in GEAR_ITEMS
+    and kind not in RETIRED_ITEMS)
 
 
 def item_level(kind):
@@ -272,6 +350,13 @@ ATTACK_ITEMS = WEAPON_ITEMS + ("clones", "wall", "fastshots", "beam", "trees", "
 EFFECT_ICON = {"lassoed": "lasso", "raising": "zombies", "cloning": "clones", "grow2": "foe_grow", "freeze": "foe_freeze", "nofire": "foe_nofire",
                "invert": "foe_invert", "noitems": "foe_noitems", "quickstep": "speedsteal", "sapped": "speedsteal",
                "slow": "foe_slow", "evasion": "evasion", "watertrio": "watertrio", "hexed": "hex"}
+# у каждого нового эффекта есть свой артефакт с тем же именем — его значок и показываем
+for _effect in DURATION:
+    if _effect not in EFFECT_ICON and _effect in ITEMS:
+        EFFECT_ICON[_effect] = _effect
+EFFECT_ICON.update({"holy": "holy_ground", "sealed": "seal_shop", "guard": "guard_aura",
+                    "blessed": "blessed_blade", "vortex": "bulletvortex", "raise": "raise_mob",
+                    "biome": "biome_wall"})
 INSTANT_ITEMS = ()                                  # срабатывают при подборе, минуя инвентарь
 # дебаффы: снимаются только временем или очищением, ничем другим
 

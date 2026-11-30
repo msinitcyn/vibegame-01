@@ -384,7 +384,7 @@ class MenusMixin:
             return [k for sec, ks in HELP_SECTIONS if sec not in ("hero", "gear") for k in ks]
         if land == "arena":
             return list(dict(HELP_SECTIONS)["gear"])
-        return [k for k in dict(HELP_SECTIONS)["hero"] if HERO_ONLY_ITEMS[k] == land]
+        return [k for k in dict(HELP_SECTIONS)["hero"] if HERO_ONLY_ITEMS.get(k) == land]
 
     def open_land(self, land):
         """«Артефакты»: квадратик земли нажат — её артефакты."""
