@@ -88,3 +88,13 @@ def faction_distance(a, b):
     i, j = FACTIONS.index(a), FACTIONS.index(b)
     d = abs(i - j) % len(FACTIONS)
     return min(d, len(FACTIONS) - d)
+
+# Роль героя по таймингу: early / mid / carry / support. В каждой фракции есть early и carry.
+HERO_TIMING = {
+    "fire": "mid", "phoenix": "carry", "bomber": "early", "sun": "mid",
+    "light": "early", "priest": "support", "warden": "support", "paladin": "carry",
+    "wind": "early", "storm": "carry", "tornado": "mid", "mist": "support",
+    "frost": "support", "water": "mid", "tide": "early", "abyss": "carry",
+    "dark": "mid", "shadow": "early", "necro": "carry", "witch": "support",
+    "earth": "early", "nature": "support", "crystal": "mid", "beastmaster": "carry",
+}

@@ -215,3 +215,11 @@ def test_new_hero_shop_uses_faction_founder_or_common():
     assert {"triple", "rapid", "lasso", "firering"} <= set(shop_items("phoenix")["land"])
     wind = shop_items("wind")["land"]
     assert len(wind) == 4 and set(wind) <= set(shop_items("wind")["neutral"])
+
+
+def test_hero_timing_has_early_and_carry_in_every_faction():
+    from duel.heroes import FACTIONS, HERO_FACTION, HERO_TIMING
+    assert set(HERO_TIMING) == set(HERO_FACTION)
+    for faction in FACTIONS:
+        roles = {HERO_TIMING[h] for h in HERO_FACTION if HERO_FACTION[h] == faction}
+        assert "early" in roles and "carry" in roles, faction
