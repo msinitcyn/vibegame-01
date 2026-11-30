@@ -186,38 +186,40 @@ class MenuScreensMixin:
                 label = tr("pick.bot" if bot else "pick.keys",
                            left=keys.label(first(left)), right=keys.label(first(right)),
                            ok=" / ".join(keys.label(k) for k in ok[:1] + ok[-1:]) if ok else keys.label(None))
+        faction_heroes = self.faction_heroes(me.get("faction", "fire"))
+        # один непрерывный фон выбранной фракции на все три полосы
+        s.blit(self.land_picture(faction_heroes[0], area.size), area.topleft)
+        shade = pygame.Surface(area.size, pygame.SRCALPHA)
+        shade.fill((8, 8, 14, 70))
+        s.blit(shade, area)
         img = self.small.render(label, True, WHITE)
         s.blit(img, img.get_rect(center=(area.centerx, top + 16)))
-        self._draw_pick_factions(pid, area, top + 34, interactive, on_hero)
-        # вторая полоса: фон выбранной фракции, поверх — её четыре героя
-        faction_heroes = self.faction_heroes(me.get("faction", "fire"))
-        strip = pygame.Rect(area.x + 18, top + 108, area.w - 36, 86)
-        s.blit(self.land_picture(faction_heroes[0], (strip.w, strip.h)), strip)
-        shade = pygame.Surface(strip.size, pygame.SRCALPHA)
-        shade.fill((8, 8, 14, 100))
-        s.blit(shade, strip)
-        self._draw_pick_heroes(pid, area, top + 116, interactive, on_hero)
-        # третья полоса: большой герой и его скилы
+        self._draw_pick_factions(pid, area, top + 32, interactive, on_hero)
+        self._draw_pick_heroes(pid, area, top + 112, interactive, on_hero)
+        # третья полоса: большой герой и его скилы — прямо на том же фоне
         card = pygame.Rect(area.x + 18, top + 202, area.w - 36, area.bottom - (top + 202) - 4)
         self.draw_pick_card(pid, card, bot, interactive=interactive)
 
     def _draw_pick_factions(self, pid, area, y, interactive, on_hero):
         s = self.screen
         me = self.pick[pid]
-        n, size, gap = len(FACTIONS), 68, 8
+        n, size, h, gap = len(FACTIONS), 68, 32, 8
         x0 = area.centerx - (n * size + (n - 1) * gap) // 2
         for i, faction in enumerate(FACTIONS):
-            r = pygame.Rect(x0 + i * (size + gap), y, size, size)
+            r = pygame.Rect(x0 + i * (size + gap), y, size, h)
             cur = me.get("faction") == faction
-            heroes = self.faction_heroes(faction)
-            color = HERO_COLOR[heroes[0]]
+            color = HERO_COLOR[self.faction_heroes(faction)[0]]
             if interactive:
                 self.hit(r, lambda pid=pid, f=faction: self._pick_faction_click(pid, f, True),
                          lambda pid=pid, f=faction: self._pick_faction_click(pid, f, False))
-            pygame.draw.rect(s, tuple(max(0, c // 3) for c in color), r, border_radius=8)
-            pygame.draw.rect(s, color if cur else (60, 64, 80), r, 3 if cur else 1, border_radius=8)
-            img = self.small.render(tr("faction." + faction), True, WHITE if cur else (210, 215, 230))
+            if cur:
+                tab = pygame.Surface(r.size, pygame.SRCALPHA)
+                tab.fill((8, 10, 18, 175))
+                s.blit(tab, r)
+            img = self.small.render(tr("faction." + faction), True, WHITE if cur else (215, 220, 235))
             s.blit(img, img.get_rect(center=r.center))
+            if cur:
+                pygame.draw.line(s, color, (r.left + 6, r.bottom), (r.right - 6, r.bottom), 3)
 
     def _draw_pick_heroes(self, pid, area, y, interactive, on_hero):
         s = self.screen
@@ -232,11 +234,11 @@ class MenuScreensMixin:
             if interactive:
                 self.hit(r, lambda pid=pid, h=hero: self._pick_hero_click(pid, h, True),
                          lambda pid=pid, h=hero: self._pick_hero_click(pid, h, False))
-            s.blit(self.land_picture(hero, r.size), r)
-            shade = pygame.Surface(r.size, pygame.SRCALPHA)
-            shade.fill((10, 10, 16, 150 if not cur else 55))
-            s.blit(shade, r)
-            draw_unit(s, HERO_SPRITE[hero], r.center, size * 0.34, 1 if pid == "blue" else -1)
+            if cur:
+                halo = pygame.Surface(r.size, pygame.SRCALPHA)
+                halo.fill((8, 10, 18, 105))
+                s.blit(halo, r)
+            draw_unit(s, HERO_SPRITE[hero], r.center, size * 0.45, 1 if pid == "blue" else -1)
             pygame.draw.rect(s, HERO_COLOR[hero] if cur else (60, 64, 80), r, 3 if cur else 1, border_radius=8)
             if taken:
                 img = self.tiny_text.render(tr("pick.taken"), True, WHITE)
@@ -278,14 +280,10 @@ class MenuScreensMixin:
         me = self.pick[pid]
         hero = me["hero"]
         color = HERO_COLOR[hero]
-        s.blit(self.land_picture(hero, card.size), card)
-        shade = pygame.Surface(card.size, pygame.SRCALPHA)
-        shade.fill((8, 8, 14, 120))
-        s.blit(shade, card)
         spells = self.land_items(hero)
-        # заклинание под мышью — его сценка; иначе выбранное клавишами (вверх/вниз)
+        view = pygame.Rect(card.x, card.y, card.w, min((card.w) // 2, card.h - 150))
         icon_r, icon_gap = 26, 18
-        icons_y = card.bottom - 150
+        icons_y = view.bottom + 10
         ix0 = card.centerx - (len(spells) * 2 * icon_r + (len(spells) - 1) * icon_gap) // 2 + icon_r
         rects = []
         for j, kind in enumerate(spells):
@@ -294,7 +292,6 @@ class MenuScreensMixin:
         focus = next((k for k, r in rects if self.hovered(r)), None) or self.pick_spell.get(pid)
         if focus not in spells:
             focus = None
-        view = pygame.Rect(card.x + 12, card.y + 12, card.w - 24, (card.w - 24) // 2)   # окно 2:1, как в «Обучении»
         if focus and has_demo(focus):
             self.draw_demo(focus, view)
         elif focus:
@@ -338,7 +335,8 @@ class MenuScreensMixin:
         elif not getattr(self, "pick_in_movie", False):     # в ролике подсказки нет
             img = self.small.render(tr("pick.spells_hint"), True, GREY)
             s.blit(img, img.get_rect(center=(card.centerx, icons_y + icon_r + 26)))
-        pygame.draw.rect(s, color if me["ok"] else (70, 74, 92), card, 4 if me["ok"] else 1, border_radius=10)
+        if me["ok"]:
+            pygame.draw.rect(s, color, card, 3, border_radius=10)
 
     def draw_replays(self):
         """«Повторы»: записанные партии, новые сверху; Enter или щелчок — смотреть."""

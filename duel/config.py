@@ -318,12 +318,12 @@ HERO_LAND = {
     "paladin": ("bg_light", "left"),
     "wind": ("bg_air", "left"), "storm": ("bg_air", "left"), "tornado": ("bg_air", "left"),
     "mist": ("bg_air", "left"),
-    "frost": ("bg_ice", "left"), "water": ("bg_water", "left"), "tide": ("bg_water", "left"),
-    "abyss": ("bg_water", "left"),
+    "frost": ("bg_ice", "left"), "water": ("bg_ice", "left"), "tide": ("bg_ice", "left"),
+    "abyss": ("bg_ice", "left"),
     "dark": ("bg_ash", "left"), "shadow": ("bg_ash", "left"), "necro": ("bg_ash", "left"),
     "witch": ("bg_ash", "left"),
-    "earth": ("bg_earth", "left"), "nature": ("bg_grass", "left"), "crystal": ("bg_earth", "left"),
-    "beastmaster": ("bg_earth", "left"),
+    "earth": ("bg_grass", "left"), "nature": ("bg_grass", "left"), "crystal": ("bg_grass", "left"),
+    "beastmaster": ("bg_grass", "left"),
 }
 DEFAULT_HERO = {"blue": "frost", "red": "fire"}      # с кого начинается выбор у каждой стороны
 # кромка земли героя (светлая линия, тёмная полоса) — ею же красятся края полосы мобов
@@ -334,12 +334,12 @@ HERO_EDGE = {
     "paladin": ("#d2a02a", "#7a5a14"),
     "wind": ("#7ab8d8", "#356078"), "storm": ("#7ab8d8", "#356078"), "tornado": ("#7ab8d8", "#356078"),
     "mist": ("#7ab8d8", "#356078"),
-    "frost": ("#6ea0d7", "#34547c"), "water": ("#56c8e6", "#246e8a"), "tide": ("#56c8e6", "#246e8a"),
-    "abyss": ("#56c8e6", "#246e8a"),
+    "frost": ("#6ea0d7", "#34547c"), "water": ("#6ea0d7", "#34547c"), "tide": ("#6ea0d7", "#34547c"),
+    "abyss": ("#6ea0d7", "#34547c"),
     "dark": ("#783ca0", "#4e2268"), "shadow": ("#783ca0", "#4e2268"), "necro": ("#783ca0", "#4e2268"),
     "witch": ("#783ca0", "#4e2268"),
-    "earth": ("#8a6a3a", "#3e2c16"), "nature": ("#5aa046", "#284a22"), "crystal": ("#8a6a3a", "#3e2c16"),
-    "beastmaster": ("#8a6a3a", "#3e2c16"),
+    "earth": ("#5aa046", "#284a22"), "nature": ("#5aa046", "#284a22"), "crystal": ("#5aa046", "#284a22"),
+    "beastmaster": ("#5aa046", "#284a22"),
 }
 
 MUSIC_VOLUME = 0.2                # громкость музыки при уровне 5 (было 0,4 — жаловались, что громко)
