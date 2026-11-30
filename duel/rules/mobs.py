@@ -34,6 +34,9 @@ class MobsRules:
         """Погибшие мобы: обычный оставляет деньги, зомби — нет; мёртвые и пули — с поля."""
         for m in self.mobs:
             if not m.alive:
+                for p in self.players:
+                    if "harvest" in p.effects and math.hypot(m.x - p.x, m.y - p.y) <= 260:
+                        p.hp = min(p.max_hp, p.hp + 4)
                 if m.zombie_of is None:
                     self.drop_money(m)
                     killer = getattr(m, "last_attacker", None)
@@ -65,11 +68,12 @@ class MobsRules:
                     continue
                 if math.hypot(q.x - z.x, q.y - z.y) > z.radius + q.radius:
                     continue
-                effect = z.ally if q.team == z.owner.team else z.enemy
+                team = getattr(q, "team", None) or getattr(getattr(q, "owner", None), "team", None)
+                effect = z.ally if team == z.owner.team else z.enemy
                 if effect and effect not in q.effects:
                     q.apply(effect)
                 if z.dps:
-                    if q.team == z.owner.team:
+                    if team == z.owner.team:
                         q.hp = min(q.max_hp, q.hp + z.dps * dt)
                     elif not q.shield_absorb(z.dps * dt):
                         self.hurt_player(q, z.dps * dt)
@@ -126,6 +130,16 @@ class MobsRules:
                     s.cooldown = s.every
                     if not target.shield_absorb(s.damage):
                         self.hurt_player(target, s.damage)
+            elif s.behavior == "tornado":
+                if d > 1:
+                    step = min(120 * dt, d)
+                    s.x += (target.x - s.x) / d * step
+                    s.y += (target.y - s.y) / d * step
+                for q in foes:
+                    if math.hypot(q.x - s.x, q.y - s.y) <= s.radius + q.radius + 20:
+                        q.x += (target.x - q.x) * 0.04
+                        q.y += (target.y - q.y) * 0.04
+                        self.constrain(q)
             elif s.behavior == "block":
                 for m in self.mobs:
                     if m.alive and math.hypot(m.x - s.x, m.y - s.y) <= s.radius + m.radius + 4:
@@ -158,6 +172,10 @@ class MobsRules:
         for m in self.mobs:
             if not m.alive:
                 continue                      # добит ударом между тактами — уберётся ниже
+            if m.target is None:
+                for p in self.players:
+                    if "alpha" in p.effects and math.hypot(m.x - p.x, m.y - p.y) < 260:
+                        m.target = self.other(p)
             x0, y0 = m.x, m.y
             if m.zombie_of is not None:       # зомби Тьмы — своя логика
                 self.update_zombie(m, dt)
@@ -165,7 +183,7 @@ class MobsRules:
                     self.leash(m)
                 p = None
             else:
-                if m.target is not None and (self.hidden(m.target) or not getattr(m.target, "alive", True)
+                if m.target is not None and (self.mob_hidden(m.target) or not getattr(m.target, "alive", True)
                                              or getattr(m.target, "dead_at", None) is not None):
                     m.target = None           # невидимку не видно, двойник исчез — моб теряет цель
                 p = m.update(dt, self.chaser_speed(m.target) if m.target else 1.0, self.walls)
@@ -187,7 +205,7 @@ class MobsRules:
         for st in self.sentries:              # лесные стражи стреляют по сопернику хозяина (невидимку не видят)
             foe = self.other(st.owner)
             shot = st.update(dt, foe)
-            if shot and not self.hidden(foe):
+            if shot and not self.mob_hidden(foe):
                 self.mob_shots.append(shot)
         self.sentries = [st for st in self.sentries if st.alive]
         self.update_mob_shots(dt)

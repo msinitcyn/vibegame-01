@@ -56,6 +56,8 @@ def _snapshot(match):
             "picking": bool(getattr(p, "picking", False)),
             "pick_left": max(0.0, round(getattr(p, "pick_until", 0) - m.match_time, 3))
             if getattr(p, "picking", False) else 0.0,
+            "mirage": [round(getattr(p, "mirage_x", p.x), 1), round(getattr(p, "mirage_y", p.y), 1)]
+            if "mirage" in p.effects else None,
             "xp_next": XP_LEVELS[level_for(p.xp)] if level_for(p.xp) < len(XP_LEVELS) else None,
             "hp": p.hp, "max_hp": BEAR_HP if "bear" in p.effects else p.max_hp,
             "ammo": p.ammo, "effects": _effects(p), "shield_hits": p.shield_hits,

@@ -151,7 +151,7 @@ class SmartBot:
         """Что видно сейчас — в память; бот решает по тому, что было «реакцию» назад."""
         m, me = self.match, self.me()
         foe = self.foe()
-        visible = "invisible" not in foe.effects and foe.dead_at is None and not foe.offstage
+        visible = not ({"invisible", "fog"} & set(foe.effects)) and foe.dead_at is None and not foe.offstage
         bullets = [(b.x, b.y, b.vx, b.vy) for b in m.bullets if b.alive and b.owner.team != me.team]
         shots = [(s.x, s.y, s.dx * MOB_SHOT_SPEED, s.dy * MOB_SHOT_SPEED) for s in m.mob_shots
                  if s.alive and (s.owner is None or s.owner.team != me.team)]

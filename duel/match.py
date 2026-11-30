@@ -44,6 +44,8 @@ from .config import (
     HEROES,
     RESPAWN_PICK_TIME,
     SHOP_RADIUS,
+    ASH_HP_SHARE,
+    JUDGEMENT_DPS,
     SHOP_SPRITE_SIZE,
     SHOP_X,
     MOB_DELAY,
@@ -296,6 +298,8 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
             if z.hp <= 0:
                 z.alive = False
             return
+        if "redemption" in p.effects:
+            p.redemption_damage = getattr(p, "redemption_damage", 0) + n
         p.hp -= n
         p.hit_flash = 0.12
         self.stats[p.id]["damage_taken"] += n
@@ -307,6 +311,7 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
         self.age_terrain(dt)
         for p in self.players:
             self.update_player(p, dt, moves.get(p.id, (0, 0)))
+        self.update_specials(dt)
         self.update_mobs(dt)
         self.pick_artifacts(dt)
         self.pick_money(dt)
@@ -323,6 +328,12 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
         for p in self.players:                # погиб — звук и вылетающий дух; партия идёт, пока дух улетает
             if p.hp <= 0 and p.dead_at is None:
                 p.dead_at = self.match_time
+                if getattr(p, "ash_until", 0) > self.match_time:
+                    p.ash_until = 0.0
+                    p.hp = max(1, int(p.max_hp * ASH_HP_SHARE))
+                    p.dead_at = None
+                    self.emit("ash", p.id)
+                    continue
                 p.lives -= 1
                 self.emit("dead", p.id)
                 if p.lives > 0 and not self.winner:     # жизни остались: выбор героя следующей фракции
@@ -481,5 +492,26 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
     @staticmethod
     def hidden(p):
         """Маг невидим: мобы, зомби и лесные стражи его не замечают."""
-        return "invisible" in getattr(p, "effects", {})
+        return bool({"invisible", "fog"} & set(getattr(p, "effects", {})))
+
+    @staticmethod
+    def mob_hidden(p):
+        """Маг недосягаем для мобов: невидимость, туман или восходящий поток."""
+        return bool({"invisible", "fog", "updraft"} & set(getattr(p, "effects", {})))
+
+    def update_specials(self, dt):
+        """Эффекты, которым нужен такт: правосудие, лечение мобов, жатва."""
+        for p in self.players:
+            if p.dead_at is not None:
+                continue
+            old = getattr(p, "_judge_pos", None)
+            if "judgement" in p.effects:
+                if old is not None and math.hypot(p.x - old[0], p.y - old[1]) > 0.5:
+                    if not p.shield_absorb(JUDGEMENT_DPS * dt):
+                        self.hurt_player(p, JUDGEMENT_DPS * dt)
+            p._judge_pos = (p.x, p.y)
+            if "heal_mobs" in p.effects:
+                for m in self.mobs:
+                    if m.alive and m.target is self.other(p) and math.hypot(m.x - p.x, m.y - p.y) < 260:
+                        m.hp = min(m.max_hp, m.hp + 5 * dt)
 

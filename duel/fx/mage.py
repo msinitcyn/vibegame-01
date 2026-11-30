@@ -217,8 +217,9 @@ def draw_shield(surf, pos, r, gap, left, since, hits, flash, time):
     if grow < 1:                                              # надувается — вспышка
         pygame.draw.circle(layer, (255, 255, 255, int(255 * (1 - grow))), (int(c), int(c)), int(R), 4)
     surf.blit(layer, (int(pos[0] - c), int(pos[1] - c)))
-    for k in range(max(0, hits)):                             # заряды — точки по ободу, кружат
-        a = -math.pi / 2 + time * 1.2 + k * 2 * math.pi / max(1, hits)
+    n = max(0, int(round(hits)))
+    for k in range(n):                                        # заряды — точки по ободу, кружат
+        a = -math.pi / 2 + time * 1.2 + k * 2 * math.pi / max(1, n)
         px, py = pos[0] + math.cos(a) * R, pos[1] + math.sin(a) * R
         pygame.draw.circle(surf, INK, (int(px), int(py)), 3)
         pygame.draw.circle(surf, rim, (int(px), int(py)), 2)

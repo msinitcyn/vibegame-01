@@ -53,6 +53,7 @@ from .config import (
     MOB_WINDUP,
     MOB_HP,
     SUMMON_R,
+    PRESSURE_HP,
     SUMMON_HP,
     SUMMON_TIME,
     SUMMONS,
@@ -109,6 +110,9 @@ def make_bullets(owner, x, y, angle, radius, offsets, wavy=False):
         b = Bullet(x + cos * edge, y + sin * edge, BULLET_SPEED * cos, BULLET_SPEED * sin, owner)
         b.wave_nx, b.wave_ny = -sin, cos
         b.range, b.damage, b.splash = stat_of(owner, "range"), stat_of(owner, "damage"), stat_of(owner, "splash")
+        if has_flag(owner, "explosive"):
+            from .config import EXPLOSIVE_SPLASH
+            b.splash = max(b.splash, EXPLOSIVE_SPLASH)
         if wavy:
             rng = owner.rng
             b.wave_amp = rng.uniform(*WAVE_AMP)
@@ -203,6 +207,10 @@ class Unit:
             self.effects[effect] = DURATION[effect]
         else:
             self.effects[effect] = self.effects.get(effect, 0) + DURATION[effect]
+        if effect == "pressure":
+            self._pressure_base = getattr(self, "_pressure_base", self.max_hp)
+            self.max_hp = max(1, self._pressure_base - PRESSURE_HP)
+            self.hp = min(self.hp, self.max_hp)
         if effect == "shield":
             self.shield_hits += SHIELD_HP          # запас урона щита (имя поля — с тех пор, как считались пули)
         if effect == "freeze":                # новая заморозка — счёт попаданий заново
@@ -229,6 +237,12 @@ class Unit:
                 del self.effects[name]
                 if name == "invisible":
                     self.reveal = REVEAL_TIME     # для анимации: невидимость кончилась — проявляется
+                if name == "pressure":
+                    self.max_hp = getattr(self, "_pressure_base", self.max_hp)
+                    self._pressure_base = None
+                if name == "redemption":
+                    self.hp = min(self.max_hp, self.hp + getattr(self, "redemption_damage", 0))
+                    self.redemption_damage = 0
         if "regen" in self.effects:
             self.hp = min(self.max_hp, self.hp + 6 * dt)
         if "shield" not in self.effects:

@@ -76,6 +76,10 @@ def stat_of(u, name):
         m = effects.mult(u, name)
         if m != 1.0:
             v *= m
+    if name in ("damage", "melee_damage"):
+        m = effects.mult(u, "dealt")
+        if m != 1.0:
+            v *= m
     return v
 
 

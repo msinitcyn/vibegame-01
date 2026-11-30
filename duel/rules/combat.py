@@ -4,7 +4,7 @@
 import math
 from ..commands import REACH_FAR
 from ..field import F
-from ..effects import mult
+from ..effects import has_flag, mult
 from ..heroes import stat_of
 from ..config import (
     TARGET_RADIUS,
@@ -14,6 +14,7 @@ from ..config import (
     BEAR_MELEE_DAMAGE,
     BEAR_REACH,
     BEAM_DAMAGE,
+    STATIC_DAMAGE,
     FIRE_RING_R,
     FIRE_RING_RANGE,
     LASSO_R,
@@ -24,6 +25,9 @@ from ..config import (
     HIT_SHOW,
     BULLET_R,
     BULLET_SPEED,
+    BLESSED_R,
+    BLESSED_HEAL,
+    BACKSTAB_FACTOR,
     SHOT_FLASH,
     WATER_RANGE,
     WATER_CAST_CD,
@@ -36,6 +40,8 @@ from ..config import (
     MOB_SHOT_R,
     STOP_BULLET_FACTOR,
     TOP,
+    VORTEX_R,
+    HOMING_TURN,
 )
 from ..items import ALLY, FOE, ITEM_RANGE, ITEM_TARGETS, LAND, MOB
 from ..entities import Bullet, WaterPuddle
@@ -58,6 +64,9 @@ class CombatRules:
             return
         shots = p.shoot()
         if shots:
+            for q in self.enemies(p):
+                if "static" in q.effects and not p.shield_absorb(STATIC_DAMAGE):
+                    self.hurt_player(p, STATIC_DAMAGE)
             self.stats[p.id]["shots"] += 1
             p.expose(EXPOSE_SHOT)             # невидимку выдаёт выстрел — ненадолго
             self.emit("shot", p.id)
@@ -93,15 +102,22 @@ class CombatRules:
         reach = stat_of(p, "melee_range") + (BEAR_REACH if bear else 0) + GEAR_REACH * p.gear.count("sword")
         swords = max(0, p.gear.count("sword") - GEAR_SWORD_FROM + 1)     # меч с 3-го стака: +1 урона за стак
         damage = BEAR_MELEE_DAMAGE if bear else stat_of(p, "melee_damage") + swords
+        if "backstab" in p.effects:
+            damage *= BACKSTAB_FACTOR
+            del p.effects["backstab"]
+        blessed = "blessed" in p.effects
+        blessed_hits = 0
         for m in self.mobs:
             if m.zombie_of is p:
                 continue                      # своих зомби не бьём
             if m.alive and math.hypot(m.x - p.x, m.y - p.y) <= p.radius + m.radius + reach:
                 m.hurt(p, damage)             # злится на ударившего; смерть — общим порядком
+                blessed_hits += 1
         for foe in self.enemies(p):           # враги (в 1×1 — один) и их двойники; своих не бьём
             if foe.dead_at is None and math.hypot(foe.x - p.x, foe.y - p.y) <= p.radius + foe.radius + reach:
                 if not foe.shield_absorb(damage):      # щит гасит удар целиком
                     self.hurt_player(foe, damage)
+                    blessed_hits += 1
                     reflect = mult(foe, "reflect")
                     if reflect != 1.0:
                         self.hurt_player(p, damage * (reflect - 1.0))
@@ -115,6 +131,21 @@ class CombatRules:
                 if sm.alive and sm.owner.team == foe.team and \
                         math.hypot(sm.x - p.x, sm.y - p.y) <= p.radius + sm.radius + reach:
                     sm.hurt(damage)
+        if blessed:
+            for u in list(self.players) + list(self.clones) + list(self.mobs):
+                if u is p or getattr(u, "dead_at", None) is not None or not getattr(u, "alive", True):
+                    continue
+                if math.hypot(u.x - p.x, u.y - p.y) <= BLESSED_R + u.radius:
+                    if getattr(u, "team", None) != p.team:
+                        if hasattr(u, "shield_absorb"):
+                            if not u.shield_absorb(damage):
+                                self.hurt_unit(u, damage)
+                        else:
+                            u.hurt(p, damage)
+                    else:
+                        blessed_hits += 1
+            if blessed_hits:
+                p.hp = min(p.max_hp, p.hp + blessed_hits * BLESSED_HEAL)
 
     def update_bullets(self, dt):
         """Пули летят и попадают: деревья и огненная стена, зеркало, мобы, лесные стражи, колонны арены,
@@ -126,9 +157,28 @@ class CombatRules:
             if not b.alive:
                 continue                      # сбита (лучом) — уже не летит
             prev_x = b.x
+            if "vortex" in b.owner.effects:
+                a = (b.t * 3.0) % (2 * math.pi)
+                b.x = b.owner.x + math.cos(a) * VORTEX_R
+                b.y = b.owner.y + math.sin(a) * VORTEX_R
+                b.px, b.py = prev_x, b.y
+                b.t += dt
+                continue
+            if has_flag(b.owner, "homing"):
+                targets = [q for q in self.enemies(b.owner) if q.dead_at is None]
+                if targets:
+                    q = min(targets, key=lambda u: math.hypot(u.x - b.x, u.y - b.y))
+                    want = math.atan2(q.y - b.y, q.x - b.x)
+                    cur = math.atan2(b.vy, b.vx)
+                    diff = (want - cur + math.pi) % (2 * math.pi) - math.pi
+                    ang = cur + max(-HOMING_TURN * dt, min(HOMING_TURN * dt, diff))
+                    speed = math.hypot(b.vx, b.vy)
+                    b.vx, b.vy = math.cos(ang) * speed, math.sin(ang) * speed
             # если у цели «пули соперника медленнее» — эта пуля тормозит
             b.update(dt * self.bullet_speed(b.owner))
             if self.blocked(b.x, b.y, BULLET_R) or self.ring_stops(b.px, b.py, b.x, b.y):
+                if "shards" in b.owner.effects and not getattr(b, "split", False):
+                    self.split_bullet(b)
                 b.alive = False                   # деревья и огненная стена (изнутри) гасят пулю
                 self.land_water(b)
                 continue
@@ -177,6 +227,18 @@ class CombatRules:
             if b.alive and g.alive and math.hypot(b.x - g.x, b.y - g.y) < g.radius + BULLET_R:
                 g.reflect(b)
 
+    def split_bullet(self, b):
+        """«Осколки»: пуля о препятствие делится на три."""
+        from ..config import SHARDS_COUNT
+        b.split = True
+        base = math.atan2(b.vy, b.vx)
+        for i in range(SHARDS_COUNT):
+            ang = base + (i - (SHARDS_COUNT - 1) / 2) * 0.35
+            nb = Bullet(b.x, b.y, math.cos(ang) * BULLET_SPEED, math.sin(ang) * BULLET_SPEED, b.owner)
+            nb.damage, nb.range, nb.splash = b.damage, b.range * 0.5, b.splash
+            nb.split = True
+            self.bullets.append(nb)
+
     def splash(self, b, hit):
         """Сплеш (характеристика героя): попадание ранит ещё и врагов пули в радиусе b.splash от места
         попадания — мобов (кроме своих зомби), магов (щит гасит) и их двойников; hit уже ранен."""
@@ -224,6 +286,9 @@ class CombatRules:
                 self.hit_at(b, "miss", target)
             else:
                 self.hurt_player(target, b.damage)
+                reflect = mult(target, "reflect")
+                if reflect != 1.0 and not b.owner.shield_absorb(b.damage * (reflect - 1.0)):
+                    self.hurt_player(b.owner, b.damage * (reflect - 1.0))
                 self.hit_at(b, "mage", target)
                 self.splash(b, target)
             return True
@@ -382,6 +447,8 @@ class CombatRules:
         """Множитель скорости пуль owner: «быстрые пули» у него; «пули соперника замирают» у цели — стоят."""
         if any("slowfoe" in q.effects for q in self.enemies(owner)):
             return STOP_BULLET_FACTOR
+        if any("haze" in q.effects for q in self.enemies(owner)):
+            return 0.5
         return FAST_BULLET_FACTOR if "fastshots" in owner.effects else 1.0
 
     def update_beams(self, dt):

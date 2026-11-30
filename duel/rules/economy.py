@@ -113,7 +113,7 @@ class EconomyRules:
         if isinstance(p, str):
             p = self.player(p)
         shop = self.shop_for(p)
-        if p.dead_at is not None or shop is None or kind not in self.shop_stock(shop):
+        if p.dead_at is not None or "sealed" in p.effects or shop is None or kind not in self.shop_stock(shop):
             return False
         if kind in GEAR_ITEMS and p.gear.count(kind) >= GEAR_STACK:
             return False                      # снаряжение уже на максимуме — деньги не тратим

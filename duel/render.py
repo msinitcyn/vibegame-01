@@ -213,12 +213,14 @@ def triple_open(u):
 
 def hidden_now(u):
     """Невидим сейчас: невидимость есть и он не выдал себя выстрелом, ударом или кастом."""
-    return "invisible" in u.get("effects", {}) and not u.get("exposed", 0) > 0
+    return bool({"invisible", "fog"} & set(u.get("effects", {}))) and not u.get("exposed", 0) > 0
 
 
 def draw_player(surf, p, heroes, viewer=None, time=0.0, font=None):
     """Маг. Невидимый: за одним компьютером (viewer None) и себе по сети — полупрозрачный,
     сопернику и зрителям по сети — не виден совсем."""
+    if p.get("mirage") and viewer not in (None, p["id"]):
+        p = {**p, "x": p["mirage"][0], "y": p["mirage"][1]}
     if hidden_now(p):
         sees = viewer is None or viewer == p["id"]
         draw_invisible(surf, p, heroes, time, sees)

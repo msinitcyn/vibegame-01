@@ -294,6 +294,9 @@ SUMMONS = {
     "tentacle": {"hp": 8, "time": 6.0, "speed": 0, "damage": 2, "range": 50, "every": 1.0, "behavior": "block"},
     "druze": {"hp": 10, "time": 10.0, "speed": 0, "damage": 0, "range": 0, "every": 1.0, "behavior": "block"},
     "zombie": {"hp": 5, "time": 8.0, "speed": 100, "damage": 2, "range": 40, "every": 1.0, "behavior": "chase"},
+    "dome": {"hp": 20, "time": 8.0, "speed": 0, "damage": 0, "range": 0, "every": 1.0, "behavior": "block"},
+    "cloudwall": {"hp": 12, "time": 8.0, "speed": 0, "damage": 0, "range": 0, "every": 1.0, "behavior": "block"},
+    "biome": {"hp": 30, "time": 12.0, "speed": 0, "damage": 0, "range": 0, "every": 1.0, "behavior": "block"},
 }
 HERO_SHOP_SIZE = 4
 PULL_RADIUS = 260
@@ -712,8 +715,63 @@ CLONE_EFFECTS = ("shield", "triple", "wavy", "rapid", "grow2", "shrink", "speed"
 PUBLIC_SERVER = ("Spellgunners", "wss://spellgunners.duckdns.org/")    # сервер в интернете (docs/deploy-aws.md)
 WEB_SERVER = PUBLIC_SERVER[1]
 
+RATESTEAL_TIME = 6
 # производные таблицы эффектов (duel/effects.py) — старые имена оставлены для потребителей
 from .effects import bad_effects as _bad_effects, durations as _durations, weapon_effects as _weapon_effects  # noqa: E402
 DURATION = _durations()
 BAD_EFFECTS = _bad_effects()
 WEAPON_ITEMS = _weapon_effects()
+
+# числа шагов артефактов фракций (steps хранят имена, а не значения)
+HEAT_R = 180
+HEAT_DAMAGE = 2
+FIREWINGS_DIST = 180
+ROCKET_R = 150
+ROCKET_DAMAGE = 8
+BURNSTRIP_R = 160
+BURNSTRIP_DAMAGE = 3
+LENS_LENGTH = 900
+LENS_WIDTH = 26
+LENS_DAMAGE = 6
+HOLY_R = 180
+HOLY_DAMAGE = 2
+TRIAL_DIST = 140
+TRIAL_DAMAGE = 6
+GUST_R = 180
+GUST_FORCE = 60
+CHAIN_R = 180
+CHAIN_DAMAGE = 4
+CAULDRON_R = 150
+CAULDRON_DAMAGE = 3
+WAVE_LENGTH = 800
+WAVE_WIDTH = 40
+WAVE_DAMAGE = 4
+EBB_AMMO = 6
+EXPLOSIVE_SPLASH = 40
+JUDGEMENT_DPS = 3
+PRESSURE_HP = 6
+SEAL_TIME = 5
+ASH_TIME = 10
+ASH_HP_SHARE = 0.3
+REDEMPTION_TIME = 4
+STATIC_DAMAGE = 3
+UPDRAFT_TIME = 3
+VORTEX_R = 90
+HOMING_TURN = 4.0
+BLESSED_R = 100
+BLESSED_HEAL = 2
+THORNS_DAMAGE = 3
+BACKSTAB_FACTOR = 3
+RATESTEAL_CD = 1.6
+RATESTEAL_TIME = 6
+HARVEST_R = 260
+HARVEST_HEAL = 4
+SHARDS_COUNT = 3
+HOLY_TIME = 5
+HOLY_DPS = 2
+CAULDRON_TIME = 5
+CAULDRON_DPS = 2
+CAULDRON_R = 150
+BURNSTRIP_TIME = 5
+WALL_HOLE_TIME = 4
+BIOME_WALL_HP = 30
