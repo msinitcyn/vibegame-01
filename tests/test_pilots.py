@@ -27,7 +27,7 @@ def test_hex_increases_taken_damage():
 def test_ratesteal_and_shadowstep():
     m = new_match(); b, r = m.blue, m.red
     m.apply_item(b, "ratesteal")
-    assert "rapid" in b.effects and "sapped" in r.effects
+    assert "rapid" in b.effects and "slowshot" in r.effects
     r.x, r.y = b.x + 150, b.y
     m.apply_item(b, "shadowstep")
     assert b.x < r.x if r.dir > 0 else b.x > r.x

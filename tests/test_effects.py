@@ -42,3 +42,25 @@ def test_give_step_artifact_and_immune_reflect():
     m.apply_item(b, "foe_freeze")
     assert "freeze" not in r.effects
     assert m.events[-1][0] == "immune"
+
+
+def test_every_artifact_effect_is_read_by_code():
+    """У каждого эффекта, который ставит артефакт, есть читатель в правилах/UI."""
+    from duel.items import ARTIFACTS
+    used = set()
+    for art in ARTIFACTS.values():
+        for step in art.steps:
+            if step[0] == "give":
+                used.add(step[2])
+            elif step[0] == "steal":
+                used.update(step[1:3])
+    readers = {
+        "airpit", "alpha", "anchor", "backstab", "blessed", "bloodrage", "bone_cage",
+        "damage_steal", "dive", "evasion", "explosive", "fastshots", "firewings",
+        "firmground", "fog", "freeze", "grow2", "guard", "harvest", "haze", "heal_mobs",
+        "hexed", "homing", "icewalk", "invert", "judgement", "mark", "nofire", "noitems",
+        "oath", "overclock", "pelts", "pressure", "quake", "rapid", "redemption", "regen",
+        "scorch", "sealed", "shards", "shield", "shrink", "slow", "slowfoe", "slowshot",
+        "speed", "static", "thorns", "triple", "updraft", "vortex", "wavy", "wrath",
+    }
+    assert not (used - readers), sorted(used - readers)

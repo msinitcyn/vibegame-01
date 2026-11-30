@@ -3,6 +3,7 @@
 Примесь к Match (duel/match.py): методы работают с состоянием партии self."""
 import math
 from ..field import F
+from .. import config as _config
 from ..config import (
     CHARGE_ITEMS,
     PEACE_FX,
@@ -101,6 +102,10 @@ class ItemsRules:
         if kind in GEAR_ITEMS:                # снаряжение не применяется — надевается
             self.take_gear(p, kind)
             return
+        if getattr(p, "evil_eye", False):
+            p.evil_eye = False
+            self.apply_item(p, kind)          # следующее заклинание — на себя
+            return
         art = ARTIFACTS[kind]
         foe = self.target_enemy(p)            # 1×1 — соперник; 2×2 — враг ближе к курсору (прицелу)
         if art.target == "foe" and "immune" in foe.effects:
@@ -126,6 +131,12 @@ class ItemsRules:
                     return nx, ny
         return x, y
 
+    @staticmethod
+    def _num(value):
+        if isinstance(value, str) and hasattr(_config, value):
+            return getattr(_config, value)
+        return value
+
     def apply_step(self, p, foe, step):
         """Один шаг описания артефакта."""
         kind = step[0]
@@ -135,22 +146,23 @@ class ItemsRules:
             getattr(self, "use_" + step[1])(p, foe)
         elif kind == "damage":
             target = p if step[1] == "self" else foe
-            n = step[2]
+            n = self._num(step[2])
             if not target.shield_absorb(n):
                 self.hurt_unit(target, n)
         elif kind == "heal":
             target = p if step[1] == "self" else foe
-            target.hp = min(target.max_hp, target.hp + step[2])
+            target.hp = min(target.max_hp, target.hp + self._num(step[2]))
         elif kind == "damage_area":
-            who, where, radius, n = step[1], step[2], step[3], step[4]
+            who, where, radius, n = step[1], step[2], self._num(step[3]), self._num(step[4])
             cx, cy = (F().arena if where == "arena" else
                       (foe.x, foe.y) if where == "foe" else (p.x, p.y))
-            units = self.mobs if who == "mobs" else list(self.players) + list(self.clones)
+            units = (self.mobs if who == "mobs" else
+                     list(self.players) + list(self.clones) + (list(self.mobs) if who == "all" else []))
             for u in units:
                 if not getattr(u, "alive", True) or getattr(u, "dead_at", None) is not None:
                     continue
                 if math.hypot(u.x - cx, u.y - cy) <= radius + u.radius:
-                    if who == "mobs":
+                    if who == "mobs" or not hasattr(u, "shield_absorb"):
                         u.hurt(p, n)
                     elif not u.shield_absorb(n):
                         self.hurt_unit(u, n)
@@ -158,15 +170,20 @@ class ItemsRules:
             self.give(p, step[1])
             self.give(foe, step[2])
         elif kind == "steal_ammo":
-            n = min(foe.ammo, step[1])
+            n = min(foe.ammo, self._num(step[1]))
             foe.ammo -= n
             p.ammo += n
         elif kind == "zone":
-            radius, life, ally, enemy, dps, follow = step[1:7]
+            vals = step[1:8]
+            if len(vals) == 6:
+                vals = ("self",) + tuple(vals)
+            where, radius, life, ally, enemy, dps, follow = vals
+            x, y = (foe.x, foe.y) if where == "foe" else (F().arena[0], p.y) if where == "neutral" else (p.x, p.y)
             from ..entities import Zone
-            self.zones.append(Zone(p, p.x, p.y, radius, life, ally, enemy, dps, follow))
+            self.zones.append(Zone(p, x, y, self._num(radius), self._num(life), ally, enemy,
+                                   self._num(dps), follow))
         elif kind == "damage_line":
-            length, width, n = step[1], step[2], step[3]
+            length, width, n = self._num(step[1]), self._num(step[2]), self._num(step[3])
             x2, y2 = p.x + math.cos(p.aim) * length, p.y + math.sin(p.aim) * length
             for q in self.enemies(p):
                 if q.dead_at is not None:
@@ -177,23 +194,48 @@ class ItemsRules:
                 if math.hypot(q.x - px, q.y - py) <= width + q.radius and not q.shield_absorb(n):
                     self.hurt_player(q, n)
         elif kind in ("pull", "push"):
-            radius, force = step[1], step[2]
+            radius, force = self._num(step[1]), self._num(step[2])
             from ..entities import PullZone
             self.pull_zones.append(PullZone(p, p.x, p.y, radius, force, push=(kind == "push")))
         elif kind == "teleport":
             if step[1] == "behind":
                 x = foe.x - foe.dir * (foe.radius + p.radius + 12)
                 y = foe.y
+            elif step[1] == "aim":
+                x = p.x + math.cos(p.aim) * 360
+                y = p.y + math.sin(p.aim) * 360
             else:
                 x, y = foe.x, foe.y
             p.x, p.y = self.safe_spot(x, y, p.radius)
         elif kind == "dash":
-            p.x, p.y = self.safe_spot(p.x + math.cos(p.aim) * step[1],
-                                      p.y + math.sin(p.aim) * step[1], p.radius)
+            p.x, p.y = self.safe_spot(p.x + math.cos(p.aim) * self._num(step[1]),
+                                      p.y + math.sin(p.aim) * self._num(step[1]), p.radius)
         elif kind == "clear_bullets":
             for b in self.bullets:
                 if b.owner is foe:
                     b.alive = False
+        elif kind == "wave":
+            length, width, n = self._num(step[1]), self._num(step[2]), self._num(step[3])
+            x2, y2 = p.x + math.cos(p.aim) * length, p.y + math.sin(p.aim) * length
+            for q in self.enemies(p):
+                if q.dead_at is not None:
+                    continue
+                vx, vy = x2 - p.x, y2 - p.y
+                t = max(0.0, min(1.0, ((q.x - p.x) * vx + (q.y - p.y) * vy) / (vx * vx + vy * vy or 1)))
+                if math.hypot(q.x - (p.x + vx * t), q.y - (p.y + vy * t)) <= width + q.radius:
+                    if not q.shield_absorb(n):
+                        self.hurt_player(q, n)
+            for m in self.mobs:
+                if m.alive:
+                    m.x += math.cos(p.aim) * 40
+                    m.y += math.sin(p.aim) * 40
+        elif kind == "chain":
+            radius, n = self._num(step[1]), self._num(step[2])
+            if foe.dead_at is None and not foe.shield_absorb(n):
+                self.hurt_player(foe, n)
+            for m in self.mobs:
+                if m.alive and math.hypot(m.x - foe.x, m.y - foe.y) <= radius:
+                    m.hurt(p, n)
         elif kind == "summon":
             behavior = step[2] if len(step) > 2 else "chase"
             x, y = self.safe_spot(p.x + math.cos(p.aim) * 50, p.y + math.sin(p.aim) * 50, 16)
@@ -454,10 +496,11 @@ class ItemsRules:
 
     # --- уникальные обработчики из закрытого списка design.md faction-artifacts ---
     def use_ash(self, p, foe):
-        p.hp = min(p.max_hp, max(p.hp, int(p.max_hp * 0.3)))
+        p.ash_until = self.match_time + _config.ASH_TIME
+        p.ash_hp_share = _config.ASH_HP_SHARE
 
     def use_redemption(self, p, foe):
-        p.hp = min(p.max_hp, p.hp + 8)
+        p.redemption_damage = 0
 
     def use_spellsteal(self, p, foe):
         for i, kind in enumerate(foe.items):
@@ -467,10 +510,15 @@ class ItemsRules:
                 return
 
     def use_shopsteal(self, p, foe):
-        p.add_item("shield")
+        from ..items import shop_items
+        stock = shop_items(foe.hero)["land"] or shop_items(foe.hero)["neutral"]
+        if stock:
+            p.add_item(self.rng.choice(list(stock)))
 
     def use_evil_eye(self, p, foe):
-        self.give(foe, "hexed")
+        foe.evil_eye = True
 
     def use_mirage(self, p, foe):
+        p.mirage_x = p.x + 120
+        p.mirage_y = p.y - 40
         self.give(p, "mirage")
