@@ -35,5 +35,5 @@
 
 ## 5. Проверка
 
-- [ ] 5.1 `.venv/bin/python -m pyflakes main.py duel tests tools`, `.venv/bin/python -m pytest -q`, `openspec validate --specs --strict`
-- [ ] 5.2 Команда лаборатории для пользователя (не запускать самому): `.venv/bin/python tools/lab.py report --games 300 --lives 3 --limit 900`
+- [x] 5.1 `.venv/bin/python -m pyflakes main.py duel tests tools`, `.venv/bin/python -m pytest -q`, `openspec validate --specs --strict`
+- [x] 5.2 Команда лаборатории для пользователя (не запускать самому): `.venv/bin/python tools/lab.py report --games 300 --lives 3 --limit 900`
