@@ -23,10 +23,6 @@ from ..config import (
     TOP,
     SLOW_BULLET_FACTOR,
     MISS_CHANCE,
-    SUMMON_SPEED,
-    SUMMON_DAMAGE,
-    SUMMON_RANGE,
-    SUMMON_EVERY,
 )
 from ..entities import Bullet, Mob
 
@@ -75,18 +71,18 @@ class MobsRules:
             if s.behavior == "chase":
                 reach = s.radius + target.radius + 8
                 if d > reach:
-                    step = min(SUMMON_SPEED * dt, d - reach)
+                    step = min(s.speed * dt, d - reach)
                     s.x += (target.x - s.x) / d * step
                     s.y += (target.y - s.y) / d * step
                 elif s.cooldown <= 0:
-                    s.cooldown = SUMMON_EVERY
-                    if not target.shield_absorb(SUMMON_DAMAGE):
-                        self.hurt_player(target, SUMMON_DAMAGE)
-            elif s.behavior == "turret" and d <= SUMMON_RANGE and s.cooldown <= 0:
-                s.cooldown = SUMMON_EVERY
+                    s.cooldown = s.every
+                    if not target.shield_absorb(s.damage):
+                        self.hurt_player(target, s.damage)
+            elif s.behavior == "turret" and d <= s.range and s.cooldown <= 0:
+                s.cooldown = s.every
                 dx, dy = (target.x - s.x) / (d or 1), (target.y - s.y) / (d or 1)
                 b = Bullet(s.x, s.y, dx * 400, dy * 400, s.owner)
-                b.damage, b.range, b.splash = SUMMON_DAMAGE, SUMMON_RANGE, 0
+                b.damage, b.range, b.splash = s.damage, s.range, 0
                 self.bullets.append(b)
             s.x = max(F().left + s.radius, min(F().right - s.radius, s.x))
             s.y = max(TOP + s.radius, min(F().bottom - s.radius, s.y))

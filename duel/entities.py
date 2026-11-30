@@ -55,6 +55,7 @@ from .config import (
     SUMMON_R,
     SUMMON_HP,
     SUMMON_TIME,
+    SUMMONS,
     MOB_DAMAGE,
     MOB_RADIUS,
     MOB_SPEED,
@@ -402,11 +403,16 @@ class Summon:
         self.id = None
         self.owner = owner
         self.kind = kind
-        self.behavior = behavior
+        cfg = SUMMONS.get(kind, {})
+        self.behavior = cfg.get("behavior", behavior)
         self.x, self.y = x, y
         self.radius = SUMMON_R
-        self.hp = self.max_hp = SUMMON_HP
-        self.life = SUMMON_TIME
+        self.hp = self.max_hp = cfg.get("hp", SUMMON_HP)
+        self.life = cfg.get("time", SUMMON_TIME)
+        self.speed = cfg.get("speed", 0)
+        self.damage = cfg.get("damage", 0)
+        self.range = cfg.get("range", 0)
+        self.every = cfg.get("every", 1.2)
         self.cooldown = 0.0
         self.alive = True
         self.facing = 1
