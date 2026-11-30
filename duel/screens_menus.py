@@ -188,6 +188,9 @@ class MenuScreensMixin:
         dev = self.side_device(pid)
         top = area.y
         self._pick_on_hero = on_hero
+        if label is None and getattr(self, "pick_phase", "hero") == "draft":
+            mine = self.draft_side() == pid
+            label = tr("pick.draft_your" if mine else "pick.draft_wait")
         if label is None:
             left, right, ok = self.pick_keys(pid)
             first = (lambda ks: ks[0] if ks else None)
@@ -217,12 +220,20 @@ class MenuScreensMixin:
             if interactive:
                 self.hit(r, lambda pid=pid, f=faction: self._pick_faction_click(pid, f, True),
                          lambda pid=pid, f=faction: self._pick_faction_click(pid, f, False))
-            if cur:
+            taken = faction in getattr(self, "draft_taken", set())
+            if taken or cur:
                 tab = pygame.Surface(r.size, pygame.SRCALPHA)
-                tab.fill((8, 10, 18, 175))
+                tab.fill((8, 10, 18, 190 if taken else 175))
                 s.blit(tab, r)
-            img = self.small.render(tr("faction." + faction), True, WHITE if cur else (215, 220, 235))
+            img = self.small.render(tr("faction." + faction), True,
+                                    (120, 125, 140) if taken else WHITE if cur else (215, 220, 235))
             s.blit(img, img.get_rect(center=r.center))
+            for side in ("blue", "red"):
+                if faction in getattr(self, "draft", {}).get(side, []):
+                    n = self.draft[side].index(faction) + 1
+                    pygame.draw.circle(s, HERO_COLOR[self.faction_heroes(faction)[0]], (r.x + 10, r.y + 10), 8)
+                    s.blit(self.tiny_text.render(str(n), True, (10, 10, 16)),
+                           self.tiny_text.render(str(n), True, (10, 10, 16)).get_rect(center=(r.x + 10, r.y + 10)))
             if cur:
                 pygame.draw.line(s, color, (r.left + 6, r.bottom), (r.right - 6, r.bottom), 3)
 
@@ -261,7 +272,10 @@ class MenuScreensMixin:
     def _pick_faction_click(self, pid, faction, click):
         self.pick_set_faction(pid, faction)
         if click:
-            self.pick[pid]["stage"] = 1
+            if getattr(self, "pick_phase", "hero") == "draft":
+                self.pick_enter(pid)
+            else:
+                self.pick[pid]["stage"] = 1
 
     def _pick_hero_click(self, pid, hero, click):
         self.pick_set_hero(pid, hero)

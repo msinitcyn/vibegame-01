@@ -65,12 +65,12 @@ def play(job, record=False):
     try:
         heroes = job["heroes"]
         m = Match(seed=job["seed"], heroes={"blue": heroes[0], "red": heroes[1]}, mode=job.get("mode", "1v1"),
-                  lives=job.get("lives", 1))
+                  lives=job.get("lives", 1), factions=job.get("factions"))
         # бот за каждого мага; в 2×2 напарник — тем же ботом, что ведущий команды
         bots = {p.id: make_bot(m, p.id, job[p.team], job["seed"] * 2 + i) for i, p in enumerate(m.players)}
         lows = {"blue": 0, "red": 0}           # самое большое отставание по жизням у каждой стороны
         first = {}
-        timing = {"blood": None, "deaths": [], "levels": {p.id: {} for p in m.players}}   # тайминги партии
+        timing = {"blood": None, "deaths": [], "picks": [], "levels": {p.id: {} for p in m.players}}
         every = int(SAMPLE / STEP)
         rec = None
         if record or job.get("save_dir"):
@@ -78,6 +78,10 @@ def play(job, record=False):
             rec = Recorder(m, "lab", players=names, tuning=list(job.get("set") or []))
         for tick in range(int(job["limit"] / STEP)):
             commands = {pid: compact(Command(*b.act())) for pid, b in bots.items()}
+            for p in m.players:
+                if p.picking:
+                    from .brain import pick_hero
+                    commands[p.id].pick = pick_hero(p, m.other(p), m.faction_heroes(p.factions[m.lives - p.lives]))
             if rec:
                 rec.tick(commands)
             for ev in m.step(STEP, commands):
@@ -202,11 +206,34 @@ def hero_pairs(n, rng):
 
 
 def lineups(n, k, rng):
-    """n пар троек: у каждой стороны k разных героев, общих нет (порядок выхода — случайный)."""
+    """Старый формат: n пар троек героев (оставлен для совместимости отчётов)."""
     out = []
     for _ in range(n):
         h = rng.sample(HEROES, 2 * k)
         out.append((h[:k], h[k:]))
+    return out
+
+
+def faction_orders(n, lives, rng):
+    """n драфтов: (первые герои, {сторона: порядок фракций}) по DRAFT_ORDER."""
+    from .config import DRAFT_ORDER
+    from .heroes import FACTIONS, HERO_FACTION
+    out = []
+    for _ in range(n):
+        first = rng.choice(("blue", "red"))
+        draft = {"blue": [], "red": []}
+        taken = set()
+        for i, ch in enumerate(DRAFT_ORDER[:2 * lives]):
+            side = first if ch == "A" else ("red" if first == "blue" else "blue")
+            free = [f for f in FACTIONS if f not in taken]
+            faction = rng.choice(free)
+            draft[side].append(faction)
+            taken.add(faction)
+        heroes = {}
+        for side in ("blue", "red"):
+            hs = [h for h in HEROES if HERO_FACTION.get(h) == draft[side][0]]
+            heroes[side] = rng.choice(hs)
+        out.append((heroes, draft))
     return out
 
 
@@ -217,12 +244,14 @@ def jobs_for(n, blue, red, sets, limit, seed, tag=None):
     lives = _ctl.get("lives") or 1
     pair = _ctl.get("heroes")                         # --heroes a,b: только эта пара, поровну за обе стороны
     if lives > 1:
-        pairs = lineups(n, min(lives, len(HEROES) // 2), rng)
+        orders = faction_orders(n, lives, rng)
     else:
         pairs = [tuple(pair) if i % 2 == 0 else tuple(reversed(pair)) for i in range(n)] if pair else hero_pairs(n, rng)
-    return [{"seed": seed * 100000 + i, "heroes": h, "blue": blue, "red": red, "set": list(sets or []),
+        orders = [({ "blue": h[0], "red": h[1] }, None) for h in pairs]
+    return [{"seed": seed * 100000 + i, "heroes": (h["blue"], h["red"]), "factions": factions,
+             "blue": blue, "red": red, "set": list(sets or []),
              "limit": limit, "tag": tag, "mode": _ctl.get("team") or "1v1", "lives": lives}
-            for i, h in enumerate(pairs)]
+            for i, (h, factions) in enumerate(orders)]
 
 
 # ------------------------------------------------------------------ числа
@@ -246,7 +275,10 @@ def decided(rs):
 
 
 def side_heroes(r):
-    """[(сторона, герой)] партии: в партии на жизни — каждый герой тройки."""
+    """[(сторона, герой)] партии: в партии на жизни — каждый выбранный герой."""
+    picks = r.get("timing", {}).get("picks") or []
+    if picks:
+        return [(pid, hero) for pid, hero, _ in picks]
     return [(pid, h) for pid, hs in zip(("blue", "red"), r["heroes"])
             for h in (hs if isinstance(hs, (list, tuple)) else [hs])]
 
@@ -296,6 +328,10 @@ def timing_report(rs):
                                   for lv in (3, 5, 7, 10)))
     if t["first_death_won"] is not None and any(r.get("lives", 1) > 1 for r in rs):
         say(f"  погиб первым и всё же победил: {100 * t['first_death_won']:.0f}% партий")
+    picks = [(pid, h, when) for r in rs for pid, h, when in r.get("timing", {}).get("picks", [])]
+    if picks:
+        cnt = Counter(h for _, h, _ in picks)
+        say("  герои после гибели: " + ", ".join(f"{h}×{n}" for h, n in cnt.most_common(8)))
 
 
 def metrics(rs):

@@ -5,6 +5,7 @@ import os
 import shutil
 import subprocess
 import sys
+import random
 
 import pygame
 
@@ -754,14 +755,63 @@ class MenusMixin:
         last = getattr(self, "heroes", None) or DEFAULT_HERO
         self.pick_hp = hp
         self.pick_bot = bot
+        self._test_lineups = {}
         self.test_mode = False             # тестовый режим выбирается заново для каждой партии
         self.init_seats(mode, bot)
         last = {pid: (h[0] if isinstance(h, (list, tuple)) else h) for pid, h in last.items()}
+        self.pick_lives = getattr(self, "lives", config.LIVES)
         self.pick = {pid: {"hero": last[pid], "ok": False, "ready": False, "lineup": [],
                            "stage": 0, "faction": HERO_FACTION.get(last[pid], "fire")}
                      for pid in PLAYER_IDS}
-        self.pick_spell = {pid: None for pid in PLAYER_IDS}     # чьё заклинание смотрит игрок (вверх/вниз)
+        self.pick_spell = {pid: None for pid in PLAYER_IDS}
+        self.draft = {"blue": [], "red": []}
+        self.draft_taken = set()
+        self.draft_order = config.DRAFT_ORDER[:2 * self.pick_lives]
+        self.draft_first = random.choice(("blue", "red"))
+        self.draft_turn = 0
+        self.pick_phase = "draft" if mode == "1v1" else "hero"
         self.state = "pick"
+        self._draft_bot_auto()
+
+    def draft_side(self, i=None):
+        i = self.draft_turn if i is None else i
+        ch = self.draft_order[i]
+        return self.draft_first if ch == "A" else ("red" if self.draft_first == "blue" else "blue")
+
+    def _draft_bot_auto(self):
+        while self.pick_phase == "draft" and self.draft_turn < len(self.draft_order):
+            side = self.draft_side()
+            if not self.side_is_bot(side):
+                break
+            free = [f for f in FACTIONS if f not in self.draft_taken]
+            from .brain import draft_pick
+            self._draft_take(side, draft_pick(free, self.draft[side], self.draft["red" if side == "blue" else "blue"], random))
+
+    def _draft_take(self, pid, faction):
+        if self.pick_phase != "draft" or self.draft_side() != pid or faction in self.draft_taken:
+            return False
+        self.draft[pid].append(faction)
+        self.draft_taken.add(faction)
+        self.draft_turn += 1
+        if self.draft_turn >= len(self.draft_order):
+            self.pick_phase = "hero"
+            for side in PLAYER_IDS:
+                first = self.draft[side][0]
+                q = self.pick[side]
+                q["faction"] = first
+                q["hero"] = next(h for h in HEROES if HERO_FACTION.get(h) == first)
+                q["stage"] = 1
+            self._draft_hero_auto()
+        self._draft_bot_auto()
+        return True
+
+    def _draft_hero_auto(self):
+        if self.pick_phase != "hero":
+            return
+        for pid in PLAYER_IDS:
+            q = self.pick[pid]
+            if self.side_is_bot(pid) and not q.get("ok"):
+                self.pick_confirm(pid, True)
 
     def pick_spells(self, pid):
         """Заклинания (артефакты) героя, которого сейчас смотрит игрок."""
@@ -785,9 +835,16 @@ class MenusMixin:
         self.pick_spell[pid] = None
 
     def pick_enter(self, pid):
-        """«Выбрать»: фракция -> герои -> артефакты -> взять героя в тройку."""
+        """«Выбрать»: в драфте — взять фракцию; затем герой -> артефакты -> первый герой."""
         p = self.pick[pid]
         if p.get("ok"):
+            return
+        if self.pick_phase == "draft":
+            if p.get("stage", 0) == 0 and self.draft_side() == pid:
+                if self._draft_take(pid, p.get("faction", "fire")):
+                    return
+            if p.get("stage", 0) == 0:
+                p["stage"] = 1
             return
         if p.get("stage", 0) < 2:
             p["stage"] = p.get("stage", 0) + 1
@@ -799,6 +856,12 @@ class MenusMixin:
 
     def pick_back(self, pid):
         p = self.pick[pid]
+        if self.pick_phase == "draft" and p.get("stage", 0) == 0:
+            if self.draft[pid] and self.draft_turn and self.draft_side(self.draft_turn - 1) == pid:
+                faction = self.draft[pid].pop()
+                self.draft_taken.discard(faction)
+                self.draft_turn -= 1
+            return
         if p.get("stage", 0):
             p["stage"] -= 1
             if p["stage"] < 2:
@@ -833,34 +896,27 @@ class MenusMixin:
 
     def pick_need(self):
         """Сколько героев выбирает каждый: в 1×1 — тройку (по жизни на героя, config.LIVES), в 2×2 — одного."""
-        return max(1, config.LIVES) if self.seat_mode == "1v1" else 1
+        return 1
 
     def pick_confirm(self, pid, ok):
-        """Взять героя в свою тройку (по порядку выхода) или снять последнего; тройка набрана — сторона готова.
-        Героя из своей тройки и из тройки соперника взять нельзя. Героя стороны ботов выбирают щелчком или
-        клавишами того, кто не играет."""
-        me, other = self.pick[pid], self.pick["red" if pid == "blue" else "blue"]
+        """Взять первого героя своей первой фракции; в 2×2 — одного героя."""
+        me = self.pick[pid]
+        if self.pick_phase == "draft":
+            return
         line = me.setdefault("lineup", [])
         if not ok:
-            if line:
-                line.pop()
+            line.clear()
             me["ok"] = False
+            me["ready"] = False
             return
         hero = me["hero"]
-        if me["ok"] or hero in line or hero in other.get("lineup", []):
+        if me["ok"] or HERO_FACTION.get(hero) != me.get("faction"):
             return
-        line.append(hero)
-        me["ok"] = len(line) >= self.pick_need()
+        line[:] = [hero]
+        me["ok"] = True
         me["ready"] = False
-        if not me["ok"]:                      # курсор — на следующего свободного героя
-            busy = set(line) | set(other.get("lineup", []))
-            free = [h for h in HEROES if h not in busy]
-            if free:
-                i = HEROES.index(hero)
-                nxt = min(free, key=lambda h: (HEROES.index(h) - i) % len(HEROES))
-                self.pick_set_hero(pid, nxt)
-        me["stage"] = 1
-        if me["ok"] and self.side_is_bot(pid):
+        me["stage"] = 2
+        if self.side_is_bot(pid):
             me["ready"] = True
         self._pick_maybe_start()
 
@@ -874,10 +930,11 @@ class MenusMixin:
     def _pick_maybe_start(self):
         if all(q.get("ok") and q.get("ready") for q in self.pick.values()):
             seats, bots = self.seat_args()
-            heroes = {side: (list(q["lineup"]) if len(q["lineup"]) > 1 else q["lineup"][0])
-                      for side, q in self.pick.items()}
+            heroes = {side: q["lineup"][0] for side, q in self.pick.items()}
+            factions = ({side: list(self.draft[side]) for side in self.draft}
+                        if self.pick_phase == "hero" and self.draft["blue"] else None)
             self.start(self.pick_hp, heroes, bot="red" in bots and self.seat_mode == "1v1",
-                       mode=self.seat_mode, seats=seats, seat_bots=bots)
+                       mode=self.seat_mode, seats=seats, seat_bots=bots, factions=factions)
 
     def pick_keys(self, pid):
         """Клавиши выбора героя игрока — его же клавиши из настроек: влево/вправо — листать,
@@ -932,3 +989,47 @@ class MenusMixin:
         self.pick_set_hero(pid, hero)
         if click:
             self.pick_confirm(pid, True)
+
+    # --- выбор героя следующей фракции после гибели (сцена партии) ---
+    def pick_field_candidates(self, pid):
+        p = next((q for q in self.snap.get("players", []) if q["id"] == pid), None)
+        if not p or not p.get("picking"):
+            return []
+        played = len(p.get("heroes_played") or [])
+        factions = p.get("factions") or ()
+        if played >= len(factions):
+            return []
+        faction = factions[played]
+        return [h for h in HEROES if HERO_FACTION.get(h) == faction]
+
+    def pick_field_key(self, sc):
+        for pid in self.human_pids():
+            candidates = self.pick_field_candidates(pid)
+            if not candidates:
+                continue
+            c = self.controls.get(pid)
+            if c is None:
+                continue
+            idx = self.pick_field.get(pid, 0)
+            if sc in c.left:
+                self.pick_field[pid] = (idx - 1) % len(candidates)
+                return True
+            if sc in c.right:
+                self.pick_field[pid] = (idx + 1) % len(candidates)
+                return True
+            if sc in c.fire or sc in c.melee:
+                self.pending[pid].pick = candidates[idx % len(candidates)]
+                return True
+        return False
+
+
+    def pick_field_click(self, pos):
+        """Клик по карточке героя после гибели (за одним компьютером — левый игрок)."""
+        for pid, cards in getattr(self, "pick_field_rects", {}).items():
+            if pid not in self.human_pids():
+                continue
+            for rect, hero in cards:
+                if rect.collidepoint(pos):
+                    self.pending[pid].pick = hero
+                    return True
+        return False

@@ -41,6 +41,8 @@ from .config import (
     FIRE_RING_DPS,
     BLUE,
     DEFAULT_HERO,
+    HEROES,
+    RESPAWN_PICK_TIME,
     SHOP_RADIUS,
     SHOP_SPRITE_SIZE,
     SHOP_X,
@@ -67,17 +69,17 @@ STEP, NO_AMMO_EVERY, ALLY_PICK = common.STEP, common.NO_AMMO_EVERY, common.ALLY_
 class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
     """Партия: состояние и шаг. Правила по системам — в примесях duel/rules/ (бой, артефакты, земля,
     экономика, мобы); здесь — создание партии, игроки и команды, шаг и его порядок, возрождения, итог."""
-    def __init__(self, hp=None, seed=None, heroes=None, mode="1v1", lives=1):
+    def __init__(self, hp=None, seed=None, heroes=None, mode="1v1", lives=1, factions=None):
         """mode: "1v1" — синий против красного; "2v2" — команды blue1, blue2 против red1, red2 на поле в 1,5 раза
         больше (duel/field.py), у команды TEAM_LIVES возрождений. heroes: сторона -> герой или тройка героев
-        (порядок выхода); lives — жизней у игрока в 1×1 (каждая — следующий герой тройки; 1 — до первой гибели)."""
+        (порядок выхода); lives — жизней у игрока в 1×1; factions — порядок фракций по жизням."""
         self.mode = mode
         self.lives = lives if mode == "1v1" else 1
         self.field = field.for_mode(mode)     # своё поле партии: правила берут размеры через F()
         with field.use(self.field):
-            self._init(hp, seed, heroes)
+            self._init(hp, seed, heroes, factions)
 
-    def _init(self, hp, seed, heroes):
+    def _init(self, hp, seed, heroes, factions=None):
         self.start_hp = hp                    # жизни, заданные партии (тесты, сцены); None — жизни героя
         self.level_gate = True                # артефакт продают герою не ниже need_level (сцены и тесты магазина — без)
         self.seed = random.randrange(2 ** 32) if seed is None else seed
@@ -108,11 +110,14 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
             Shop("neutral_br", F().arena[0] + F().neutral_half - edge, F().bottom - SHOP_RADIUS),
             Shop("arena", F().arena[0], F().arena[1]),
         ]
-        self.set_heroes(heroes)
+        self.set_heroes(heroes, factions)
         for p in self.players:
             p.rng = self.rng
             p.reset(hp)
             p.lives = self.lives
+            p.picking = False
+            p.pick_until = None
+            p.next_hero = None
         self.bullets = []
         self.artifacts = []
         self.money = []               # денежные награды на поле (подбираются касанием)
@@ -151,16 +156,29 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
 
     # ------------------------------------------------------------------ общее
 
-    def set_heroes(self, heroes=None):
-        """Герои сторон (только вид); по умолчанию — Холод слева, Огонь справа."""
-        heroes = heroes or {}
-        for p in self.players:                # 2×2: герой команды (одна стихия на команду) или свой
-            hero = heroes.get(p.id) or heroes.get(p.team) or DEFAULT_HERO[p.team]
-            p.lineup = list(hero) if isinstance(hero, (list, tuple)) else [hero]   # порядок выхода героев
-            hero = p.lineup[0]
+    def set_heroes(self, heroes=None, factions=None):
+        """Герои и порядок фракций сторон. Без factions — классика: фракции по героям."""
+        from .heroes import HERO_FACTION
+        heroes, factions = heroes or {}, factions or {}
+        for p in self.players:
+            spec = heroes.get(p.id) or heroes.get(p.team)
+            order = factions.get(p.id) or factions.get(p.team)
+            if order:
+                p.factions = tuple(order)
+                hero = spec[0] if isinstance(spec, (list, tuple)) else spec
+                if hero is None:
+                    hero = next(h for h in HEROES if HERO_FACTION.get(h) == p.factions[0])
+            else:
+                lineup = list(spec) if isinstance(spec, (list, tuple)) else ([spec] if spec else [])
+                if not lineup:
+                    lineup = [DEFAULT_HERO[p.team]]
+                p.factions = tuple(HERO_FACTION.get(h, DEFAULT_HERO[p.team]) for h in lineup)
+                hero = lineup[0]
+            p.lineup = [hero]                  # совместимость старых сцен и тестов; в снимок не идёт
+            p.heroes_played = [hero]
             changed = getattr(p, "hero", None) != hero
             p.hero = hero
-            if changed and hasattr(p, "hp") and not getattr(self, "match_time", 0):   # до начала — числа героя
+            if changed and hasattr(p, "hp") and not getattr(self, "match_time", 0):
                 p.hp = p.max_hp = stat(hero, "hp") if self.start_hp is None else self.start_hp
                 p.ammo = stat(hero, "ammo")
 
@@ -218,6 +236,11 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
             # нажатия — раньше движения, как и раньше при обработке клавиш перед кадром
             for p in self.players:
                 c = commands.get(p.id)
+                if c is not None and getattr(c, "pick", None) and getattr(p, "picking", False) \
+                        and self.match_time < p.pick_until:
+                    candidates = self.faction_heroes(p.factions[self.lives - p.lives])
+                    if c.pick in candidates:
+                        p.next_hero = c.pick
                 if c is None or p.dead_at is not None:      # погибший больше ничего не делает
                     continue
                 if c.aim is not None:     # прицел — до выстрела этого такта
@@ -302,12 +325,17 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
                 p.dead_at = self.match_time
                 p.lives -= 1
                 self.emit("dead", p.id)
-                if p.lives > 0 and not self.winner:     # жизни остались: распродажа, потом — следующий герой
+                if p.lives > 0 and not self.winner:     # жизни остались: выбор героя следующей фракции
                     self.sell_out(p)
                     p.respawn_at = self.match_time + DEATH_TIME
-            elif p.dead_at is not None and getattr(p, "respawn_at", None) is not None \
-                    and self.match_time >= p.respawn_at - 1e-9 and not self.winner:
-                self.next_life(p)
+                    p.picking = True
+                    p.pick_until = self.match_time + RESPAWN_PICK_TIME
+                    p.next_hero = None
+            elif p.dead_at is not None and getattr(p, "respawn_at", None) is not None and not self.winner:
+                if p.next_hero is None and self.match_time >= p.pick_until - 1e-9:
+                    p.next_hero = self.faction_heroes(p.factions[self.lives - p.lives])[0]
+                if p.next_hero is not None and self.match_time >= p.respawn_at - 1e-9:
+                    self.next_life(p)
         dead = [p for p in self.players if p.dead_at is not None and p.lives <= 0]
         if dead and not self.winner:
             if self.end_at is None:
@@ -326,12 +354,22 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
         p.money += gain
         self.emit("sold", p.id, gain)
 
+    def faction_heroes(self, faction):
+        """Герои фракции в порядке HEROES."""
+        from .heroes import HERO_FACTION
+        return [h for h in HEROES if HERO_FACTION.get(h) == faction]
+
     def next_life(self, p):
-        """Следующая жизнь: следующий герой тройки (тройка кончилась — последний), жизни — его, на уровне игрока
-        (опыт и уровень остаются); дальше — как возрождение."""
-        i = min(self.lives - p.lives, len(p.lineup) - 1)
-        p.hero = p.lineup[i]
+        """Следующая жизнь: выбранный герой следующей фракции; уровень и опыт остаются."""
+        i = self.lives - p.lives
+        faction = p.factions[min(i, len(p.factions) - 1)]
+        p.hero = p.next_hero or self.faction_heroes(faction)[0]
+        p.heroes_played.append(p.hero)
+        p.picking = False
+        p.pick_until = None
+        p.next_hero = None
         p.max_hp = stat_of(p, "hp") if self.start_hp is None else self.start_hp
+        self.emit("hero", p.id, p.hero)
         self.respawn(p)
         p.ammo = stat_of(p, "ammo")
 

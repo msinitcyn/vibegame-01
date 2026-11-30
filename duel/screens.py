@@ -53,7 +53,7 @@ from .i18n import t as tr
 from .fx import earth as fx_earth
 from .icons import draw_ammo_icon, draw_coin, draw_icon
 from .items import ALLY, FOE, ITEM_RANGE, ITEM_TARGETS, LAND, MOB
-from .config import TARGET_RADIUS
+from .config import HERO_SPRITE, TARGET_RADIUS
 from .items import EFFECT_ICON, ITEMS, WEAPON_ITEMS, need_level
 from .render import draw_field
 from .snapshot import player as snap_player
@@ -494,7 +494,7 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
         артефактов (после «│», до QUEUE_SHOWN и «+N»). p — маг из снимка snap."""
         ammo = p["ammo"]
         chips = [("+", f"Lv{p.get('level', 1)}", MONEY_COLOR)]     # уровень героя (текст, без значка)
-        if len(p.get("lineup") or ()) > 1:        # 1×1 на жизни: жизней осталось (xN)
+        if len(p.get("factions") or ()) > 1:        # 1×1 на жизни: жизней осталось (xN)
             chips.append(("+", f"x{p.get('lives', 1)}", BAD_TEXT))
         chips += [
                  ("money", str(p.get("money", 0)), MONEY_COLOR),
@@ -887,6 +887,38 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
         else:
             self.draw_play_field()
         self.draw_play_ui()
+        self.draw_pick_field()
+
+    def draw_pick_field(self):
+        """Над погибшим — выбор героя следующей фракции на время возрождения."""
+        if self.replay if hasattr(self, "replay") else False:
+            return
+        s = self.screen
+        self.pick_field_rects = {}
+        for p in self.snap.get("players", []):
+            if not p.get("picking"):
+                continue
+            cands = self.pick_field_candidates(p["id"])
+            if not cands:
+                continue
+            idx = self.pick_field.get(p["id"], 0) % len(cands)
+            size, gap = 58, 8
+            total = len(cands) * size + (len(cands) - 1) * gap
+            x0 = max(8, min(WIDTH - total - 8, int(p["x"]) - total // 2))
+            y = max(TOP + 12, min(HEIGHT - 120, int(p["y"]) - 100))
+            for i, hero in enumerate(cands):
+                r = pygame.Rect(x0 + i * (size + gap), y, size, size)
+                self.pick_field_rects.setdefault(p["id"], []).append((r, hero))
+                pygame.draw.rect(s, (14, 14, 22), r, border_radius=7)
+                draw_unit(s, HERO_SPRITE[hero], r.center, 22, 1 if p["id"] == "blue" else -1)
+                pygame.draw.rect(s, self.side_color(p["id"]) if i == idx else (70, 74, 92), r,
+                                 3 if i == idx else 1, border_radius=7)
+            left = max(0.0, float(p.get("pick_left", 0)))
+            bar = pygame.Rect(x0, y + size + 6, total, 5)
+            pygame.draw.rect(s, (20, 20, 28), bar)
+            pygame.draw.rect(s, self.side_color(p["id"]), (bar.x, bar.y, int(bar.w * min(1.0, left / 8.0)), 5))
+            label = self.small.render(tr("pick.after_death", hero=tr("hero." + cands[idx])), True, WHITE)
+            s.blit(label, label.get_rect(center=(x0 + total // 2, y - 12)))
 
     def draw_play_field(self):
         """Поле партии со всем, что на нём (в координатах поля): земли, маги, слои аддонов, прицел, надписи."""

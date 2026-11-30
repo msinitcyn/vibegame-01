@@ -120,7 +120,10 @@ def test_lab_lives_lineups_and_timings(capsys, monkeypatch):
     jobs = lab.jobs_for(2, ("hard", "hero"), ("easy", "rush"), {}, 120, 3)
     for j in jobs:
         a, b = j["heroes"]
-        assert j["lives"] == 3 and len(a) == len(b) == 3 and not set(a) & set(b)
+        assert j["lives"] == 3 and len(j["factions"]["blue"]) == len(j["factions"]["red"]) == 3
+        assert not set(j["factions"]["blue"]) & set(j["factions"]["red"])
+        assert a in [h for h in __import__("duel.config", fromlist=["HEROES"]).HEROES]
+        assert b in [h for h in __import__("duel.config", fromlist=["HEROES"]).HEROES]
     rs = [lab.play(j) for j in jobs]
     for r in rs:
         t = r["timing"]

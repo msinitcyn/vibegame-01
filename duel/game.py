@@ -19,7 +19,7 @@ from . import config
 from . import settings
 from .audio import Audio, MUSIC_END
 from .ai_env import bot_levels, make_game_bot
-from .brain import LEVEL_NAMES
+from .brain import LEVEL_NAMES, pick_hero
 from .replay import Player as ReplayPlayer, Recorder
 from . import logs
 from .logs import log
@@ -362,7 +362,7 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
     def players(self):
         return self.match.players
 
-    def start(self, hp=None, heroes=None, bot=False, mode="1v1", seats=None, seat_bots=None, lives=None):
+    def start(self, hp=None, heroes=None, bot=False, mode="1v1", seats=None, seat_bots=None, lives=None, factions=None):
         """Новая партия (тест — бот за красного; /hp и тестовые команды) — после отсчёта.
         mode="2v2" — команды по двое. seats — {устройство: маг} с экрана выбора, seat_bots — {маг: уровень}
         (остальные маги — боты); без seats — люди за blue и red как раньше, напарники в 2×2 — боты.
@@ -376,6 +376,7 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
         if bot:
             self.chat_system(t("cmd.test_hello", **self.hint_keys()))
         self.heroes = dict(heroes or DEFAULT_HERO)
+        self.factions = dict(factions) if factions else {}
         log.info("партия за одним компьютером%s: %s, жизней %s", " (тест с ботом)" if bot else "", self.heroes, hp)
         self.state = "play"
         self.held.clear()
@@ -405,7 +406,7 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
     def restart(self, seed=None):
         # без зерна — каждый раз новая партия; герои — выбранные перед партией
         self.match = Match(self.start_hp, seed, getattr(self, "heroes", None), getattr(self, "mode", "1v1"),
-                           lives=getattr(self, "lives", 1))
+                           lives=getattr(self, "lives", 1), factions=getattr(self, "factions", None))
         if getattr(self, "test_bot", None):   # новая партия — бот снова играет (/bot stop — на одну партию)
             self.test_bot = make_game_bot(self.match, "red", self.level_of("red"), 7)
         # остальные маги без людей — боты (уровень — с экрана выбора или из настроек)
@@ -522,6 +523,8 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
     def refresh_snap(self):
         """Снимок матча — экран и надписи читают только его (как будет у клиента в сети)."""
         self.snap = snapshot(self.match)
+        if not hasattr(self, "pick_field"):
+            self.pick_field = {}
 
     def update(self, dt=STEP):
         """Один такт матча с текущим вводом; события → звук и надписи."""
@@ -529,6 +532,12 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
         commands = {}
         for pid in self.human_pids():
             cmd = self.pending[pid]
+            candidates = self.pick_field_candidates(pid)
+            if candidates:
+                idx = self.pick_field.get(pid, 0) % len(candidates)
+                pl = next(q for q in self.snap["players"] if q["id"] == pid)
+                if pl.get("pick_left", 0) <= 0 or cmd.pick is None:
+                    cmd.pick = candidates[idx]
             cmd.move = self.walk_move(pid, self.axis(pid, held))
             cmd.aim = self.aim_for(pid, cmd.move)
             cmd.reach = self.reach_for(pid)
@@ -537,6 +546,12 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
             commands["red"] = Command(*self.test_bot.act())
         for pid, b in getattr(self, "mates", {}).items():     # 2×2: напарники-боты
             commands[pid] = Command(*b.act())
+        for pid in [p.id for p in self.match.players if p.picking and p.id not in self.human_pids()]:
+            p = self.match.player(pid)
+            candidates = self.match.faction_heroes(p.factions[self.match.lives - p.lives])
+            cmds = commands.get(pid) or Command()
+            cmds.pick = pick_hero(p, self.match.other(p), candidates)
+            commands[pid] = cmds
         self.pending = self.fresh_pending()
         self.rec().tick(commands)
         events = self.match.step(dt, commands)

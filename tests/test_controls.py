@@ -218,8 +218,9 @@ def test_pick_uses_players_own_keys_and_ignores_mouse_jitter(game):
     game.settings["aim_mode"] = "move"
     try:
         game.open_pick(10)
-        game.on_key(pygame.KSCAN_K)                  # фракция -> герои
-        game.on_key(pygame.KSCAN_K)                  # герои -> артефакты
+        pick_lineup(game, "blue", ["frost", "water", "earth"], ready=False)
+        pick_lineup(game, "red", ["fire", "dark", "light"], ready=False)
+        game.pick["blue"]["stage"] = 2
         game.on_key(pygame.KSCAN_K)                  # взять первого героя
         assert game.pick["blue"]["lineup"]
         chosen = game.pick["blue"]["hero"]

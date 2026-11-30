@@ -81,20 +81,12 @@ def test_pick_heroes_with_mouse(game):
     game.settings["aim_mode"] = "move"
     game.open_pick(10)
     redraw(game, game.draw_pick)
-    factions = [h[0] for h in game.hits if h[0].w == 68]
-    game.on_mouse_move(factions[0].center)
-    game.on_mouse_button(1)                       # открыть фракцию
-    assert game.pick["blue"]["stage"] == 1
-    redraw(game, game.draw_pick)
-    heroes = [h[0] for h in game.hits if h[0].w == 78 and h[0].x < WIDTH // 2]
-    game.on_mouse_move(heroes[0].center)
-    game.on_mouse_button(1)                       # открыть героя
-    assert game.pick["blue"]["stage"] == 2
-    redraw(game, game.draw_pick)
-    spells = [h[0] for h in game.hits if h[0].w == 60 and h[0].x < WIDTH // 2]
-    click(game, spells[0].center)                 # взять героя в тройку
-    assert game.pick["blue"]["lineup"]
-    pick_lineup(game, "blue", ["nature", "earth"], ready=False)
+    side = game.draft_side()
+    factions = [h[0] for h in game.hits if h[0].w == 68 and
+                (h[0].x < WIDTH // 2) == (side == "blue")]
+    click(game, factions[0].center)               # взять фракцию в свой ход
+    assert game.draft[side]
+    pick_lineup(game, "blue", ["nature", "frost"], ready=False)
     pick_lineup(game, "red", ["dark", "light", "water"])
     pick_lineup(game, "blue", [], ready=True)
     assert game.state == "play"

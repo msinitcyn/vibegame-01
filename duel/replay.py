@@ -35,14 +35,16 @@ KEEP = 50                         # сколько последних повто
 
 
 def pack(c):
-    return [list(c.move), bool(c.fire), bool(c.melee), c.use_slot, c.aim, c.reach, c.buy]
+    return [list(c.move), bool(c.fire), bool(c.melee), c.use_slot, c.aim, c.reach, c.buy, c.pick]
 
 
 def unpack(row):
     move, fire, melee, slot, aim = row[:5]
     reach = row[5] if len(row) > 5 else None          # старые повторы — без «до курсора»
     buy = row[6] if len(row) > 6 else None            # и без покупок
-    return Command(move=tuple(move), fire=fire, melee=melee, use_slot=slot, aim=aim, reach=reach, buy=buy)
+    pick = row[7] if len(row) > 7 else None           # выбор после гибели
+    return Command(move=tuple(move), fire=fire, melee=melee, use_slot=slot, aim=aim, reach=reach,
+                   buy=buy, pick=pick)
 
 
 class Recorder:
@@ -50,8 +52,8 @@ class Recorder:
 
     def __init__(self, match, mode, **extra):
         self.head = {"format": FORMAT, "mode": mode, "seed": match.seed,
-                     "hp": match.start_hp, "heroes": {p.id: (p.lineup if len(p.lineup) > 1 else p.hero)
-                                                       for p in match.players}, **extra}
+                     "hp": match.start_hp, "heroes": {p.id: p.hero for p in match.players},
+                     "factions": {p.id: list(getattr(p, "factions", ())) for p in match.players}, **extra}
         if match.lives > 1:
             self.head["lives"] = match.lives
         if match.mode != "1v1":
@@ -64,10 +66,10 @@ class Recorder:
         changed = {}
         for pid, c in commands.items():
             row = pack(c)
-            one_shot = row[1] or row[2] or row[3] is not None or row[6]
+            one_shot = row[1] or row[2] or row[3] is not None or row[6] or row[7]
             if one_shot or self.last.get(pid) != row:
                 changed[pid] = row
-            self.last[pid] = [row[0], False, False, None, row[4], row[5], None]   # разовые нажатия не «держатся»
+            self.last[pid] = [row[0], False, False, None, row[4], row[5], None, None]   # разовые нажатия не «держатся»
         if changed:
             self.ticks.append([self.n, changed])
         self.n += 1
@@ -183,7 +185,7 @@ class Player:
             self.undo = tuning.apply(tuning.parse(d.get("tuning") or []))
         hp = d.get("hp", 10)                  # None — жизни героев (новые записи)
         self.match = Match(None if hp is None else int(hp), int(d["seed"]), d.get("heroes"), d.get("team", "1v1"),
-                           lives=int(d.get("lives", 1)))
+                           lives=int(d.get("lives", 1)), factions=d.get("factions"))
         self.n = 0
         self.ti = self.ai = 0
         self.held = {}                # текущая «держащаяся» команда игрока (движение и прицел)

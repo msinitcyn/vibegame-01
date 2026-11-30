@@ -779,3 +779,29 @@ def bot_for(match, pid, level="normal", seed=7):
 
 
 __all__ = ["SmartBot", "LEVELS", "LEVEL_NAMES", "STYLES", "bot_for"]
+
+
+def draft_pick(free, mine, foe, rng=None):
+    """Фракция на драфте: пока случайная свободная; одно место для будущего правила."""
+    import random
+    return (rng or random).choice(list(free))
+
+
+def pick_hero(me, foe, candidates):
+    """Герой следующей фракции по таймингу: отстаёт — early, впереди — carry, иначе mid."""
+    from .heroes import HERO_TIMING
+    if not candidates:
+        return None
+
+    def role(h):
+        return HERO_TIMING.get(h)
+    if foe is not None:
+        behind = me.level < foe.level or me.lives < foe.lives
+        ahead = me.level > foe.level and getattr(me, "money", 0) >= getattr(foe, "money", 0)
+    else:
+        behind = ahead = False
+    want = "early" if behind else "carry" if ahead else "mid"
+    for h in candidates:
+        if role(h) == want:
+            return h
+    return candidates[0]

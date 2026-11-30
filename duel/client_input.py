@@ -83,6 +83,8 @@ class InputMixin:
             return
         if self.watching:                 # зритель: только Esc (выше)
             return
+        if getattr(self, "pick_field_key", None) and self.pick_field_key(sc):
+            return
         if self.net and self.net_waiting:          # выбор героя по сети
             if sc in (pygame.KSCAN_RETURN, pygame.KSCAN_KP_ENTER, pygame.KSCAN_SPACE):
                 self.send_ready(not self.my_ready())
@@ -600,6 +602,8 @@ class InputMixin:
             elif button == 3 and self.state != "menu" and not (self.state == "play" and self.net and not self.paused):
                 self.on_key(pygame.KSCAN_ESCAPE)      # назад (в главном меню Esc — выход из игры, а в лобби
                                                       # комнаты — уход из неё: там только кнопками)
+            return
+        if button == 1 and getattr(self, "pick_field_click", None) and self.pick_field_click(pos or self.ui_mouse):
             return
         if button == 1 and self.shops_visible():
             at = self.shop_cursor() if self.mouse_captured else (pos or self.ui_mouse)
