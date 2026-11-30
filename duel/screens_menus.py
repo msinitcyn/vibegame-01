@@ -169,7 +169,7 @@ class MenuScreensMixin:
     PICK_ICON = 64                     # иконка мага в ряду выбора, пикс (7 героев влезают в половину)
 
     def draw_pick_half(self, pid, area, interactive=True, on_hero=None, label=None, bot=None):
-        """Половина выбора: фракции -> герои -> артефакты; карточка и сценки — как в справке."""
+        """Половина выбора: всегда видны фракции, герои выбранной фракции и карточка героя."""
         s = self.screen
         me = self.pick[pid]
         if bot is None:
@@ -188,20 +188,18 @@ class MenuScreensMixin:
                            ok=" / ".join(keys.label(k) for k in ok[:1] + ok[-1:]) if ok else keys.label(None))
         img = self.small.render(label, True, WHITE)
         s.blit(img, img.get_rect(center=(area.centerx, top + 16)))
-        stage = me.get("stage", 0)
-        if stage == 0:
-            self._draw_pick_factions(pid, area, top + 34, interactive, on_hero)
-            img = self.small.render(tr("pick.faction_hint"), True, GREY)
-            s.blit(img, img.get_rect(center=(area.centerx, top + 190)))
-            y = top + 220
-        elif stage == 1:
-            self._draw_pick_heroes(pid, area, top + 34, interactive, on_hero)
-            y = top + 142
-        else:
-            self._draw_pick_spells(pid, area, top + 34, interactive, on_hero)
-            y = top + 92
-        self.draw_pick_card(pid, pygame.Rect(area.x + 18, y, area.w - 36, area.bottom - y - 6), bot,
-                            interactive=interactive)
+        self._draw_pick_factions(pid, area, top + 34, interactive, on_hero)
+        # вторая полоса: фон выбранной фракции, поверх — её четыре героя
+        faction_heroes = self.faction_heroes(me.get("faction", "fire"))
+        strip = pygame.Rect(area.x + 18, top + 108, area.w - 36, 86)
+        s.blit(self.land_picture(faction_heroes[0], (strip.w, strip.h)), strip)
+        shade = pygame.Surface(strip.size, pygame.SRCALPHA)
+        shade.fill((8, 8, 14, 100))
+        s.blit(shade, strip)
+        self._draw_pick_heroes(pid, area, top + 116, interactive, on_hero)
+        # третья полоса: большой герой и его скилы
+        card = pygame.Rect(area.x + 18, top + 202, area.w - 36, area.bottom - (top + 202) - 4)
+        self.draw_pick_card(pid, card, bot, interactive=interactive)
 
     def _draw_pick_factions(self, pid, area, y, interactive, on_hero):
         s = self.screen
@@ -212,31 +210,14 @@ class MenuScreensMixin:
             r = pygame.Rect(x0 + i * (size + gap), y, size, size)
             cur = me.get("faction") == faction
             heroes = self.faction_heroes(faction)
-            hero = heroes[0]
+            color = HERO_COLOR[heroes[0]]
             if interactive:
                 self.hit(r, lambda pid=pid, f=faction: self._pick_faction_click(pid, f, True),
                          lambda pid=pid, f=faction: self._pick_faction_click(pid, f, False))
-            s.blit(self.land_picture(hero, r.size), r)
-            shade = pygame.Surface(r.size, pygame.SRCALPHA)
-            shade.fill((10, 10, 16, 130 if not cur else 55))
-            s.blit(shade, r)
-            draw_unit(s, HERO_SPRITE[hero], (r.centerx, r.centery + 4), size * 0.30, 1 if pid == "blue" else -1)
-            pygame.draw.rect(s, HERO_COLOR[hero] if cur else (60, 64, 80), r, 3 if cur else 1, border_radius=8)
-            img = self.tiny_text.render(tr("faction." + faction), True, WHITE)
-            s.blit(img, img.get_rect(midbottom=(r.centerx, r.bottom - 3)))
-        # превью всех четырёх героев выбранной фракции
-        heroes = self.faction_heroes(me.get("faction", "fire"))
-        size, gap = 54, 10
-        x0 = area.centerx - (4 * size + 3 * gap) // 2
-        for i, hero in enumerate(heroes):
-            r = pygame.Rect(x0 + i * (size + gap), y + 84, size, size)
-            cur = me.get("hero") == hero
-            if interactive:
-                self.hit(r, lambda pid=pid, h=hero: self._pick_hero_click(pid, h, True),
-                         lambda pid=pid, h=hero: self._pick_hero_click(pid, h, False))
-            s.blit(self.land_picture(hero, r.size), r)
-            draw_unit(s, HERO_SPRITE[hero], r.center, size * 0.32, 1 if pid == "blue" else -1)
-            pygame.draw.rect(s, HERO_COLOR[hero] if cur else (60, 64, 80), r, 2 if cur else 1, border_radius=7)
+            pygame.draw.rect(s, tuple(max(0, c // 3) for c in color), r, border_radius=8)
+            pygame.draw.rect(s, color if cur else (60, 64, 80), r, 3 if cur else 1, border_radius=8)
+            img = self.small.render(tr("faction." + faction), True, WHITE if cur else (210, 215, 230))
+            s.blit(img, img.get_rect(center=r.center))
 
     def _draw_pick_heroes(self, pid, area, y, interactive, on_hero):
         s = self.screen
@@ -267,20 +248,8 @@ class MenuScreensMixin:
                 s.blit(img, img.get_rect(center=(r.x + 11, r.y + 11)))
 
     def _draw_pick_spells(self, pid, area, y, interactive, on_hero):
-        s = self.screen
-        spells = self.pick_spells(pid)
-        n, size, gap = len(spells), 52, 8
-        x0 = area.centerx - (n * size + (n - 1) * gap) // 2
-        for i, kind in enumerate(spells):
-            r = pygame.Rect(x0 + i * (size + gap), y, size, size)
-            cur = self.pick_spell.get(pid) == kind
-            if interactive:
-                self.hit(r, lambda pid=pid, k=kind: self._pick_spell_click(pid, k, True),
-                         lambda pid=pid, k=kind: self._pick_spell_click(pid, k, False))
-                if self.hovered(r):
-                    self.pick_spell[pid] = kind
-            draw_icon(s, kind, r.center, size // 2 - 3)
-            pygame.draw.rect(s, ITEMS[kind][1] if cur else (60, 64, 80), r, 2 if cur else 1, border_radius=6)
+        """Не используется: скилы рисуются в карточке героя. Оставлено для совместимости."""
+        pass
 
     def _pick_faction_click(self, pid, faction, click):
         self.pick_set_faction(pid, faction)
@@ -356,7 +325,8 @@ class MenuScreensMixin:
             draw_icon(s, kind, r.center, icon_r)
             pygame.draw.circle(s, ITEMS[kind][1] if sel else (70, 74, 92), r.center, icon_r + 4, 3 if sel else 1)
             if interactive:
-                self.hit(r, lambda pid=pid, kind=kind: self.pick_spell.__setitem__(pid, kind))
+                self.hit(r, lambda pid=pid, kind=kind: self._pick_spell_click(pid, kind, True),
+                         lambda pid=pid, kind=kind: self._pick_spell_click(pid, kind, False))
         if focus:                                          # что делает заклинание
             name = self.font.render(item_name(focus), True, ITEMS[focus][1])
             s.blit(name, name.get_rect(center=(card.centerx, icons_y + icon_r + 22)))

@@ -91,7 +91,7 @@ def test_pick_heroes_with_mouse(game):
     game.on_mouse_button(1)                       # открыть героя
     assert game.pick["blue"]["stage"] == 2
     redraw(game, game.draw_pick)
-    spells = [h[0] for h in game.hits if h[0].w == 52 and h[0].x < WIDTH // 2]
+    spells = [h[0] for h in game.hits if h[0].w == 60 and h[0].x < WIDTH // 2]
     click(game, spells[0].center)                 # взять героя в тройку
     assert game.pick["blue"]["lineup"]
     pick_lineup(game, "blue", ["nature", "earth"], ready=False)
@@ -129,7 +129,7 @@ def test_own_server_lobby_buttons_and_pick(game):
     heroes = [h for h in game.hits if h[0].w == 78]
     click(game, heroes[0][0].center)                  # Свет
     redraw(game, game.draw_lobby)
-    spells = [h for h in game.hits if h[0].w == 52]
+    spells = [h for h in game.hits if h[0].w == 60]
     click(game, spells[0][0].center)                   # подтвердить героя
     game.choose_hero("light")
     frames(game, lambda: game.net_seats["blue"]["hero"] == "light")
