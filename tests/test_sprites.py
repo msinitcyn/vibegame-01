@@ -149,3 +149,15 @@ def test_melee_frames_have_no_gun():
 def test_zombie_mob_recolored():
     a, b = sprites._base("mob"), sprites._base("mob_zombie")
     assert pygame.image.tobytes(a, "RGBA") != pygame.image.tobytes(b, "RGBA")
+
+
+def test_heroes_differ_by_skin_beard_and_gun():
+    """Новые герои отличаются не только мантией: кожа, борода, автомат и глаза тоже свои."""
+    from duel.config import HERO_COLOR
+    from duel.sprites import _hero_palette
+    looks = {h: _hero_palette(h, c) for h, c in HERO_COLOR.items()}
+    assert len({p["#f0c496"] for p in looks.values()}) > 8       # разные оттенки кожи
+    assert len({p["#2e303a"] for p in looks.values()}) > 6       # разные автоматы
+    shadow = looks["shadow"]
+    assert shadow["#b9d4f0"] == "#1b1922"                         # почти чёрная мантия
+    assert shadow["#1e1828"] == "#ffe63c"                         # жёлтые глаза

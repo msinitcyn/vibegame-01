@@ -329,8 +329,6 @@ HERO_COLOR = {
     "earth": (72, 168, 96), "nature": (110, 225, 100), "crystal": (130, 200, 220), "beastmaster": (160, 120, 70),
 }
 HERO_SPRITE = {h: f"mage_{h}" for h in HEROES}
-HERO_SPRITE.update({"fire": "mage_red", "frost": "mage_blue", "nature": "mage_green", "dark": "mage_black",
-                    "light": "mage_yellow", "earth": "mage_earth", "water": "mage_water"})
 HERO_LAND = {
     "fire": ("bg_lava", "right"), "phoenix": ("bg_lava", "right"), "bomber": ("bg_lava", "right"),
     "sun": ("bg_lava", "right"),
