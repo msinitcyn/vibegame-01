@@ -9,6 +9,7 @@
     .venv/bin/python tools/lab.py sweep BASE_SPEED=110,126,140 --games 300   # как параметр меняет игру
     .venv/bin/python tools/lab.py knobs SPEED                        # какие параметры есть (фильтр по имени)
     .venv/bin/python tools/lab.py report --games 600 --json lab.jsonl   # итоги партий — в файл
+    .venv/bin/python tools/lab.py report --games 300 --lives 3 --limit 900   # партии на жизни (как в игре): тройки
     .venv/bin/python tools/lab.py replay lab.jsonl --pair земля,свет --winner right --count 3
                      # эти партии — в повторы: смотреть в игре («Настройки → Дополнительно → Смотреть повторы»)
 
@@ -19,7 +20,8 @@
 Любой режим: --set ИМЯ=знач (несколько раз; таблицы — ITEM_LEVEL.landswap=3) — партии с другими числами;
 --workers N — сколько процессов (по умолчанию все ядра); --json файл — сырые итоги партий.
 
-Что в отчёте: перекос сторон (синий/красный), длительность; герои — процент побед и матрица пар; камбэки —
+Что в отчёте: перекос сторон (синий/красный), длительность; тайминги — медианы жизни, первой крови, времени
+до Lv3/5/7/10 (и доля дошедших), на жизнях — как часто побеждает погибший первым; герои — процент побед и матрица пар; камбэки —
 как часто побеждает тот, кто отставал на 5+ жизней; снежный ком — как часто побеждает первый, кто надел
 снаряжение / подобрал артефакт / ранил; артефакты — побед у применявшего. «!» — отклонение от 50 %, которое
 не объяснить случаем (95 % доверия), при малом числе партий проценты ничего не значат — рядом всегда «n».
@@ -62,11 +64,13 @@ def play(job, record=False):
     undo = tuning.apply(tuning.parse(job.get("set")))
     try:
         heroes = job["heroes"]
-        m = Match(seed=job["seed"], heroes={"blue": heroes[0], "red": heroes[1]}, mode=job.get("mode", "1v1"))
+        m = Match(seed=job["seed"], heroes={"blue": heroes[0], "red": heroes[1]}, mode=job.get("mode", "1v1"),
+                  lives=job.get("lives", 1))
         # бот за каждого мага; в 2×2 напарник — тем же ботом, что ведущий команды
         bots = {p.id: make_bot(m, p.id, job[p.team], job["seed"] * 2 + i) for i, p in enumerate(m.players)}
         lows = {"blue": 0, "red": 0}           # самое большое отставание по жизням у каждой стороны
         first = {}
+        timing = {"blood": None, "deaths": [], "levels": {p.id: {} for p in m.players}}   # тайминги партии
         every = int(SAMPLE / STEP)
         rec = None
         if record or job.get("save_dir"):
@@ -76,8 +80,14 @@ def play(job, record=False):
             commands = {pid: compact(Command(*b.act())) for pid, b in bots.items()}
             if rec:
                 rec.tick(commands)
-            m.step(STEP, commands)
+            for ev in m.step(STEP, commands):
+                if ev[0] == "dead":
+                    timing["deaths"].append([ev[1], round(m.match_time, 1)])
             for p in m.players:
+                if p.level not in timing["levels"][p.id]:
+                    timing["levels"][p.id][p.level] = round(m.match_time, 1)
+                if timing["blood"] is None and m.stats[p.id]["damage_taken"] > 0:
+                    timing["blood"] = round(m.match_time, 1)
                 o = m.other(p)
                 if "gear" not in first and p.gear:
                     first["gear"] = p.id
@@ -98,6 +108,7 @@ def play(job, record=False):
                 saved = {"replay": path.name, "entry": replay_summary(rec.data(m))}
         return {**saved, "seed": job["seed"], "winner": w or "timeout", "length": round(m.match_time, 1),
                 "heroes": heroes, "blue": job["blue"], "red": job["red"], "behind": lows, "first": first,
+                "lives": job.get("lives", 1), "timing": timing,
                 "used": {pid: m.stats[pid]["used"] for pid in ("blue", "red")},
                 "bought": {pid: m.stats[pid]["bought"] for pid in ("blue", "red")},
                 "spent": {pid: m.stats[pid]["spent"] for pid in ("blue", "red")},
@@ -190,13 +201,28 @@ def hero_pairs(n, rng):
     return out
 
 
+def lineups(n, k, rng):
+    """n пар троек: у каждой стороны k разных героев, общих нет (порядок выхода — случайный)."""
+    out = []
+    for _ in range(n):
+        h = rng.sample(HEROES, 2 * k)
+        out.append((h[:k], h[k:]))
+    return out
+
+
 def jobs_for(n, blue, red, sets, limit, seed, tag=None):
-    """Задания партий; sets — подмена чисел строками ["ИМЯ=знач", …] (так же пишется в итоги и повтор)."""
+    """Задания партий; sets — подмена чисел строками ["ИМЯ=знач", …] (так же пишется в итоги и повтор).
+    --lives N (N > 1): партии на жизни, у сторон — тройки героев."""
     rng = random.Random(seed)
+    lives = _ctl.get("lives") or 1
     pair = _ctl.get("heroes")                         # --heroes a,b: только эта пара, поровну за обе стороны
-    pairs = [tuple(pair) if i % 2 == 0 else tuple(reversed(pair)) for i in range(n)] if pair else hero_pairs(n, rng)
+    if lives > 1:
+        pairs = lineups(n, min(lives, len(HEROES) // 2), rng)
+    else:
+        pairs = [tuple(pair) if i % 2 == 0 else tuple(reversed(pair)) for i in range(n)] if pair else hero_pairs(n, rng)
     return [{"seed": seed * 100000 + i, "heroes": h, "blue": blue, "red": red, "set": list(sets or []),
-             "limit": limit, "tag": tag, "mode": _ctl.get("team") or "1v1"} for i, h in enumerate(pairs)]
+             "limit": limit, "tag": tag, "mode": _ctl.get("team") or "1v1", "lives": lives}
+            for i, h in enumerate(pairs)]
 
 
 # ------------------------------------------------------------------ числа
@@ -219,12 +245,65 @@ def decided(rs):
     return [r for r in rs if r["winner"] in ("blue", "red")]
 
 
+def side_heroes(r):
+    """[(сторона, герой)] партии: в партии на жизни — каждый герой тройки."""
+    return [(pid, h) for pid, hs in zip(("blue", "red"), r["heroes"])
+            for h in (hs if isinstance(hs, (list, tuple)) else [hs])]
+
+
+def lives_of(r, pid):
+    """Сколько прожила каждая жизнь стороны pid (с), по гибелям; последняя — до конца партии."""
+    t0, out = 0.0, []
+    for who, t in r.get("timing", {}).get("deaths", []):
+        if who == pid:
+            out.append(t - t0)
+            t0 = t
+    if r["winner"] == pid or not out:
+        out.append(r["length"] - t0)
+    return out
+
+
+def level_times(rs, level):
+    """Время, когда маг дошёл до уровня (по каждой стороне каждой партии), и доля дошедших."""
+    got, n = [], 0
+    for r in rs:
+        for pid, lv in r.get("timing", {}).get("levels", {}).items():
+            n += 1
+            t = lv.get(str(level), lv.get(level))
+            if t is not None:
+                got.append(t)
+    return got, (len(got) / n if n else 0)
+
+
+def timings(rs):
+    """Тайминги: жизнь, первая кровь, уровни, камбэк по жизням."""
+    lives = [x for r in rs for pid in ("blue", "red") for x in lives_of(r, pid)]
+    blood = [r["timing"]["blood"] for r in rs if r.get("timing", {}).get("blood") is not None]
+    out = {"life": pct(lives, 0.5), "life_p90": pct(lives, 0.9), "blood": pct(blood, 0.5)}
+    for lv in (3, 5, 7, 10):
+        ts, share = level_times(rs, lv)
+        out[f"lv{lv}"], out[f"lv{lv}_share"] = pct(ts, 0.5), share
+    d = [r for r in decided(rs) if r.get("timing", {}).get("deaths")]
+    out["first_death_won"] = sum(r["timing"]["deaths"][0][0] == r["winner"] for r in d) / len(d) if d else None
+    return out
+
+
+def timing_report(rs):
+    t = timings(rs)
+    say("\nтайминги (медианы):")
+    say(f"  жизнь {t['life']:.0f} с (90 % короче {t['life_p90']:.0f}), первая кровь {t['blood']:.0f} с")
+    say("  уровни: " + ", ".join(f"Lv{lv} — {t[f'lv{lv}']:.0f} с (дошли {100 * t[f'lv{lv}_share']:.0f}%)"
+                                  for lv in (3, 5, 7, 10)))
+    if t["first_death_won"] is not None and any(r.get("lives", 1) > 1 for r in rs):
+        say(f"  погиб первым и всё же победил: {100 * t['first_death_won']:.0f}% партий")
+
+
 def metrics(rs):
     """Сводные числа набора партий — для перебора параметров."""
     d = decided(rs)
     hero_w, hero_n = Counter(), Counter()
     for r in d:
-        for pid, h in zip(("blue", "red"), r["heroes"]):
+        for pid, h in side_heroes(r):
             hero_n[h] += 1
             hero_w[h] += r["winner"] == pid
     rates = {h: hero_w[h] / hero_n[h] for h in hero_n}
@@ -238,7 +317,7 @@ def metrics(rs):
             "length": sum(lengths) / len(lengths) if lengths else 0, "p90": pct(lengths, 0.9),
             "spread": (max(rates.values()) - min(rates.values())) if rates else None, "heroes": rates,
             "comeback": sum(r["behind"][r["winner"]] >= comeback_hp() for r in d) / len(d) if d else None,
-            "first": firsts}
+            "first": firsts, "timing": timings(rs)}
 
 
 # ------------------------------------------------------------------ отчёт
@@ -247,6 +326,7 @@ def report(rs, title):
     d = decided(rs)
     m = metrics(rs)
     say(f"\n=== {title}: {len(rs)} партий")
+    timing_report(rs)
     if not d:
         say("ни одна партия не кончилась победой")
         return
@@ -255,6 +335,14 @@ def report(rs, title):
     say(f"длительность: средняя {m['length']:.0f} с, медиана {pct([r['length'] for r in rs], 0.5):.0f}, "
           f"90 % партий короче {m['p90']:.0f} с")
 
+    if any(r.get("lives", 1) > 1 for r in rs):     # тройки: герой — побед у троек, где он есть; пар нет
+        say("\nгерои (побед у троек с этим героем):")
+        for h, p in sorted(m["heroes"].items(), key=lambda x: -x[1]):
+            n = sum(1 for r in d for _, x in side_heroes(r) if x == h)
+            say(f"  {h:7} {rate(round(p * n), n)}")
+        close_report(d)
+        economy_report(rs, d)
+        return
     say("\nгерои (процент побед):")
     hero_w, hero_n = Counter(), Counter()
     pair_w, pair_n = Counter(), Counter()
@@ -604,6 +692,7 @@ def _main(argv):
     common.add_argument("--limit", type=float, default=300.0, help="самая долгая партия, с")
     common.add_argument("--seed", type=int, default=1)
     common.add_argument("--workers", type=int, default=os.cpu_count() or 2)
+    common.add_argument("--lives", type=int, default=1, help="жизней в 1×1 (как в игре — 3): тройки героев")
     common.add_argument("--heroes", help="только эта пара: «земля,свет» (поровну за обе стороны)")
     common.add_argument("--json", help="сохранить итоги партий (по строке на партию)")
     common.add_argument("--replays", nargs="?", const="auto", metavar="ПАПКА",
@@ -641,6 +730,9 @@ def _main(argv):
     _ctl["save_dir"] = save_dir
     _ctl["heroes"] = None
     _ctl["team"] = a.team
+    _ctl["lives"] = a.lives
+    if a.lives > 1 and (a.heroes or a.team != "1v1"):
+        ap.error("--lives: только 1×1 и без --heroes (герои — случайные тройки)")
     if a.heroes:
         pair = [HERO_BY_NAME.get(x.strip().lower()) for x in a.heroes.split(",")]
         if len(pair) != 2 or None in pair or pair[0] == pair[1]:

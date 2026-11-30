@@ -111,3 +111,27 @@ def test_lab_main_says_progress_and_stops():
     with pytest.raises(lab.Stopped):
         lab.main(["report", "--games", "40", "--workers", "1", "--limit", "30"], say=lines.append,
                  progress=lambda *a: None, stop=lambda: True)
+
+
+def test_lab_lives_lineups_and_timings(capsys, monkeypatch):
+    monkeypatch.setitem(lab._ctl, "lives", 3)
+    monkeypatch.setitem(lab._ctl, "heroes", None)
+    jobs = lab.jobs_for(2, ("hard", "hero"), ("easy", "rush"), {}, 120, 3)
+    for j in jobs:
+        a, b = j["heroes"]
+        assert j["lives"] == 3 and len(a) == len(b) == 3 and not set(a) & set(b)
+    rs = [lab.play(j) for j in jobs]
+    for r in rs:
+        t = r["timing"]
+        assert set(t["levels"]) == {"blue", "red"} and all(lv[1] == 0 for lv in t["levels"].values())
+    lab.report(rs, "жизни")
+    out = capsys.readouterr().out
+    assert "тайминги" in out
+    m = lab.metrics(rs)
+    assert "lv5" in m["timing"] and m["timing"]["life"] > 0
+
+
+def test_lives_of_splits_by_deaths():
+    r = {"winner": "red", "length": 300, "timing": {"deaths": [["blue", 100], ["red", 150], ["blue", 250]]}}
+    assert lab.lives_of(r, "blue") == [100, 150]
+    assert lab.lives_of(r, "red") == [150, 150]
