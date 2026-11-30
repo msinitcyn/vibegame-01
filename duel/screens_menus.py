@@ -232,11 +232,7 @@ class MenuScreensMixin:
             img = self.small.render(tr("faction." + faction), True,
                                     (120, 125, 140) if taken else WHITE if cur else (215, 220, 235))
             s.blit(img, img.get_rect(center=r.center))
-            if faction in getattr(self, "draft", {}).get(pid, []):
-                n = self.draft[pid].index(faction) + 1
-                pygame.draw.circle(s, self.side_color(pid), (r.right - 10, r.y + 10), 8)
-                img = self.tiny_text.render(str(n), True, (10, 10, 16))
-                s.blit(img, img.get_rect(center=(r.right - 10, r.y + 10)))
+
             if cur:
                 pygame.draw.line(s, color, (r.left + 6, r.bottom), (r.right - 6, r.bottom), 3)
 
@@ -262,11 +258,7 @@ class MenuScreensMixin:
             if taken:
                 img = self.tiny_text.render(tr("pick.taken"), True, WHITE)
                 s.blit(img, img.get_rect(midbottom=(r.centerx, r.bottom - 2)))
-            order = me.get("lineup", []).index(hero) + 1 if hero in me.get("lineup", []) else None
-            if order:
-                pygame.draw.circle(s, HERO_COLOR[hero], (r.x + 11, r.y + 11), 9)
-                img = self.tiny_text.render(str(order), True, (10, 10, 16))
-                s.blit(img, img.get_rect(center=(r.x + 11, r.y + 11)))
+
 
     def _draw_pick_spells(self, pid, area, y, interactive, on_hero):
         """Не используется: скилы рисуются в карточке героя. Оставлено для совместимости."""

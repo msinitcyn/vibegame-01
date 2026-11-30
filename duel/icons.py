@@ -89,23 +89,53 @@ def _draw_icon(surf, kind, center, r):
                             2.9, 6.1, max(1, w))
         return
 
-    if kind == "explosive":                       # пуля и взрыв
-        for k in range(8):
-            a = k * math.pi / 4
-            pygame.draw.line(surf, color, P(0.36 * math.cos(a), 0.36 * math.sin(a)),
-                             P(0.68 * math.cos(a), 0.68 * math.sin(a)), max(2, w))
-        pygame.draw.circle(surf, color, P(0, 0), r * 0.34)
-        pygame.draw.circle(surf, (255, 240, 150), P(0, 0), r * 0.14)
-        pygame.draw.rect(surf, (40, 35, 40), (*P(-0.22, 0.22), r * 0.44, r * 0.16), border_radius=3)
+    if kind == "explosive":                       # бомба с фитилём
+        pygame.draw.circle(surf, (38, 34, 42), P(0, 0.16), r * 0.4)
+        pygame.draw.circle(surf, color, P(-0.12, 0.04), r * 0.22)
+        pygame.draw.circle(surf, color, P(0.12, 0.1), r * 0.18)
+        pygame.draw.circle(surf, (70, 62, 72), P(0, 0.16), r * 0.34, max(2, w))
+        pygame.draw.line(surf, (160, 120, 70), P(0.05, -0.2), P(0.34, -0.52), max(2, w))
+        pygame.draw.circle(surf, (255, 220, 70), P(0.38, -0.58), r * 0.12)
+        pygame.draw.line(surf, (255, 235, 140), P(0.38, -0.72), P(0.38, -0.62), max(1, w))
         return
-    if kind == "mine":                            # мина с шипами
+    if kind == "mine":                            # морская мина на цепи
         for k in range(8):
             a = k * math.pi / 4
-            pygame.draw.line(surf, color, P(0.4 * math.cos(a), 0.4 * math.sin(a)),
+            pygame.draw.line(surf, color, P(0.38 * math.cos(a), 0.38 * math.sin(a)),
                              P(0.72 * math.cos(a), 0.72 * math.sin(a)), max(2, w))
-        pygame.draw.circle(surf, (35, 35, 42), P(0, 0), r * 0.4)
-        pygame.draw.circle(surf, color, P(0, 0), r * 0.4, max(2, w))
-        pygame.draw.circle(surf, (255, 220, 70), P(0, 0), r * 0.12)
+        pygame.draw.circle(surf, (28, 30, 38), P(0, 0), r * 0.42)
+        pygame.draw.arc(surf, color, (*P(-0.42, -0.05), r * 0.84, r * 0.84), -1.1, 1.1, max(2, w))
+        pygame.draw.circle(surf, (255, 90, 55), P(0, 0), r * 0.12)
+        pygame.draw.line(surf, (90, 95, 110), P(-0.12, 0.4), P(0.12, 0.68), max(1, w))
+        return
+    if kind == "burnstrip":                       # горящая полоса земли
+        pygame.draw.rect(surf, (38, 32, 34), (*P(-0.62, 0.18), r * 1.24, r * 0.3), border_radius=3)
+        for u in (-0.38, 0.0, 0.38):
+            pygame.draw.polygon(surf, (255, 150, 40), [P(u, 0.12), P(u + 0.18, 0.35), P(u, 0.1)])
+            pygame.draw.polygon(surf, color, [P(u, 0.02), P(u + 0.12, 0.22), P(u - 0.04, 0.2)])
+        return
+    if kind == "lens":                            # линза и прожигающий луч
+        pygame.draw.circle(surf, color, P(-0.12, -0.15), r * 0.36, max(2, w))
+        pygame.draw.line(surf, color, P(0.14, 0.1), P(0.58, 0.5), max(2, w))
+        pygame.draw.line(surf, (255, 220, 100), P(-0.38, 0.35), P(0.55, 0.35), max(1, w))
+        pygame.draw.circle(surf, (255, 240, 160), P(-0.12, -0.15), r * 0.1)
+        return
+    if kind == "scorch":                          # выжженная земля и солнце
+        pygame.draw.circle(surf, color, P(0, -0.25), r * 0.2, max(2, w))
+        for k in range(8):
+            a = k * math.pi / 4
+            pygame.draw.line(surf, (255, 190, 80), P(0.3 * math.cos(a), -0.25 + 0.3 * math.sin(a)),
+                             P(0.46 * math.cos(a), -0.25 + 0.46 * math.sin(a)), max(1, w))
+        pygame.draw.lines(surf, color, False, [P(-0.55, 0.3), P(-0.2, 0.2), P(-0.05, 0.5),
+                                                P(0.2, 0.22), P(0.55, 0.4)], max(2, w))
+        return
+    if kind == "flash":                           # вспышка
+        for k in range(8):
+            a = k * math.pi / 4
+            pygame.draw.line(surf, (255, 245, 170), P(0.2 * math.cos(a), 0.2 * math.sin(a)),
+                             P(0.7 * math.cos(a), 0.7 * math.sin(a)), max(2, w))
+        pygame.draw.circle(surf, (255, 255, 225), P(0, 0), r * 0.2)
+        pygame.draw.line(surf, (255, 255, 255), P(-0.8, 0.45), P(0.8, 0.45), max(1, w))
         return
     if kind == "rocket":                          # ракета с выхлопом
         pygame.draw.polygon(surf, color, [P(0, -0.68), P(0.24, -0.2), P(0.24, 0.3), P(-0.24, 0.3), P(-0.24, -0.2)])
@@ -115,7 +145,7 @@ def _draw_icon(surf, kind, center, r):
         pygame.draw.polygon(surf, (255, 210, 70), [P(-0.14, 0.32), P(0.14, 0.32), P(0, 0.68)])
         pygame.draw.polygon(surf, (255, 120, 40), [P(-0.08, 0.34), P(0.08, 0.34), P(0, 0.56)])
         return
-
+    if kind == "triple":
         for v in (-0.5, 0, 0.5):
             pygame.draw.line(surf, color, P(-0.5, 0), P(0.55, v), w)
             pygame.draw.circle(surf, color, P(0.55, v), r * 0.12)
