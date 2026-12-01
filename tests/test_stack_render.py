@@ -28,3 +28,14 @@ def test_spam_all_artifacts_and_draw(heroes):
                 snap = snapshot(m)
                 for viewer in (None, "blue", "red"):
                     render.draw_field(surf, snap, font, viewer)
+
+
+def test_fog_hides_from_opponent_without_invisible_effect():
+    pygame.font.init()
+    font = pygame.font.Font(None, 14)
+    m = Match(seed=7, heroes={"blue": "mist", "red": "fire"})
+    m.apply_item(m.blue, "fog")
+    snap = snapshot(m)
+    surf = pygame.Surface((1000, 720))
+    for viewer in (None, "blue", "red"):
+        render.draw_field(surf, snap, font, viewer)

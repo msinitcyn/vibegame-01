@@ -235,8 +235,13 @@ def triple_open(u):
     return max(0.0, min(1.0, since / max(0.01, float(fx.params("triple").get("open_time", 0.35)))))
 
 
+def invisible_now(u):
+    """Настоящая невидимость, а не туман: у неё есть отдельная анимация растворения."""
+    return "invisible" in u.get("effects", {}) and not u.get("exposed", 0) > 0
+
+
 def hidden_now(u):
-    """Невидим сейчас: невидимость есть и он не выдал себя выстрелом, ударом или кастом."""
+    """Скрыт от соперника: невидимость или туман; выстрел/удар/каст выдаёт."""
     return bool({"invisible", "fog"} & set(u.get("effects", {}))) and not u.get("exposed", 0) > 0
 
 
@@ -245,10 +250,13 @@ def draw_player(surf, p, heroes, viewer=None, time=0.0, font=None):
     сопернику и зрителям по сети — не виден совсем."""
     if p.get("mirage") and viewer not in (None, p["id"]):
         p = {**p, "x": p["mirage"][0], "y": p["mirage"][1]}
+    sees = viewer is None or viewer == p["id"]
     if hidden_now(p):
-        sees = viewer is None or viewer == p["id"]
-        draw_invisible(surf, p, heroes, time, sees)
-        return
+        if invisible_now(p):
+            draw_invisible(surf, p, heroes, time, sees)
+            return
+        if not sees:
+            return
     pos = _pos(p)
     pid = p["id"]
     aim = p.get("aim")
@@ -387,9 +395,13 @@ def draw_clone(surf, c, heroes, owner_p=None, font=None, time=0.0, viewer=None):
     """Двойник — как настоящий маг: тот же рисунок и анимация, полоска жизней хозяина.
     За одним компьютером и сопернику все одинаковые; хозяину по сети свои двойники — полупрозрачные."""
     owner = c["owner"]
-    if hidden_now(c):                             # невидимость хозяина — и на двойниках
-        draw_invisible(surf, c, heroes, time, viewer is None or viewer == owner, who=owner)
-        return
+    sees = viewer is None or viewer == owner
+    if hidden_now(c):                             # невидимость/туман хозяина — и на двойниках
+        if invisible_now(c):
+            draw_invisible(surf, c, heroes, time, sees, who=owner)
+            return
+        if not sees:
+            return
     aim = c.get("aim", 0.0 if DIR[owner] > 0 else math.pi)
     facing = 1 if math.cos(aim) >= 0 else -1
     pos = _pos(c)
