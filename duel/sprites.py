@@ -36,6 +36,12 @@ for _hero, _c in HERO_COLOR.items():
         VARIANTS[f"bear_{_hero}"] = ("bear", {BEAR_COLLAR: "#%02x%02x%02x" % _c})
 
 
+def _drop_own_sheets():
+    """Свой лист (assets/sprites/<имя>.json) главнее перекраски: старые варианты с тем же именем (mage_earth…) — прочь."""
+    for name in [n for n in VARIANTS if (SPRITES_DIR / f"{n}.json").exists()]:
+        del VARIANTS[name]
+
+
 def hex_rgb(h):
     h = h.lstrip("#")
     return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
@@ -101,6 +107,9 @@ for _hero, _color in HERO_COLOR.items():
         VARIANTS.setdefault(f"mage_{_hero}", ("mage", _hero_palette(_hero, _color)))
 
 
+_drop_own_sheets()
+
+
 def recolor(img, palette):
     """Заменяет цвета пикселей по словарю {"#исходный": "#новый"}, прозрачность сохраняется."""
     img = img.copy()
@@ -142,6 +151,13 @@ def own_melee(name):
     return path.exists() and bool(json.loads(path.read_text(encoding="utf-8")).get("own_melee"))
 
 
+@lru_cache(maxsize=None)
+def sheet_scale(name):
+    """Множитель размера героя из его листа ("scale" в .json; нет — 1): генератор рисует фигуры разной массы."""
+    path = SPRITES_DIR / f"{name}.json"
+    return float(json.loads(path.read_text(encoding="utf-8")).get("scale", 1.0)) if path.exists() else 1.0
+
+
 def own_sheet(name):
     """У героя свой лист кадров (assets/sprites/<имя>.json) — без перекраски общего мага."""
     return (SPRITES_DIR / f"{name}.json").exists()
@@ -176,7 +192,7 @@ def sprite(name, size, flip=False, white=False, alpha=255, frame="idle"):
     size — на холст 32×32; лист героя крупнее (48×48 с полями) — во столько же раз больше, пиксель тот же."""
     base = _base(name, frame)
     if own_sheet(name):
-        size = round(size * base.get_width() / 32)
+        size = round(size * base.get_width() / 32 * sheet_scale(name))
     img = pygame.transform.scale(base, (size, size))
     if flip:
         img = pygame.transform.flip(img, True, False)
@@ -208,7 +224,7 @@ def recolored_image(name, palette, size):
 
 def reload_all():
     """Сбросить кэш — следующая отрисовка перечитает PNG с диска."""
-    for f in (_frames, _base, sprite, sprite_image, recolored_image, portrait, own_melee, outline):
+    for f in (_frames, _base, sprite, sprite_image, recolored_image, portrait, own_melee, outline, sheet_scale):
         f.cache_clear()
 
 

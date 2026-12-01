@@ -529,10 +529,24 @@ def draw_heal_on(surf, pos, u, time):
         fx_mage.draw_heal_front(surf, pos, u["r"], k, time)
 
 
+def mob_sprite(m):
+    """Спрайт моба: свой лист уровня и типа атаки (mob_<уровень>_<melee|ranged>), если нарисован; иначе — старый."""
+    own = f"mob_{m.get('tier', 'weak')}_{'ranged' if m['ranged'] else 'melee'}"
+    return own if own_sheet(own) and not m.get("zombie") else ("mob_ranged" if m["ranged"] else "mob")
+
+
+def mob_frame(m, name):
+    """Кадр моба со своим листом: шаг (walkN) — если моб идёт и кадры есть; иначе стоит."""
+    walks = walk_frames(name) if own_sheet(name) else 0
+    if walks and m.get("moving"):
+        return f"walk{int(pygame.time.get_ticks() / 1000 * WALK_FPS) % walks + 1}"
+    return "idle"
+
+
 def draw_mob(surf, m, font=None, heroes=DEFAULT_HERO):
     pos = _pos(m)
     zombie = m.get("zombie")
-    name = "mob_ranged" if m["ranged"] else "mob"
+    name = mob_sprite(m)
     since = ZOMBIE_TIME - m.get("zombie_life", 0) if zombie else 99.0
     T = ZOMBIE_RISE
     if zombie and since < T:                      # превращение в зомби: руны, туман, корчится и зеленеет
@@ -551,7 +565,8 @@ def draw_mob(surf, m, font=None, heroes=DEFAULT_HERO):
             pygame.draw.circle(aura, (120, 220, 90, int(fx.params("zombie").get("aura_alpha", 60))), (c, c), r + 8)
             pygame.draw.circle(aura, (*side_color(heroes, zombie), 220), (c, c), r + 8, 3)
             surf.blit(aura, aura.get_rect(center=pos))
-        draw_unit(surf, name + ("_zombie" if zombie else ""), pos, m["r"], m["facing"], white=m["flash"] > 0)
+        draw_unit(surf, name + ("_zombie" if zombie else ""), pos, m["r"], m["facing"], white=m["flash"] > 0,
+                  frame=mob_frame(m, name))
     if m.get("peace", 0) > 0:                       # «Мир с мобами» успокоил — белый флажок
         fx_mage.draw_peace_flag(surf, pos[0], pos[1] - m["r"], 1 - m["peace"] / PEACE_FX, m["peace"])
     if m.get("swap", 0) > 0 and m.get("swap_by"):  # Тьма перенаправила на соперника

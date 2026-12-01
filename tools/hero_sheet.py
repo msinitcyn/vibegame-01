@@ -60,6 +60,7 @@ def main(argv=None):
     a.add_argument("--idle", default="idle48")
     a.add_argument("--walk", default="walk_clean")
     a.add_argument("--attack", default="attack0")
+    a.add_argument("--scale", type=float, default=1.0, help="множитель размера героя в игре (масса фигуры)")
     a.add_argument("--hit", default=None, help="отдельный кадр удара (замах — наклон стойки назад)")
     for st in (2, 3):                       # стадии роста (config.GROW_ON): s2_…, s3_… кадры
         a.add_argument(f"--s{st}", default=None, help=f"стадия {st}: стойка,шаги[,удар] — имена файлов")
@@ -69,7 +70,8 @@ def main(argv=None):
     src = ROOT / "art" / "generated" / o.hero
     idle = pygame.image.load(src / f"{o.idle}.png")
     N = idle.get_width()
-    walks = cells(pygame.image.load(src / f"{o.walk}.png"))
+    walk = src / f"{o.walk}.png"
+    walks = cells(pygame.image.load(walk)) if walk.exists() else []      # ходьбы ещё нет — только стойка
     shoot = pygame.Surface((N, N), pygame.SRCALPHA)
     shoot.blit(idle, (-1, 0))                                # отдача: на пиксель назад
     frames = {"idle": idle, "shoot": shoot}
@@ -99,7 +101,7 @@ def main(argv=None):
     pygame.image.save(sheet, str(out.with_suffix(".png")))
     out.with_suffix(".json").write_text(json.dumps(
         {"size": N, "frames": {name: [i, 0] for i, name in enumerate(names)},
-         "own_melee": own}, indent=1) + "\n", encoding="utf-8")
+         "own_melee": own, "scale": o.scale}, indent=1) + "\n", encoding="utf-8")
     print(f"{out.with_suffix('.png')}: {len(names)} кадров")
 
 

@@ -1,0 +1,22 @@
+{
+ "size": 80,
+ "frames": {
+  "idle": [
+   0,
+   0
+  ],
+  "shoot": [
+   1,
+   0
+  ],
+  "melee_wind": [
+   2,
+   0
+  ],
+  "melee_hit": [
+   3,
+   0
+  ]
+ },
+ "own_melee": false
+}
