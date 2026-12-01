@@ -15,87 +15,19 @@ def open_pick(game, hp=MAX_HP):
 
 
 def pick_lineup(game, pid, heroes, ready=True):
-    """Тестовый помощник: задать стороне героев и при необходимости завершить драфт."""
-    if getattr(game, "pick_phase", "hero") != "draft":
-        if heroes:
-            game.pick_set_hero(pid, heroes[0])
-            game.pick[pid]["stage"] = 2
-            game.pick_confirm(pid, True)
-        if ready:
-            game.pick_ready(pid)
-        return
-    from duel.heroes import HERO_FACTION
-    game.__dict__.setdefault("_test_lineups", {})[pid] = list(heroes)
-    game.pick[pid]["lineup"] = list(heroes)
-    game.pick[pid]["ok"] = bool(heroes)
-    game.pick[pid]["ready"] = ready
-    if len(game._test_lineups) < 2:
-        return
-    # заполняем драфт так, чтобы у каждой стороны были её фракции; конфликт решаем свободной
-    game.draft = {"blue": [], "red": []}
-    used = set()
-    for side in ("blue", "red"):
-        for hero in game._test_lineups[side]:
-            faction = HERO_FACTION.get(hero, "fire")
-            if faction in used:
-                faction = next(f for f in ("fire", "light", "air", "water", "dark", "earth") if f not in used)
-            used.add(faction)
-            game.draft[side].append(faction)
-    game.draft_taken = set(used)
-    game.draft_turn = len(game.draft_order)
-    game.pick_phase = "hero"
-    for side in ("blue", "red"):
-        q = game.pick[side]
-        q["faction"] = game.draft[side][0]
-        q["hero"] = game._test_lineups[side][0]
-        q["stage"] = 2
-        q["lineup"] = list(game._test_lineups[side])
-        q["ok"] = True
-        q["ready"] = side == "red" and ready if side == "red" else q["ready"]
-    game.pick["red"]["ready"] = ready
-    game._pick_maybe_start()
-
-
-def test_pick_and_start(game):
-    open_pick(game)
-    pick_lineup(game, "blue", ["nature", "frost", "earth"])
-    pick_lineup(game, "red", ["dark", "light", "water"])
-    assert game.state == "play"
-    assert {p.id: p.hero for p in game.match.players} == {"blue": "nature", "red": "dark"}
-    assert game.player_label("blue") == i18n.t("hero.nature")
-    game.draw()
-
-
-def test_pick_requires_different_factions(game):
-    from tests.test_heroes import open_pick, pick_lineup
-    open_pick(game)
-    pick_lineup(game, "blue", ["frost"], ready=False)
-    pick_lineup(game, "red", ["water"], ready=True)       # та же фракция Воды
-    assert game.state == "pick"
-    game.pick_confirm("red", False)
-    pick_lineup(game, "red", ["fire"], ready=True)
-    game.pick_ready("blue")
-    assert game.state == "play"
-
-
-def test_confirmed_cursor_does_not_move_and_esc(game):
-    from tests.test_heroes import pick_lineup
-    open_pick(game)
-    pick_lineup(game, "blue", ["frost", "water", "earth"], ready=False)
-    pick_lineup(game, "red", ["fire", "dark", "light"], ready=False)
-    game.pick["blue"]["stage"] = 2
-    game.pick_set_hero("blue", game.pick["blue"]["hero"])
-    game.pick_confirm("blue", True)
-    assert game.pick["blue"]["lineup"][0] == "frost"
-    game.on_key(pygame.KSCAN_ESCAPE)
-    assert game.state == "pick"
+    """Тестовый помощник: взять стороне героя (первого из списка) и при необходимости нажать «Готов»."""
+    if heroes:
+        game.pick_set_hero(pid, heroes[0])
+        game.pick[pid]["stage"] = 2
+        game.pick_confirm(pid, True)
+    if ready:
+        game.pick_ready(pid)
 
 
 def test_pick_with_gamepads(game):
     from tests.test_heroes import pick_lineup
     game.pads.pads = [(100, FakePad()), (101, FakePad())]
     open_pick(game, TEST_HP)
-    assert game.pick_phase == "hero"
     pick_lineup(game, "blue", ["frost"])
     pick_lineup(game, "red", ["fire"])
     assert game.state == "play" and game.match.blue.hp == TEST_HP

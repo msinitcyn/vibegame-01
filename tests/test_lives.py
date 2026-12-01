@@ -133,3 +133,15 @@ def test_bot_pick_by_timing():
     assert pick_hero(me, foe, cands) == "shadow"
     me.level, me.lives, me.money = 4, 3, 20
     assert pick_hero(me, foe, cands) == "necro"
+
+
+def test_bot_pick_on_server_and_lab_is_allowed():
+    """Бот (сервер, лаборатория) после гибели берёт героя из pick_candidates — партия не встаёт навсегда."""
+    from duel.brain import pick_hero
+    m = lives_match()
+    for _ in range(2):                     # две гибели подряд: на второй раньше падал IndexError
+        die(m, m.red)
+        assert m.red.picking
+        hero = pick_hero(m.red, m.blue, m.pick_candidates(m.red))
+        m.step(DT, {"red": Command(pick=hero)})
+        assert not m.red.picking and m.red.hero == hero

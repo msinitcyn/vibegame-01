@@ -8,6 +8,8 @@ import math
 import pygame
 
 from .config import (
+    BEAR_SHEET_SCALE,
+    GROW_ON,
     DURATION,
     CLEANSE_FX,
     CLEAR_FX,
@@ -66,7 +68,7 @@ from .fx.summons import draw_summon
 from .fx import bullets as fx_bullets, earth as fx_earth, mage as fx_mage, spells as fx_spells, water as fx_water
 from .icons import draw_coin, draw_icon
 from .items import ITEMS
-from .sprites import SPRITE_TO_HITBOX, draw_unit, recolored_image, sprite, sprite_px
+from .sprites import SPRITE_TO_HITBOX, draw_unit, frame_names, own_sheet, recolored_image, sprite, sprite_px, walk_frames
 
 DIR = {"blue": 1, "red": -1, "blue2": 1, "red2": -1}   # +1 стреляет вправо, -1 влево (стороны поля; 2×2 — и напарники)
 
@@ -160,12 +162,13 @@ def draw_hp(surf, u, color, font, hp=None, max_hp=None, shield=None, scale=1.0):
                           color, u.get("hit_flash", 0) > 0, font)
 
 
-def bear_frame(p, time):
-    """Кадр медведя: удар лапой, бег или стоит."""
+def bear_frame(p, time, name="bear"):
+    """Кадр медведя: удар лапой, бег или стоит (кадров бега — сколько в его листе)."""
     if p.get("melee_flash", 0) > 0:
         return "swipe_wind" if 1 - p["melee_flash"] / MELEE_FLASH < 0.3 else "swipe"
     if p.get("moving"):
-        return f"run{int(time * float(fx.params('bear').get('run_fps', 11))) % 4 + 1}"
+        runs = walk_frames(name, "run") or 4
+        return f"run{int(time * float(fx.params('bear').get('run_fps', 11))) % runs + 1}"
     return "idle"
 
 
@@ -174,8 +177,10 @@ def draw_bear(surf, p, heroes, pos, facing, time):
     r = p["r"]
     hero = heroes[p["id"]]
     scale = float(fx.params("bear").get("scale", 1.45))
+    if own_sheet(f"bear_{hero}"):             # свой медведь героя — крупный лист: размер сопоставим с героем
+        scale *= BEAR_SHEET_SCALE
     white = p["hit_flash"] > 0
-    frame = bear_frame(p, time)
+    frame = bear_frame(p, time, f"bear_{hero}")
 
     def bear(k=1.0, flash=False):
         draw_unit(surf, f"bear_{hero}", (pos[0], pos[1] - r * (scale - 1) * 0.4), r * scale * k, facing,
@@ -192,6 +197,24 @@ def draw_bear(surf, p, heroes, pos, facing, time):
         bear()
 
 
+def grow_stage(p, rings=()):
+    """Стадия роста героя (0 — обычный): +1 за каждый «растящий» эффект из GROW_ON его героя —
+    действующий эффект мага или его объект на поле (кольцо огня)."""
+    grow = GROW_ON.get(p.get("hero"), ())
+    return sum(1 for g in grow if g in p.get("effects", {}) or (g == "firering" and p["id"] in rings))
+
+
+def stage_frame(name, frame, stage):
+    """Кадр стадии (s2_walk1…) — если он есть в листе героя; иначе обычный."""
+    if stage <= 0:
+        return frame
+    names = set(frame_names(name))
+    for s in range(stage, 1, -1):
+        if f"s{s}_{frame}" in names:
+            return f"s{s}_{frame}"
+    return frame
+
+
 def mage_frame(p, time):
     """Кадр мага по снимку: удар мечом, отдача выстрела, шаг или стоит. Возвращает (кадр, подъём в пикселях спрайта)."""
     if p.get("melee_flash", 0) > 0:
@@ -200,8 +223,9 @@ def mage_frame(p, time):
     if p.get("shot", 0) > 0:
         return "shoot", 0
     if p.get("moving"):
-        n = int(time * WALK_FPS) % 4 + 1
-        return f"walk{n}", (1 if n in (1, 3) else 0)
+        walks = walk_frames(HERO_SPRITE.get(p.get("hero"), "mage")) or 4    # шагов у обычной стадии столько же
+        n = int(time * WALK_FPS) % walks + 1
+        return f"walk{n}", (1 if walks == 4 and n in (1, 3) else 0)     # подъём — только у общего мага
     return "idle", 0
 
 
@@ -276,10 +300,16 @@ def draw_player(surf, p, heroes, viewer=None, time=0.0, font=None):
                                 time, float(fx.params("invisible").get("haze", 2.5)) * reveal)
             fx_mage.invis_sparks(surf, pos, p["r"], 1 - reveal, rising=False)
         else:
-            draw_unit(surf, HERO_SPRITE[heroes[pid]], (pos[0], pos[1] - bob * px), p["r"], facing,
-                      white=p["hit_flash"] > 0, frame=frame)
-        if p["melee_flash"] > 0:                   # меч
-            fx_mage.draw_sword(surf, pos, p["r"], facing, aim, 1 - p["melee_flash"] / MELEE_FLASH)
+            name = HERO_SPRITE[heroes[pid]]
+            draw_unit(surf, name, (pos[0], pos[1] - bob * px), p["r"], facing,
+                      white=p["hit_flash"] > 0, frame=stage_frame(name, frame, p.get("grow", 0) + 1))
+        if p["melee_flash"] > 0:                   # меч (у героя со своим ударом — только его кадры)
+            name = HERO_SPRITE[heroes[pid]]
+            k = 1 - p["melee_flash"] / MELEE_FLASH
+            if own_sheet(name):               # свой лист героя: бьёт оружием — дуга и вспышка (у своих кадров удара — тоже)
+                fx_mage.draw_bash(surf, pos, p["r"], facing, aim, k)
+            else:
+                fx_mage.draw_sword(surf, pos, p["r"], facing, aim, k)
         else:
             shot = p.get("shot", 0) / SHOT_FLASH
             if "triple" in p["effects"]:           # три ствола веером
@@ -321,7 +351,7 @@ def body_image(u, heroes, who, time=0.0):
         scale = float(fx.params("bear").get("scale", 1.45))
         r = u["r"] * scale
         size = max(8, round(r * 2 * SPRITE_TO_HITBOX))
-        img = sprite(f"bear_{heroes[who]}", size, facing < 0, False, 255, bear_frame(u, time))
+        img = sprite(f"bear_{heroes[who]}", size, facing < 0, False, 255, bear_frame(u, time, f"bear_{heroes[who]}"))
         return img, (pos[0], pos[1] - u["r"] * (scale - 1) * 0.4)
     size = max(8, round(u["r"] * 2 * SPRITE_TO_HITBOX))
     return sprite(HERO_SPRITE[heroes[who]], size, facing < 0, False, 255, mage_frame(u, time)[0]), pos
@@ -676,7 +706,9 @@ def draw_field(surf, snap, font, viewer=None):
                 fx_spells.draw_lasso(surf, c, puller, side_color(heroes, puller["id"]), snap.get("time", 0))
     for b in snap.get("beams", []):
         draw_beam(surf, b, heroes, snap.get("time", 0))
+    rings = {r["owner"] for r in snap.get("rings", [])}
     for p in snap["players"]:
+        p["grow"] = grow_stage(p, rings)
         draw_player(surf, p, heroes, viewer, snap.get("time", 0), font)
     for a in snap.get("acid", []):
         fx_water.draw_acid(surf, a, snap.get("time", 0))

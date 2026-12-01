@@ -781,12 +781,6 @@ def bot_for(match, pid, level="normal", seed=7):
 __all__ = ["SmartBot", "LEVELS", "LEVEL_NAMES", "STYLES", "bot_for"]
 
 
-def draft_pick(free, mine, foe, rng=None):
-    """Фракция на драфте: пока случайная свободная; одно место для будущего правила."""
-    import random
-    return (rng or random).choice(list(free))
-
-
 def pick_hero(me, foe, candidates):
     """Герой следующей фракции по таймингу: отстаёт — early, впереди — carry, иначе mid."""
     from .heroes import HERO_TIMING

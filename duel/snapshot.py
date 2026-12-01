@@ -51,11 +51,9 @@ def _snapshot(match):
             "id": p.id, "hero": p.hero, "x": _xy(p.x), "y": _xy(p.y), "r": _xy(p.radius), "aim": _t(p.aim),
             "reach": stat_of(p, "melee_range"), "level": p.level, "xp": p.xp,
             "lives": getattr(p, "lives", 1),
-            "factions": list(getattr(p, "factions", ())),
+            "lives_total": m.lives,
             "heroes_played": list(getattr(p, "heroes_played", [p.hero])),
             "picking": bool(getattr(p, "picking", False)),
-            "pick_left": max(0.0, round((getattr(p, "pick_until", None) or 0) - m.match_time, 3))
-            if getattr(p, "picking", False) else 0.0,
             "last_killed": getattr(p, "last_killed_hero", None),
             "pick_options": m.pick_candidates(p) if getattr(p, "picking", False) else [],
             "mirage": [round(getattr(p, "mirage_x", p.x), 1), round(getattr(p, "mirage_y", p.y), 1)]

@@ -100,25 +100,11 @@ def server():
     srv.close()
 
 
-def finish_draft(srv):
-    while srv.room.phase == "draft":
-        side = srv.room.draft_side()
-        faction = next(f for f in __import__("duel.heroes", fromlist=["FACTIONS"]).FACTIONS
-                       if f not in srv.room.draft_taken)
-        srv.room.draft_take(side, faction)
-    if srv.room.phase == "hero":
-        for side, faction in srv.room.draft.items():
-            hero = next(h for h in __import__("duel.config", fromlist=["HEROES"]).HEROES
-                        if __import__("duel.heroes", fromlist=["HERO_FACTION"]).HERO_FACTION.get(h) == faction[0])
-            srv.room.first_hero_take(side, hero)
-
-
 def playing(srv, *clients):
-    """Двое в лобби нажали «готов», прошли драфт и выбор первого героя — партия идёт."""
+    """Двое в лобби нажали «готов» — партия идёт."""
     for c in clients:
         c.ready()
-    wait(srv, lambda: srv.room.phase in ("draft", "hero", "countdown", "play"), clients=clients)
-    finish_draft(srv)
+    wait(srv, lambda: srv.room.phase in ("countdown", "play"), clients=clients)
     wait(srv, lambda: srv.room.phase == "play" and srv.room.match.match_time > 0, clients=clients)
 
 
@@ -217,8 +203,7 @@ def test_lobby_waits_for_both_ready(server):
     wait(server, lambda: a.last()["seats"]["blue"]["ready"], clients=(a, b))
     assert server.room.phase == "lobby"
     b.ready()
-    wait(server, lambda: server.room.phase in ("draft", "hero", "countdown", "play"), clients=(a, b))
-    finish_draft(server)
+    wait(server, lambda: server.room.phase in ("countdown", "play"), clients=(a, b))
     wait(server, lambda: server.room.match.match_time > 0, clients=(a, b))
     assert a.last()["phase"] == "play" or server.room.phase == "play"
 
@@ -245,8 +230,7 @@ def test_bot_counts_as_ready():
         assert srv.room.phase == "lobby"                       # человек ещё не готов
         assert a.last()["seats"]["red"]["who"] == "bot" and a.last()["seats"]["red"]["ready"]
         a.ready()
-        wait(srv, lambda: srv.room.phase in ("draft", "hero", "countdown", "play"), clients=(a,))
-        finish_draft(srv)
+        wait(srv, lambda: srv.room.phase in ("countdown", "play"), clients=(a,))
         wait(srv, lambda: srv.room.match.match_time > 0, clients=(a,))
     finally:
         srv.close()
@@ -305,8 +289,7 @@ def test_rematch_needs_both(server):
     wait(server, lambda: server.room.match is not old and server.room.phase == "lobby", clients=(a, b))
     a.ready()
     b.ready()
-    wait(server, lambda: server.room.phase in ("draft", "hero", "countdown", "play"), clients=(a, b))
-    finish_draft(server)
+    wait(server, lambda: server.room.phase in ("countdown", "play"), clients=(a, b))
     wait(server, lambda: server.room.phase == "play", clients=(a, b))
 
 
@@ -314,8 +297,7 @@ def test_bot_takes_empty_place_and_yields():
     srv = make_server(bot=True)
     try:
         human = Client(srv, ready=True)
-        wait(srv, lambda: srv.room.phase in ("draft", "hero", "countdown", "play"), clients=(human,))
-        finish_draft(srv)
+        wait(srv, lambda: srv.room.phase in ("countdown", "play"), clients=(human,))
         red = srv.room.match.red
         start = (red.x, red.y)
         wait(srv, lambda: (red.x, red.y) != start, clients=(human,))   # красным управляет бот
@@ -505,8 +487,6 @@ def test_name_in_discovery_answer():
 def frames(game, cond, timeout=3.0):
     deadline = time.monotonic() + timeout
     while not cond():
-        if getattr(game, "net_phase", "") in ("draft", "hero"):
-            game.net_auto_draft()
         assert game.net_frame(1 / 60), f"сетевая игра закончилась: {game.net_end}"
         assert time.monotonic() < deadline, "не дождались"
         time.sleep(1 / 120)
@@ -544,8 +524,7 @@ def test_client_reconnects_to_own_seat(game):
         other = connect(address, timeout=3)[0]
         game.on_key(pygame.KSCAN_RETURN)
         other.send({"type": "ready", "ready": True})
-        wait(srv, lambda: srv.room.phase in ("draft", "hero", "countdown", "play"))
-        finish_draft(srv)
+        wait(srv, lambda: srv.room.phase in ("countdown", "play"))
         frames(game, lambda: (other.send({"type": "cmd", "move": [0, 0]}) or True) and not game.net_waiting)
         token = game.net_token
         game.net.sock.close()                       # «Wi-Fi пропал»: без leave
@@ -570,8 +549,7 @@ def test_client_pause_notice(game):
         other, _ = connect(address, timeout=3, name="Маша")
         game.on_key(pygame.KSCAN_RETURN)
         other.send({"type": "ready", "ready": True})
-        wait(srv, lambda: srv.room.phase in ("draft", "hero", "countdown", "play"))
-        finish_draft(srv)
+        wait(srv, lambda: srv.room.phase in ("countdown", "play"))
         frames(game, lambda: (other.send({"type": "cmd", "move": [0, 0]}) or True) and not game.net_waiting)
         other.sock.close()
         frames(game, lambda: game.net_paused and game.net_seats["red"]["who"] == "away")
@@ -595,20 +573,19 @@ def test_room_heroes_from_different_factions(server):
     assert HERO_FACTION[server.room.match.blue.hero] != HERO_FACTION[server.room.match.red.hero]
 
 
-def test_bot_drafts_and_gets_first_hero():
+def test_bot_gets_hero_and_plays():
     srv = make_server(bot=True)
     try:
         a = Client(srv)
         a.ready()
-        wait(srv, lambda: srv.room.phase in ("draft", "hero", "play"), clients=(a,))
-        finish_draft(srv)
+        wait(srv, lambda: srv.room.phase in ("countdown", "play"), clients=(a,))
         wait(srv, lambda: srv.room.phase == "play", clients=(a,))
         assert srv.room.match.red.hero and srv.room.match.blue.hero
     finally:
         srv.close()
 
 
-def test_client_reaches_play_through_draft(game):
+def test_client_reaches_play_with_bot(game):
     srv = start_in_thread(port=0, bot=True, log=lambda text: None, discovery_port=None)
     try:
         address = f"127.0.0.1:{srv.port}"
@@ -822,8 +799,7 @@ def test_reconnect_sends_net_report_and_server_logs_reason(game):
             room.replays = logs.log_dir()
         game.on_key(pygame.KSCAN_RETURN)
         other.send({"type": "ready", "ready": True})
-        wait(srv, lambda: srv.room.phase in ("draft", "hero", "countdown", "play"))
-        finish_draft(srv)
+        wait(srv, lambda: srv.room.phase in ("countdown", "play"))
         frames(game, lambda: (other.send({"type": "cmd", "move": [0, 0]}) or True) and not game.net_waiting)
         game.net.sock.close()
         frames(game, lambda: (other.send({"type": "cmd", "move": [0, 0]}) or True)

@@ -47,7 +47,7 @@ from .demos import Demo, has_demo, load as load_demo
 from .icons import draw_icon
 from .items import item_help, item_name, ITEMS
 from .heroes import FACTIONS, HERO_FACTION
-from .sprites import draw_unit, sprite_image, sprite_size
+from .sprites import draw_unit, portrait, sprite_image, sprite_size
 
 
 PICK_TOP = 52                          # экран выбора: выше — ряд «кто играет» (duel/client_seats.py)
@@ -162,8 +162,7 @@ class MenuScreensMixin:
             self.draw_pick_half(pid, pygame.Rect(side * half, PICK_TOP, half, HEIGHT - 116 - PICK_TOP))
         self.draw_pick_ready()
         self.draw_test_toggle(HEIGHT - 37)
-        hint_key = "pick.hint_draft" if getattr(self, "pick_phase", "hero") == "draft" else "pick.hint_hero"
-        img = self.small.render(tr(hint_key), True, GREY)
+        img = self.small.render(tr("pick.hint_hero"), True, GREY)
         s.blit(img, img.get_rect(center=(WIDTH // 2, HEIGHT - 66)))
         self.back_button()
         self.draw_seats_row({pid: HERO_COLOR[self.pick[pid]["hero"]] for pid in ("blue", "red")})   # кто играет
@@ -189,11 +188,7 @@ class MenuScreensMixin:
         dev = self.side_device(pid)
         top = area.y
         self._pick_on_hero = on_hero
-        if label is None and getattr(self, "pick_phase", "hero") == "draft":
-            mine = self.draft_side() == pid
-            label = tr("pick.draft_your_n", n=len(self.draft[pid]), total=self.pick_lives) if mine \
-                else tr("pick.draft_wait")
-        if label is None and getattr(self, "pick_phase", "hero") == "hero":
+        if label is None:
             label = tr("pick.hero_hint")
         if label is None:
             left, right, ok = self.pick_keys(pid)
@@ -252,8 +247,15 @@ class MenuScreensMixin:
                     shade2 = pygame.Surface(cell.size, pygame.SRCALPHA)
                     shade2.fill((8, 8, 12, 155))
                     s.blit(shade2, cell)
-                draw_unit(s, HERO_SPRITE[hero], cell.center, 23, 1 if pid == "blue" else -1,
-                          alpha=90 if locked else 255)
+                face = portrait(hero, cell.h - 4, pid == "red")      # лицо, если нарисовано; иначе — маг
+                if face is not None:
+                    if locked:
+                        face = face.copy()
+                        face.set_alpha(90)
+                    s.blit(face, face.get_rect(center=cell.center))
+                else:
+                    draw_unit(s, HERO_SPRITE[hero], cell.center, 23, 1 if pid == "blue" else -1,
+                              alpha=90 if locked else 255)
                 pygame.draw.rect(s, AMMO_COLOR if hover else HERO_COLOR[hero] if cur else (65, 70, 88), cell,
                                  2 if (cur or hover) else 1, border_radius=5)
         card_y = y + 2 * h + gap + 8
@@ -271,7 +273,8 @@ class MenuScreensMixin:
             if interactive:
                 self.hit(r, lambda pid=pid, f=faction: self._pick_faction_click(pid, f, True),
                          lambda pid=pid, f=faction: self._pick_faction_click(pid, f, False))
-            taken = faction in getattr(self, "draft_taken", set())
+            foe = self.pick["red" if pid == "blue" else "blue"]
+            taken = bool(foe.get("ok")) and HERO_FACTION.get(foe.get("hero")) == faction   # фракция соперника
             if taken or cur:
                 tab = pygame.Surface(r.size, pygame.SRCALPHA)
                 tab.fill((8, 10, 18, 190 if taken else 175))
@@ -333,10 +336,7 @@ class MenuScreensMixin:
     def _pick_faction_click(self, pid, faction, click):
         self.pick_set_faction(pid, faction)
         if click:
-            if getattr(self, "pick_phase", "hero") == "draft":
-                self.pick_enter(pid)
-            else:
-                self.pick[pid]["stage"] = 1
+            self.pick[pid]["stage"] = 1
 
     def _pick_hero_click(self, pid, hero, click):
         self.pick_set_hero(pid, hero)
@@ -358,7 +358,7 @@ class MenuScreensMixin:
     def draw_pick_select(self, pid, area, interactive=True):
         me = self.pick[pid]
         other = self.pick["red" if pid == "blue" else "blue"]
-        if not interactive or me.get("ok") or getattr(self, "pick_phase", "hero") != "hero":
+        if not interactive or me.get("ok"):
             return
         hero = me.get("preview") or me["hero"]
         locked = bool(other.get("ok") and HERO_FACTION.get(hero) == HERO_FACTION.get(other.get("hero")))
@@ -394,7 +394,8 @@ class MenuScreensMixin:
         elif focus:
             draw_icon(s, focus, view.center, 60)
         else:
-            draw_unit(s, HERO_SPRITE[hero], (view.centerx, view.centery + 10), view.h * 0.42,
+            fit = min(1.0, 40 / sprite_size(HERO_SPRITE[hero])[0])    # крупный лист героя (48, 64) — влезает в карточку
+            draw_unit(s, HERO_SPRITE[hero], (view.centerx, view.centery + 10), view.h * 0.42 * fit,
                       1 if pid == "blue" else -1)
         # Название фракции — в верхнем внутреннем углу карточки: у левого справа, у правого слева.
         # Так оно не пересекается с рядом заклинаний внизу; шрифт — меньше прежнего большого.

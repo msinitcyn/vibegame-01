@@ -4,13 +4,14 @@
 (один кадр idle). Маг нарисован один раз (mage.sprite, ледяные цвета — герой Холод); остальные герои
 получаются заменой цветов (MAGE_RED/GREEN/BLACK/YELLOW/EARTH_PALETTE в config.py). В игре F5 перечитывает картинки с диска.
 """
+import json
 from functools import lru_cache
 
 import pygame
 
 from . import spritefile
 
-from .config import (HERO_COLOR, MAGE_BLACK_PALETTE, MAGE_EARTH_PALETTE, MAGE_GREEN_PALETTE, MAGE_RED_PALETTE, MAGE_YELLOW_PALETTE, MAGE_WATER_PALETTE,
+from .config import (HERO_COLOR, SPRITE_GLOW, MAGE_BLACK_PALETTE, MAGE_EARTH_PALETTE, MAGE_GREEN_PALETTE, MAGE_RED_PALETTE, MAGE_YELLOW_PALETTE, MAGE_WATER_PALETTE,
                      MOB_RANGED_ZOMBIE_PALETTE, MOB_ZOMBIE_PALETTE, SPRITES_DIR)
 
 # во сколько раз спрайт больше диаметра круга попадания (у спрайта есть прозрачные поля)
@@ -31,7 +32,8 @@ VARIANTS = {
 # медведь: ошейник (#d7eeff в bear.sprite) — цвета героя
 BEAR_COLLAR = "#d7eeff"
 for _hero, _c in HERO_COLOR.items():
-    VARIANTS[f"bear_{_hero}"] = ("bear", {BEAR_COLLAR: "#%02x%02x%02x" % _c})
+    if not (SPRITES_DIR / f"bear_{_hero}.json").exists():       # свой медведь героя (лист) — как есть
+        VARIANTS[f"bear_{_hero}"] = ("bear", {BEAR_COLLAR: "#%02x%02x%02x" % _c})
 
 
 def hex_rgb(h):
@@ -95,7 +97,8 @@ def _hero_palette(hero, color):
 
 
 for _hero, _color in HERO_COLOR.items():
-    VARIANTS.setdefault(f"mage_{_hero}", ("mage", _hero_palette(_hero, _color)))
+    if not (SPRITES_DIR / f"mage_{_hero}.json").exists():       # свой лист — рисуется как есть
+        VARIANTS.setdefault(f"mage_{_hero}", ("mage", _hero_palette(_hero, _color)))
 
 
 def recolor(img, palette):
@@ -113,13 +116,44 @@ def recolor(img, palette):
     return img
 
 
+def sheet_frames(path):
+    """Лист кадров: <имя>.png и <имя>.json {"size": N, "frames": {"idle": [столбец, строка], …}} — кадры N×N."""
+    meta = json.loads(path.with_suffix(".json").read_text(encoding="utf-8"))
+    img, n = pygame.image.load(path), int(meta["size"])
+    return {name: img.subsurface((c * n, r * n, n, n)).copy() for name, (c, r) in meta["frames"].items()}
+
+
 @lru_cache(maxsize=None)
 def _frames(file):
-    """Кадры файла: {имя: Surface}. Текстовый .sprite важнее .png."""
+    """Кадры файла: {имя: Surface}. Лист .png + .json важнее текстового .sprite, тот — одиночного .png."""
+    sheet = SPRITES_DIR / f"{file}.png"
+    if sheet.with_suffix(".json").exists():
+        return sheet_frames(sheet)
     text = SPRITES_DIR / f"{file}.sprite"
     if text.exists():
         return spritefile.load(text)
-    return {"idle": pygame.image.load(SPRITES_DIR / f"{file}.png")}
+    return {"idle": pygame.image.load(sheet)}
+
+
+@lru_cache(maxsize=None)
+def own_melee(name):
+    """В листе героя свой удар (кадры melee_wind/melee_hit с оружием) — общий меч поверх не рисуется."""
+    path = SPRITES_DIR / f"{name}.json"
+    return path.exists() and bool(json.loads(path.read_text(encoding="utf-8")).get("own_melee"))
+
+
+def own_sheet(name):
+    """У героя свой лист кадров (assets/sprites/<имя>.json) — без перекраски общего мага."""
+    return (SPRITES_DIR / f"{name}.json").exists()
+
+
+def walk_frames(name, prefix="walk"):
+    """Сколько кадров шага (walk1, walk2… или run1…) у спрайта."""
+    names = set(frame_names(name))
+    n = 0
+    while f"{prefix}{n + 1}" in names:
+        n += 1
+    return n
 
 
 def frame_names(name):
@@ -138,8 +172,12 @@ def _base(name, frame="idle"):
 
 @lru_cache(maxsize=512)
 def sprite(name, size, flip=False, white=False, alpha=255, frame="idle"):
-    """Спрайт нужного размера: по пикселям (без размытия), зеркально, белый силуэт, прозрачность."""
-    img = pygame.transform.scale(_base(name, frame), (size, size))
+    """Спрайт нужного размера: по пикселям (без размытия), зеркально, белый силуэт, прозрачность.
+    size — на холст 32×32; лист героя крупнее (48×48 с полями) — во столько же раз больше, пиксель тот же."""
+    base = _base(name, frame)
+    if own_sheet(name):
+        size = round(size * base.get_width() / 32)
+    img = pygame.transform.scale(base, (size, size))
     if flip:
         img = pygame.transform.flip(img, True, False)
     if white:
@@ -170,7 +208,7 @@ def recolored_image(name, palette, size):
 
 def reload_all():
     """Сбросить кэш — следующая отрисовка перечитает PNG с диска."""
-    for f in (_frames, _base, sprite, sprite_image, recolored_image):
+    for f in (_frames, _base, sprite, sprite_image, recolored_image, portrait, own_melee, outline):
         f.cache_clear()
 
 
@@ -183,4 +221,30 @@ def draw_unit(surf, name, center, radius, facing, white=False, alpha=255, frame=
     """Рисует спрайт (кадр frame) по центру круга попадания radius; facing=-1 — смотрит влево."""
     size = max(8, round(radius * 2 * SPRITE_TO_HITBOX))
     img = sprite(name, size, facing < 0, white, alpha, frame)
+    glow = SPRITE_GLOW.get(name)
+    if glow and not white:                 # тёмный герой: цветной контур, чтобы не терялся на тёмной земле
+        ring = outline(name, size, facing < 0, frame, glow)
+        surf.blit(ring, ring.get_rect(center=center))
     surf.blit(img, img.get_rect(center=center))
+
+
+@lru_cache(maxsize=256)
+def outline(name, size, flip, frame, color):
+    """Силуэт спрайта цвета color, раздутый на пиксель спрайта во все стороны (для контура под ним)."""
+    img = sprite(name, size, flip, False, 255, frame)
+    step = max(1, round(img.get_width() / _base(name, frame).get_width()))
+    mask = pygame.mask.from_surface(img).to_surface(setcolor=(*color, 200), unsetcolor=(0, 0, 0, 0))
+    out = pygame.Surface((img.get_width() + 2 * step, img.get_height() + 2 * step), pygame.SRCALPHA)
+    for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+        out.blit(mask, (step + dx * step, step + dy * step))
+    return out
+
+
+@lru_cache(maxsize=64)
+def portrait(hero, size, flip=False):
+    """Портрет героя для выбора (assets/portraits/<герой>.png) по пикселям; нет файла — None."""
+    path = SPRITES_DIR.parent / "portraits" / f"{hero}.png"
+    if not path.exists():
+        return None
+    img = pygame.transform.scale(pygame.image.load(path), (size, size))
+    return pygame.transform.flip(img, True, False) if flip else img

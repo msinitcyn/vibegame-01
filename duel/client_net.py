@@ -149,7 +149,6 @@ class NetClientMixin:
             self.go_flash = GO_FLASH      # отсчёт сервера кончился — «В бой!»
         self.net_countdown = left
         self.net_phase = msg.get("phase", "play")
-        self.net_draft = msg.get("draft") if isinstance(msg.get("draft"), dict) else {}
         self.net_paused = bool(msg.get("paused"))
         hold = msg.get("hold")
         self.net_hold = hold if isinstance(hold, str) and hold in self.net_seats else None
@@ -385,44 +384,3 @@ class NetClientMixin:
         self.restart()
         self.sync_menu()                      # в меню снова «Играть по сети» вместо «Вернуться» / «Отключиться»
         self.open_join(message)
-
-
-    def net_faction_step(self, step):
-        if self.net_phase != "draft":
-            return
-        from .heroes import FACTIONS
-        cur = getattr(self, "net_faction", "fire")
-        i = FACTIONS.index(cur) if cur in FACTIONS else 0
-        self.net_faction = FACTIONS[(i + step) % len(FACTIONS)]
-
-    def net_send_faction(self):
-        if self.net_phase == "draft" and self.net and self.reconnect_until is None:
-            self.net.send({"type": "faction", "faction": getattr(self, "net_faction", "fire")})
-
-    def net_send_first_hero(self):
-        if self.net_phase == "hero" and self.net and self.reconnect_until is None:
-            side = self.me
-            taken = (self.net_draft.get("taken") or {}).get(side) or []
-            if taken:
-                from .config import HEROES
-                from .heroes import HERO_FACTION
-                hs = [h for h in HEROES if HERO_FACTION.get(h) == taken[0]]
-                if hs:
-                    self.net.send({"type": "first_hero", "hero": hs[0]})
-
-    def net_auto_draft(self):
-        """Тестовый/страховочный авто-драфт: свободная фракция и первый герой."""
-        from .heroes import FACTIONS, HERO_FACTION
-        from .config import HEROES
-        if self.net_phase == "draft":
-            taken = set()
-            for xs in (self.net_draft.get("taken") or {}).values():
-                taken.update(xs or [])
-            free = [f for f in FACTIONS if f not in taken]
-            if free:
-                self.net.send({"type": "faction", "faction": free[0]})
-        elif self.net_phase == "hero":
-            taken = (self.net_draft.get("taken") or {}).get(self.me) or []
-            if taken:
-                hero = next(h for h in HEROES if HERO_FACTION.get(h) == taken[0])
-                self.net.send({"type": "first_hero", "hero": hero})

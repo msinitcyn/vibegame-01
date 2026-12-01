@@ -520,7 +520,7 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
         артефактов (после «│», до QUEUE_SHOWN и «+N»). p — маг из снимка snap."""
         ammo = p["ammo"]
         chips = [("+", f"Lv{p.get('level', 1)}", MONEY_COLOR)]     # уровень героя (текст, без значка)
-        if len(p.get("factions") or ()) > 1:        # 1×1 на жизни: жизней осталось (xN)
+        if p.get("lives_total", 1) > 1:             # 1×1 на жизни: жизней осталось (xN)
             chips.append(("+", f"x{p.get('lives', 1)}", BAD_TEXT))
         chips += [
                  ("money", str(p.get("money", 0)), MONEY_COLOR),
@@ -939,10 +939,6 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
                 draw_unit(s, HERO_SPRITE[hero], r.center, 22, 1 if p["id"] == "blue" else -1)
                 pygame.draw.rect(s, self.side_color(p["id"]) if i == idx else (70, 74, 92), r,
                                  3 if i == idx else 1, border_radius=7)
-            left = max(0.0, float(p.get("pick_left", 0)))
-            bar = pygame.Rect(x0, y + size + 6, total, 5)
-            pygame.draw.rect(s, (20, 20, 28), bar)
-            pygame.draw.rect(s, self.side_color(p["id"]), (bar.x, bar.y, int(bar.w * min(1.0, left / 8.0)), 5))
             label = self.small.render(tr("pick.after_death", hero=tr("hero." + cands[idx])), True, WHITE)
             s.blit(label, label.get_rect(center=(x0 + total // 2, y - 12)))
 

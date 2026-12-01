@@ -53,7 +53,7 @@ class Recorder:
     def __init__(self, match, mode, **extra):
         self.head = {"format": FORMAT, "mode": mode, "seed": match.seed,
                      "hp": match.start_hp, "heroes": {p.id: p.hero for p in match.players},
-                     "factions": {p.id: list(getattr(p, "factions", ())) for p in match.players}, **extra}
+                     **extra}
         if match.lives > 1:
             self.head["lives"] = match.lives
         if match.mode != "1v1":
@@ -185,7 +185,7 @@ class Player:
             self.undo = tuning.apply(tuning.parse(d.get("tuning") or []))
         hp = d.get("hp", 10)                  # None — жизни героев (новые записи)
         self.match = Match(None if hp is None else int(hp), int(d["seed"]), d.get("heroes"), d.get("team", "1v1"),
-                           lives=int(d.get("lives", 1)), factions=d.get("factions"))
+                           lives=int(d.get("lives", 1)))
         self.n = 0
         self.ti = self.ai = 0
         self.held = {}                # текущая «держащаяся» команда игрока (движение и прицел)

@@ -70,17 +70,17 @@ STEP, NO_AMMO_EVERY, ALLY_PICK = common.STEP, common.NO_AMMO_EVERY, common.ALLY_
 class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
     """Партия: состояние и шаг. Правила по системам — в примесях duel/rules/ (бой, артефакты, земля,
     экономика, мобы); здесь — создание партии, игроки и команды, шаг и его порядок, возрождения, итог."""
-    def __init__(self, hp=None, seed=None, heroes=None, mode="1v1", lives=1, factions=None):
+    def __init__(self, hp=None, seed=None, heroes=None, mode="1v1", lives=1):
         """mode: "1v1" — синий против красного; "2v2" — команды blue1, blue2 против red1, red2 на поле в 1,5 раза
-        больше (duel/field.py), у команды TEAM_LIVES возрождений. heroes: сторона -> герой или тройка героев
-        (порядок выхода); lives — жизней у игрока в 1×1; factions — порядок фракций по жизням."""
+        больше (duel/field.py), у команды TEAM_LIVES возрождений. heroes: сторона -> герой (список — берётся
+        первый); lives — жизней у игрока в 1×1: после гибели — пауза и выбор нового героя (pick_candidates)."""
         self.mode = mode
         self.lives = lives if mode == "1v1" else 1
         self.field = field.for_mode(mode)     # своё поле партии: правила берут размеры через F()
         with field.use(self.field):
-            self._init(hp, seed, heroes, factions)
+            self._init(hp, seed, heroes)
 
-    def _init(self, hp, seed, heroes, factions=None):
+    def _init(self, hp, seed, heroes):
         self.start_hp = hp                    # жизни, заданные партии (тесты, сцены); None — жизни героя
         self.level_gate = True                # артефакт продают герою не ниже need_level (сцены и тесты магазина — без)
         self.seed = random.randrange(2 ** 32) if seed is None else seed
@@ -111,13 +111,12 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
             Shop("neutral_br", F().arena[0] + F().neutral_half - edge, F().bottom - SHOP_RADIUS),
             Shop("arena", F().arena[0], F().arena[1]),
         ]
-        self.set_heroes(heroes, factions)
+        self.set_heroes(heroes)
         for p in self.players:
             p.rng = self.rng
             p.reset(hp)
             p.lives = self.lives
             p.picking = False
-            p.pick_until = None
             p.next_hero = None
         self.bullets = []
         self.artifacts = []
@@ -157,25 +156,13 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
 
     # ------------------------------------------------------------------ общее
 
-    def set_heroes(self, heroes=None, factions=None):
-        """Герои и порядок фракций сторон. Без factions — классика: фракции по героям."""
-        from .heroes import HERO_FACTION
-        heroes, factions = heroes or {}, factions or {}
+    def set_heroes(self, heroes=None):
+        """Герои сторон до партии (сторона -> герой; список — берётся первый, как в старых сценах и тестах)."""
+        heroes = heroes or {}
         for p in self.players:
             spec = heroes.get(p.id) or heroes.get(p.team)
-            order = factions.get(p.id) or factions.get(p.team)
-            if order:
-                p.factions = tuple(order)
-                hero = spec[0] if isinstance(spec, (list, tuple)) else spec
-                if hero is None:
-                    hero = next(h for h in HEROES if HERO_FACTION.get(h) == p.factions[0])
-            else:
-                lineup = list(spec) if isinstance(spec, (list, tuple)) else ([spec] if spec else [])
-                if not lineup:
-                    lineup = [DEFAULT_HERO[p.team]]
-                p.factions = tuple(HERO_FACTION.get(h, DEFAULT_HERO[p.team]) for h in lineup)
-                hero = lineup[0]
-            p.lineup = [hero]                  # совместимость старых сцен и тестов; в снимок не идёт
+            hero = (spec[0] if spec else None) if isinstance(spec, (list, tuple)) else spec
+            hero = hero or DEFAULT_HERO[p.team]
             p.heroes_played = [hero]
             changed = getattr(p, "hero", None) != hero
             p.hero = hero
@@ -348,7 +335,6 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
                     self.sell_out(p)
                     p.respawn_at = None
                     p.picking = True
-                    p.pick_until = None
                     p.next_hero = None
                     p.last_killed_hero = p.hero
                     foe = self.other(p)
@@ -375,11 +361,6 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
         p.money += gain
         self.emit("sold", p.id, gain)
 
-    def faction_heroes(self, faction):
-        """Герои фракции в порядке HEROES."""
-        from .heroes import HERO_FACTION
-        return [h for h in HEROES if HERO_FACTION.get(h) == faction]
-
     def pick_candidates(self, p):
         """Кого можно выбрать после гибели: не убитого и не фракцию живого соперника."""
         from .heroes import HERO_FACTION
@@ -396,7 +377,6 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
         p.hero = hero
         p.heroes_played.append(p.hero)
         p.picking = False
-        p.pick_until = None
         p.next_hero = None
         p.max_hp = stat_of(p, "hp") if self.start_hp is None else self.start_hp
         self.emit("hero", p.id, p.hero)

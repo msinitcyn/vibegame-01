@@ -362,7 +362,7 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
     def players(self):
         return self.match.players
 
-    def start(self, hp=None, heroes=None, bot=False, mode="1v1", seats=None, seat_bots=None, lives=None, factions=None):
+    def start(self, hp=None, heroes=None, bot=False, mode="1v1", seats=None, seat_bots=None, lives=None):
         """Новая партия (тест — бот за красного; /hp и тестовые команды) — после отсчёта.
         mode="2v2" — команды по двое. seats — {устройство: маг} с экрана выбора, seat_bots — {маг: уровень}
         (остальные маги — боты); без seats — люди за blue и red как раньше, напарники в 2×2 — боты.
@@ -376,7 +376,6 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
         if bot:
             self.chat_system(t("cmd.test_hello", **self.hint_keys()))
         self.heroes = dict(heroes or DEFAULT_HERO)
-        self.factions = dict(factions) if factions else {}
         log.info("партия за одним компьютером%s: %s, жизней %s", " (тест с ботом)" if bot else "", self.heroes, hp)
         self.state = "play"
         self.held.clear()
@@ -406,7 +405,7 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
     def restart(self, seed=None):
         # без зерна — каждый раз новая партия; герои — выбранные перед партией
         self.match = Match(self.start_hp, seed, getattr(self, "heroes", None), getattr(self, "mode", "1v1"),
-                           lives=getattr(self, "lives", 1), factions=getattr(self, "factions", None))
+                           lives=getattr(self, "lives", 1))
         if getattr(self, "test_bot", None):   # новая партия — бот снова играет (/bot stop — на одну партию)
             self.test_bot = make_game_bot(self.match, "red", self.level_of("red"), 7)
         # остальные маги без людей — боты (уровень — с экрана выбора или из настроек)

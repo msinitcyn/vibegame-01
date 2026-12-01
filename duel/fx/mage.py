@@ -13,6 +13,28 @@ def hand(pos, r, facing):
     return pos[0] + facing * r * 0.45, pos[1] + r * 0.2
 
 
+def draw_bash(surf, pos, r, facing, aim, k):
+    """Удар оружием (прикладом, стволом): после замаха — белая дуга-«вжух» перед героем и вспышка удара.
+    k — доля удара 0..1; aim — прицел (радианы) или None."""
+    if k < 0.3:
+        return
+    t = (k - 0.3) / 0.7                       # 0..1 после замаха
+    base = aim if aim is not None else (0.0 if facing > 0 else math.pi)
+    alpha = int(230 * (1 - t))
+    layer = pygame.Surface(surf.get_size(), pygame.SRCALPHA)
+    dist = r * (1.3 + 0.5 * t)
+    for i in range(7):                        # дуга: от верха к прицелу
+        a = base - math.radians(55) + math.radians(55) * (i / 6) * min(1.0, t * 2.5)
+        p = (pos[0] + math.cos(a) * dist, pos[1] + math.sin(a) * dist)
+        pygame.draw.circle(layer, (255, 255, 255, alpha), (int(p[0]), int(p[1])), max(2, int(r * 0.16 * (1 - i / 9))))
+    hit = (pos[0] + math.cos(base) * dist, pos[1] + math.sin(base) * dist)
+    for j in range(6):                        # вспышка удара — лучи
+        a = j * math.pi / 3 + t
+        q = (hit[0] + math.cos(a) * r * 0.45 * (0.5 + t), hit[1] + math.sin(a) * r * 0.45 * (0.5 + t))
+        pygame.draw.line(layer, (255, 240, 200, alpha), (int(hit[0]), int(hit[1])), (int(q[0]), int(q[1])), 2)
+    surf.blit(layer, (0, 0))
+
+
 def draw_sword(surf, pos, r, facing, aim, k):
     """Удар мечом: замах назад-вверх, быстрый взмах вниз-вперёд со светлым следом.
     k — доля взмаха 0..1; aim — прицел (радианы) или None."""

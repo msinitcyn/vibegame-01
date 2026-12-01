@@ -519,6 +519,6 @@ class ItemsRules:
         foe.evil_eye = True
 
     def use_mirage(self, p, foe):
-        p.mirage_x = p.x + 120
-        p.mirage_y = p.y - 40
+        p.mirage_x = p.x + _config.MIRAGE_DX       # ложная позиция — сбоку от мага
+        p.mirage_y = p.y + _config.MIRAGE_DY
         self.give(p, "mirage")
