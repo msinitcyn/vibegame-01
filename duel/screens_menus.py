@@ -46,7 +46,7 @@ from . import keys
 from .demos import Demo, has_demo, load as load_demo
 from .icons import draw_icon
 from .items import item_help, item_name, ITEMS
-from .heroes import FACTIONS
+from .heroes import FACTIONS, HERO_FACTION
 from .sprites import draw_unit, sprite_image, sprite_size
 
 
@@ -229,9 +229,19 @@ class MenuScreensMixin:
                 tab = pygame.Surface(r.size, pygame.SRCALPHA)
                 tab.fill((8, 10, 18, 190 if taken else 175))
                 s.blit(tab, r)
+            foe_ok = self.pick["red" if pid == "blue" else "blue"].get("ok")
+            foe_hero = self.pick["red" if pid == "blue" else "blue"].get("hero")
+            locked = bool(foe_ok and not me.get("ok") and faction == HERO_FACTION.get(foe_hero))
+            chosen = bool(me.get("ok") and faction == HERO_FACTION.get(me.get("hero")))
             img = self.small.render(tr("faction." + faction), True,
-                                    (120, 125, 140) if taken else WHITE if cur else (215, 220, 235))
+                                    (90, 95, 110) if locked else WHITE if cur else (215, 220, 235))
             s.blit(img, img.get_rect(center=r.center))
+            if chosen:
+                tag = self.tiny_text.render(tr("pick.chosen_faction"), True, AMMO_COLOR)
+                s.blit(tag, tag.get_rect(center=(r.centerx, r.bottom + 10)))
+            elif locked:
+                tag = self.tiny_text.render(tr("pick.locked"), True, (170, 120, 120))
+                s.blit(tag, tag.get_rect(center=(r.centerx, r.bottom + 10)))
 
             if cur:
                 pygame.draw.line(s, color, (r.left + 6, r.bottom), (r.right - 6, r.bottom), 3)
@@ -240,13 +250,16 @@ class MenuScreensMixin:
         s = self.screen
         me = self.pick[pid]
         heroes = self.faction_heroes(me.get("faction", "fire"))
+        other = self.pick["red" if pid == "blue" else "blue"]
         size, gap = 78, 14
         x0 = area.centerx - (len(heroes) * size + (len(heroes) - 1) * gap) // 2
         for i, hero in enumerate(heroes):
             r = pygame.Rect(x0 + i * (size + gap), y, size, size)
-            cur = me.get("hero") == hero
-            taken = hero in self.pick["red" if pid == "blue" else "blue"].get("lineup", [])
-            if interactive:
+            cur = (me.get("preview") or me.get("hero")) == hero
+            locked = bool(other.get("ok") and not me.get("ok")
+                          and HERO_FACTION.get(hero) == HERO_FACTION.get(other.get("hero")))
+            taken = locked
+            if interactive and not locked:
                 self.hit(r, lambda pid=pid, h=hero: self._pick_hero_click(pid, h, True),
                          lambda pid=pid, h=hero: self._pick_hero_click(pid, h, False))
             if cur:
@@ -255,7 +268,13 @@ class MenuScreensMixin:
                 s.blit(halo, r)
             draw_unit(s, HERO_SPRITE[hero], r.center, size * 0.45, 1 if pid == "blue" else -1)
             pygame.draw.rect(s, HERO_COLOR[hero] if cur else (60, 64, 80), r, 3 if cur else 1, border_radius=8)
-            if taken:
+            if locked:
+                shade = pygame.Surface(r.size, pygame.SRCALPHA)
+                shade.fill((8, 8, 12, 175))
+                s.blit(shade, r)
+                img = self.tiny_text.render(tr("pick.locked"), True, (230, 160, 160))
+                s.blit(img, img.get_rect(center=r.center))
+            elif taken:
                 img = self.tiny_text.render(tr("pick.taken"), True, WHITE)
                 s.blit(img, img.get_rect(midbottom=(r.centerx, r.bottom - 2)))
 
@@ -275,10 +294,6 @@ class MenuScreensMixin:
     def _pick_hero_click(self, pid, hero, click):
         self.pick_set_hero(pid, hero)
         if click:
-            if getattr(self, "pick_phase", "hero") == "hero" and self.pick[pid].get("hero") == hero \
-                    and self.pick[pid].get("stage") == 2:
-                self._pick_choose_click(pid)
-                return
             self.pick[pid]["stage"] = 2
             spells = self.pick_spells(pid)
             self.pick_spell[pid] = spells[0] if spells else None
@@ -303,8 +318,11 @@ class MenuScreensMixin:
         """Большая карточка героя: земля фоном, маг крупно (или сценка заклинания), имя, заклинания."""
         s = self.screen
         me = self.pick[pid]
-        hero = me["hero"]
+        hero = me.get("preview") or me["hero"]
         color = HERO_COLOR[hero]
+        other = self.pick["red" if pid == "blue" else "blue"]
+        locked = bool(other.get("ok") and not me.get("ok")
+                      and HERO_FACTION.get(hero) == HERO_FACTION.get(other.get("hero")))
         spells = self.land_items(hero)
         view = pygame.Rect(card.x, card.y, card.w, min((card.w) // 2, card.h - 150))
         icon_r, icon_gap = 26, 18
@@ -364,9 +382,11 @@ class MenuScreensMixin:
             btn = pygame.Rect(card.centerx - 82, card.bottom - 30, 164, 24)
             pygame.draw.rect(s, (30, 34, 48), btn, border_radius=6)
             pygame.draw.rect(s, color, btn, 1, border_radius=6)
-            img = self.small.render(tr("pick.choose_button"), True, WHITE)
+            label = tr("pick.locked") if locked else tr("pick.select_button")
+            img = self.small.render(label, True, (190, 120, 120) if locked else WHITE)
             s.blit(img, img.get_rect(center=btn.center))
-            self.hit(btn, lambda pid=pid: self._pick_choose_click(pid))
+            if not locked:
+                self.hit(btn, lambda pid=pid: self._pick_choose_click(pid))
         if me["ok"]:
             pygame.draw.rect(s, color, card, 3, border_radius=10)
 

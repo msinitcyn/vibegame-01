@@ -157,7 +157,7 @@ def test_pick_with_left_stick(game):
     stick(game, 100, 0)
     game.pick["blue"]["stage"] = 1
     stick(game, 100, 32000)                     # герой фракции
-    assert game.pick["blue"]["hero"] in ("shadow", "necro", "witch")
+    assert game.pick["blue"]["preview"] in ("shadow", "necro", "witch")
     game.draw_pick()
 
 

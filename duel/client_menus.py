@@ -760,7 +760,7 @@ class MenusMixin:
         self.init_seats(mode, bot)
         last = {pid: (h[0] if isinstance(h, (list, tuple)) else h) for pid, h in last.items()}
         self.pick_lives = getattr(self, "lives", config.LIVES)
-        self.pick = {pid: {"hero": last[pid], "ok": False, "ready": False, "lineup": [],
+        self.pick = {pid: {"hero": last[pid], "preview": last[pid], "ok": False, "ready": False, "lineup": [],
                            "stage": 0, "faction": HERO_FACTION.get(last[pid], "fire")}
                      for pid in PLAYER_IDS}
         self.pick_spell = {pid: None for pid in PLAYER_IDS}
@@ -831,7 +831,7 @@ class MenusMixin:
 
     def pick_spells(self, pid):
         """Заклинания (артефакты) героя, которого сейчас смотрит игрок."""
-        return self.land_items(self.pick[pid]["hero"])
+        return self.land_items(self.pick[pid].get("preview") or self.pick[pid]["hero"])
 
     def faction_heroes(self, faction):
         return [h for h in HEROES if HERO_FACTION.get(h) == faction]
@@ -840,13 +840,19 @@ class MenusMixin:
         p = self.pick[pid]
         p["faction"] = faction
         heroes = self.faction_heroes(faction)
-        if p["hero"] not in heroes:
-            p["hero"] = heroes[0]
+        if p.get("preview") not in heroes:
+            p["preview"] = heroes[0]
             self.pick_spell[pid] = None
+
+    def hero_locked(self, pid, hero):
+        me = self.pick.get(pid) or {}
+        other = self.pick.get("red" if pid == "blue" else "blue") or {}
+        return bool(other.get("ok") and not me.get("ok")
+                    and HERO_FACTION.get(hero) == HERO_FACTION.get(other.get("hero")))
 
     def pick_set_hero(self, pid, hero):
         p = self.pick[pid]
-        p["hero"] = hero
+        p["preview"] = hero
         p["faction"] = HERO_FACTION.get(hero, p.get("faction", "fire"))
         self.pick_spell[pid] = None
 
@@ -900,9 +906,11 @@ class MenusMixin:
             i = FACTIONS.index(p.get("faction", "fire"))
             self.pick_set_faction(pid, FACTIONS[(i + step) % len(FACTIONS)])
         elif stage == 1:
-            heroes = self.faction_heroes(p.get("faction", "fire"))
-            i = heroes.index(p["hero"]) if p["hero"] in heroes else 0
-            self.pick_set_hero(pid, heroes[(i + step) % len(heroes)])
+            heroes = [h for h in self.faction_heroes(p.get("faction", "fire")) if not self.hero_locked(pid, h)]
+            if heroes:
+                cur = p.get("preview") or p["hero"]
+                i = heroes.index(cur) if cur in heroes else 0
+                self.pick_set_hero(pid, heroes[(i + step) % len(heroes)])
         else:
             spells = self.pick_spells(pid)
             if spells:
@@ -925,11 +933,12 @@ class MenusMixin:
             me["ok"] = False
             me["ready"] = False
             return
-        hero = me["hero"]
+        hero = me.get("preview") or me["hero"]
         other = self.pick["red" if pid == "blue" else "blue"]
         if me["ok"] or (other.get("ok") and HERO_FACTION.get(hero) == HERO_FACTION.get(other.get("hero"))):
             return
         line[:] = [hero]
+        me["hero"] = hero
         me["ok"] = True
         me["ready"] = False
         me["stage"] = 2
