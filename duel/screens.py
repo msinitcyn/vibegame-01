@@ -54,7 +54,7 @@ from .fx import earth as fx_earth
 from .icons import draw_ammo_icon, draw_coin, draw_icon
 from .items import ALLY, FOE, ITEM_RANGE, ITEM_TARGETS, LAND, MOB
 from .config import HERO_SPRITE, TARGET_RADIUS
-from .items import EFFECT_ICON, ITEMS, WEAPON_ITEMS, need_level
+from .items import EFFECT_ICON, ITEMS, WEAPON_ITEMS, item_help, item_name, need_level
 from .render import draw_field
 from .snapshot import player as snap_player
 from .commands import REACH_FAR
@@ -257,19 +257,45 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
                     pygame.draw.rect(s, (42, 48, 68), rect, border_radius=3)
                     pygame.draw.rect(s, accent, rect, 1, border_radius=3)
                     self.shop_hover = {"side": side, "kind": kind}
-                draw_icon(s, kind, (x0 + 11, cy), 8, level=False)
+                draw_icon(s, kind, (x0 + 26, cy), 18, level=False)
                 price = ITEM_PRICES[kind]
                 need = need_level(kind)
                 if p.get("level", 1) < need:      # герой ещё слаб: вместо цены — нужный уровень, значок притушен
-                    pygame.draw.circle(s, (8, 9, 15), (x0 + 11, cy), 9)
-                    draw_icon(s, kind, (x0 + 11, cy), 6, level=False)
-                    txt = self.tiny.render(f"Lv{need}", True, GREY)
+                    pygame.draw.circle(s, (8, 9, 15), (x0 + 26, cy), 20)
+                    draw_icon(s, kind, (x0 + 26, cy), 14, level=False)
+                    txt = self.small.render(f"Lv{need}", True, GREY)
                 else:
-                    txt = self.tiny.render(str(price), True, WHITE if hovered else MONEY_COLOR)
-                s.blit(txt, txt.get_rect(midleft=(x0 + 22, cy)))
+                    txt = self.small.render(str(price), True, WHITE if hovered else MONEY_COLOR)
+                s.blit(txt, txt.get_rect(midleft=(x0 + 48, cy)))
                 self.shop_hits.append({"rect": rect, "side": side, "kind": kind, "price": price})
+        if self.shop_hover:
+            self.draw_shop_tooltip(cursor, self.shop_hover["kind"])
         if self.mouse_captured and self.shop_at(cursor):
             self.draw_shop_cursor(cursor)
+
+    def draw_shop_tooltip(self, cursor, kind):
+        """Подсказка к товару: имя, описание каста и цена; следует за курсором."""
+        s = self.screen
+        title = self.small.render(item_name(kind), True, ITEMS[kind][1])
+        lines = self.wrap(item_help(kind), 260, self.tiny_text)[:5]
+        body = [self.tiny_text.render(line, True, WHITE) for line in lines]
+        price = self.tiny_text.render(f"{ITEM_PRICES[kind]}", True, MONEY_COLOR)
+        w = 280
+        h = 12 + title.get_height() + 6 + len(body) * 15 + 8 + price.get_height() + 10
+        x = min(WIDTH - w - 6, max(6, cursor[0] + 16))
+        y = min(HEIGHT - h - 6, max(TOP + 4, cursor[1] + 14))
+        box = pygame.Rect(x, y, w, h)
+        back = pygame.Surface(box.size, pygame.SRCALPHA)
+        back.fill((8, 10, 17, 245))
+        s.blit(back, box)
+        pygame.draw.rect(s, ITEMS[kind][1], box, 2, border_radius=6)
+        s.blit(title, (box.x + 10, box.y + 8))
+        yy = box.y + 10 + title.get_height() + 4
+        for img in body:
+            s.blit(img, (box.x + 10, yy))
+            yy += 15
+        s.blit(price, (box.x + 10, yy + 2))
+
 
     def draw_shop_cursor(self, pos):
         """Обычная стрелка мыши поверх магазина: в партии системный курсор спрятан."""

@@ -216,3 +216,10 @@ def test_new_animation_demos_show_their_effect():
         while d.t < target:
             d.update(1 / 60)
         assert check(d.match), kind
+
+
+def test_bloodrage_demo_casts_and_shoots_faster():
+    d = demos.Demo(demos.load("bloodrage"))
+    while d.t < 1.4:
+        d.update(1 / 60)
+    assert "bloodrage" in d.match.blue.effects

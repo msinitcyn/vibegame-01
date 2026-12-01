@@ -1,0 +1,15 @@
+{
+  "heroes": {"blue": "phoenix", "red": "frost"},
+  "view": [280, 80, 440, 220],
+  "length": 6.0,
+  "speed": 0.8,
+  "setup": {"blue": {"x": 360, "y": 170}, "red": {"x": 660, "y": 170}},
+  "script": [
+    {"t": 0.0, "do": "aim", "who": "blue", "at": "red"},
+    {"t": 0.0, "do": "aim", "who": "red", "at": "blue"},
+    {"t": [0.2, 1.0], "every": 0.25, "do": "fire", "who": "blue"},
+    {"t": 1.2, "do": "cast", "who": "blue", "item": "bloodrage"},
+    {"t": [1.4, 4.8], "every": 0.12, "do": "fire", "who": "blue"},
+    {"t": [1.0, 4.8], "every": 0.7, "do": "fire", "who": "red"}
+  ]
+}

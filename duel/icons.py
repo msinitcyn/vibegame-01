@@ -58,11 +58,19 @@ def _draw_icon(surf, kind, center, r):
     pygame.draw.circle(surf, ICON_BG, center, r)
     pygame.draw.circle(surf, ring, center, r, 2)
 
-    if kind == "bloodrage":                       # сердце с пламенем: ярость крови
+    if kind == "bloodrage":                       # сердце в огне: ярость крови
+        pygame.draw.circle(surf, (45, 8, 16), P(-0.24, -0.17), r * 0.32)
+        pygame.draw.circle(surf, (45, 8, 16), P(0.24, -0.17), r * 0.32)
+        pygame.draw.polygon(surf, (45, 8, 16), [P(-0.56, -0.02), P(0.56, -0.02), P(0, 0.64)])
         pygame.draw.circle(surf, color, P(-0.24, -0.18), r * 0.27)
         pygame.draw.circle(surf, color, P(0.24, -0.18), r * 0.27)
         pygame.draw.polygon(surf, color, [P(-0.5, -0.02), P(0.5, -0.02), P(0, 0.58)])
-        pygame.draw.polygon(surf, (255, 235, 120), [P(0, -0.3), P(0.2, 0.05), P(0, 0.3), P(-0.2, 0.05)])
+        pygame.draw.polygon(surf, (255, 220, 80), [P(0, -0.38), P(0.2, -0.03),
+                                                   P(0.1, 0.32), P(0, 0.16), P(-0.12, 0.34), P(-0.2, 0.0)])
+        pygame.draw.polygon(surf, (255, 255, 210), [P(0, -0.18), P(0.08, 0.02), P(0, 0.13), P(-0.08, 0.02)])
+        pygame.draw.circle(surf, (255, 80, 80), P(0.38, 0.3), r * 0.07)
+        for rr in (0.62, 0.76):
+            pygame.draw.arc(surf, (255, 150, 90), (*P(-rr, -rr), r * 2 * rr, r * 2 * rr), 0.8, 2.5, max(1, w - 1))
         return
     if kind == "ash":                             # пепел и поднимающийся феникс
         pygame.draw.ellipse(surf, (80, 65, 60), (*P(-0.52, 0.18), r * 1.04, r * 0.38))

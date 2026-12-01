@@ -216,7 +216,7 @@ class MenuScreensMixin:
         s = self.screen
         me = self.pick[pid]
         other = self.pick["red" if pid == "blue" else "blue"]
-        gap, margin, h = 8, 12, 108
+        gap, margin, h = 4, 4, 108
         w = (area.w - 2 * margin - 2 * gap) // 3
         x0 = area.centerx - (3 * w + 2 * gap) // 2
         for i, faction in enumerate(FACTIONS):
