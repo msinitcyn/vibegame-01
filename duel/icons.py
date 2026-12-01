@@ -318,6 +318,92 @@ def _draw_icon(surf, kind, center, r):
             pygame.draw.polygon(surf, color, [P(u, -0.6), P(u - 0.14, -0.3), P(u + 0.14, -0.3)])
         return
 
+    if kind == "backstab":                        # кинжал за спиной
+        pygame.draw.line(surf, (235, 235, 245), P(-0.35, 0.55), P(0.5, -0.55), max(2, w))
+        pygame.draw.polygon(surf, (235, 235, 245), [P(0.6, -0.7), P(0.35, -0.45), P(0.5, -0.3)])
+        pygame.draw.line(surf, color, P(-0.45, 0.35), P(-0.2, 0.6), max(2, w))
+        pygame.draw.arc(surf, color, (*P(-0.65, -0.5), r * 0.9, r * 1.1), 0.8, 2.8, max(1, w))
+        return
+    if kind == "damage_steal":                    # коготь забирает силу
+        pygame.draw.circle(surf, (235, 90, 100), P(0.15, -0.15), r * 0.24)
+        pygame.draw.line(surf, color, P(-0.55, 0.55), P(0.05, -0.05), max(2, w))
+        for u in (-0.45, -0.25, -0.05):
+            pygame.draw.line(surf, color, P(u, 0.55), P(u + 0.28, 0.05), max(1, w))
+        pygame.draw.arc(surf, color, (*P(-0.65, 0.1), r * 0.7, r * 0.6), 2.8, 5.9, max(1, w))
+        return
+    if kind == "bone_cage":                       # клетка из костей
+        for u in (-0.35, 0.0, 0.35):
+            pygame.draw.arc(surf, color, (*P(u - 0.18, -0.45), r * 0.36, r * 0.9), 1.5, 4.8, max(2, w))
+        pygame.draw.arc(surf, color, (*P(-0.5, 0.25), r * 1.0, r * 0.35), 0, math.pi, max(2, w))
+        pygame.draw.circle(surf, color, P(0, -0.25), r * 0.18)
+        pygame.draw.circle(surf, (30, 30, 38), P(-0.07, -0.28), r * 0.04)
+        pygame.draw.circle(surf, (30, 30, 38), P(0.07, -0.28), r * 0.04)
+        return
+    if kind == "raise_mob":                       # рука поднимает мертвеца
+        pygame.draw.arc(surf, color, (*P(-0.5, -0.55), r * 0.9, r * 0.9), 0.4, 2.8, max(2, w))
+        for u in (-0.4, -0.18, 0.04):
+            pygame.draw.line(surf, color, P(u, 0.1), P(u, 0.55), max(2, w))
+        pygame.draw.circle(surf, color, P(0.35, -0.35), r * 0.2)
+        pygame.draw.circle(surf, (30, 30, 38), P(0.28, -0.38), r * 0.04)
+        pygame.draw.circle(surf, (30, 30, 38), P(0.42, -0.38), r * 0.04)
+        return
+    if kind == "regen":                           # волна и сердце
+        for y in (-0.3, 0.0, 0.3):
+            pygame.draw.arc(surf, color, (*P(-0.55, y - 0.18), r * 1.1, r * 0.36), 0.2, 2.9, max(2, w))
+        pygame.draw.circle(surf, (235, 110, 120), P(-0.12, -0.18), r * 0.15)
+        pygame.draw.circle(surf, (235, 110, 120), P(0.12, -0.18), r * 0.15)
+        pygame.draw.polygon(surf, (235, 110, 120), [P(-0.27, -0.12), P(0.27, -0.12), P(0, 0.18)])
+        return
+    if kind == "wave":                            # большая волна
+        pygame.draw.arc(surf, color, (*P(-0.65, -0.5), r * 1.3, r * 1.25), 2.7, 6.1, max(3, w))
+        pygame.draw.arc(surf, color, (*P(-0.4, 0.1), r * 0.9, r * 0.6), 0.0, 3.1, max(2, w))
+        pygame.draw.circle(surf, (180, 240, 255), P(0.35, -0.2), r * 0.1)
+        return
+    if kind == "ebb":                             # отлив: волна и стрелка назад
+        pygame.draw.arc(surf, color, (*P(-0.55, -0.3), r * 1.1, r * 0.8), 2.8, 6.0, max(2, w))
+        pygame.draw.line(surf, color, P(-0.6, 0.3), P(0.55, 0.3), max(2, w))
+        pygame.draw.polygon(surf, color, [P(-0.7, 0.3), P(-0.45, 0.16), P(-0.45, 0.44)])
+        return
+    if kind == "anchor":                          # якорь
+        pygame.draw.line(surf, color, P(0, -0.55), P(0, 0.5), max(2, w))
+        pygame.draw.circle(surf, color, P(0, -0.58), r * 0.1)
+        pygame.draw.line(surf, color, P(-0.35, -0.3), P(0.35, -0.3), max(2, w))
+        pygame.draw.arc(surf, color, (*P(-0.55, 0.0), r * 1.1, r * 0.7), 0, math.pi, max(2, w))
+        return
+    if kind == "tentacle":                        # щупальце
+        pygame.draw.arc(surf, color, (*P(-0.65, -0.55), r * 1.1, r * 1.3), 0.4, 3.0, max(3, w))
+        pygame.draw.arc(surf, color, (*P(-0.15, -0.25), r * 0.7, r * 0.9), 2.8, 5.7, max(2, w))
+        for u, v in ((-0.15, 0.1), (0.1, 0.35), (0.3, 0.55)):
+            pygame.draw.circle(surf, (235, 245, 255), P(u, v), r * 0.06)
+        return
+    if kind == "pressure":                        # давление глубины: стрелки внутрь
+        pygame.draw.circle(surf, color, P(0, 0), r * 0.16)
+        for k in range(4):
+            a = k * math.pi / 2
+            ux, uy = math.cos(a), math.sin(a)
+            pygame.draw.line(surf, color, P(0.72 * ux, 0.72 * uy), P(0.34 * ux, 0.34 * uy), max(2, w))
+            pygame.draw.polygon(surf, color, [P(0.28 * ux, 0.28 * uy),
+                                              P(0.45 * ux - 0.12 * uy, 0.45 * uy + 0.12 * ux),
+                                              P(0.45 * ux + 0.12 * uy, 0.45 * uy - 0.12 * ux)])
+        pygame.draw.circle(surf, (255, 225, 120), P(0, 0), r * 0.07)
+        return
+    if kind == "dive":                            # погружение вниз
+        pygame.draw.polygon(surf, color, [P(0, 0.6), P(-0.3, 0.1), P(-0.1, 0.1), P(-0.1, -0.55),
+                                          P(0.1, -0.55), P(0.1, 0.1), P(0.3, 0.1)])
+        for y in (0.35, 0.5):
+            pygame.draw.arc(surf, (180, 230, 255), (*P(-0.6, y - 0.1), r * 0.5, r * 0.2), 0.2, 2.9, max(1, w - 1))
+        return
+    if kind == "spellsteal":                      # рука забирает руну
+        pygame.draw.circle(surf, (255, 235, 120), P(0.15, -0.2), r * 0.22, max(2, w))
+        for k in range(4):
+            a = k * math.pi / 2 + math.pi / 4
+            pygame.draw.line(surf, (255, 235, 120), P(0.15 + 0.25 * math.cos(a), -0.2 + 0.25 * math.sin(a)),
+                             P(0.15 + 0.4 * math.cos(a), -0.2 + 0.4 * math.sin(a)), max(1, w))
+        pygame.draw.line(surf, color, P(-0.6, 0.55), P(0.05, -0.05), max(2, w))
+        for u in (-0.45, -0.2, 0.05):
+            pygame.draw.line(surf, color, P(u, 0.55), P(u + 0.28, 0.0), max(1, w))
+        return
+
     if kind == "triple":
         for v in (-0.5, 0, 0.5):
             pygame.draw.line(surf, color, P(-0.5, 0), P(0.55, v), w)

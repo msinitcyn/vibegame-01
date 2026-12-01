@@ -215,7 +215,7 @@ def test_pick_hover_spell_shows_demo(game, monkeypatch):
     game.hits = []
     game.draw_pick()
     assert not shown                                         # без наведения — портрет мага
-    spell_hits = [h for h in game.hits if h[0].w == 60 and h[0].x < WIDTH // 2]
+    spell_hits = [h for h in game.hits if h[0].w == 60 and h[0].h == 60 and h[0].x < WIDTH // 2]
     game._probe = spell_hits[1][0].center                    # навели на второе заклинание Огня
     game.hits = []
     game.draw_pick()
