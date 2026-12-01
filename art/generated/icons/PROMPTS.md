@@ -1,88 +1,13 @@
-# Artifact icon prompts — remaining 86
+# Artifact icon prompts — remaining 75
 
-Final canvas: **32×32 px PNG**, transparent background. Existing generated examples in this folder are 32×32. If RetroDiffusion renders larger, set the pixel grid / downsample with nearest neighbour; do not use smooth interpolation. Keep the object inside the canvas with 1–2 px padding.
+Размер, прозрачность и стиль задаются настройками в RetroDiffusion. Промпты ниже описывают только сам предмет; id совпадают с id артефактов в игре.
 
-Shared style prefix used below:
-
-```text
-32x32 pixel art game icon, one centered object, transparent background, thick dark outline, limited saturated palette, crisp hard-edged pixels, retro 16-bit fantasy, strong readable silhouette, no anti-aliasing
-```
-
-Negative prompt (use for every icon):
+Negative prompt (по желанию, для всех):
 
 ```text
 text, letters, numbers, frame, border, background scenery, gradient, soft blur, anti-aliasing, 3D render, photorealistic, extra unrelated objects, watermark, UI panel, character portrait, detailed face, hands
 ```
-
-The list covers only artifacts that do not yet have a generated PNG in this folder. Names are the ids used in the game.
-
 ---
-
-## `shrink` — shrink
-
-```text
-a tiny hooded mage silhouette squeezed between two large inward-pointing arrows, a small size-charm spark in the middle.
-```
-
-## `speed` — speed
-
-```text
-a winged leather boot with three bright motion streaks, tilted forward, a small wind swirl behind the heel.
-```
-
-## `wall` — mirror wall
-
-```text
-an upright oval mirror shield angled on the ground, a bullet bouncing off its shiny surface with a reflected spark.
-```
-
-## `fastshots` — fast bullets
-
-```text
-a single bullet with a long blazing speed trail and three sharp forward chevrons, no launcher.
-```
-
-## `heal` — heal +6
-
-```text
-a round emerald potion flask with a bright plus-shaped glow and two rising green sparkles.
-```
-
-## `clones` — clones
-
-```text
-two identical small hooded mage silhouettes side by side, one slightly translucent, a thin echo ring around them.
-```
-
-## `wavy` — wave bullets
-
-```text
-a bullet flying through a clean sine-wave ribbon, three wave crests trailing behind it.
-```
-
-## `clearfoe` — clear enemy bullets
-
-```text
-a cluster of enemy bullets bursting into harmless glass shards inside a circular shock ring.
-```
-
-## `cleanse` — cleanse
-
-```text
-a bright soap-bubble droplet washing a small purple curse mark off a shield, clean white sparkles.
-```
-
-## `mobpeace` — mob truce
-
-```text
-a white peace flag planted between two pairs of angry yellow mob eyes, calm blue ring around it.
-```
-
-## `invisible` — invisibility
-
-```text
-an empty hooded cloak outline filled with shimmering transparent air and tiny white sparkles, no face.
-```
 
 ## `mobswap` — pass the mobs
 
