@@ -253,6 +253,71 @@ def _draw_icon(surf, kind, center, r):
             pygame.draw.polygon(surf, color, [P(0.75, y), P(0.55, y - 0.12), P(0.55, y + 0.12)])
         return
 
+    if kind == "homing":                          # пуля с поворотом к цели
+        pygame.draw.arc(surf, color, (*P(-0.6, -0.45), r * 1.2, r * 0.9), 0.6, 3.5, max(2, w))
+        pygame.draw.polygon(surf, color, [P(0.55, -0.55), P(0.75, -0.35), P(0.45, -0.25)])
+        pygame.draw.circle(surf, color, P(-0.15, 0.15), r * 0.14)
+        pygame.draw.circle(surf, (255, 240, 150), P(-0.15, 0.15), r * 0.06)
+        return
+    if kind == "chain":                           # молния и звенья
+        pygame.draw.polygon(surf, color, [P(-0.15, -0.65), P(0.15, -0.65), P(-0.02, -0.08),
+                                          P(0.22, -0.08), P(-0.1, 0.65), P(0.02, 0.08), P(-0.22, 0.08)])
+        pygame.draw.arc(surf, color, (*P(-0.7, -0.2), r * 0.45, r * 0.35), 1.4, 4.7, max(1, w))
+        pygame.draw.arc(surf, color, (*P(0.25, -0.2), r * 0.45, r * 0.35), 1.4, 4.7, max(1, w))
+        return
+    if kind == "static":                          # искра-разряд
+        pygame.draw.circle(surf, color, P(0, 0), r * 0.12)
+        for k in range(6):
+            a = k * math.pi / 3
+            pygame.draw.line(surf, color, P(0.2 * math.cos(a), 0.2 * math.sin(a)),
+                             P(0.62 * math.cos(a), 0.62 * math.sin(a)), max(1, w))
+            pygame.draw.line(surf, color, P(0.4 * math.cos(a + 0.3), 0.4 * math.sin(a + 0.3)),
+                             P(0.55 * math.cos(a + 0.3), 0.55 * math.sin(a + 0.3)), max(1, w))
+        return
+    if kind == "fog":                             # туман: полосы
+        for y, ww in ((-0.3, 0.85), (0.0, 1.0), (0.3, 0.7)):
+            pygame.draw.arc(surf, color, (*P(-ww / 2, y - 0.22), r * ww, r * 0.4), 0.1, 3.0, max(2, w))
+        return
+    if kind == "haze":                            # дымка: волнистые линии
+        for u in (-0.4, 0.0, 0.4):
+            pygame.draw.arc(surf, color, (*P(u - 0.2, -0.55), r * 0.4, r * 0.5), 2.7, 6.0, max(2, w))
+            pygame.draw.arc(surf, color, (*P(u - 0.2, 0.0), r * 0.4, r * 0.5), 2.7, 6.0, max(2, w))
+        return
+    if kind == "mirage":                          # двойник-мираж
+        pygame.draw.circle(surf, (120, 150, 200), P(-0.2, -0.25), r * 0.22, max(1, w))
+        pygame.draw.polygon(surf, (120, 150, 200), [P(-0.55, 0.55), P(-0.2, -0.05), P(0.15, 0.55)], max(1, w))
+        pygame.draw.circle(surf, color, P(0.22, -0.25), r * 0.22)
+        pygame.draw.polygon(surf, color, [P(-0.15, 0.55), P(0.22, -0.05), P(0.58, 0.55)])
+        return
+    if kind == "cloudwall":                       # облачная стена
+        for u, v, rr in ((-0.34, -0.3, 0.2), (0, -0.42, 0.26), (0.34, -0.3, 0.2)):
+            pygame.draw.circle(surf, color, P(u, v), r * rr)
+        pygame.draw.rect(surf, color, (*P(-0.5, -0.3), r * 1.0, r * 0.55), border_radius=4)
+        for y in (-0.05, 0.22):
+            pygame.draw.line(surf, (40, 45, 65), P(-0.4, y), P(0.4, y), max(1, w))
+        return
+    if kind == "tornado":                         # воронка смерча
+        for i, (u, ww) in enumerate(((-0.55, 0.45), (-0.25, 0.7), (0.05, 0.95), (0.35, 0.55))):
+            pygame.draw.ellipse(surf, color, (*P(-ww / 2, u), r * ww, r * 0.18), max(1, w))
+        pygame.draw.line(surf, color, P(0, -0.35), P(0, 0.45), max(1, w))
+        return
+    if kind == "airpit":                          # восходящий вихрь
+        pygame.draw.arc(surf, color, (*P(-0.45, -0.55), r * 0.9, r * 0.9), 0.2, 5.5, max(2, w))
+        pygame.draw.arc(surf, color, (*P(-0.25, -0.25), r * 0.5, r * 0.5), 3.0, 6.1, max(1, w))
+        pygame.draw.polygon(surf, color, [P(0, -0.7), P(-0.15, -0.45), P(0.15, -0.45)])
+        return
+    if kind == "bulletvortex":                    # пули по орбите
+        pygame.draw.circle(surf, color, P(0, 0), r * 0.42, max(1, w))
+        for k in range(3):
+            a = -math.pi / 2 + k * 2 * math.pi / 3
+            pygame.draw.circle(surf, color, P(0.42 * math.cos(a), 0.42 * math.sin(a)), r * 0.1)
+        return
+    if kind == "updraft":                         # восходящий поток
+        for u in (-0.35, 0.0, 0.35):
+            pygame.draw.line(surf, (255, 220, 100), P(u, 0.45), P(u, -0.3), max(1, w))
+            pygame.draw.polygon(surf, color, [P(u, -0.6), P(u - 0.14, -0.3), P(u + 0.14, -0.3)])
+        return
+
     if kind == "triple":
         for v in (-0.5, 0, 0.5):
             pygame.draw.line(surf, color, P(-0.5, 0), P(0.55, v), w)

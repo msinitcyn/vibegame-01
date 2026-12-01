@@ -844,6 +844,9 @@ class MenusMixin:
             p["preview"] = heroes[0]
             self.pick_spell[pid] = None
 
+    def pick_hover_hero(self, pid, hero):
+        self.pick[pid]["hover"] = hero
+
     def hero_locked(self, pid, hero):
         me = self.pick.get(pid) or {}
         other = self.pick.get("red" if pid == "blue" else "blue") or {}
