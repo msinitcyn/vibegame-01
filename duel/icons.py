@@ -199,6 +199,60 @@ def _draw_icon(surf, kind, center, r):
         pygame.draw.circle(surf, (255, 225, 130), P(0, 0), r * 0.14, max(2, w))
         return
 
+    if kind == "wrath":                           # клинок в пламени гнева
+        pygame.draw.line(surf, color, P(0, -0.62), P(0, 0.28), max(2, w))
+        pygame.draw.polygon(surf, color, [P(0, -0.72), P(0.16, -0.5), P(0, -0.35), P(-0.16, -0.5)])
+        pygame.draw.line(surf, color, P(-0.32, 0.18), P(0.32, 0.18), max(2, w))
+        pygame.draw.polygon(surf, (255, 150, 50), [P(-0.38, 0.3), P(-0.12, 0.58), P(0, 0.38),
+                                                   P(0.14, 0.62), P(0.38, 0.3)])
+        return
+    if kind == "judgement":                       # весы правосудия
+        pygame.draw.line(surf, color, P(0, -0.55), P(0, 0.5), max(2, w))
+        pygame.draw.line(surf, color, P(-0.58, -0.35), P(0.58, -0.35), max(2, w))
+        pygame.draw.line(surf, color, P(-0.58, -0.35), P(-0.72, 0.12), max(2, w))
+        pygame.draw.line(surf, color, P(0.58, -0.35), P(0.72, 0.12), max(2, w))
+        pygame.draw.arc(surf, color, (*P(-0.9, 0.0), r * 0.4, r * 0.3), 0, math.pi, max(2, w))
+        pygame.draw.arc(surf, color, (*P(0.5, 0.0), r * 0.4, r * 0.3), 0, math.pi, max(2, w))
+        return
+    if kind == "blessed_blade":                   # меч с нимбом
+        pygame.draw.line(surf, (255, 245, 180), P(0, -0.55), P(0, 0.35), max(2, w))
+        pygame.draw.polygon(surf, (255, 245, 180), [P(0, -0.68), P(0.12, -0.48), P(-0.12, -0.48)])
+        pygame.draw.line(surf, color, P(-0.3, 0.3), P(0.3, 0.3), max(2, w))
+        pygame.draw.arc(surf, color, (*P(-0.42, -0.72), r * 0.84, r * 0.3), 0, math.pi, max(2, w))
+        pygame.draw.circle(surf, (255, 240, 140), P(0, -0.6), r * 0.07)
+        return
+    if kind == "trial":                           # рывок с мечом
+        pygame.draw.line(surf, color, P(-0.1, -0.5), P(0.4, 0.3), max(2, w))
+        pygame.draw.polygon(surf, color, [P(-0.1, -0.62), P(0.06, -0.38), P(-0.24, -0.3)])
+        for y in (-0.2, 0.1, 0.4):
+            pygame.draw.line(surf, (255, 220, 120), P(-0.65, y), P(-0.28, y), max(1, w))
+        return
+    if kind == "teleport":                        # два портала и стрелка
+        pygame.draw.arc(surf, color, (*P(-0.7, -0.55), r * 0.5, r * 1.0), -1.2, 1.2, max(2, w))
+        pygame.draw.arc(surf, color, (*P(0.2, -0.55), r * 0.5, r * 1.0), 1.9, 4.3, max(2, w))
+        pygame.draw.line(surf, color, P(-0.25, 0), P(0.25, 0), max(2, w))
+        pygame.draw.polygon(surf, color, [P(0.38, 0), P(0.12, -0.16), P(0.12, 0.16)])
+        return
+    if kind == "shopsteal":                       # сумка и вихрь
+        pygame.draw.polygon(surf, color, [P(-0.3, -0.2), P(0.3, -0.2), P(0.42, 0.45), P(-0.42, 0.45)])
+        pygame.draw.arc(surf, color, (*P(-0.22, -0.55), r * 0.44, r * 0.5), 0, math.pi, max(2, w))
+        for y in (-0.55, -0.35):
+            pygame.draw.arc(surf, (255, 220, 100), (*P(0.25, y), r * 0.4, r * 0.22), 2.6, 5.8, max(1, w))
+        return
+    if kind == "overclock":                       # часы со стрелками скорости
+        pygame.draw.circle(surf, color, P(0, 0), r * 0.4, max(2, w))
+        pygame.draw.line(surf, color, P(0, 0), P(0, -0.28), max(2, w))
+        pygame.draw.line(surf, color, P(0, 0), P(0.22, 0.12), max(2, w))
+        for y in (-0.35, 0, 0.35):
+            pygame.draw.line(surf, (255, 220, 100), P(-0.7, y), P(-0.48, y), max(1, w))
+        return
+    if kind == "gust":                            # порыв ветра
+        for y in (-0.42, 0.0, 0.42):
+            pygame.draw.arc(surf, color, (*P(-0.7, y - 0.22), r * 1.2, r * 0.42), 0.2, 2.9, max(2, w))
+            pygame.draw.line(surf, color, P(0.3, y), P(0.62, y), max(2, w))
+            pygame.draw.polygon(surf, color, [P(0.75, y), P(0.55, y - 0.12), P(0.55, y + 0.12)])
+        return
+
     if kind == "triple":
         for v in (-0.5, 0, 0.5):
             pygame.draw.line(surf, color, P(-0.5, 0), P(0.55, v), w)

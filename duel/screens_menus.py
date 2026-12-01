@@ -205,12 +205,59 @@ class MenuScreensMixin:
                            left=keys.label(first(left)), right=keys.label(first(right)),
                            ok=" / ".join(keys.label(k) for k in ok[:1] + ok[-1:]) if ok else keys.label(None))
         img = self.small.render(label, True, WHITE)
-        s.blit(img, img.get_rect(center=(area.centerx, top + 16)))
-        self._draw_pick_factions(pid, area, top + 32, interactive, on_hero)
-        self._draw_pick_heroes(pid, area, top + 112, interactive, on_hero)
-        # третья полоса: большой герой и его скилы — прямо на том же фоне
-        card = pygame.Rect(area.x + 18, top + 202, area.w - 36, area.bottom - (top + 202) - 4)
+        s.blit(img, img.get_rect(center=(area.centerx, top + 14)))
+        grid_top = top + 30
+        card = self._draw_pick_grid(pid, area, grid_top, interactive, on_hero)
         self.draw_pick_card(pid, card, bot, interactive=interactive)
+
+    def _draw_pick_grid(self, pid, area, y, interactive, on_hero):
+        """Шесть квадратов-земель 3×2; в каждом четыре мага 2×2. Внизу — большая карточка."""
+        s = self.screen
+        me = self.pick[pid]
+        other = self.pick["red" if pid == "blue" else "blue"]
+        gap, margin, h = 8, 12, 108
+        w = (area.w - 2 * margin - 2 * gap) // 3
+        x0 = area.centerx - (3 * w + 2 * gap) // 2
+        for i, faction in enumerate(FACTIONS):
+            col, row = i % 3, i // 3
+            r = pygame.Rect(x0 + col * (w + gap), y + row * (h + gap), w, h)
+            heroes = self.faction_heroes(faction)
+            s.blit(self.land_picture(heroes[0], r.size), r)
+            shade = pygame.Surface(r.size, pygame.SRCALPHA)
+            locked = bool(other.get("ok") and not me.get("ok")
+                          and faction == HERO_FACTION.get(other.get("hero")))
+            chosen = bool(me.get("ok") and faction == HERO_FACTION.get(me.get("hero")))
+            shade.fill((8, 10, 18, 185 if locked else 105))
+            s.blit(shade, r)
+            border = AMMO_COLOR if chosen else (180, 120, 120) if locked else (70, 74, 92)
+            pygame.draw.rect(s, border, r, 3 if chosen else 1, border_radius=8)
+            name = self.tiny_text.render(tr("faction." + faction), True, WHITE if not locked else (150, 150, 160))
+            s.blit(name, name.get_rect(center=(r.centerx, r.y + 10)))
+            if chosen:
+                tag = self.tiny_text.render(tr("pick.chosen_faction"), True, AMMO_COLOR)
+                s.blit(tag, tag.get_rect(center=(r.centerx, r.bottom - 8)))
+            elif locked:
+                tag = self.tiny_text.render(tr("pick.locked"), True, (230, 160, 160))
+                s.blit(tag, tag.get_rect(center=(r.centerx, r.bottom - 8)))
+            for j, hero in enumerate(heroes):
+                cx = r.x + r.w * (0.30 if j % 2 == 0 else 0.70)
+                cy = r.y + 36 + (j // 2) * 34
+                cell = pygame.Rect(0, 0, 42, 38)
+                cell.center = (int(cx), int(cy))
+                cur = (me.get("preview") or me.get("hero")) == hero
+                if interactive and not locked:
+                    self.hit(cell, lambda pid=pid, h=hero: self._pick_hero_click(pid, h, True),
+                             lambda pid=pid, h=hero: self._pick_hero_click(pid, h, False))
+                if locked:
+                    shade2 = pygame.Surface(cell.size, pygame.SRCALPHA)
+                    shade2.fill((8, 8, 12, 155))
+                    s.blit(shade2, cell)
+                draw_unit(s, HERO_SPRITE[hero], cell.center, 14, 1 if pid == "blue" else -1,
+                          alpha=90 if locked else 255)
+                pygame.draw.rect(s, HERO_COLOR[hero] if cur else (65, 70, 88), cell,
+                                 2 if cur else 1, border_radius=5)
+        card_y = y + 2 * h + gap + 8
+        return pygame.Rect(area.x + 18, card_y, area.w - 36, area.bottom - card_y - 4)
 
     def _draw_pick_factions(self, pid, area, y, interactive, on_hero):
         s = self.screen

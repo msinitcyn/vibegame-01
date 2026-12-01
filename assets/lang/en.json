@@ -685,7 +685,7 @@
  "help.cloud": "Summons a cloud for {cloud_time} s: it shoots the opponent within {cloud_range} px for {cloud_dmg} damage.",
  "pick.draft_your": "Draft: your turn — choose a faction",
  "pick.draft_your_n": "Draft: your turn ({n}/{total}) \u2014 choose a faction",
- "pick.hero_hint": "First hero: click a hero, then Choose \u2014 or press Space",
+ "pick.hero_hint": "First hero: click a hero, then Select \u2014 or press Space",
  "pick.choose_button": "Select",
  "pick.select_button": "Select",
  "pick.locked": "LOCKED",
