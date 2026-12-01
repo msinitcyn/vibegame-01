@@ -411,6 +411,7 @@ ASSETS = resource_root() / "assets"
 FONTS_DIR = ASSETS / "fonts"          # шрифт внутри игры: одинаковые буквы и значки на Linux и Windows
 FONT_FILES = {False: "DejaVuSansCondensed.ttf", True: "DejaVuSansCondensed-Bold.ttf"}
 ICON_FILE = ASSETS / "icon.png"
+ICON_ART_DIR = ASSETS / "icons"      # редактируемые PNG-иконки 32×32
 MUSIC_DIR = ASSETS / "music"
 SOUNDS_DIR = ASSETS / "sounds"
 UPDATE_REPO = "msinitcyn/vibegame-01"     # откуда брать новые версии (GitHub Releases)

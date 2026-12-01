@@ -5,7 +5,7 @@ import zlib
 
 import pygame
 
-from .config import AMMO_COLOR, ICON_BG, MOB_IDLE_COLOR, MONEY_COLOR, RED, WHITE
+from .config import AMMO_COLOR, ICON_ART_DIR, ICON_BG, MOB_IDLE_COLOR, MONEY_COLOR, RED, WHITE
 from .items import ITEMS, item_level, ring_color
 
 
@@ -46,7 +46,33 @@ def draw_icon(surf, kind, center, r, level=True):
             pygame.draw.circle(surf, LEVEL_DOT, p, dot)
 
 
+USE_ASSETS = True                    # False — рисовать процедурно (экспорт PNG)
+_asset_cache = {}
+
+
+def icon_asset(kind):
+    """Загруженная PNG-иконка 32×32 или None: пользователь может править её без кода."""
+    if not USE_ASSETS:
+        return None
+    if kind not in _asset_cache:
+        path = ICON_ART_DIR / f"{kind}.png"
+        try:
+            img = pygame.image.load(str(path)) if path.exists() else None
+            if img is not None and pygame.display.get_surface() is not None:
+                img = img.convert_alpha()
+            _asset_cache[kind] = img
+        except pygame.error:
+            _asset_cache[kind] = None
+    return _asset_cache[kind]
+
+
 def _draw_icon(surf, kind, center, r):
+    art = icon_asset(kind)
+    if art is not None:
+        size = max(2, round(r * 2))
+        img = pygame.transform.scale(art, (size, size))
+        surf.blit(img, img.get_rect(center=center))
+        return
     cx, cy = center
     color = ITEMS[kind][1]
     ring = ring_color(kind)
