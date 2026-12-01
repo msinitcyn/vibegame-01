@@ -739,7 +739,7 @@ def test_net_pick_has_test_mode_checkbox(game):
     game.on_key(pygame.KSCAN_B)                   # комната с ботом — экран выбора героев
     frames(game, lambda: game.net and game.net_seats)
     game.draw_lobby()
-    rect = next(h[0] for h in game.hits if h[0].h == 24 and h[0].w >= 240)
+    rect = next(h[0] for h in game.hits if h[0].h == 14 and h[0].w >= 130)
     game.on_mouse_move(rect.center)
     game.on_mouse_button(1, rect.center)
     assert game.net_test_mode is True

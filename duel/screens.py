@@ -96,8 +96,8 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
     def draw_test_toggle(self, y):
         """Чекбокс «Тестовый режим» в выборе героев: включён — команды консоли в любой партии."""
         label = tr("pause.test_on" if self.test_mode_on() else "pause.test_off")
-        img = self.small.render(label, True, WHITE)
-        rect = pygame.Rect(0, 0, max(240, img.get_width() + 24), 24)
+        img = self.tiny_text.render(label, True, WHITE)
+        rect = pygame.Rect(0, 0, max(130, img.get_width() + 12), 14)
         rect.midtop = (WIDTH // 2, y)
         on = self.test_mode_on()
         pygame.draw.rect(self.screen, (40, 46, 66) if on else (22, 25, 35), rect, border_radius=8)

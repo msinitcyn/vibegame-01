@@ -161,10 +161,10 @@ class MenuScreensMixin:
         for side, pid in enumerate(("blue", "red")):
             self.draw_pick_half(pid, pygame.Rect(side * half, PICK_TOP, half, HEIGHT - 116 - PICK_TOP))
         self.draw_pick_ready()
-        self.draw_test_toggle(HEIGHT - 58)
+        self.draw_test_toggle(HEIGHT - 37)
         hint_key = "pick.hint_draft" if getattr(self, "pick_phase", "hero") == "draft" else "pick.hint_hero"
         img = self.small.render(tr(hint_key), True, GREY)
-        s.blit(img, img.get_rect(center=(WIDTH // 2, HEIGHT - 22)))
+        s.blit(img, img.get_rect(center=(WIDTH // 2, HEIGHT - 66)))
         self.back_button()
         self.draw_seats_row({pid: HERO_COLOR[self.pick[pid]["hero"]] for pid in ("blue", "red")})   # кто играет
         pygame.display.flip()
@@ -175,7 +175,7 @@ class MenuScreensMixin:
             p = self.pick[pid]
             ready = bool(p.get("ready"))
             label = tr("pick.ready_done") if ready else tr("pick.ready")
-            self.button((WIDTH // 4 + side * WIDTH // 2 + 85, HEIGHT - 80), label,
+            self.button((WIDTH // 4 + side * WIDTH // 2 + 85, HEIGHT - 30), label,
                         lambda pid=pid, ready=ready: self.pick_ready(pid, not ready), w=150,
                         sel=ready, color=AMMO_COLOR if p.get("ok") and not ready else None)
 
@@ -240,8 +240,8 @@ class MenuScreensMixin:
                 s.blit(tag, tag.get_rect(center=(r.centerx, r.bottom - 8)))
             for j, hero in enumerate(heroes):
                 cx = r.x + r.w * (0.28 if j % 2 == 0 else 0.72)
-                cy = r.y + 27 + (j // 2) * 45
-                cell = pygame.Rect(0, 0, 60, 46)
+                cy = r.y + 28 + (j // 2) * 50
+                cell = pygame.Rect(0, 0, 70, 50)
                 cell.center = (int(cx), int(cy))
                 hover = me.get("hover") == hero
                 cur = (me.get("preview") or me.get("hero")) == hero
@@ -252,12 +252,12 @@ class MenuScreensMixin:
                     shade2 = pygame.Surface(cell.size, pygame.SRCALPHA)
                     shade2.fill((8, 8, 12, 155))
                     s.blit(shade2, cell)
-                draw_unit(s, HERO_SPRITE[hero], cell.center, 20, 1 if pid == "blue" else -1,
+                draw_unit(s, HERO_SPRITE[hero], cell.center, 23, 1 if pid == "blue" else -1,
                           alpha=90 if locked else 255)
                 pygame.draw.rect(s, AMMO_COLOR if hover else HERO_COLOR[hero] if cur else (65, 70, 88), cell,
                                  2 if (cur or hover) else 1, border_radius=5)
         card_y = y + 2 * h + gap + 8
-        return pygame.Rect(area.x + 18, card_y, area.w - 36, HEIGHT - 104 - card_y)
+        return pygame.Rect(area.x + 18, card_y, area.w - 36, HEIGHT - 78 - card_y)
 
     def _draw_pick_factions(self, pid, area, y, interactive, on_hero):
         s = self.screen
@@ -362,7 +362,7 @@ class MenuScreensMixin:
             return
         hero = me.get("preview") or me["hero"]
         locked = bool(other.get("ok") and HERO_FACTION.get(hero) == HERO_FACTION.get(other.get("hero")))
-        btn = pygame.Rect(area.centerx - 160, HEIGHT - 95, 150, 30)
+        btn = pygame.Rect(area.centerx - 160, HEIGHT - 43, 150, 26)
         pygame.draw.rect(self.screen, (30, 34, 48), btn, border_radius=6)
         pygame.draw.rect(self.screen, (180, 120, 120) if locked else AMMO_COLOR, btn, 1, border_radius=6)
         label = tr("pick.locked") if locked else tr("pick.select_button")

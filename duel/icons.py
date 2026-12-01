@@ -404,6 +404,80 @@ def _draw_icon(surf, kind, center, r):
             pygame.draw.line(surf, color, P(u, 0.55), P(u + 0.28, 0.0), max(1, w))
         return
 
+    if kind == "harvest":                         # коса и зелёная душа
+        pygame.draw.arc(surf, color, (*P(-0.1, -0.6), r * 1.1, r * 1.1), 0.2, 2.9, max(3, w))
+        pygame.draw.line(surf, color, P(-0.5, 0.15), P(0.45, 0.55), max(2, w))
+        pygame.draw.circle(surf, (120, 230, 140), P(0.35, 0.35), r * 0.16)
+        pygame.draw.circle(surf, (235, 255, 230), P(0.35, 0.35), r * 0.06)
+        return
+    if kind == "evil_eye":                        # глаз с крюком-порчей
+        pygame.draw.ellipse(surf, color, (*P(-0.6, -0.28), r * 1.0, r * 0.56), max(2, w))
+        pygame.draw.circle(surf, color, P(-0.1, 0), r * 0.16)
+        pygame.draw.circle(surf, (235, 70, 80), P(-0.1, 0), r * 0.07)
+        pygame.draw.arc(surf, color, (*P(0.1, 0.15), r * 0.65, r * 0.55), 0.2, 2.7, max(2, w))
+        pygame.draw.line(surf, color, P(0.65, 0.4), P(0.65, 0.7), max(1, w))
+        return
+    if kind == "mark":                            # метка-прицел
+        pygame.draw.circle(surf, color, P(0, 0), r * 0.38, max(2, w))
+        pygame.draw.circle(surf, color, P(0, 0), r * 0.12)
+        for k in range(4):
+            a = k * math.pi / 2
+            pygame.draw.line(surf, color, P(0.48 * math.cos(a), 0.48 * math.sin(a)),
+                             P(0.68 * math.cos(a), 0.68 * math.sin(a)), max(2, w))
+        return
+    if kind == "cauldron":                        # котёл с зельем
+        pygame.draw.arc(surf, color, (*P(-0.55, -0.2), r * 1.1, r * 0.9), math.pi, 2 * math.pi, max(3, w))
+        pygame.draw.line(surf, color, P(-0.55, 0.0), P(-0.4, 0.45), max(2, w))
+        pygame.draw.line(surf, color, P(0.55, 0.0), P(0.4, 0.45), max(2, w))
+        pygame.draw.line(surf, color, P(-0.4, 0.45), P(0.4, 0.45), max(2, w))
+        pygame.draw.circle(surf, (130, 230, 150), P(-0.15, -0.2), r * 0.1)
+        pygame.draw.circle(surf, (130, 230, 150), P(0.16, -0.3), r * 0.07)
+        return
+    if kind == "biome_wall":                      # стена с трещинами и лианой
+        pygame.draw.rect(surf, color, (*P(-0.5, -0.4), r * 1.0, r * 0.8), border_radius=3)
+        for y in (-0.18, 0.05, 0.26):
+            pygame.draw.line(surf, (30, 35, 30), P(-0.42, y), P(0.42, y), max(1, w))
+        pygame.draw.lines(surf, (110, 210, 120), False, [P(-0.2, 0.4), P(-0.3, 0.1), P(-0.1, -0.1)], max(1, w))
+        return
+    if kind == "thorns":                          # колючая лоза
+        pygame.draw.lines(surf, color, False, [P(-0.55, 0.45), P(-0.25, 0.05), P(0.05, 0.2),
+                                                P(0.35, -0.2), P(0.55, -0.5)], max(3, w))
+        for u, v in ((-0.35, 0.22), (-0.12, 0.05), (0.2, 0.02), (0.42, -0.3)):
+            pygame.draw.polygon(surf, color, [P(u, v), P(u + 0.12, v - 0.1), P(u + 0.02, v + 0.12)])
+        return
+    if kind == "shards":                          # пуля дробится
+        pygame.draw.circle(surf, color, P(-0.45, 0.1), r * 0.12)
+        for u, v in ((0.05, -0.45), (0.4, -0.15), (0.18, 0.42)):
+            pygame.draw.polygon(surf, color, [P(u, v - 0.18), P(u + 0.18, v), P(u, v + 0.18), P(u - 0.14, v)])
+        return
+    if kind == "druze":                           # кристаллический друз
+        pygame.draw.polygon(surf, color, [P(0, -0.65), P(0.3, -0.1), P(0.15, 0.55), P(-0.15, 0.55), P(-0.3, -0.1)])
+        pygame.draw.polygon(surf, (180, 240, 255), [P(0, -0.65), P(0.12, -0.1), P(0, 0.2), P(-0.12, -0.1)])
+        pygame.draw.line(surf, (255, 255, 255), P(0, -0.45), P(0, 0.1), max(1, w))
+        return
+    if kind == "hawk":                            # ястреб в полёте
+        pygame.draw.polygon(surf, color, [P(0, -0.05), P(-0.65, -0.45), P(-0.3, 0.0), P(-0.12, 0.2)])
+        pygame.draw.polygon(surf, color, [P(0, -0.05), P(0.65, -0.45), P(0.3, 0.0), P(0.12, 0.2)])
+        pygame.draw.circle(surf, color, P(0, 0.02), r * 0.16)
+        pygame.draw.polygon(surf, (255, 220, 100), [P(0.08, 0.0), P(0.3, 0.1), P(0.08, 0.16)])
+        return
+    if kind == "pelts":                           # шкура-броня
+        pygame.draw.polygon(surf, color, [P(-0.5, -0.45), P(0.5, -0.45), P(0.42, 0.35),
+                                          P(0.15, 0.55), P(0, 0.35), P(-0.15, 0.55), P(-0.42, 0.35)])
+        for u in (-0.3, 0.0, 0.3):
+            pygame.draw.line(surf, (70, 55, 40), P(u, -0.3), P(u, 0.25), max(1, w))
+        return
+    if kind == "alpha":                           # вожак: волк и звезда
+        pygame.draw.circle(surf, color, P(0, 0.1), r * 0.36)
+        pygame.draw.polygon(surf, color, [P(-0.42, -0.2), P(-0.2, 0.0), P(-0.45, 0.05)])
+        pygame.draw.polygon(surf, color, [P(0.42, -0.2), P(0.2, 0.0), P(0.45, 0.05)])
+        pygame.draw.circle(surf, (255, 230, 120), P(0.45, -0.5), r * 0.12)
+        for k in range(4):
+            a = k * math.pi / 2
+            pygame.draw.line(surf, (255, 230, 120), P(0.45 + 0.16 * math.cos(a), -0.5 + 0.16 * math.sin(a)),
+                             P(0.45 + 0.26 * math.cos(a), -0.5 + 0.26 * math.sin(a)), max(1, w))
+        return
+
     if kind == "triple":
         for v in (-0.5, 0, 0.5):
             pygame.draw.line(surf, color, P(-0.5, 0), P(0.55, v), w)

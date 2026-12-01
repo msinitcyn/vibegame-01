@@ -81,11 +81,11 @@ def test_pick_heroes_with_mouse(game):
     game.settings["aim_mode"] = "move"
     game.open_pick(10)
     redraw(game, game.draw_pick)
-    heroes = [h[0] for h in game.hits if h[0].w == 60 and h[0].h == 46 and h[0].x < WIDTH // 2]
+    heroes = [h[0] for h in game.hits if h[0].w == 70 and h[0].h == 50 and h[0].x < WIDTH // 2]
     click(game, heroes[0].center)                  # навести/выбрать героя
     assert game.pick["blue"]["stage"] == 2
     redraw(game, game.draw_pick)
-    choose = next(h[0] for h in game.hits if h[0].w == 150 and h[0].h == 30)
+    choose = next(h[0] for h in game.hits if h[0].w == 150 and h[0].h == 26)
     click(game, choose.center)                     # кнопка Select
     assert game.pick["blue"]["ok"]
     pick_lineup(game, "red", ["frost"])
@@ -115,7 +115,7 @@ def test_own_server_lobby_buttons_and_pick(game):
     click(game, buttons[1][0].center)                 # Играть с ботом
     frames(game, lambda: game.net and game.net_seats.get("blue", {}).get("hero"))
     redraw(game, game.draw_lobby)
-    heroes = [h for h in game.hits if h[0].w == 60 and h[0].h == 46 and h[0].x < WIDTH // 2]
+    heroes = [h for h in game.hits if h[0].w == 70 and h[0].h == 50 and h[0].x < WIDTH // 2]
     assert heroes
     click(game, heroes[0][0].center)                  # выбрать героя
     redraw(game, game.draw_lobby)
