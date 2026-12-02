@@ -208,8 +208,11 @@ class Unit:
         else:
             self.effects[effect] = self.effects.get(effect, 0) + DURATION[effect]
         if effect == "pressure":
-            self._pressure_base = getattr(self, "_pressure_base", self.max_hp)
-            self.max_hp = max(1, self._pressure_base - PRESSURE_HP)
+            base = getattr(self, "_pressure_base", self.max_hp)
+            if base is None:                     # сцена/клон без героя: не роняем партию
+                base = self.max_hp = stat(self.hero, "hp") or 1
+            self._pressure_base = base
+            self.max_hp = max(1, base - PRESSURE_HP)
             self.hp = min(self.hp, self.max_hp)
         if effect == "shield":
             self.shield_hits += SHIELD_HP          # запас урона щита (имя поля — с тех пор, как считались пули)

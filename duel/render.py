@@ -68,7 +68,7 @@ from .fx.summons import draw_summon
 from .fx import bullets as fx_bullets, earth as fx_earth, mage as fx_mage, spells as fx_spells, water as fx_water
 from .icons import draw_coin, draw_icon
 from .items import ITEMS
-from .sprites import SPRITE_TO_HITBOX, draw_unit, frame_names, own_sheet, recolored_image, sprite, sprite_px, walk_frames
+from .sprites import SPRITE_TO_HITBOX, dir_count, dir_frame, display_factor, draw_unit, frame_names, own_sheet, recolored_image, sprite, sprite_px, walk_frames
 
 DIR = {"blue": 1, "red": -1, "blue2": 1, "red2": -1}   # +1 стреляет вправо, -1 влево (стороны поля; 2×2 — и напарники)
 
@@ -172,13 +172,20 @@ def bear_frame(p, time, name="bear"):
     return "idle"
 
 
+def bear_scale(hero):
+    """Размер медведя к кругу мага: свой лист медведя — BEAR_SHEET_SCALE; старый 32-пиксельный медведь растёт
+    вместе с магом, если маг нарисован крупным листом (модель 3D), — медведь всегда крупнее мага."""
+    scale = float(fx.params("bear").get("scale", 1.45))
+    if own_sheet(f"bear_{hero}"):
+        return scale * BEAR_SHEET_SCALE
+    return scale * display_factor(HERO_SPRITE[hero])
+
+
 def draw_bear(surf, p, heroes, pos, facing, time):
     """Медведь Природы; первые мгновения — превращение из мага."""
     r = p["r"]
     hero = heroes[p["id"]]
-    scale = float(fx.params("bear").get("scale", 1.45))
-    if own_sheet(f"bear_{hero}"):             # свой медведь героя — крупный лист: размер сопоставим с героем
-        scale *= BEAR_SHEET_SCALE
+    scale = bear_scale(hero)
     white = p["hit_flash"] > 0
     frame = bear_frame(p, time, f"bear_{hero}")
 
@@ -195,6 +202,45 @@ def draw_bear(surf, p, heroes, pos, facing, time):
         fx_mage.bear_transform(surf, pos, r, since / T, mage, bear)
     else:
         bear()
+
+
+_LAST_DIR = {}                   # маг -> последнее направление (стоит — смотрит, куда шёл)
+
+
+AIM_HOLD = 0.5                   # после выстрела/удара маг ещё столько секунд смотрит в сторону прицела
+_AIM_UNTIL = {}                  # маг -> (до какого времени, угол)
+
+
+def walk_dir_frame(name, p, time=None):
+    """Кадр направления по движению, а не по прицелу (выстрел и удар — разворот к прицелу): есть шаг вбок — влево/вправо; строго вверх/вниз — вверх/вниз;
+    стоит — на ближайшего противника (нет его — последнее направление). Направлений в листе 4 (вправо, вниз, влево, вверх)
+    или больше — берётся ближайшее."""
+    mx, my = p.get("mx", 0), p.get("my", 0)
+    aim = p.get("aim")
+    time = pygame.time.get_ticks() / 1000 if time is None else time     # настоящие часы: время снимка бывает 0
+    if aim is not None and (p.get("shot", 0) > 0 or p.get("melee_flash", 0) > 0):
+        ang = math.degrees(aim) % 360            # выстрел или удар — разворот к прицелу
+        _AIM_UNTIL[p["id"]] = (time + AIM_HOLD, ang)
+        return dir_frame(name, math.radians(ang))
+    until, held = _AIM_UNTIL.get(p["id"], (-1.0, 0.0))
+    if time < until - AIM_HOLD - 0.01:           # часы ушли назад (другая партия, повтор) — удержание сбросить
+        _AIM_UNTIL.pop(p["id"], None)
+    elif time < until:                           # ещё держит сторону выстрела
+        return dir_frame(name, math.radians(held))
+    if mx:
+        ang = 0.0 if mx > 0 else 180.0
+    elif my:
+        ang = 90.0 if my > 0 else 270.0
+    elif p.get("foe_at"):                        # стоит — смотрит на ближайшего противника
+        fx, fy = p["foe_at"]
+        ang = math.degrees(math.atan2(fy - p["y"], fx - p["x"])) % 360
+    else:
+        ang = _LAST_DIR.get(p["id"], 0.0 if DIR.get(p["id"], 1) > 0 else 180.0)
+    _LAST_DIR[p["id"]] = ang
+    return dir_frame(name, math.radians(ang))
+
+
+DIR_WALK_FPS = 5                 # шаг модели по направлениям: смена двух кадров, раз в секунду
 
 
 def grow_stage(p, rings=()):
@@ -309,8 +355,15 @@ def draw_player(surf, p, heroes, viewer=None, time=0.0, font=None):
             fx_mage.invis_sparks(surf, pos, p["r"], 1 - reveal, rising=False)
         else:
             name = HERO_SPRITE[heroes[pid]]
-            draw_unit(surf, name, (pos[0], pos[1] - bob * px), p["r"], facing,
-                      white=p["hit_flash"] > 0, frame=stage_frame(name, frame, p.get("grow", 0) + 1))
+            if dir_count(name):                    # модель из 3D: кадр по направлению прицела, без зеркала
+                dframe = walk_dir_frame(name, p)
+                if p.get("moving") and f"{dframe}_walk1" in frame_names(name):    # шаг — два кадра по очереди
+                    dframe = f"{dframe}_walk{int(time * DIR_WALK_FPS) % 2 + 1}"
+                draw_unit(surf, name, (pos[0], pos[1] - bob * px), p["r"], 1,
+                          white=p["hit_flash"] > 0, frame=dframe)
+            else:
+                draw_unit(surf, name, (pos[0], pos[1] - bob * px), p["r"], facing,
+                          white=p["hit_flash"] > 0, frame=stage_frame(name, frame, p.get("grow", 0) + 1))
         if p["melee_flash"] > 0:                   # меч (у героя со своим ударом — только его кадры)
             name = HERO_SPRITE[heroes[pid]]
             k = 1 - p["melee_flash"] / MELEE_FLASH
@@ -356,7 +409,7 @@ def body_image(u, heroes, who, time=0.0):
     aim = u.get("aim")
     facing = DIR[who] if aim is None else (1 if math.cos(aim) >= 0 else -1)
     if "bear" in u.get("effects", {}):          # невидимый медведь — тоже медведь
-        scale = float(fx.params("bear").get("scale", 1.45))
+        scale = bear_scale(heroes[who])
         r = u["r"] * scale
         size = max(8, round(r * 2 * SPRITE_TO_HITBOX))
         img = sprite(f"bear_{heroes[who]}", size, facing < 0, False, 255, bear_frame(u, time, f"bear_{heroes[who]}"))
@@ -736,6 +789,10 @@ def draw_field(surf, snap, font, viewer=None):
     rings = {r["owner"] for r in snap.get("rings", [])}
     for p in snap["players"]:
         p["grow"] = grow_stage(p, rings)
+        foes = [q for q in snap["players"] if q["id"].rstrip("2") != p["id"].rstrip("2") and q.get("dead") is None]
+        if foes:                                 # ближайший живой противник — куда смотреть стоя
+            f = min(foes, key=lambda q: (q["x"] - p["x"]) ** 2 + (q["y"] - p["y"]) ** 2)
+            p["foe_at"] = (f["x"], f["y"])
         draw_player(surf, p, heroes, viewer, snap.get("time", 0), font)
     for a in snap.get("acid", []):
         fx_water.draw_acid(surf, a, snap.get("time", 0))

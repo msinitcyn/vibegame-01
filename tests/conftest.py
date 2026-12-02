@@ -100,6 +100,7 @@ def game(_game):
     _game.discovery_port = None             # и не отвечает на поиск в настоящей сети
     _game.pads.pads = []
     _game.settings["keys"] = {}             # клавиши и кнопки мыши — по умолчанию (прошлый тест мог поменять)
+    _game.settings["dev_mode"] = False      # новый выбор героев — только в тесте dev-режима
     _game.warmup = False
     _game.apply_keys()
     _game.walk_to, _game.walk_hold = None, False

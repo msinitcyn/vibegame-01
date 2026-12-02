@@ -48,6 +48,7 @@ from .config import (
 from .discovery import DISCOVERY_PORT
 from .gamepad import Gamepads
 from .i18n import set_lang, t
+from .heroes import PLAYABLE_HEROES
 from .items import item_name, ITEMS, ring_color
 from .match import Match, STEP
 from .net import PORT
@@ -111,7 +112,7 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
         self.menu = self.base_menu()
         self.replay_list, self.replay_index = [], 0       # экран «Повторы»: файлы и выбранный
         self.replay_back = None       # повтор открыт из «Повторов» — Esc возвращает туда, а не закрывает игру
-        self.advanced_rows = ["quick_items", "save_replays", "replay_dir", "replays", "addons", "back"]   # «Настройки → Дополнительно»
+        self.advanced_rows = ["quick_items", "save_replays", "dev_mode", "replay_dir", "replays", "addons", "back"]   # «Настройки → Дополнительно»
         self.addons = None            # аддоны (duel/addons.py) — только настольная игра
         if not WEB:
             try:
@@ -404,8 +405,9 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
 
     def restart(self, seed=None):
         # без зерна — каждый раз новая партия; герои — выбранные перед партией
+        pool = config.HEROES if self.is_dev_mode() else PLAYABLE_HEROES
         self.match = Match(self.start_hp, seed, getattr(self, "heroes", None), getattr(self, "mode", "1v1"),
-                           lives=getattr(self, "lives", 1))
+                           lives=getattr(self, "lives", 1), hero_pool=pool)
         if getattr(self, "test_bot", None):   # новая партия — бот снова играет (/bot stop — на одну партию)
             self.test_bot = make_game_bot(self.match, "red", self.level_of("red"), 7)
         # остальные маги без людей — боты (уровень — с экрана выбора или из настроек)

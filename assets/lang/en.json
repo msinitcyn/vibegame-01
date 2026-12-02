@@ -101,6 +101,7 @@
  "settings.advanced_title": "Advanced",
  "settings.quick_items": "Quick artifact use: {v}",
  "settings.save_replays": "Save replays: {v}",
+ "settings.dev_mode": "Dev mode (new 24-hero picker): {v}",
  "settings.replay_dir": "Replay folder: {path}",
  "settings.replay_dir_default": "default",
  "settings.replay_dir_hint": "Type a path (Ctrl+V — paste, Backspace — erase); empty — default",

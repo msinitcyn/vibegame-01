@@ -47,7 +47,7 @@ from .demos import Demo, has_demo, load as load_demo
 from .icons import draw_icon
 from .items import item_help, item_name, ITEMS
 from .heroes import FACTIONS, HERO_FACTION
-from .sprites import draw_unit, portrait, sprite_image, sprite_size
+from .sprites import draw_unit, own_sheet, portrait, sprite_image, sprite_size
 
 
 PICK_TOP = 52                          # экран выбора: выше — ряд «кто играет» (duel/client_seats.py)
@@ -201,10 +201,43 @@ class MenuScreensMixin:
                            ok=" / ".join(keys.label(k) for k in ok[:1] + ok[-1:]) if ok else keys.label(None))
         img = self.small.render(label, True, WHITE)
         s.blit(img, img.get_rect(center=(area.centerx, top + 14)))
-        grid_top = top + 30
-        card = self._draw_pick_grid(pid, area, grid_top, interactive, on_hero)
+        if self.is_dev_mode():
+            card = self._draw_pick_grid(pid, area, top + 30, interactive, on_hero)
+        else:
+            card = self._draw_pick_row(pid, area, top + 34, interactive, on_hero)
         self.draw_pick_card(pid, card, bot, interactive=interactive)
         self.draw_pick_select(pid, area, interactive)
+
+    def _draw_pick_row(self, pid, area, y, interactive, on_hero):
+        """Релизный выбор 11.3: один ряд героев, каждый на своей земле, ниже — большая карточка."""
+        s = self.screen
+        me = self.pick[pid]
+        other = self.pick["red" if pid == "blue" else "blue"]
+        heroes = self.pick_roster()
+        size, gap = 66, 10
+        x0 = area.centerx - (len(heroes) * size + (len(heroes) - 1) * gap) // 2
+        for i, hero in enumerate(heroes):
+            r = pygame.Rect(x0 + i * (size + gap), y, size, size)
+            cur = (me.get("preview") or me.get("hero")) == hero
+            locked = bool(other.get("ok") and not me.get("ok")
+                          and HERO_FACTION.get(hero) == HERO_FACTION.get(other.get("hero")))
+            if interactive and not locked:
+                self.hit(r, lambda pid=pid, h=hero: self._pick_hero_click(pid, h, True),
+                         lambda pid=pid, h=hero: self.pick_hover_hero(pid, h))
+            s.blit(self.land_picture(hero, r.size), r)
+            shade = pygame.Surface(r.size, pygame.SRCALPHA)
+            shade.fill((10, 10, 16, 160 if not cur else 60))
+            s.blit(shade, r)
+            rad = size * (0.18 if own_sheet(HERO_SPRITE[hero]) else 0.36)
+            draw_unit(s, HERO_SPRITE[hero], r.center, rad, 1 if pid == "blue" else -1,
+                      alpha=80 if locked else 255)
+            pygame.draw.rect(s, HERO_COLOR[hero] if cur else (60, 64, 80), r,
+                             4 if cur and me.get("ok") else (3 if cur else 1), border_radius=8)
+            if locked:
+                img = self.tiny_text.render(tr("pick.locked"), True, (230, 160, 160))
+                s.blit(img, img.get_rect(midbottom=(r.centerx, r.bottom - 2)))
+        card_y = y + size + 12
+        return pygame.Rect(area.x + 18, card_y, area.w - 36, HEIGHT - 78 - card_y)
 
     def _draw_pick_grid(self, pid, area, y, interactive, on_hero):
         """Шесть квадратов-земель 3×2; в каждом четыре мага 2×2. Внизу — большая карточка."""
@@ -316,7 +349,8 @@ class MenuScreensMixin:
                 halo = pygame.Surface(r.size, pygame.SRCALPHA)
                 halo.fill((8, 10, 18, 105))
                 s.blit(halo, r)
-            draw_unit(s, HERO_SPRITE[hero], r.center, size * 0.45, 1 if pid == "blue" else -1)
+            rad = size * (0.18 if own_sheet(HERO_SPRITE[hero]) else 0.45)
+            draw_unit(s, HERO_SPRITE[hero], r.center, rad, 1 if pid == "blue" else -1)
             pygame.draw.rect(s, HERO_COLOR[hero] if cur else (60, 64, 80), r, 3 if cur else 1, border_radius=8)
             if locked:
                 shade = pygame.Surface(r.size, pygame.SRCALPHA)
@@ -557,6 +591,7 @@ class MenuScreensMixin:
                   "advanced": tr("settings.advanced"),
                   "quick_items": f"◀  {tr('settings.quick_items', v=tr('yes' if self.settings.get('quick_items', True) else 'no'))}  ▶",
                   "save_replays": f"◀  {tr('settings.save_replays', v=tr('yes' if self.settings.get('save_replays', True) else 'no'))}  ▶",
+                  "dev_mode": f"◀  {tr('settings.dev_mode', v=tr('yes' if self.settings.get('dev_mode', False) else 'no'))}  ▶",
                   "replay_dir": tr("settings.replay_dir", path=rdir if rdir.strip() else tr("settings.replay_dir_default")),
                   "replays": tr("settings.replays"),
                   "addons": tr("settings.addons"),

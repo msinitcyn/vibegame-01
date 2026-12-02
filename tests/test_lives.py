@@ -145,3 +145,10 @@ def test_bot_pick_on_server_and_lab_is_allowed():
         hero = pick_hero(m.red, m.blue, m.pick_candidates(m.red))
         m.step(DT, {"red": Command(pick=hero)})
         assert not m.red.picking and m.red.hero == hero
+
+
+def test_death_pick_only_playable_roster():
+    from duel.heroes import PLAYABLE_HEROES
+    m = lives_match(); b = m.blue
+    die(m, b)
+    assert set(m.pick_candidates(b)) <= set(PLAYABLE_HEROES)

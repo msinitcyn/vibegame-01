@@ -9,6 +9,11 @@ from . import effects
 
 FACTIONS = ("fire", "light", "air", "water", "dark", "earth")     # по кругу
 
+# Релизный ростер: шесть основателей. Остальные герои остаются в данных/спрайтах
+# и добавляются сюда по одному, когда готовы их скины и анимации.
+PLAYABLE_HEROES = ("fire", "light", "wind", "frost", "dark", "earth")
+
+
 HERO_FACTION = {
     # Огонь
     "fire": "fire", "phoenix": "fire", "bomber": "fire", "sun": "fire",

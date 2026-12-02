@@ -5,6 +5,7 @@
 получаются заменой цветов (MAGE_RED/GREEN/BLACK/YELLOW/EARTH_PALETTE в config.py). В игре F5 перечитывает картинки с диска.
 """
 import json
+import math
 from functools import lru_cache
 
 import pygame
@@ -102,12 +103,23 @@ def _hero_palette(hero, color):
     return p
 
 
+MAGE_MODEL = "mage3d"            # общая модель мага из 3D: 16 направлений (dir0…dir15); нет файла — старый маг
 for _hero, _color in HERO_COLOR.items():
-    if not (SPRITES_DIR / f"mage_{_hero}.json").exists():       # свой лист — рисуется как есть
+    if (SPRITES_DIR / f"{MAGE_MODEL}.json").exists():
+        VARIANTS[f"mage_{_hero}"] = (MAGE_MODEL, {})              # пока одинаковый у всех (перекраска — потом)
+    elif not (SPRITES_DIR / f"mage_{_hero}.json").exists():       # свой лист — рисуется как есть
         VARIANTS.setdefault(f"mage_{_hero}", ("mage", _hero_palette(_hero, _color)))
 
 
 _drop_own_sheets()
+for _hero in HERO_COLOR:                 # модель 3D главнее и своих листов героев
+    if (SPRITES_DIR / f"{MAGE_MODEL}.json").exists():
+        VARIANTS[f"mage_{_hero}"] = (MAGE_MODEL, {})
+
+
+def _file(name):
+    """Файл, из которого рисуется спрайт name (вариант — общий файл с перекраской)."""
+    return VARIANTS.get(name, (name, {}))[0]
 
 
 def recolor(img, palette):
@@ -154,13 +166,35 @@ def own_melee(name):
 @lru_cache(maxsize=None)
 def sheet_scale(name):
     """Множитель размера героя из его листа ("scale" в .json; нет — 1): генератор рисует фигуры разной массы."""
-    path = SPRITES_DIR / f"{name}.json"
+    path = SPRITES_DIR / f"{_file(name)}.json"
     return float(json.loads(path.read_text(encoding="utf-8")).get("scale", 1.0)) if path.exists() else 1.0
 
 
 def own_sheet(name):
-    """У героя свой лист кадров (assets/sprites/<имя>.json) — без перекраски общего мага."""
-    return (SPRITES_DIR / f"{name}.json").exists()
+    """Спрайт рисуется из листа кадров (assets/sprites/<файл>.json): масштаб по пикселям, без зеркала у направлений."""
+    return (SPRITES_DIR / f"{_file(name)}.json").exists()
+
+
+def display_factor(name):
+    """Во сколько раз спрайт крупнее старого 32-пиксельного мага на экране (лист: ширина/32 × scale)."""
+    if not own_sheet(name):
+        return 1.0
+    return _base(name, frame_names(name)[0]).get_width() / 32 * sheet_scale(name)
+
+
+def dir_count(name):
+    """Сколько направлений (dir0, dir1…) в листе спрайта; 0 — нет (старый маг: вправо и зеркально влево)."""
+    names = set(frame_names(name))
+    n = 0
+    while f"dir{n}" in names:
+        n += 1
+    return n
+
+
+def dir_frame(name, aim):
+    """Кадр направления по прицелу (радианы, 0 — вправо, ось Y вниз): ближайший из dir0…dirN-1."""
+    n = dir_count(name)
+    return f"dir{round((math.degrees(aim) % 360) / (360 / n)) % n}" if n else "idle"
 
 
 def walk_frames(name, prefix="walk"):

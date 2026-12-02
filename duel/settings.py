@@ -36,6 +36,7 @@ DEFAULTS = {"lang": "en", "name": "", "last_address": "localhost",
             "bot_level": "normal",                # сложность бота: easy / normal / hard
             "quick_items": True,                  # «Дополнительно»: артефакт применяется сразу, без выбора
             "save_replays": True,                 # «Дополнительно»: писать повторы партий
+            "dev_mode": False,                    # «Дополнительно»: новый выбор всех 24 героев
             "replay_dir": "",                     # папка повторов; пусто — logs/replays рядом с настройками
             "intro_on_start": True,               # ролик (assets/movies/intro) при каждом запуске — галка в «Об игре»
             "lang_chosen": False}                 # язык выбран (на экране выбора при первом запуске или в настройках)

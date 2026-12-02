@@ -12,7 +12,7 @@ from .platform import WEB
 from . import keys
 from . import settings
 from .config import DEFAULT_HERO, HELP_BASICS, HELP_LANDS, INTRO_MOVIE, HELP_PAGES, HELP_TABS, HERO_ONLY_ITEMS, HEROES
-from .heroes import FACTIONS, HERO_FACTION
+from .heroes import FACTIONS, HERO_FACTION, PLAYABLE_HEROES
 from .items import HELP_SECTIONS
 from .i18n import get_lang, guess_lang, LANGS, set_lang, t
 from .ai_env import bot_levels
@@ -603,6 +603,11 @@ class MenusMixin:
                       K.KSCAN_SPACE):
                 self.settings["save_replays"] = not self.settings.get("save_replays", True)
                 settings.save(self.settings)
+        elif row == "dev_mode":
+            if sc in (K.KSCAN_A, K.KSCAN_LEFT, K.KSCAN_D, K.KSCAN_RIGHT, K.KSCAN_RETURN, K.KSCAN_KP_ENTER,
+                      K.KSCAN_SPACE):
+                self.settings["dev_mode"] = not self.settings.get("dev_mode", False)
+                settings.save(self.settings)
         elif row == "crash_reports":
             if sc in (K.KSCAN_A, K.KSCAN_LEFT, K.KSCAN_D, K.KSCAN_RIGHT, K.KSCAN_RETURN, K.KSCAN_KP_ENTER,
                       K.KSCAN_SPACE):
@@ -757,18 +762,26 @@ class MenusMixin:
         self.test_mode = False             # тестовый режим выбирается заново для каждой партии
         self.init_seats(mode, bot)
         last = {pid: (h[0] if isinstance(h, (list, tuple)) else h) for pid, h in last.items()}
+        if not self.is_dev_mode():
+            last = {pid: (h if h in PLAYABLE_HEROES else PLAYABLE_HEROES[0]) for pid, h in last.items()}
         self.pick = {pid: {"hero": last[pid], "preview": last[pid], "ok": False, "ready": False, "lineup": [],
                            "stage": 0, "faction": HERO_FACTION.get(last[pid], "fire")}
                      for pid in PLAYER_IDS}
         self.pick_spell = {pid: None for pid in PLAYER_IDS}
         self.state = "pick"
 
+    def is_dev_mode(self):
+        return bool(self.settings.get("dev_mode", False))
+
+    def pick_roster(self):
+        return HEROES if self.is_dev_mode() else PLAYABLE_HEROES
+
     def pick_spells(self, pid):
         """Заклинания (артефакты) героя, которого сейчас смотрит игрок."""
         return self.land_items(self.pick[pid].get("preview") or self.pick[pid]["hero"])
 
     def faction_heroes(self, faction):
-        return [h for h in HEROES if HERO_FACTION.get(h) == faction]
+        return [h for h in self.pick_roster() if HERO_FACTION.get(h) == faction]
 
     def pick_set_faction(self, pid, faction):
         p = self.pick[pid]
@@ -824,6 +837,13 @@ class MenusMixin:
     def pick_move(self, pid, step):
         p = self.pick[pid]
         if p.get("ok"):
+            return
+        if not self.is_dev_mode():             # релизный ряд: стрелки листают всех героев
+            heroes = [h for h in self.pick_roster() if not self.hero_locked(pid, h)]
+            if heroes:
+                cur = p.get("preview") or p["hero"]
+                i = heroes.index(cur) if cur in heroes else 0
+                self.pick_set_hero(pid, heroes[(i + step) % len(heroes)])
             return
         stage = p.get("stage", 0)
         if stage == 0:

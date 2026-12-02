@@ -21,7 +21,8 @@ from .replay import Recorder
 from .brain import LEVELS, SmartBot
 from .commands import REACH_FAR, Command
 from . import config
-from .config import DEFAULT_HERO, HEROES
+from .config import DEFAULT_HERO
+from .heroes import PLAYABLE_HEROES
 from .match import STEP, Match
 from .net import Conn
 from .snapshot import snapshot
@@ -267,16 +268,16 @@ class Room:
             used = {HERO_FACTION.get(h) for h in out.values()}
             h = self.bot_heroes.get(pid)
             if h is None or h in out.values() or HERO_FACTION.get(h) in used:
-                free = [x for x in HEROES if x not in out.values() and HERO_FACTION.get(x) not in used]
-                h = self.bot_heroes[pid] = self.rng.choice(free or [x for x in HEROES if x not in out.values()])
+                free = [x for x in PLAYABLE_HEROES if x not in out.values() and HERO_FACTION.get(x) not in used]
+                h = self.bot_heroes[pid] = self.rng.choice(free or [x for x in PLAYABLE_HEROES if x not in out.values()])
             out[pid] = h
         return out
 
     def free_hero(self, pid):
         taken = self.taken_heroes(pid)
         bots = {h for p, h in self.bot_heroes.items() if p != pid}
-        return next((h for h in [DEFAULT_HERO[pid], *HEROES] if h not in taken and h not in bots),
-                    next(h for h in [DEFAULT_HERO[pid], *HEROES] if h not in taken))
+        return next((h for h in [DEFAULT_HERO[pid], *PLAYABLE_HEROES] if h not in taken and h not in bots),
+                    next(h for h in [DEFAULT_HERO[pid], *PLAYABLE_HEROES] if h not in taken))
 
     def new_match(self):
         self.games += 1
@@ -446,7 +447,7 @@ class Room:
                 if isinstance(reach, (int, float)) and not isinstance(reach, bool) and math.isfinite(reach):
                     c.reach = max(0.0, min(float(reach), REACH_FAR))
                 pick = msg.get("pick")
-                if isinstance(pick, str) and pick in HEROES:
+                if isinstance(pick, str) and pick in PLAYABLE_HEROES:
                     c.pick = pick
             elif kind == "buy":              # покупка в магазине: проверяет Match.buy (ассортимент, цена, место)
                 kind_item = msg.get("kind")
@@ -460,7 +461,7 @@ class Room:
             elif kind == "hero" and self.mode == "2v2":       # героя команды выбирает капитан
                 hero, team = msg.get("hero"), team_of(pid)
                 foe = self.team_hero["red" if team == "blue" else "blue"]
-                if isinstance(hero, str) and self.phase == "lobby" and hero in HEROES and hero != foe \
+                if isinstance(hero, str) and self.phase == "lobby" and hero in PLAYABLE_HEROES and hero != foe \
                         and self.captain.get(team) == pid and hero != self.team_hero[team]:
                     self.team_hero[team] = hero
                     for p, x in self.seats.items():
@@ -477,7 +478,7 @@ class Room:
                     hero = msg.get("hero")
                     other = "red" if pid == "blue" else "blue"
                     oh = self.seat_heroes().get(other)
-                    if isinstance(hero, str) and hero in HEROES and hero not in self.taken_heroes(pid) \
+                    if isinstance(hero, str) and hero in PLAYABLE_HEROES and hero not in self.taken_heroes(pid) \
                             and (not oh or HERO_FACTION.get(oh) != HERO_FACTION.get(hero)):
                         s.hero, s.ready = hero, False
             elif kind == "pick":

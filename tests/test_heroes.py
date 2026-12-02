@@ -34,11 +34,11 @@ def test_pick_with_gamepads(game):
 
 
 def test_last_choice_remembered_and_restart_keeps_heroes(game):
-    game.start(heroes={"blue": "dark", "red": "nature"})
+    game.start(heroes={"blue": "dark", "red": "earth"})
     game.restart()
     assert game.match.blue.hero == "dark"
     game.open_pick(MAX_HP)
-    assert game.pick["blue"]["hero"] == "dark" and game.pick["red"]["hero"] == "nature"
+    assert game.pick["blue"]["hero"] == "dark" and game.pick["red"]["hero"] == "earth"
 
 
 def test_hero_in_snapshot_and_colors(game):
@@ -88,16 +88,17 @@ def test_pick_with_left_stick(game):
     assert game.pick["blue"]["faction"] == "dark"
     stick(game, 100, 0)
     game.pick["blue"]["stage"] = 1
-    stick(game, 100, 32000)                     # герой фракции
-    assert game.pick["blue"]["preview"] in ("shadow", "necro", "witch")
+    stick(game, 100, 32000)                     # следующий герой ряда
+    assert game.pick["blue"]["preview"] == "earth"
     game.draw_pick()
 
 
 def test_one_pad_moves_right_row(game):
     game.pads.pads = [(100, FakePad())]
     open_pick(game)
+    before = game.pick["red"]["preview"]
     stick(game, 100, 32000)
-    assert game.pick["red"]["faction"] != game.pick["blue"]["faction"]
+    assert game.pick["red"]["preview"] != before
     game.draw_pick()
 
 
@@ -180,3 +181,34 @@ def test_hero_timing_has_early_and_carry_in_every_faction():
     for faction in FACTIONS:
         roles = {HERO_TIMING[h] for h in HERO_FACTION if HERO_FACTION[h] == faction}
         assert "early" in roles and "carry" in roles, faction
+
+
+def test_dev_mode_opens_grid_with_all_heroes(game):
+    from tests.test_heroes import open_pick
+    open_pick(game)
+    game.draw_pick()
+    assert not [h for h in game.hits if h[0].w == 70 and h[0].h == 50]   # классический ряд
+    game.settings["dev_mode"] = True
+    game.open_pick(100)
+    game.draw_pick()
+    cells = [h for h in game.hits if h[0].w == 70 and h[0].h == 50 and h[0].x < 500]
+    assert len(cells) == 24                                                   # все герои в сетке
+
+
+def test_playable_roster_is_six_founders():
+    from duel.heroes import FACTIONS, HERO_FACTION, PLAYABLE_HEROES
+    assert len(PLAYABLE_HEROES) == 6
+    assert {HERO_FACTION[h] for h in PLAYABLE_HEROES} == set(FACTIONS)
+
+
+def test_dev_mode_roster_and_start(game):
+    from duel.config import HEROES
+    from tests.test_heroes import open_pick, pick_lineup
+    game.settings["dev_mode"] = True
+    open_pick(game)
+    pick_lineup(game, "blue", ["abyss"], ready=False)
+    pick_lineup(game, "red", ["fire"], ready=True)
+    game.pick_ready("blue")
+    assert game.state == "play"
+    assert game.match.blue.hero == "abyss"
+    assert set(game.match.hero_pool) == set(HEROES)
