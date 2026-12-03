@@ -242,9 +242,6 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
             kind = sh["kind"][6:] if sh["kind"].startswith("queue:") else sh["kind"]
             if kind in ITEMS:
                 self.draw_hit_tooltip(pos, kind)
-        if getattr(self, "mouse_captured", False) and pos and (
-                self.item_at(pos) or self.status_at(pos) or pos[1] < HUD_H):
-            self.draw_shop_cursor(pos)          # системный курсор скрыт в бою — показываем свой над HUD
 
     def draw_hit_tooltip(self, pos, kind):
         """Общая карточка подсказки для ячейки артефакта/статуса."""
@@ -1047,14 +1044,6 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
             pts = [(x, y - 6), (x + 9, y), (x, y + 6), (x - 9, y)]
             pygame.draw.polygon(s, (16, 12, 20), pts, 4)
             pygame.draw.polygon(s, self.side_color(self.mouse_button_side() or "blue"), pts, 2)
-        if self.mouse_captured and self.mouse_pos and not self.shop_at(self.shop_cursor()):
-            x, y = int(self.mouse_pos[0]), int(self.mouse_pos[1])     # перекрестие мыши
-            for color, w in (((16, 12, 20), 4), ((255, 255, 255), 2)):
-                pygame.draw.circle(s, color, (x, y), 9, w)
-                pygame.draw.line(s, color, (x - 14, y), (x - 5, y), w)
-                pygame.draw.line(s, color, (x + 5, y), (x + 14, y), w)
-                pygame.draw.line(s, color, (x, y - 14), (x, y - 5), w)
-                pygame.draw.line(s, color, (x, y + 5), (x, y + 14), w)
         for text, x, y, t, color in self.popups:
             img = self.font.render(text, True, color)
             img.set_alpha(int(255 * min(1, t / 0.5)))
@@ -1067,6 +1056,25 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
             shaken = s.subsurface(area).copy()
             s.fill((0, 0, 0), area)
             s.blit(shaken, (dx, TOP + dy))
+
+    def draw_cursor(self):
+        """Один перекрестие-курсор поверх всего окна, включая статус-бар."""
+        if not getattr(self, "mouse_captured", False):
+            return
+        pos = getattr(self, "ui_mouse", None)
+        if not pos:
+            return
+        if self.shop_at(self.shop_cursor()):
+            return                                  # в магазине уже рисуется стрелка
+        x, y = int(pos[0]), int(pos[1])
+        if not (0 <= x < WIDTH and 0 <= y < HEIGHT):
+            return
+        for color, w in (((16, 12, 20), 4), ((255, 255, 255), 2)):
+            pygame.draw.circle(self.screen, color, (x, y), 9, w)
+            pygame.draw.line(self.screen, color, (x - 14, y), (x - 5, y), w)
+            pygame.draw.line(self.screen, color, (x + 5, y), (x + 14, y), w)
+            pygame.draw.line(self.screen, color, (x, y - 14), (x, y - 5), w)
+            pygame.draw.line(self.screen, color, (x, y + 5), (x, y + 14), w)
 
     def draw_play_ui(self):
         """Поверх поля — в координатах окна: панель, отсчёт, итог, пауза, чат."""
@@ -1127,4 +1135,5 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
             box = img.get_rect(midbottom=(WIDTH // 2, HEIGHT - 8)).inflate(20, 8)
             pygame.draw.rect(s, (16, 12, 20), box, border_radius=8)
             s.blit(img, img.get_rect(center=box.center))
+        self.draw_cursor()
         pygame.display.flip()
