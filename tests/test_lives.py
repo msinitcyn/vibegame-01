@@ -152,3 +152,18 @@ def test_death_pick_only_playable_roster():
     m = lives_match(); b = m.blue
     die(m, b)
     assert set(m.pick_candidates(b)) <= set(PLAYABLE_HEROES)
+
+
+def test_default_match_has_one_life():
+    m = Match(seed=1)
+    assert m.lives == 1 and m.blue.lives == 1 and m.red.lives == 1
+
+
+def test_life_provider_injection_can_grant_extra_lives():
+    from duel.heroes import PLAYABLE_HEROES
+    from duel.lives import LifeProvider
+    m = Match(seed=1, hero_pool=PLAYABLE_HEROES, life_provider=LifeProvider(PLAYABLE_HEROES, 4))
+    assert m.lives == 4 and m.blue.lives == 4
+    m.blue.hp = 0
+    m.step(DT)
+    assert m.blue.picking and m.blue.lives == 3

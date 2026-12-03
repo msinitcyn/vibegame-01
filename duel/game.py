@@ -49,6 +49,7 @@ from .discovery import DISCOVERY_PORT
 from .gamepad import Gamepads
 from .i18n import set_lang, t
 from .heroes import PLAYABLE_HEROES
+from .lives import LifeProvider
 from .items import item_name, ITEMS, ring_color
 from .match import Match, STEP
 from .net import PORT
@@ -406,8 +407,9 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
     def restart(self, seed=None):
         # без зерна — каждый раз новая партия; герои — выбранные перед партией
         pool = config.HEROES if self.is_dev_mode() else PLAYABLE_HEROES
+        lives = getattr(self, "lives", config.LIVES)
         self.match = Match(self.start_hp, seed, getattr(self, "heroes", None), getattr(self, "mode", "1v1"),
-                           lives=getattr(self, "lives", 1), hero_pool=pool)
+                           lives=lives, hero_pool=pool, life_provider=LifeProvider(pool, lives))
         if getattr(self, "test_bot", None):   # новая партия — бот снова играет (/bot stop — на одну партию)
             self.test_bot = make_game_bot(self.match, "red", self.level_of("red"), 7)
         # остальные маги без людей — боты (уровень — с экрана выбора или из настроек)

@@ -69,14 +69,17 @@ STEP, NO_AMMO_EVERY, ALLY_PICK = common.STEP, common.NO_AMMO_EVERY, common.ALLY_
 class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
     """Партия: состояние и шаг. Правила по системам — в примесях duel/rules/ (бой, артефакты, земля,
     экономика, мобы); здесь — создание партии, игроки и команды, шаг и его порядок, возрождения, итог."""
-    def __init__(self, hp=None, seed=None, heroes=None, mode="1v1", lives=1, hero_pool=None):
+    def __init__(self, hp=None, seed=None, heroes=None, mode="1v1", lives=1, hero_pool=None,
+                 life_provider=None):
         """mode: "1v1" — синий против красного; "2v2" — команды blue1, blue2 против red1, red2 на поле в 1,5 раза
         больше (duel/field.py), у команды TEAM_LIVES возрождений. heroes: сторона -> герой (список — берётся
         первый); lives — жизней у игрока в 1×1: после гибели — пауза и выбор нового героя (pick_candidates)."""
-        self.mode = mode
-        self.lives = lives if mode == "1v1" else 1
         from .heroes import PLAYABLE_HEROES
+        from .lives import LifeProvider
         self.hero_pool = tuple(hero_pool or PLAYABLE_HEROES)
+        self.life_provider = life_provider or LifeProvider(self.hero_pool, lives)
+        self.mode = mode
+        self.lives = self.life_provider.initial_lives(mode)
         self.field = field.for_mode(mode)     # своё поле партии: правила берут размеры через F()
         with field.use(self.field):
             self._init(hp, seed, heroes)
@@ -341,7 +344,7 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
                     continue
                 p.lives -= 1
                 self.emit("dead", p.id)
-                if p.lives > 0 and not self.winner:     # жизни остались: пауза и выбор нового героя
+                if self.life_provider.grant(p, self) is not None and not self.winner:  # провайдер дал жизнь
                     self.sell_out(p)
                     p.respawn_at = None
                     p.picking = True
@@ -375,16 +378,12 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
 
     def pick_candidates(self, p):
         """Кого можно выбрать после гибели: не убитого и не фракцию живого соперника."""
-        from .heroes import HERO_FACTION
-        foe = self.other(p)
-        killed = getattr(p, "last_killed_hero", None)
-        foe_faction = HERO_FACTION.get(foe.hero)
-        return [h for h in self.hero_pool if h != killed and HERO_FACTION.get(h) != foe_faction]
+        return list(self.life_provider.options(p, self))
 
     def next_life(self, p):
         """Новая жизнь после выбора: выбранный герой, уровень и опыт остаются."""
         hero = p.next_hero
-        if hero not in self.pick_candidates(p):
+        if not self.life_provider.accepts(p, hero, self):
             return False
         p.hero = hero
         p.heroes_played.append(p.hero)
