@@ -112,9 +112,11 @@ for _hero, _color in HERO_COLOR.items():
 
 
 _drop_own_sheets()
+_MODEL_PALETTES = SPRITES_DIR / f"{MAGE_MODEL}_palettes.json"     # перекраска модели под героев (tools/mage_palettes.py)
+_palettes = json.loads(_MODEL_PALETTES.read_text(encoding="utf-8")) if _MODEL_PALETTES.exists() else {}
 for _hero in HERO_COLOR:                 # модель 3D главнее и своих листов героев
     if (SPRITES_DIR / f"{MAGE_MODEL}.json").exists():
-        VARIANTS[f"mage_{_hero}"] = (MAGE_MODEL, {})
+        VARIANTS[f"mage_{_hero}"] = (MAGE_MODEL, _palettes.get(_hero, {}))
 
 
 def _file(name):
@@ -168,6 +170,13 @@ def sheet_scale(name):
     """Множитель размера героя из его листа ("scale" в .json; нет — 1): генератор рисует фигуры разной массы."""
     path = SPRITES_DIR / f"{_file(name)}.json"
     return float(json.loads(path.read_text(encoding="utf-8")).get("scale", 1.0)) if path.exists() else 1.0
+
+
+@lru_cache(maxsize=None)
+def sheet_flag(name, key):
+    """Флаг из листа спрайта (.json): например "roll" — моб катится."""
+    path = SPRITES_DIR / f"{_file(name)}.json"
+    return path.exists() and bool(json.loads(path.read_text(encoding="utf-8")).get(key))
 
 
 def own_sheet(name):
@@ -258,7 +267,7 @@ def recolored_image(name, palette, size):
 
 def reload_all():
     """Сбросить кэш — следующая отрисовка перечитает PNG с диска."""
-    for f in (_frames, _base, sprite, sprite_image, recolored_image, portrait, own_melee, outline, sheet_scale):
+    for f in (_frames, _base, sprite, sprite_image, recolored_image, portrait, own_melee, outline, sheet_scale, sheet_flag):
         f.cache_clear()
 
 

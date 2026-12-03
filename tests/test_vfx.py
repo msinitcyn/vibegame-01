@@ -173,6 +173,7 @@ def test_hits_and_burn_in_snapshot():
 
 def test_hp_bar_sight_shield_thorns_draw():
     from duel.config import TREE_SPEED, TREE_TIME, TREE_W
+    pygame.font.init()                      # тест может идти первым — шрифты ещё не включены
     font = pygame.font.Font(None, 14)
     for hp, mx, sh in ((10, 10, 0), (3, 10, 5), (0, 15, 0), (57, 100, 2)):
         assert _drew(lambda s: fx_mage.draw_hp_bar(s, 200, 100, hp, mx, sh, (255, 90, 80), hp % 2 == 0, font))

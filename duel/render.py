@@ -68,7 +68,7 @@ from .fx.summons import draw_summon
 from .fx import bullets as fx_bullets, earth as fx_earth, mage as fx_mage, spells as fx_spells, water as fx_water
 from .icons import draw_coin, draw_icon
 from .items import ITEMS
-from .sprites import SPRITE_TO_HITBOX, dir_count, dir_frame, display_factor, draw_unit, frame_names, own_sheet, recolored_image, sprite, sprite_px, walk_frames
+from .sprites import SPRITE_TO_HITBOX, dir_count, dir_frame, display_factor, draw_unit, sheet_flag, frame_names, own_sheet, recolored_image, sprite, sprite_px, walk_frames
 
 DIR = {"blue": 1, "red": -1, "blue2": 1, "red2": -1}   # +1 стреляет вправо, -1 влево (стороны поля; 2×2 — и напарники)
 
@@ -588,9 +588,34 @@ def mob_sprite(m):
     return own if own_sheet(own) and not m.get("zombie") else ("mob_ranged" if m["ranged"] else "mob")
 
 
+_ROLL = {}                       # моб -> (x, y, путь вбок, путь вверх-вниз, ось) — для катящихся мобов
+
+
+def roll_frame(m, name, n):
+    """Катящийся моб (лист с "roll"): кадр — по пройденному пути (полный оборот на длину окружности), стоит —
+    замер. Вбок — кадры walkN (вправо по часовой, влево — обратно, без зеркала); вверх-вниз — rollvN (глаза и пасти
+    уезжают вниз при движении вниз). Ось — куда сейчас катится больше."""
+    x, y, key = m["x"], m["y"], m.get("id", id(m))
+    px, py, hx, vy, axis = _ROLL.get(key, (x, y, 0.0, 0.0, "h"))
+    dx, dy = x - px, y - py
+    if math.hypot(dx, dy) > 40:                   # телепорт, новая волна — не катить
+        dx = dy = 0.0
+    hx += dx
+    vy += dy
+    if abs(dx) > 0.01 or abs(dy) > 0.01:
+        axis = "h" if abs(dx) >= abs(dy) else "v"
+    _ROLL[key] = (x, y, hx, vy, axis)
+    per_frame = 2 * math.pi * max(1.0, m["r"]) / n
+    if axis == "v" and "rollv1" in frame_names(name):
+        return f"rollv{int(math.floor(vy / per_frame)) % n + 1}"
+    return f"walk{int(math.floor(hx / per_frame)) % n + 1}"
+
+
 def mob_frame(m, name):
     """Кадр моба со своим листом: шаг (walkN) — если моб идёт и кадры есть; иначе стоит."""
     walks = walk_frames(name) if own_sheet(name) else 0
+    if walks and sheet_flag(name, "roll"):
+        return roll_frame(m, name, walks)
     if walks and m.get("moving"):
         return f"walk{int(pygame.time.get_ticks() / 1000 * WALK_FPS) % walks + 1}"
     return "idle"
@@ -618,7 +643,8 @@ def draw_mob(surf, m, font=None, heroes=DEFAULT_HERO):
             pygame.draw.circle(aura, (120, 220, 90, int(fx.params("zombie").get("aura_alpha", 60))), (c, c), r + 8)
             pygame.draw.circle(aura, (*side_color(heroes, zombie), 220), (c, c), r + 8, 3)
             surf.blit(aura, aura.get_rect(center=pos))
-        draw_unit(surf, name + ("_zombie" if zombie else ""), pos, m["r"], m["facing"], white=m["flash"] > 0,
+        draw_unit(surf, name + ("_zombie" if zombie else ""), pos, m["r"],
+                  1 if sheet_flag(name, "roll") else m["facing"], white=m["flash"] > 0,
                   frame=mob_frame(m, name))
     if m.get("peace", 0) > 0:                       # «Мир с мобами» успокоил — белый флажок
         fx_mage.draw_peace_flag(surf, pos[0], pos[1] - m["r"], 1 - m["peace"] / PEACE_FX, m["peace"])
