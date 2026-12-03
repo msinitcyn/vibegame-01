@@ -198,6 +198,27 @@ def draw_hp_bar(surf, cx, top, hp, max_hp, shield, color, flash, font=None):
         surf.blit(img, rect)
 
 
+def draw_cast_bar(surf, cx, top, share, color, fired):
+    """Полоска каста под полоской жизней: заполняется за время каста; после срабатывания — светлее."""
+    width, h = int(params("hpbar").get("width", 40)), 4
+    x0 = int(cx - width / 2)
+    pygame.draw.rect(surf, INK, (x0 - 1, top - 1, width + 2, h + 2), border_radius=2)
+    fill = tuple(min(255, v + 90) for v in color) if fired else color
+    fw = round(width * max(0.0, min(1.0, share)))
+    if fw > 0:
+        pygame.draw.rect(surf, fill, (x0, top, fw, h), border_radius=1)
+
+
+def draw_slot_cooldown(surf, rect, share):
+    """Ячейка на кулдауне: тёмная шторка сверху на оставшуюся долю."""
+    if share <= 0:
+        return
+    h = round(rect.h * min(1.0, share))
+    shade = pygame.Surface((rect.w, h), pygame.SRCALPHA)
+    shade.fill((0, 0, 0, 150))
+    surf.blit(shade, (rect.x, rect.bottom - h))
+
+
 def hp_bar_top(y, r):
     """Где верх полоски: над шляпой."""
     return int(y - r * 1.2 - float(params("hpbar").get("lift", 6)) - int(params("hpbar").get("height", 5)))

@@ -63,7 +63,7 @@ def test_invert_swaps_both_axes(game):
     assert b.x < 200 and b.y > 300
 
 
-def test_keyboard_fire_and_items(game, monkeypatch):
+def test_keyboard_fire_and_items(game, monkeypatch, instant):
     monkeypatch.setitem(game.settings, "quick_items", False)   # старый режим: выбрать, потом применить
     b, r = game.match.blue, game.match.red
     game.on_key(pygame.KSCAN_SPACE)
@@ -140,7 +140,7 @@ def test_pads_move_players(game):
     assert b.x > xb and r.x < xr
 
 
-def test_pads_fire_and_items(game):
+def test_pads_fire_and_items(game, instant):
     with_pads(game)
     b, r = game.match.blue, game.match.red
     game.on_pad(100, pygame.CONTROLLER_BUTTON_RIGHTSHOULDER)

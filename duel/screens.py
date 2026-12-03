@@ -51,6 +51,7 @@ from .config import (
 from .gamepad import PAD_ITEM_COLORS, PAD_ITEM_LABELS, PAD_ITEM_LAYOUT
 from .i18n import t as tr
 from .fx import earth as fx_earth
+from .fx import mage as fx_mage
 from .icons import draw_ammo_icon, draw_coin, draw_icon
 from .items import ALLY, FOE, ITEM_RANGE, ITEM_TARGETS, LAND, MOB
 from .config import HERO_SPRITE, TARGET_RADIUS
@@ -333,6 +334,9 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
                     if charge:
                         num = self.tiny.render(str(charge), True, (255, 235, 140))
                         s.blit(num, (rect.left + 2, rect.top + 1))
+                    cds = p.get("item_cd") or []
+                    if i < len(cds) and cds[i]:            # кулдаун — тёмная шторка
+                        fx_mage.draw_slot_cooldown(s, rect, cds[i])
                     if "noitems" in p["effects"] and kind != "cleanse":
                         pygame.draw.line(s, ITEMS["foe_noitems"][1], rect.bottomleft, rect.topright, 2)
                 if has_pad:
@@ -452,6 +456,9 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
                         if charge:
                             num = self.tiny.render(str(charge), True, (255, 235, 140))
                             s.blit(num, (rect.left + 2, rect.top + 1))
+                        cds = p.get("item_cd") or []
+                        if i < len(cds) and cds[i]:            # кулдаун — тёмная шторка
+                            fx_mage.draw_slot_cooldown(s, rect, cds[i])
                         if "noitems" in p["effects"] and kind != "cleanse":
                             pygame.draw.line(s, ITEMS["foe_noitems"][1], rect.bottomleft, rect.topright, 2)
                     label = self.slot_key(pid, i) if pid in mine else ""

@@ -11,9 +11,19 @@ import math
 
 from . import field
 from .config import BEAR_HP, CHARGE_ITEMS
+from .items import cast_spec
 from .heroes import level_for, stat_of
 from .config import XP_LEVELS
 
+
+
+def _cd_share(p, kind):
+    """Сколько осталось кулдауна вида в ячейке — доля от полного (0 — готов)."""
+    left = p.item_cd.get(kind, 0.0) if kind else 0.0
+    if left <= 0:
+        return 0
+    full = cast_spec(kind)[2]
+    return _t(min(1.0, left / full)) if full > 0 else 0
 
 def _xy(v):
     return round(float(v), 1)
@@ -66,6 +76,9 @@ def _snapshot(match):
             "items": list(p.items),
             "charges": [p.item_charges.get(i, CHARGE_ITEMS.get(p.items[i], 0))
                         for i in range(len(p.items))],
+            "item_cd": [_cd_share(p, k) for k in p.items],          # кулдаун ячейки: доля оставшегося 0..1
+            "cast": None if p.casting is None else {
+                "kind": p.casting["kind"], "p": _t(p.casting["t"] / p.casting["cast"]), "fired": p.casting["fired"]},
             "queue": list(p.queue), "gear": list(p.gear), "money": p.money,
             "hit_flash": _t(p.hit_flash), "melee_flash": _t(p.melee_flash), "heal_fx": _t(p.heal_fx),
             "dead": None if p.dead_at is None else _t(m.match_time - p.dead_at),

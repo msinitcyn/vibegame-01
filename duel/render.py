@@ -393,6 +393,11 @@ def draw_player(surf, p, heroes, viewer=None, time=0.0, font=None):
         fx_mage.draw_clone_noise(surf, pos, p["r"], max(0.0, 1 - p["effects"]["cloning"] / DURATION["cloning"]), time, 7)
     draw_hp(surf, p, side_color(heroes, pid), font,
             scale=float(fx.params("bear").get("scale", 1.1)) if bear else 1.0)
+    cast = p.get("cast")
+    if cast:                                       # кастует — полоска под жизнями
+        scale = float(fx.params("bear").get("scale", 1.1)) if bear else 1.0
+        top = fx_mage.hp_bar_top(p["y"], p["r"] * scale) + int(fx.params("hpbar").get("height", 10)) + 4
+        fx_mage.draw_cast_bar(surf, p["x"], top, cast["p"], side_color(heroes, pid), cast["fired"])
 
 
 def mage_image(p, heroes, frame="idle", white=False):

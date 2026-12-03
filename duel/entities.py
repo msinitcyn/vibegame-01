@@ -292,6 +292,11 @@ class Player(Unit):
         self.dir = direction          # +1 стреляет вправо, -1 влево
         self.reset()
 
+    @property
+    def busy(self):
+        """Кастует — ничего больше не делает (не ходит, не стреляет, не бьёт, не применяет артефактов)."""
+        return getattr(self, "casting", None) is not None
+
     def reset(self, hp=None):
         hp = stat(self.hero, "hp") if hp is None else hp     # по умолчанию — жизни героя (config в момент вызова)
         self.x = self.start_x
@@ -311,6 +316,8 @@ class Player(Unit):
         self.money = 0                 # подобранные деньги — на покупки в магазине
         self.items = [None] * INVENTORY_SIZE
         self.item_charges = {}         # ячейка -> заряды (Водяной залп: 3 применения)
+        self.casting = None            # идущий каст: {"kind", "t", "cast", "release", "fired", "effects", …}
+        self.item_cd = {}              # вид артефакта -> секунд кулдауна осталось
         self.queue = []               # собранные артефакты, ждущие свободной ячейки
         self.gear = []                # снаряжение (GEAR_ITEMS) — действует до конца партии
         self.moving = 0               # -1 вверх, +1 вниз, 0 — по вертикали стоит

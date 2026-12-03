@@ -346,7 +346,18 @@ def item_help(kind):
         speedsteal=f"{d['sapped']:g}", quakes=QUAKE_PULSES, quake_every=f"{QUAKE_EVERY:g}".replace(".", t("decimal")),
         quake_stun=f"{QUAKE_STUN:g}".replace(".", t("decimal")),
     )
-    return t(f"help.{kind}", **numbers)
+    return t(f"help.{kind}", **numbers) + cast_help(kind)
+
+
+def cast_help(kind):
+    """Хвост справки: время каста и кулдаун (пусто — мгновенно и без кулдауна)."""
+    cast, _, cooldown, _, _ = cast_spec(kind)
+    parts = []
+    if cast > 0:
+        parts.append(t("help.cast_time", t=f"{cast:g}".replace(".", t("decimal"))))
+    if cooldown > 0:
+        parts.append(t("help.cooldown", t=f"{cooldown:g}".replace(".", t("decimal"))))
+    return (" " + " ".join(parts)) if parts else ""
 
 
 ATTACK_ITEMS = WEAPON_ITEMS + ("clones", "wall", "fastshots", "beam", "trees", "zombies", "bear", "mobswap",
@@ -377,3 +388,14 @@ def ring_color(kind):
     if kind in ATTACK_ITEMS:
         return ATTACK_RING
     return SELF_RING
+
+
+def cast_spec(kind):
+    """Каст артефакта: (время каста, момент срабатывания, кулдаун, чем сбивается, обрывается ли действие).
+    Числа — из duel/config.py в момент вызова (лаборатория их крутит)."""
+    from . import config
+    cast = float(config.CAST_TIME.get(kind, 0.0))
+    release = config.CAST_RELEASE.get(kind)
+    release = cast if release is None else min(float(release), cast)
+    return (cast, release, float(config.ITEM_COOLDOWN.get(kind, 0.0)),
+            frozenset(config.CAST_INTERRUPT.get(kind, config.CAST_INTERRUPT_DEFAULT)), kind in config.CAST_BOUND)

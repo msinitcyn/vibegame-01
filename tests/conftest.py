@@ -152,3 +152,11 @@ def classic_lives(request, monkeypatch):
     """Старые тесты экрана выбора и партий — классика (одна жизнь, один герой); жизни — в test_lives."""
     if request.module.__name__.split(".")[-1] != "test_lives":
         monkeypatch.setattr(duel.config, "LIVES", 1)
+
+
+@pytest.fixture
+def instant(monkeypatch):
+    """Артефакты мгновенно и без кулдаунов (тесты не про каст)."""
+    from duel import config
+    monkeypatch.setattr(config, "CAST_TIME", {})
+    monkeypatch.setattr(config, "ITEM_COOLDOWN", {})

@@ -74,7 +74,7 @@ def test_pickup_goes_to_inventory_and_used_by_slot(match):
     assert b.items[0] is None and "shield" in b.effects
 
 
-def test_full_inventory_goes_to_queue_heal_too(match):
+def test_full_inventory_goes_to_queue_heal_too(match, instant):
     b = match.blue
     b.items = ["speed"] * 4
     pick(match, b, "wall")

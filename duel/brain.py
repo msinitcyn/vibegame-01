@@ -31,7 +31,7 @@ from .config import (
 from . import field
 from .entities import in_arena, zone_at
 from .heroes import stat_of
-from .items import ARTIFACTS, BAD_EFFECTS, ITEMS, need_level
+from .items import ARTIFACTS, BAD_EFFECTS, ITEMS, cast_spec, need_level
 
 STEP = 1 / 60
 DIRS = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)]
@@ -107,6 +107,8 @@ STEAL_HP = 12                      # меньше жизней — не вору
 AMBUSH_FOE_AMMO = 6               # у соперника патронов меньше — пачка рядом с ним станет его целью: стреляем туда
 ARENA_LOOT_RANGE = 520            # «Твёрдая почва» — когда в арене есть лут не дальше этого                 # к замороженному сопернику — так близко (не промахнуться, добить мечом)
 
+
+CAST_DANGER = 220                 # пули соперника ближе — бот не начинает каст, который сбивается уроном
 
 class SmartBot:
     def __init__(self, match=None, pid="red", level="normal", seed=7, strategy="hero"):
@@ -684,8 +686,10 @@ class SmartBot:
 
     def ready_items(self, me, foe):
         """Ячейки, которые правила считают уместным применить сейчас: [(ячейка, «до курсора»)] (без действия)."""
-        if self.item_cd > 0 or "noitems" in me.effects or me.stunned:
+        if self.item_cd > 0 or "noitems" in me.effects or me.stunned or me.busy:
             return []
+        under_fire = any(b.alive and b.owner.team != me.team and math.hypot(b.x - me.x, b.y - me.y) < CAST_DANGER
+                         for b in self.match.bullets)
         ready = []
         fd = math.hypot(foe[0] - me.x, foe[1] - me.y) if foe else 1e9
         fight = fd < 520 or any(x.target is me for x in self.match.mobs if x.alive)
@@ -694,8 +698,11 @@ class SmartBot:
         near_mobs = [x for x in self.match.mobs if x.alive and x.zombie_of is None
                      and math.hypot(x.x - me.x, x.y - me.y) < ZOMBIE_RADIUS]
         for i, kind in enumerate(me.items):
-            if kind is None:
+            if kind is None or me.item_cd.get(kind, 0) > 0:
                 continue
+            cast, _, _, interrupt, _ = cast_spec(kind)
+            if cast > 0 and "damage" in interrupt and under_fire:
+                continue                  # каст собьют пули — не начинать
             reach = None
             ok = False
             if kind == "heal":

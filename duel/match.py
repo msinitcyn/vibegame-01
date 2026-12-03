@@ -239,6 +239,10 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
                 c = commands.get(p.id)
                 if c is None or p.dead_at is not None:      # погибший больше ничего не делает
                     continue
+                if p.busy:                # кастует — ничего больше (прицел только помнит; покупки — тоже нет)
+                    if c.aim is not None:
+                        p.aim = float(c.aim)
+                    continue
                 if c.aim is not None:     # прицел — до выстрела этого такта
                     p.aim = float(c.aim)
                 if c.reach is not None:   # и до курсора (огненный круг встаёт там)
@@ -251,7 +255,7 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
                     self.use_item(p, c.use_slot)
                 if c.buy:                 # покупка в магазине (проверяет buy: ассортимент, цена, место)
                     self.buy(p, c.buy)
-            self.update(dt, {p.id: commands.get(p.id, Command()).move for p in self.players})
+            self.update(dt, {p.id: (0, 0) if p.busy else commands.get(p.id, Command()).move for p in self.players})
             self.number_new()
         events, self.events = self.events, []
         return events
@@ -279,6 +283,8 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
             return
         if has_flag(p, "invuln"):
             return
+        if n > 0:
+            self.interrupt_cast(p, "damage" if hit else "burn")    # попадание или горение земли сбивает каст
         taken = mult(p, "taken")
         if taken != 1.0:
             n *= taken
@@ -305,6 +311,7 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
     def update(self, dt, moves):
         """Один такт правил — фазы по порядку (порядок важен: он входит в отпечаток правил)."""
         self.age_terrain(dt)
+        self.update_casts(dt)
         for p in self.players:
             self.update_player(p, dt, moves.get(p.id, (0, 0)))
         self.update_specials(dt)
@@ -359,6 +366,7 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
         gain = sum(int(ITEM_PRICES.get(k, 0) * SELL_SHARE) for k in kinds) + DEATH_BONUS
         p.items = [None] * len(p.items)
         p.item_charges, p.queue, p.gear = {}, [], []
+        p.casting, p.item_cd = None, {}
         p.money += gain
         self.emit("sold", p.id, gain)
 
@@ -434,6 +442,7 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
         p.bear_saved = p.bear_at = None
         p.reset_effects()
         p.lasso_by = None
+        p.casting, p.item_cd = None, {}           # новая жизнь — без каста и кулдаунов
         p.ammo = max(p.ammo, stat(p.hero, "ammo"))
         self.emit("respawn", p.id)
 

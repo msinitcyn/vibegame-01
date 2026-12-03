@@ -108,7 +108,7 @@ def test_beam_is_only_in_light_shop():
         assert ("beam" in shop_items(hero)["land"]) == can
 
 
-def test_anyone_picks_up_and_uses_beam():
+def test_anyone_picks_up_and_uses_beam(instant):
     m = new_match()
     m.set_heroes({"blue": "frost", "red": "light"})
     b = m.blue

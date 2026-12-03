@@ -38,7 +38,7 @@ from ..config import (
     TOP,
 )
 from ..entities import AcidRain, Beam, Clone, FireRing, Mob, Sentry, Summon, TreeWall, Wall, in_arena, zone_at
-from ..items import ARTIFACTS, BAD_EFFECTS
+from ..items import ARTIFACTS, BAD_EFFECTS, cast_spec
 
 
 
@@ -51,6 +51,8 @@ class ItemsRules:
             return                            # запрет артефактов: ячейка не тратится
         if p.stunned:
             return                            # «Толчки»: пока земля уходит из-под ног — не колдует
+        if p.busy or p.item_cd.get(kind, 0) > 0:
+            return                            # кастует другое или у вида кулдаун — ячейка не тратится
         max_charges = CHARGE_ITEMS.get(kind)
         if max_charges is not None:           # зарядный артефакт: каст не тратит предмет целиком
             if kind == "watertrio" and p.cooldown > 0:
@@ -59,7 +61,7 @@ class ItemsRules:
             if left <= 0:
                 return
             p.item_charges[slot] = left - 1
-            self.apply_item(p, kind)
+            self.begin_cast(p, kind)
             used = self.stats[p.id]["used"]
             used[kind] = used.get(kind, 0) + 1
             p.expose(EXPOSE_CAST)
@@ -67,11 +69,71 @@ class ItemsRules:
                 p.take_item(slot)
                 p.item_charges.pop(slot, None)
             return
-        self.apply_item(p, p.take_item(slot))
+        self.begin_cast(p, p.take_item(slot))
         used = self.stats[p.id]["used"]
         used[kind] = used.get(kind, 0) + 1
         if kind != "invisible":
             p.expose(EXPOSE_CAST)             # каст выдаёт невидимку, пока колдует
+
+    # ------------------------------------------------------------------ каст
+
+    def begin_cast(self, p, kind):
+        """Артефакт уже потрачен: кулдаун вида — с начала каста; каст 0 — действие сразу (как раньше), иначе маг
+        кастует (ничего больше не делает), действие срабатывает в свой момент (update_casts)."""
+        cast, release, cooldown, interrupt, bound = cast_spec(kind)
+        if cooldown > 0:
+            p.item_cd[kind] = cooldown
+        if cast <= 0:
+            self.apply_item(p, kind)
+            return
+        p.casting = {"kind": kind, "t": 0.0, "cast": cast, "release": release, "fired": False,
+                     "interrupt": interrupt, "bound": bound, "effects": ()}
+        self.emit("cast_start", p.id, kind)
+        if release <= 0:
+            self.fire_cast(p)
+
+    def fire_cast(self, p):
+        """Момент срабатывания: действие артефакта; запомнить, какие эффекты на маге оно дало (их конец — конец каста)."""
+        c = p.casting
+        before = set(p.effects)
+        self.apply_item(p, c["kind"])
+        c["fired"] = True
+        c["effects"] = tuple(e for e in p.effects if e not in before or e == c["kind"])
+        self.emit("cast_fire", p.id, c["kind"])
+
+    def update_casts(self, dt):
+        """Шаг кастов: кулдауны тикают; каст идёт — срабатывает в свой момент и кончается в конце или вместе
+        с действием (эффекты, что он дал магу, все спали)."""
+        for p in self.players:
+            for kind in list(p.item_cd):
+                p.item_cd[kind] -= dt
+                if p.item_cd[kind] <= 0:
+                    del p.item_cd[kind]
+            c = p.casting
+            if c is None:
+                continue
+            if p.dead_at is not None:
+                p.casting = None
+                continue
+            c["t"] += dt
+            if not c["fired"] and c["t"] >= c["release"] - 1e-9:
+                self.fire_cast(p)
+            ended = c["fired"] and c["effects"] and not any(e in p.effects for e in c["effects"])
+            if c["t"] >= c["cast"] - 1e-9 or ended:
+                p.casting = None
+                self.emit("cast_end", p.id, c["kind"])
+
+    def interrupt_cast(self, p, cause):
+        """Сбить каст причиной cause ("damage" — попадание, "burn" — горение земли), если артефакт ею сбивается.
+        Артефакт уже потрачен; начавшееся действие обрывается, только если оно связано с кастом (bound)."""
+        c = p.casting
+        if c is None or cause not in c["interrupt"]:
+            return
+        p.casting = None
+        if c["bound"] and c["fired"]:
+            for e in c["effects"]:
+                p.effects.pop(e, None)
+        self.emit("cast_break", p.id, c["kind"])
 
     def clones_of(self, p):
         return [c for c in self.clones if c.owner is p]

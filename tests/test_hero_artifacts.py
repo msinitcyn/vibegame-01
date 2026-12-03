@@ -319,7 +319,7 @@ def test_hero_items_are_only_in_their_own_shop():
 
 # ------------------------------------------------------------------ звуки
 
-def test_hero_items_have_sounds(game):
+def test_hero_items_have_sounds(game, instant):
     """У луча, огненного круга и медведя — свой звук: файл есть, звучит при применении."""
     from duel.config import ITEM_SOUNDS, SOUNDS_DIR
     for kind, (fname, _) in ITEM_SOUNDS.items():

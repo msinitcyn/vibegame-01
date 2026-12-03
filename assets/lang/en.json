@@ -541,6 +541,8 @@
  "win.draw": "Draw!",
  "win.hint": "R — again, Esc — menu",
  "countdown.go": "Fight!",
+ "help.cast_time": "Cast {t} s.",
+ "help.cooldown": "Cooldown {t} s.",
  "item.triple": "fan",
  "item.shrink": "shrink",
  "item.speed": "speed",
