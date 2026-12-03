@@ -216,7 +216,7 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
     def hud_mouse(self):
         """Координаты мыши для HUD: в бою курсор скрыт/захвачен — спрашиваем SDL напрямую."""
         if getattr(self, "mouse_captured", False):
-            return pygame.mouse.get_pos()
+            return getattr(self, "mouse_pos", None)
         return getattr(self, "ui_mouse", None)
 
     def draw_hud_tooltips(self):
@@ -1066,15 +1066,11 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
             return
         if self.shop_at(self.shop_cursor()):
             return                                  # в магазине уже рисуется стрелка
-        ux, uy = int(pos[0]), int(pos[1])
-        # Над полем перекрестие — в точке прицела (там же, куда летят пули),
-        # над HUD — в реальной точке мыши, чтобы можно было навестись на статус.
-        if uy >= TOP and 0 <= ux < WIDTH and self.mouse_pos:
-            fk = self.field_scale()
-            x = int(self.mouse_pos[0] / fk)
-            y = int(TOP + (self.mouse_pos[1] - TOP) / fk)
-        else:
-            x, y = ux, uy
+        if not self.mouse_pos:
+            return
+        fk = self.field_scale()
+        x = int(self.mouse_pos[0] / fk)
+        y = int(TOP + (self.mouse_pos[1] - TOP) / fk)
         if not (0 <= x < WIDTH and 0 <= y < HEIGHT):
             return
         for color, w in (((16, 12, 20), 4), ((255, 255, 255), 2)):

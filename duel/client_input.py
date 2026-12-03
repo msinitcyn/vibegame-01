@@ -496,7 +496,7 @@ class InputMixin:
         if self.mouse_captured and rel is not None and self.mouse_pos is not None:
             k = self.mouse_factor() * fk
             x = max(0.0, min(fw - 1.0, self.mouse_pos[0] + rel[0] * k))
-            y = max(float(TOP), min(TOP + fh - 1.0, self.mouse_pos[1] + rel[1] * k))
+            y = max(0.0, min(TOP + fh - 1.0, self.mouse_pos[1] + rel[1] * k))
             self.mouse_pos = (x, y)
         else:
             self.mouse_pos = (pos[0] * fk, TOP + (pos[1] - TOP) * fk) if fk != 1 else pos
@@ -581,7 +581,7 @@ class InputMixin:
         """Кнопка мыши отпущена — «клавиша» отпущена; закончить перенос артефакта."""
         if button == 1 and getattr(self, "drag_item", None):
             src = self.drag_item
-            pos = pygame.mouse.get_pos() if getattr(self, "mouse_captured", False) else getattr(self, "ui_mouse", None)
+            pos = self.mouse_pos if getattr(self, "mouse_captured", False) else getattr(self, "ui_mouse", None)
             dst = self.item_at(pos)
             if dst and dst["side"] == src["side"] and dst["slot"] != src["slot"]:
                 self.pending.setdefault(src["side"], Command()).swap = (src["slot"], dst["slot"])
@@ -604,7 +604,8 @@ class InputMixin:
             self.keys_key(code)
             return
         if button == 1 and self.state == "play" and not self.paused and not self.snap.get("winner"):
-            hit = self.item_at(pos or getattr(self, "ui_mouse", None))
+            hud = self.mouse_pos if getattr(self, "mouse_captured", False) else (pos or getattr(self, "ui_mouse", None))
+            hit = self.item_at(hud)
             if hit and hit.get("kind") and hit["side"] in self.my_pids():
                 self.drag_item = dict(hit)          # тянем артефакт, выстрел не срабатывает
                 return

@@ -213,7 +213,7 @@ def test_mouse_crosshair_speed_and_bounds(sens):
     game.settings["aim_mouse"] = 10                      # ×2
     game.on_mouse_move((0, 0), (5000, -5000))            # дальше края не уходит
     x, y = game.mouse_pos
-    assert x == pytest.approx(999.0) and y >= 84
+    assert x == pytest.approx(999.0) and y == pytest.approx(0.0)
 
 
 def test_capture_only_in_play(sens):
