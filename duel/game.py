@@ -568,7 +568,8 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
             commands["red"] = Command(*self.test_bot.act())
         for pid, b in getattr(self, "mates", {}).items():     # 2×2: напарники-боты
             commands[pid] = Command(*b.act())
-        for pid in [p.id for p in self.match.players if p.picking and p.id not in self.human_pids()]:
+        for pid in [p.id for p in self.match.players
+                    if self.match.flow.is_picking(p) and p.id not in self.human_pids()]:
             p = self.match.player(pid)
             candidates = self.match.pick_candidates(p)
             cmds = commands.get(pid) or Command()

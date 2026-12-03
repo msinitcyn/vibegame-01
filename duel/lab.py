@@ -79,7 +79,7 @@ def play(job, record=False):
         for tick in range(int(job["limit"] / STEP)):
             commands = {pid: compact(command_from_args(b.act())) for pid, b in bots.items()}
             for p in m.players:
-                if p.picking:
+                if m.flow.is_picking(p):
                     from .brain import pick_hero
                     commands[p.id].pick = pick_hero(p, m.other(p), m.pick_candidates(p))
             if rec:

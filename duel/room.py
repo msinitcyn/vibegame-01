@@ -730,7 +730,7 @@ class Room:
                 self.bots[pid].match = self.match         # партия могла смениться (реванш)
                 commands[pid] = command_from_args(self.bots[pid].act())
                 p = self.match.player(pid)
-                if p.picking:
+                if self.match.flow.is_picking(p):
                     from .brain import pick_hero
                     commands[pid].pick = pick_hero(p, self.match.other(p), self.match.pick_candidates(p))
         # нажатия — один раз; направление и прицел держатся до следующей команды клиента

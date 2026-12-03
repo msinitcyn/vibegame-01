@@ -29,20 +29,14 @@ from . import field
 from .commands import Command
 from .field import F
 from .config import (
-    DEATH_BONUS,
-    ITEM_PRICES,
-    SELL_SHARE,
     LAND_DAMAGE,
-    RESPAWN_TIME,
     TEAM_LIVES,
-    DEATH_TIME,
     AMMO_SPAWN,
     LASSO_SPEED,
     FIRE_RING_DPS,
     BLUE,
     DEFAULT_HERO,
     SHOP_RADIUS,
-    ASH_HP_SHARE,
     JUDGEMENT_DPS,
     SHOP_SPRITE_SIZE,
     SHOP_X,
@@ -53,6 +47,7 @@ from .config import (
 )
 from .entities import Clone, Guardian, Player, Shop
 from .effects import has_flag, mult
+from .flow import MatchFlow
 
 from .heroes import level_for, stat, stat_of
 from .rules.combat import CombatRules
@@ -83,6 +78,7 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
         self.field = field.for_mode(mode)     # своё поле партии: правила берут размеры через F()
         with field.use(self.field):
             self._init(hp, seed, heroes)
+        self.flow = MatchFlow(self, self.life_provider)   # гибель/выбор/итог — в duel/flow.py
 
     def _init(self, hp, seed, heroes):
         self.start_hp = hp                    # жизни, заданные партии (тесты, сцены); None — жизни героя
@@ -224,15 +220,8 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
 
     def _step(self, dt, commands=None):
         commands = commands or {}
-        if any(getattr(p, "picking", False) for p in self.players) and not self.winner:
-            for p in self.players:
-                if not getattr(p, "picking", False):
-                    continue
-                c = commands.get(p.id)
-                if c is not None and getattr(c, "pick", None) in self.pick_candidates(p):
-                    p.next_hero = c.pick
-                if p.next_hero is not None:
-                    self.next_life(p)
+        if self.flow.is_waiting():
+            self.flow.on_pick(commands)
             self.number_new()
             events, self.events = self.events, []
             return events
@@ -330,94 +319,23 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
         self.update_clones(dt)
         self.update_bullets(dt)
         self.bury_mobs()
-        if self.team_lives is not None:
-            self.update_teams()
-            return
-        for p in self.players:                # погиб — звук и вылетающий дух; партия идёт, пока дух улетает
-            if p.hp <= 0 and p.dead_at is None:
-                p.dead_at = self.match_time
-                if getattr(p, "ash_until", 0) > self.match_time:
-                    p.ash_until = 0.0
-                    p.hp = max(1, int(p.max_hp * ASH_HP_SHARE))
-                    p.dead_at = None
-                    self.emit("ash", p.id)
-                    continue
-                p.lives -= 1
-                self.emit("dead", p.id)
-                if self.life_provider.grant(p, self) is not None and not self.winner:  # провайдер дал жизнь
-                    self.sell_out(p)
-                    p.respawn_at = None
-                    p.picking = True
-                    p.next_hero = None
-                    p.last_killed_hero = p.hero
-                    foe = self.other(p)
-                    foe.x = foe.start_x
-                    foe.y = foe.start_y if foe.start_y is not None else (TOP + F().bottom) / 2
-                    self.constrain(foe)
-            elif p.dead_at is not None and getattr(p, "picking", False) and p.next_hero is not None:
-                self.next_life(p)
-        dead = [p for p in self.players if p.dead_at is not None and p.lives <= 0]
-        if dead and not self.winner:
-            if self.end_at is None:
-                self.end_at = self.match_time + DEATH_TIME
-            if self.match_time >= self.end_at - 1e-9:      # анимация кончилась — итог
-                alive = [p for p in self.players if p.lives > 0]
-                self.winner = alive[0] if len(alive) == 1 else "draw"   # погибли оба последними жизнями — ничья
+        self.flow.on_tick()               # гибель, «Из пепла», выбор, новая жизнь, итог
 
     def sell_out(self, p):
-        """Гибель с запасом жизней: артефакты (ячейки, очередь) и снаряжение продаются за SELL_SHARE цены,
-        плюс DEATH_BONUS; новый герой начинает без них. Деньги остаются у игрока."""
-        kinds = p.inventory.sell_all()          # компонует и очищает инвентарь, цену считает правило
-        gain = sum(int(ITEM_PRICES.get(k, 0) * SELL_SHARE) for k in kinds) + DEATH_BONUS
-        p.casting = None
-        p.inventory.clear_cooldowns()
-        p.money += gain
-        self.emit("sold", p.id, gain)
+        """Совместимость: продажа при гибели живёт в `MatchFlow`."""
+        return self.flow.sell_out(p)
 
     def pick_candidates(self, p):
-        """Кого можно выбрать после гибели: не убитого и не фракцию живого соперника."""
-        return list(self.life_provider.options(p, self))
+        """Кого можно выбрать после гибели: решает провайдер жизней."""
+        return self.flow.pick_candidates(p)
 
     def next_life(self, p):
-        """Новая жизнь после выбора: выбранный герой, уровень и опыт остаются."""
-        hero = p.next_hero
-        if not self.life_provider.accepts(p, hero, self):
-            return False
-        p.hero = hero
-        p.heroes_played.append(p.hero)
-        p.picking = False
-        p.next_hero = None
-        p.max_hp = stat_of(p, "hp") if self.start_hp is None else self.start_hp
-        self.emit("hero", p.id, p.hero)
-        self.respawn(p)
-        p.ammo = stat_of(p, "ammo")
-        return True
+        """Совместимость: новая жизнь после выбора живёт в `MatchFlow`."""
+        return self.flow.next_life(p)
 
     def update_teams(self):
-        """2×2: погиб — команда теряет возрождение, маг через RESPAWN_TIME появляется на своей земле с полными
-        жизнями (артефакты и снаряжение при нём); возрождений нет — выбывает (out). Команда, у которой все
-        выбыли, проиграла (обе — ничья), итог — после анимации гибели (DEATH_TIME)."""
-        for p in self.players:
-            if p.hp <= 0 and p.dead_at is None:
-                p.dead_at = self.match_time
-                self.emit("dead", p.id)
-                if self.team_lives[p.team] > 0:
-                    self.team_lives[p.team] -= 1
-                    p.respawn_at = self.match_time + RESPAWN_TIME
-                else:
-                    p.out = True                  # выбыл: дух улетает, маг больше не играет
-                    p.respawn_at = None
-            elif p.dead_at is not None and getattr(p, "respawn_at", None) is not None \
-                    and self.match_time >= p.respawn_at:
-                self.respawn(p)
-        if self.winner:
-            return
-        gone = [t for t in ("blue", "red") if all(getattr(p, "out", False) for p in self.team(t))]
-        if gone:
-            if self.end_at is None:
-                self.end_at = self.match_time + DEATH_TIME
-            if self.match_time >= self.end_at - 1e-9:
-                self.winner = "draw" if len(gone) == 2 else ("red" if gone[0] == "blue" else "blue")
+        """Совместимость: возрождения 2×2 живут в `MatchFlow`."""
+        return self.flow.update_teams()
 
     def gain_xp(self, p, n):
         """Опыт магу; набрал на уровень — характеристики растут на прирост героя (жизни — и запас, и сами)."""
@@ -435,17 +353,8 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
             self.emit("level", p.id, p.level)
 
     def respawn(self, p):
-        """Возрождение (2×2): на своей земле, где появлялся, с полными жизнями, без эффектов и лассо."""
-        p.x, p.y = p.start_x, p.start_y if p.start_y is not None else (TOP + F().bottom) / 2
-        p.hp = p.max_hp
-        p.dead_at = p.respawn_at = None
-        p.bear_saved = p.bear_at = None
-        p.reset_effects()
-        p.lasso_by = None
-        p.casting = None
-        p.inventory.clear_cooldowns()             # новая жизнь — без каста и кулдаунов
-        p.ammo = max(p.ammo, stat(p.hero, "ammo"))
-        self.emit("respawn", p.id)
+        """Совместимость: возрождение живёт в `MatchFlow`."""
+        return self.flow.respawn(p)
 
     def update_player(self, p, dt, move):
         """Маг за такт: движение, конец медведя, лассо, границы, ледяной след, урон земли и огня."""
