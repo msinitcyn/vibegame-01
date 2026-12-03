@@ -121,3 +121,23 @@ def test_cast_ends_with_action(cast):
     b.effects.pop("speed")
     run(m, DT)
     assert not b.busy
+
+
+@pytest.mark.parametrize("kind", ["teleport", "gust", "shopsteal", "overclock"])
+def test_wind_cast_and_release_draw(kind):
+    """Анимации Ветра рисуются во время каста и после срабатывания (без ошибок)."""
+    import pygame
+    from duel import render
+    from duel.snapshot import snapshot
+    pygame.font.init()
+    m = new_match()
+    m.set_heroes({"blue": "wind", "red": "fire"})
+    b = m.blue
+    b.items[0] = kind
+    surf = pygame.Surface((1400, 900))
+    font = pygame.font.Font(None, 14)
+    m.step(DT, {b.id: Command(use_slot=0, move=(1, 0))})
+    for _ in range(80):
+        render.draw_field(surf, snapshot(m), font)
+        m.step(DT, {b.id: Command(move=(1, 0))})
+    assert b.fire_fx is None or b.fire_fx["kind"] == kind

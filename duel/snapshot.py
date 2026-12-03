@@ -77,6 +77,9 @@ def _snapshot(match):
             "charges": [p.item_charges.get(i, CHARGE_ITEMS.get(p.items[i], 0))
                         for i in range(len(p.items))],
             "item_cd": [_cd_share(p, k) for k in p.items],          # кулдаун ячейки: доля оставшегося 0..1
+            "fire_fx": None if p.fire_fx is None else {
+                "kind": p.fire_fx["kind"], "age": _t(p.fire_fx["t"]), "x": _xy(p.fire_fx["x"]),
+                "y": _xy(p.fire_fx["y"]), "item": p.fire_fx["item"]},
             "cast": None if p.casting is None else {
                 "kind": p.casting["kind"], "p": _t(p.casting["t"] / p.casting["cast"]), "fired": p.casting["fired"]},
             "queue": list(p.queue), "gear": list(p.gear), "money": p.money,

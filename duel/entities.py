@@ -318,6 +318,7 @@ class Player(Unit):
         self.item_charges = {}         # ячейка -> заряды (Водяной залп: 3 применения)
         self.casting = None            # идущий каст: {"kind", "t", "cast", "release", "fired", "effects", …}
         self.item_cd = {}              # вид артефакта -> секунд кулдауна осталось
+        self.fire_fx = None            # только что сработал артефакт (для анимации): {"kind", "t", "x", "y", "item"}
         self.queue = []               # собранные артефакты, ждущие свободной ячейки
         self.gear = []                # снаряжение (GEAR_ITEMS) — действует до конца партии
         self.moving = 0               # -1 вверх, +1 вниз, 0 — по вертикали стоит

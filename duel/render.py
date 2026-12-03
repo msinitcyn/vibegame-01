@@ -7,7 +7,7 @@ import math
 
 import pygame
 
-from .config import (
+from .config import (GUST_R, 
     BEAR_SHEET_SCALE,
     GROW_ON,
     DURATION,
@@ -65,7 +65,7 @@ from .config import (
 )
 from . import fx
 from .fx.summons import draw_summon
-from .fx import bullets as fx_bullets, earth as fx_earth, mage as fx_mage, spells as fx_spells, water as fx_water
+from .fx import bullets as fx_bullets, earth as fx_earth, mage as fx_mage, spells as fx_spells, water as fx_water, wind as fx_wind
 from .icons import draw_coin, draw_icon
 from .items import ITEMS
 from .sprites import SPRITE_TO_HITBOX, dir_count, dir_frame, display_factor, draw_unit, sheet_flag, frame_names, own_sheet, recolored_image, sprite, sprite_px, walk_frames
@@ -291,6 +291,43 @@ def hidden_now(u):
     return bool({"invisible", "fog"} & set(u.get("effects", {}))) and not u.get("exposed", 0) > 0
 
 
+def foe_shop(snap, p):
+    """Магазин соперника мага p (x, y) или None."""
+    foe = foe_of(snap, p)
+    side = (foe.get("team") or foe["id"]).rstrip("2")
+    for s in snap.get("shops", []):
+        if s["kind"] == side:
+            return (s["x"], s["y"])
+    return None
+
+
+def draw_cast_fx(surf, snap, heroes, viewer=None):
+    """Анимации кастов и срабатываний артефактов (поверх магов). Невидимого соперника не выдаём."""
+    time = snap.get("time", 0)
+    for p in snap["players"]:
+        if p.get("dead") is not None or (hidden_now(p) and viewer not in (None, p["id"])):
+            continue
+        color, pos, r = side_color(heroes, p["id"]), (p["x"], p["y"]), p["r"]
+        cast = p.get("cast")
+        if cast:
+            kind, k = cast["kind"], cast["p"]
+            if kind == "teleport":
+                fx_wind.teleport_cast(surf, pos, r, k, p.get("aim"), time, color)
+            elif kind == "gust":
+                fx_wind.gust_cast(surf, pos, r, k, time, color)
+            elif kind == "shopsteal":
+                fx_wind.shopsteal_cast(surf, pos, foe_shop(snap, p), r, k, time, color)
+        fire = p.get("fire_fx")
+        if fire:
+            kind, age = fire["kind"], fire["age"]
+            if kind == "teleport":
+                fx_wind.teleport_release(surf, (fire["x"], fire["y"]), pos, r, age, color)
+            elif kind == "gust":
+                fx_wind.gust_release(surf, (fire["x"], fire["y"]), GUST_R, age, color)
+            elif kind == "shopsteal":
+                fx_wind.shopsteal_release(surf, foe_shop(snap, p), pos, fire.get("item"), age, draw_icon)
+
+
 def draw_player(surf, p, heroes, viewer=None, time=0.0, font=None):
     """Маг. Невидимый: за одним компьютером (viewer None) и себе по сети — полупрозрачный,
     сопернику и зрителям по сети — не виден совсем."""
@@ -319,6 +356,8 @@ def draw_player(surf, p, heroes, viewer=None, time=0.0, font=None):
         fx_earth.draw_firmground(surf, pos, p["r"], since_start("firmground", effects["firmground"]), time)
     if "sapped" in effects:                        # «Кража скорости» у соперника: ноги вязнут
         fx_earth.draw_sapped(surf, pos, p["r"], time)
+    if "overclock" in effects:                     # «Разгон» Ветра: позади — струи воздуха
+        fx_wind.overclock_trail(surf, pos, p["r"], time, p.get("mx", 0), p.get("my", 0), side_color(heroes, pid))
     if "quickstep" in effects:                     # …а у Земли — ветер позади
         fx_earth.draw_quickstep(surf, pos, p["r"], time, facing)
     since = since_start("icewalk", p["effects"]["icewalk"]) if "icewalk" in p["effects"] else -1
@@ -825,6 +864,7 @@ def draw_field(surf, snap, font, viewer=None):
             f = min(foes, key=lambda q: (q["x"] - p["x"]) ** 2 + (q["y"] - p["y"]) ** 2)
             p["foe_at"] = (f["x"], f["y"])
         draw_player(surf, p, heroes, viewer, snap.get("time", 0), font)
+    draw_cast_fx(surf, snap, heroes, viewer)
     for a in snap.get("acid", []):
         fx_water.draw_acid(surf, a, snap.get("time", 0))
     cast = float(fx.params("beam").get("cast_time", 0.55))

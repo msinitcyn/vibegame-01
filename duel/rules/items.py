@@ -40,6 +40,8 @@ from ..config import (
 from ..entities import AcidRain, Beam, Clone, FireRing, Mob, Sentry, Summon, TreeWall, Wall, in_arena, zone_at
 from ..items import ARTIFACTS, BAD_EFFECTS, cast_spec
 
+FIRE_FX_TIME = 0.8                # сколько живёт метка срабатывания артефакта (анимация)
+
 
 
 class ItemsRules:
@@ -84,7 +86,7 @@ class ItemsRules:
         if cooldown > 0:
             p.item_cd[kind] = cooldown
         if cast <= 0:
-            self.apply_item(p, kind)
+            self.apply_marked(p, kind)
             return
         p.casting = {"kind": kind, "t": 0.0, "cast": cast, "release": release, "fired": False,
                      "interrupt": interrupt, "bound": bound, "effects": ()}
@@ -96,15 +98,30 @@ class ItemsRules:
         """Момент срабатывания: действие артефакта; запомнить, какие эффекты на маге оно дало (их конец — конец каста)."""
         c = p.casting
         before = set(p.effects)
-        self.apply_item(p, c["kind"])
+        self.apply_marked(p, c["kind"])
         c["fired"] = True
         c["effects"] = tuple(e for e in p.effects if e not in before or e == c["kind"])
         self.emit("cast_fire", p.id, c["kind"])
+
+    def apply_marked(self, p, kind):
+        """Действие артефакта + метка для анимации срабатывания: откуда маг колдовал и что добыл (кража)."""
+        x, y, had = p.x, p.y, list(p.items) + list(p.queue)
+        self.apply_item(p, kind)
+        got = list(p.items) + list(p.queue)
+        for k in had:
+            if k in got:
+                got.remove(k)
+        got = [k for k in got if k]
+        p.fire_fx = {"kind": kind, "t": 0.0, "x": x, "y": y, "item": got[0] if got else None}
 
     def update_casts(self, dt):
         """Шаг кастов: кулдауны тикают; каст идёт — срабатывает в свой момент и кончается в конце или вместе
         с действием (эффекты, что он дал магу, все спали)."""
         for p in self.players:
+            if p.fire_fx is not None:
+                p.fire_fx["t"] += dt
+                if p.fire_fx["t"] > FIRE_FX_TIME:
+                    p.fire_fx = None
             for kind in list(p.item_cd):
                 p.item_cd[kind] -= dt
                 if p.item_cd[kind] <= 0:
