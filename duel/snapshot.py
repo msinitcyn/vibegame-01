@@ -74,6 +74,7 @@ def _snapshot(match):
             "shield_flash": _t(p.shield_flash), "shield_break": _t(p.shield_break), "reveal": _t(p.reveal),
             "exposed": _t(p.exposed),
             "items": list(p.items),
+            "counts": [p.item_counts.get(i, 1) if p.items[i] else 0 for i in range(len(p.items))],
             "charges": [p.item_charges.get(i, CHARGE_ITEMS.get(p.items[i], 0))
                         for i in range(len(p.items))],
             "item_cd": [_cd_share(p, k) for k in p.items],          # кулдаун ячейки: доля оставшегося 0..1

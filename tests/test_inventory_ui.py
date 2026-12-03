@@ -52,3 +52,26 @@ def test_hud_mouse_updates_while_cursor_captured(game):
     game.on_mouse_move(pos)
     assert game.ui_mouse == pos
     game.draw_hud_tooltips()
+
+
+def test_same_artifacts_stack_in_one_slot():
+    m = Match(seed=1, heroes={"blue": "fire", "red": "frost"})
+    p = m.blue
+    p.add_item("triple")
+    p.add_item("triple")
+    p.add_item("shield")
+    assert p.items[:2] == ["triple", "shield"]
+    assert p.item_counts[0] == 2
+    p.take_item(0)
+    assert p.items[0] == "triple" and p.item_counts[0] == 1
+    p.take_item(0)
+    assert p.items[0] is None and 0 not in p.item_counts
+
+
+def test_stack_count_reaches_snapshot():
+    m = Match(seed=1, heroes={"blue": "fire", "red": "frost"})
+    m.blue.add_item("triple")
+    m.blue.add_item("triple")
+    from duel.snapshot import snapshot
+    row = next(p for p in snapshot(m)["players"] if p["id"] == "blue")
+    assert row["counts"][0] == 2

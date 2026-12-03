@@ -234,17 +234,17 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
             if not hov or hov.get("key") != key:
                 self.item_hover = {"key": key, "since": now}
             elif now - hov["since"] >= 420:
-                self.draw_hit_tooltip(pos, hit["kind"])
+                self.draw_hit_tooltip(pos, hit["kind"], hit["rect"])
         else:
             self.item_hover = None
         sh = self.status_at(pos)
         if sh and sh.get("kind") not in (None, "+", "|", "money", "ammo"):
             kind = sh["kind"][6:] if sh["kind"].startswith("queue:") else sh["kind"]
             if kind in ITEMS:
-                self.draw_hit_tooltip(pos, kind)
+                self.draw_hit_tooltip(pos, kind, sh["rect"])
 
-    def draw_hit_tooltip(self, pos, kind):
-        """Общая карточка подсказки для ячейки артефакта/статуса."""
+    def draw_hit_tooltip(self, pos, kind, anchor=None):
+        """Карточка подсказки, привязанная к значку в HUD (а не к центру поля)."""
         if pos is None or kind not in ITEMS:
             return
         title = self.small.render(item_name(kind), True, ITEMS[kind][1])
@@ -252,8 +252,18 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
         body = [self.tiny_text.render(line, True, WHITE) for line in lines]
         w = 270
         h = 12 + title.get_height() + 5 + len(body) * 15 + 8
-        x = min(WIDTH - w - 6, max(6, pos[0] + 14))
-        y = min(HEIGHT - h - 6, max(TOP + 34, pos[1] + 14))
+        if anchor is not None:
+            x = anchor.right + 6
+            if x + w > WIDTH - 6:
+                x = anchor.left - w - 6
+            y = anchor.bottom + 4
+            if y + h > HEIGHT - 6:
+                y = anchor.top - h - 4
+        else:
+            x = pos[0] + 14
+            y = pos[1] + 14
+        x = min(WIDTH - w - 6, max(6, x))
+        y = min(HEIGHT - h - 6, max(TOP + 4, y))
         box = pygame.Rect(x, y, w, h)
         back = pygame.Surface(box.size, pygame.SRCALPHA)
         back.fill((8, 10, 17, 245))
@@ -399,6 +409,10 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
                     if charge:
                         num = self.tiny.render(str(charge), True, (255, 235, 140))
                         s.blit(num, (rect.left + 2, rect.top + 1))
+                    count = (p.get("counts") or [])[i] if i < len(p.get("counts") or []) else 0
+                    if count > 1:
+                        num = self.tiny.render(f"×{count}", True, (255, 235, 140))
+                        s.blit(num, (rect.right - num.get_width() - 2, rect.top + 1))
                     cds = p.get("item_cd") or []
                     if i < len(cds) and cds[i]:            # кулдаун — тёмная шторка
                         fx_mage.draw_slot_cooldown(s, rect, cds[i])
@@ -530,6 +544,10 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
                         if charge:
                             num = self.tiny.render(str(charge), True, (255, 235, 140))
                             s.blit(num, (rect.left + 2, rect.top + 1))
+                        count = (p.get("counts") or [])[i] if i < len(p.get("counts") or []) else 0
+                        if count > 1:
+                            num = self.tiny.render(f"×{count}", True, (255, 235, 140))
+                            s.blit(num, (rect.right - num.get_width() - 2, rect.top + 1))
                         cds = p.get("item_cd") or []
                         if i < len(cds) and cds[i]:            # кулдаун — тёмная шторка
                             fx_mage.draw_slot_cooldown(s, rect, cds[i])

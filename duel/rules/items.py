@@ -69,7 +69,8 @@ class ItemsRules:
             p.expose(EXPOSE_CAST)
             if left <= 1:
                 p.take_item(slot)
-                p.item_charges.pop(slot, None)
+                if p.items[slot] != kind:
+                    p.item_charges.pop(slot, None)
             return
         self.begin_cast(p, p.take_item(slot))
         used = self.stats[p.id]["used"]

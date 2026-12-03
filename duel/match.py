@@ -364,10 +364,11 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
     def sell_out(self, p):
         """Гибель с запасом жизней: артефакты (ячейки, очередь) и снаряжение продаются за SELL_SHARE цены,
         плюс DEATH_BONUS; новый герой начинает без них. Деньги остаются у игрока."""
-        kinds = [k for k in p.items if k] + list(p.queue) + list(p.gear)
+        kinds = [k for i, k in enumerate(p.items) if k
+                 for _ in range(p.item_counts.get(i, 1))] + list(p.queue) + list(p.gear)
         gain = sum(int(ITEM_PRICES.get(k, 0) * SELL_SHARE) for k in kinds) + DEATH_BONUS
         p.items = [None] * len(p.items)
-        p.item_charges, p.queue, p.gear = {}, [], []
+        p.item_charges, p.item_counts, p.queue, p.gear = {}, {}, [], []
         p.casting, p.item_cd = None, {}
         p.money += gain
         self.emit("sold", p.id, gain)

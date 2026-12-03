@@ -20,6 +20,7 @@ from .config import (
     SENTRY_RANGE,
     SENTRY_TIME,
     CLONE_HP,
+    CHARGE_ITEMS,
     BULLET_WALL_BOUNCES,
     FREEZE_BREAK_DAMAGE,
     FIRE_RING_HEAT,
@@ -316,6 +317,7 @@ class Player(Unit):
         self.money = 0                 # подобранные деньги — на покупки в магазине
         self.items = [None] * INVENTORY_SIZE
         self.item_charges = {}         # ячейка -> заряды (Водяной залп: 3 применения)
+        self.item_counts = {}          # ячейка -> сколько одинаковых артефактов в стопке
         self.casting = None            # идущий каст: {"kind", "t", "cast", "release", "fired", "effects", …}
         self.item_cd = {}              # вид артефакта -> секунд кулдауна осталось
         self.fire_fx = None            # только что сработал артефакт (для анимации): {"kind", "t", "x", "y", "item"}
@@ -349,28 +351,44 @@ class Player(Unit):
         return "red" if self.dir > 0 else "blue"
 
     def add_item(self, kind):
-        """Подобранный артефакт: в первую свободную ячейку, иначе в конец очереди."""
+        """Подобранный артефакт: одинаковые стопкой в одной ячейке, иначе в свободную/очередь."""
+        for i, have in enumerate(self.items):
+            if have == kind:
+                self.item_counts[i] = self.item_counts.get(i, 1) + 1
+                return
         if None in self.items:
-            self.items[self.items.index(None)] = kind
+            i = self.items.index(None)
+            self.items[i] = kind
+            self.item_counts[i] = 1
         else:
             self.queue.append(kind)
 
     def swap_slots(self, a, b):
-        """Поменять артефакты (и заряды) местами; пустая ячейка — тоже позиция."""
+        """Поменять артефакты (заряды и размер стопки) местами; пустая ячейка — тоже позиция."""
         if a == b or not (0 <= a < len(self.items) and 0 <= b < len(self.items)):
             return
         self.items[a], self.items[b] = self.items[b], self.items[a]
-        ca = self.item_charges.pop(a, None)
-        cb = self.item_charges.pop(b, None)
-        if ca is not None:
-            self.item_charges[b] = ca
-        if cb is not None:
-            self.item_charges[a] = cb
+        for data in (self.item_charges, self.item_counts):
+            da, db = data.pop(a, None), data.pop(b, None)
+            if da is not None:
+                data[b] = da
+            if db is not None:
+                data[a] = db
 
     def take_item(self, slot):
-        """Достать артефакт из ячейки; на его место сразу встаёт первый из очереди."""
+        """Достать артефакт; из стопки — одну штуку, иначе освободить ячейку очередью."""
         kind = self.items[slot]
-        self.items[slot] = self.queue.pop(0) if self.queue else None
+        if self.item_counts.get(slot, 1) > 1:
+            self.item_counts[slot] -= 1
+            if kind in CHARGE_ITEMS:
+                self.item_charges[slot] = CHARGE_ITEMS[kind]
+            return kind
+        nxt = self.queue.pop(0) if self.queue else None
+        self.items[slot] = nxt
+        self.item_counts.pop(slot, None)
+        self.item_charges.pop(slot, None)
+        if nxt is not None:
+            self.item_counts[slot] = 1
         return kind
 
     def update(self, dt, move):
