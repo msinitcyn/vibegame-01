@@ -213,13 +213,19 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
             return None
         return next((h for h in getattr(self, "status_hits", []) if h["rect"].collidepoint(pos)), None)
 
+    def hud_mouse(self):
+        """Координаты мыши для HUD: в бою курсор скрыт/захвачен — спрашиваем SDL напрямую."""
+        if getattr(self, "mouse_captured", False):
+            return pygame.mouse.get_pos()
+        return getattr(self, "ui_mouse", None)
+
     def draw_hud_tooltips(self):
         """Подсказки HUD: артефакт под курсором (с задержкой) и значок статуса."""
         if getattr(self, "drag_item", None):
-            if self.ui_mouse:
-                draw_icon(self.screen, self.drag_item["kind"], self.ui_mouse, 20)
+            if self.hud_mouse():
+                draw_icon(self.screen, self.drag_item["kind"], self.hud_mouse(), 20)
             return
-        pos = getattr(self, "ui_mouse", None)
+        pos = self.hud_mouse()
         now = pygame.time.get_ticks()
         hit = self.item_at(pos)
         if hit and hit.get("kind"):
@@ -236,7 +242,8 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
             kind = sh["kind"][6:] if sh["kind"].startswith("queue:") else sh["kind"]
             if kind in ITEMS:
                 self.draw_hit_tooltip(pos, kind)
-        if getattr(self, "mouse_captured", False) and pos and (self.item_at(pos) or self.status_at(pos)):
+        if getattr(self, "mouse_captured", False) and pos and (
+                self.item_at(pos) or self.status_at(pos) or pos[1] < HUD_H):
             self.draw_shop_cursor(pos)          # системный курсор скрыт в бою — показываем свой над HUD
 
     def draw_hit_tooltip(self, pos, kind):

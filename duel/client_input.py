@@ -581,7 +581,8 @@ class InputMixin:
         """Кнопка мыши отпущена — «клавиша» отпущена; закончить перенос артефакта."""
         if button == 1 and getattr(self, "drag_item", None):
             src = self.drag_item
-            dst = self.item_at(getattr(self, "ui_mouse", None))
+            pos = pygame.mouse.get_pos() if getattr(self, "mouse_captured", False) else getattr(self, "ui_mouse", None)
+            dst = self.item_at(pos)
             if dst and dst["side"] == src["side"] and dst["slot"] != src["slot"]:
                 self.pending.setdefault(src["side"], Command()).swap = (src["slot"], dst["slot"])
                 self.armed.pop(src["side"], None)
