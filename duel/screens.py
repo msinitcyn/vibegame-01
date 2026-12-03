@@ -263,7 +263,7 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
             x = pos[0] + 14
             y = pos[1] + 14
         x = min(WIDTH - w - 6, max(6, x))
-        y = min(HEIGHT - h - 6, max(TOP + 4, y))
+        y = min(HEIGHT - h - 6, max(6, y))
         box = pygame.Rect(x, y, w, h)
         back = pygame.Surface(box.size, pygame.SRCALPHA)
         back.fill((8, 10, 17, 245))
@@ -435,7 +435,8 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
             # имя и снаряжение; ниже — патроны, всё, что действует (с таймерами), и очередь артефактов.
             # Жизни — только полоской над магом.
             avail = WIDTH // 2 - HUD_CENTER - inv_w - 20
-            line1 = self.name_line(p, color)
+            gear_hits = []
+            line1 = self.name_line(p, color, gear_hits)
             chip_hits = []
             line2 = self.status_chips(p, self.snap, chip_hits)
             for img, cy in ((line1, HUD_H // 2 - 14), (line2, HUD_H // 2 + 14)):
@@ -446,6 +447,10 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
                 rect = img.get_rect(midleft=(10, cy)) if left \
                     else img.get_rect(midright=(WIDTH - 10, cy))
                 s.blit(img, rect)
+                if img is line1 and not scaled:
+                    for gkind, gr in gear_hits:
+                        self.status_hits.append({"rect": gr.move(rect.x, rect.y), "side": pid,
+                                                 "kind": gkind, "label": ""})
                 if img is line2 and not scaled:
                     for ck, clabel, cr in chip_hits:
                         self.status_hits.append({"rect": cr.move(rect.x, rect.y), "side": pid,
@@ -584,7 +589,7 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
                 img = self.small.render("★", True, self.side_color(p["id"]))
                 s.blit(img, img.get_rect(midbottom=(int(p["x"]), int(p["y"] - p["r"] - 22))))
 
-    def name_line(self, p, color):
+    def name_line(self, p, color, hits=None):
         """Первая строка статуса: имя и снаряжение (4 значка: надетое — ярко в золотой рамке, нет — бледно)."""
         label = self.player_label(p["id"])
         lives = self.snap.get("team_lives")
@@ -599,6 +604,8 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
         x, cy = name.get_width() + 12, surf.get_height() // 2
         for kind in GEAR_ITEMS:
             icon = pygame.Surface((2 * r + 2, 2 * r + 2), pygame.SRCALPHA)
+            if hits is not None:
+                hits.append((kind, pygame.Rect(x, cy - r - 1, 2 * r + 2, 2 * r + 2)))
             draw_icon(icon, kind, (r + 1, r + 1), r, level=False)
             n = list(have).count(kind)
             if not n:
@@ -1098,6 +1105,18 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
             pygame.draw.line(self.screen, color, (x, y - 14), (x, y - 5), w)
             pygame.draw.line(self.screen, color, (x, y + 5), (x, y + 14), w)
 
+    def draw_hud_layer(self):
+        """Единый слой HUD и попапов: статус и подсказка живут в одних координатах, затем кладутся поверх поля."""
+        real = self.screen
+        layer = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+        self.screen = layer
+        try:
+            self.draw_hud()
+            self.draw_hud_tooltips()
+        finally:
+            self.screen = real
+        real.blit(layer, (0, 0))
+
     def draw_play_ui(self):
         """Поверх поля — в координатах окна: панель, отсчёт, итог, пауза, чат."""
         s = self.screen
@@ -1106,8 +1125,7 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
         else:
             self.shop_hits = []
             self.shop_hover = None
-        self.draw_hud()
-        self.draw_hud_tooltips()
+        self.draw_hud_layer()
         self.draw_countdown()
 
         if self.snap["winner"] and self.death_shown():   # сначала дух улетает, потом — кто победил

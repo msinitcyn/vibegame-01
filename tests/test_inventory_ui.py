@@ -75,3 +75,12 @@ def test_stack_count_reaches_snapshot():
     from duel.snapshot import snapshot
     row = next(p for p in snapshot(m)["players"] if p["id"] == "blue")
     assert row["counts"][0] == 2
+
+
+def test_static_gear_has_status_hit(game):
+    game.start(heroes={"blue": "fire", "red": "frost"})
+    game.countdown = 0
+    game.match.blue.gear = ["boots"]
+    game.refresh_snap()
+    game.draw()
+    assert any(h["kind"] == "boots" for h in game.status_hits)
