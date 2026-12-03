@@ -9,7 +9,6 @@
 Сервер (duel/server.py) отдаёт комнате соединения (seat), каждый такт вызывает read() и tick()
 и забирает ушедших из комнаты (read() их возвращает).
 """
-import math
 import random
 from collections import deque
 from pathlib import Path
@@ -19,13 +18,14 @@ import threading
 from . import testcmd
 from .replay import Recorder
 from .brain import LEVELS, SmartBot
-from .commands import REACH_FAR, Command
+from .commands import Command
 from . import config
 from .config import DEFAULT_HERO
 from .heroes import PLAYABLE_HEROES
 from .match import STEP, Match
 from .net import Conn
 from .snapshot import snapshot
+from .wire import NETWORK_FIELDS, command_from_args, decode_buy, decode_command, encode_command
 
 RECENT_TICKS = 300                # команд скольких тактов помнить для файла ошибки (5 с)
 STATS_LOG_EVERY = 3600            # связь игроков в лог — раз в столько тактов боя (минута)
@@ -44,18 +44,6 @@ HOLD = 30.0                       # секунд держим место пот�
 SILENCE = 3.0                     # столько секунд без сообщений — связь потеряна
 MAX_SPECTATORS = 8                # зрителей в комнате больше не пускаем
 NAME_MAX = 16
-
-
-def parse_move(value):
-    """Движение из команды: два числа → каждое -1/0/1; что-то другое — None (не двигаться)."""
-    if not isinstance(value, (list, tuple)) or len(value) != 2:
-        return None
-    out = []
-    for v in value:
-        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
-            return None
-        out.append((v > 0) - (v < 0))
-    return tuple(out)
 
 
 STAT_KEYS = ("ping", "rate", "jitter", "buf", "fps")
@@ -433,31 +421,13 @@ class Room:
             s.last_seen = now
             kind = msg.get("type")
             if kind == "cmd":
-                c = self.pending[pid]
-                c.move = parse_move(msg.get("move")) or (0, 0)
-                c.fire = c.fire or bool(msg.get("fire"))
-                c.melee = c.melee or bool(msg.get("melee"))
-                slot = msg.get("slot")
-                if isinstance(slot, int) and not isinstance(slot, bool) and slot in (0, 1, 2, 3):
-                    c.use_slot = slot
-                aim = msg.get("aim")
-                if isinstance(aim, (int, float)) and not isinstance(aim, bool) and math.isfinite(aim):
-                    c.aim = float(aim)
-                reach = msg.get("reach")              # до курсора (новые игры; старые не шлют — на всю дальность)
-                if isinstance(reach, (int, float)) and not isinstance(reach, bool) and math.isfinite(reach):
-                    c.reach = max(0.0, min(float(reach), REACH_FAR))
-                pick = msg.get("pick")
-                if isinstance(pick, str) and pick in PLAYABLE_HEROES:
-                    c.pick = pick
-                swap = msg.get("swap")
-                if (isinstance(swap, (list, tuple)) and len(swap) == 2
-                        and all(isinstance(v, int) and not isinstance(v, bool) and 0 <= v < 4 for v in swap)
-                        and swap[0] != swap[1]):
-                    c.swap = (swap[0], swap[1])
+                # одно место разбора: строгие проверки полей живут в duel/wire.py; несколько
+                # сообщений за такт складываются в прежнюю команду (движение, нажатия, прицел).
+                self.pending[pid] = decode_command(msg, self.pending[pid], only=NETWORK_FIELDS)
             elif kind == "buy":              # покупка в магазине: проверяет Match.buy (ассортимент, цена, место)
-                kind_item = msg.get("kind")
-                if self.phase == "play" and not self.match.winner and isinstance(kind_item, str):
-                    self.pending[pid].buy = kind_item[:32]     # в ближайшем такте — и в повтор партии
+                kind_item = decode_buy(msg.get("kind"))
+                if self.phase == "play" and not self.match.winner and kind_item is not None:
+                    self.pending[pid].buy = kind_item     # в ближайшем такте — и в повтор партии
             elif kind == "name":
                 if not getattr(s.conn, "user", None):     # у вошедшего — всегда имя аккаунта
                     s.name = clean_name(msg.get("name"))
@@ -739,7 +709,8 @@ class Room:
                 "heroes": {p.id: p.hero for p in m.players},
                 "seats": {pid: {"name": s.name, "who": "human" if s.conn else "bot" if pid in self.bot_seats()
                                 else None} for pid, s in self.seats.items()},
-                "players": {p.id: {"hp": p.hp, "ammo": p.ammo, "items": list(p.items), "gear": list(p.gear),
+                "players": {p.id: {"hp": p.hp, "ammo": p.ammo, "items": p.inventory.kinds(),
+                                   "gear": list(p.inventory.gear),
                                    "effects": {k: round(v, 3) for k, v in p.effects.items()}} for p in m.players},
                 "recent": list(self.recent)}
 
@@ -757,7 +728,7 @@ class Room:
                 commands[pid] = self.pending[pid]
             elif pid in bots:
                 self.bots[pid].match = self.match         # партия могла смениться (реванш)
-                commands[pid] = Command(*self.bots[pid].act())
+                commands[pid] = command_from_args(self.bots[pid].act())
                 p = self.match.player(pid)
                 if p.picking:
                     from .brain import pick_hero
@@ -766,9 +737,7 @@ class Room:
         self.pending = {pid: Command(move=self.pending[pid].move) for pid in self.pids}
         self.rec().tick(commands)
         self.recent.append([self.tick_no, round(self.match.match_time, 3),
-                            {pid: ([list(c.move), c.fire, c.melee, c.use_slot,
-                                    None if c.aim is None else round(c.aim, 3)]
-                                   + ([c.swap] if c.swap else [])) for pid, c in commands.items()}])
+                            {pid: encode_command(c) for pid, c in commands.items()}])
         self.events += [list(e) for e in self.match.step(STEP, commands)]
 
     def all_conns(self):

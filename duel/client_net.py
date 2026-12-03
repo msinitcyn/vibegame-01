@@ -15,6 +15,7 @@ from .interp import Playback
 from .match import STEP
 from .net import Reconnect, error_key
 from .platform import WEB, page_hidden
+from .wire import NETWORK_FIELDS, encode_command
 
 JOURNAL_KEEP = 60                     # событий связи в журнале (≈ последние пять минут)
 JOURNAL_EVERY = 5.0                   # раз в столько секунд — пинг, снимки, FPS в журнал
@@ -71,7 +72,7 @@ class NetClientMixin:
             if self.warmup or in_menu or self.chat_typing:   # разминка, меню, чат: пустые команды (связь жива)
                 if in_menu:
                     self.pending = self.net_pending()
-                self.net.send({"type": "cmd", "move": [0, 0]})
+                self.net.send({"type": "cmd", **encode_command(Command(move=(0, 0)), ("move",))})
                 continue
             self.net.send(self.command_message())
         if steps == MAX_STEPS_PER_FRAME:
@@ -97,9 +98,12 @@ class NetClientMixin:
         swap = (self.pending.get(self.me) or Command()).swap
         self.pending = self.net_pending()
         move = self.walk_move(self.me, (max(-1, min(1, dx)), max(-1, min(1, dy))))
-        return {"type": "cmd", "move": list(move), "fire": fire, "melee": melee, "slot": slot,
-                "aim": self.aim_for(self.me, move), "reach": self.reach_for(self.me),
-                "pick": pick, "swap": list(swap) if swap else None}
+        command = Command(move=move, fire=fire, melee=melee, use_slot=slot,
+                          aim=self.aim_for(self.me, move), reach=self.reach_for(self.me),
+                          pick=pick, swap=swap)
+        msg = encode_command(command, NETWORK_FIELDS)
+        msg["type"] = "cmd"
+        return msg
 
     def on_net_message(self, msg, now):
         """Сообщение сервера. None — играем дальше; True/False — net_frame сразу возвращает это."""

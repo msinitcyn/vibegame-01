@@ -46,33 +46,32 @@ FIRE_FX_TIME = 0.8                # сколько живёт метка сра�
 
 class ItemsRules:
     def use_item(self, p, slot):
-        kind = p.items[slot]
+        inv = p.inventory
+        kind = inv.slots[slot].kind
         if kind is None:
             return
         if "noitems" in p.effects and kind != "cleanse":
             return                            # запрет артефактов: ячейка не тратится
         if p.stunned:
             return                            # «Толчки»: пока земля уходит из-под ног — не колдует
-        if p.busy or p.item_cd.get(kind, 0) > 0:
+        if p.busy or inv.cooldown(kind) > 0:
             return                            # кастует другое или у вида кулдаун — ячейка не тратится
         max_charges = CHARGE_ITEMS.get(kind)
         if max_charges is not None:           # зарядный артефакт: каст не тратит предмет целиком
             if kind == "watertrio" and p.cooldown > 0:
                 return
-            left = p.item_charges.get(slot, max_charges)
+            left = inv.charge(slot)
             if left <= 0:
                 return
-            p.item_charges[slot] = left - 1
+            inv.set_charge(slot, left - 1)
             self.begin_cast(p, kind)
             used = self.stats[p.id]["used"]
             used[kind] = used.get(kind, 0) + 1
             p.expose(EXPOSE_CAST)
             if left <= 1:
-                p.take_item(slot)
-                if p.items[slot] != kind:
-                    p.item_charges.pop(slot, None)
+                inv.take(slot)
             return
-        self.begin_cast(p, p.take_item(slot))
+        self.begin_cast(p, inv.take(slot))
         used = self.stats[p.id]["used"]
         used[kind] = used.get(kind, 0) + 1
         if kind != "invisible":
@@ -85,7 +84,7 @@ class ItemsRules:
         кастует (ничего больше не делает), действие срабатывает в свой момент (update_casts)."""
         cast, release, cooldown, interrupt, bound = cast_spec(kind)
         if cooldown > 0:
-            p.item_cd[kind] = cooldown
+            p.inventory.set_cooldown(kind, cooldown)
         if cast <= 0:
             self.apply_marked(p, kind)
             return
@@ -106,9 +105,10 @@ class ItemsRules:
 
     def apply_marked(self, p, kind):
         """Действие артефакта + метка для анимации срабатывания: откуда маг колдовал и что добыл (кража)."""
-        x, y, had = p.x, p.y, list(p.items) + list(p.queue)
+        inv = p.inventory
+        x, y, had = p.x, p.y, inv.all_kinds()
         self.apply_item(p, kind)
-        got = list(p.items) + list(p.queue)
+        got = inv.all_kinds()
         for k in had:
             if k in got:
                 got.remove(k)
@@ -123,10 +123,7 @@ class ItemsRules:
                 p.fire_fx["t"] += dt
                 if p.fire_fx["t"] > FIRE_FX_TIME:
                     p.fire_fx = None
-            for kind in list(p.item_cd):
-                p.item_cd[kind] -= dt
-                if p.item_cd[kind] <= 0:
-                    del p.item_cd[kind]
+            p.inventory.tick_cooldowns(dt)
             c = p.casting
             if c is None:
                 continue
@@ -166,9 +163,9 @@ class ItemsRules:
     def take_gear(self, p, kind):
         """Снаряжение — в свою ячейку до конца партии, складывается до GEAR_STACK раз; больше — ничего
         (артефакт просто пропадает)."""
-        if p.gear.count(kind) >= GEAR_STACK:
+        if p.inventory.gear.count(kind) >= GEAR_STACK:
             return
-        p.gear.append(kind)
+        p.inventory.gear.append(kind)
         p.gear_fx, p.gear_fx_kind = GEAR_FX, kind
         if kind == "armor":                   # броня: запас жизней больше, и сразу столько же жизней
             p.max_hp += GEAR_HP
@@ -583,17 +580,18 @@ class ItemsRules:
         p.redemption_damage = 0
 
     def use_spellsteal(self, p, foe):
-        for i, kind in enumerate(foe.items):
-            if kind is not None:
-                foe.items[i] = None
-                p.add_item(kind)
+        for i, slot in enumerate(foe.inventory.slots):
+            if slot.kind is not None:
+                kind = slot.kind
+                foe.inventory.set_kind(i, None)
+                p.inventory.add(kind)
                 return
 
     def use_shopsteal(self, p, foe):
         from ..items import shop_items
         stock = shop_items(foe.hero)["land"] or shop_items(foe.hero)["neutral"]
         if stock:
-            p.add_item(self.rng.choice(list(stock)))
+            p.inventory.add(self.rng.choice(list(stock)))
 
     def use_evil_eye(self, p, foe):
         foe.evil_eye = True

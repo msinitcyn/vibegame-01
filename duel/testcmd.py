@@ -101,7 +101,7 @@ def grant(match, p, kind):
     if kind in INSTANT_ITEMS or kind in GEAR_ITEMS:     # снаряжение — сразу в свою ячейку
         match.apply_item(p, kind)
     else:
-        p.add_item(kind)
+        p.inventory.add(kind)
 
 
 def run(match, bots, pid, msg):

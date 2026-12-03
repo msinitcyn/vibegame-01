@@ -20,6 +20,7 @@ from .i18n import t
 from .match import Match, STEP
 from .net import PROTO, error_key, open_server, transport
 from .snapshot import snapshot
+from .wire import command_from_args
 from .client_common import MAX_STEPS_PER_FRAME, ADDRESS_MAX, CONNECT_TIMEOUT, PLAYER_IDS, address_char
 
 
@@ -682,7 +683,7 @@ class LobbyMixin:
             commands = {self.me: Command(move=move, fire=fire, melee=melee, use_slot=slot,
                                          aim=self.aim_for(self.me, move), reach=self.reach_for(self.me),
                                          swap=swap),
-                        other: Command(*self.warm_bot.act())}
+                        other: command_from_args(self.warm_bot.act())}
             self.rec().tick(commands)
             self.handle_events(self.match.step(STEP, commands))
         if steps == MAX_STEPS_PER_FRAME:

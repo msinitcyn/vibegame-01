@@ -79,6 +79,30 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
            AdminMixin, SeatsMixin, AwayMixin, ScreenFrames):
     """Приложение поверх матча: хотсит — оба игрока за одним компьютером."""
 
+    @property
+    def item_hits(self):
+        """Ячейки инвентаря последнего layout (совместимость; источник — duel/ui/layout.py)."""
+        layout = getattr(self, "layout", None)
+        return layout.items if layout is not None else []
+
+    @property
+    def status_hits(self):
+        """Значки статус-бара последнего layout."""
+        layout = getattr(self, "layout", None)
+        return layout.status if layout is not None else []
+
+    @property
+    def shop_hits(self):
+        """Строки магазина последнего layout."""
+        layout = getattr(self, "layout", None)
+        return layout.shops if layout is not None else []
+
+    @property
+    def pick_field_rects(self):
+        """Карточки выбора героя последнего layout."""
+        layout = getattr(self, "layout", None)
+        return layout.picks if layout is not None else {}
+
     def __init__(self, windowed=False, net=None, pad=0, replay=None, movie=None, intro=False, test_2v2=False):
         """net — (соединение, место от сервера, адрес) для сетевого клиента; pad — номер своего геймпада;
         replay — данные повтора партии (duel/replay.py): игра только показывает его; movie — показать ролик;
@@ -101,6 +125,7 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
             pass
         self.clock = pygame.time.Clock()
         self.font = load_font(18, bold=True)
+        self.measure_font = self.font          # шрифт для геометрии; подменяемый self.font его не меняет
         self.small = load_font(14)
         self.tiny = load_font(11, bold=True)
         self.tiny_text = load_font(12)
@@ -148,7 +173,7 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
         self.net_countdown = 0.0      # отсчёт с сервера (сетевая партия)
         self.go_flash = 0.0           # сколько ещё показывать «В бой!»
         self.hits = []                # [(Rect, по щелчку, при наведении)] — отмечает экран при отрисовке
-        self.shop_hits = []           # артефакты магазинов: {rect, side, kind, price}
+        self.layout = None            # геометрия текущего кадра (duel/ui/layout.py)
         self.ui_mouse = None          # где курсор (в меню)
         self.lobby_notice = None      # надпись в лобби («Соперник пришёл!»)
         self.lobby_id = None          # номер сервера (для запомненного входа)

@@ -209,8 +209,8 @@ class Scene:
     def use(self, who, item=None, slot=None, time=None):
         """Применить артефакт из инвентаря, как игрок (ячейка slot или та, где лежит item)."""
         p = self.player(who)
-        if slot is None and item in p.items:
-            slot = p.items.index(item)
+        if slot is None and item in p.inventory.kinds():
+            slot = p.inventory.kinds().index(item)
         if slot is not None:
             self.pending[who].use_slot = int(slot)
 

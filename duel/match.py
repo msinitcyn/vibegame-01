@@ -255,7 +255,7 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
                 if c.melee:
                     self.melee(p)
                 if c.swap:
-                    p.swap_slots(*c.swap)
+                    p.inventory.swap(*c.swap)
                 if c.use_slot is not None:
                     self.use_item(p, c.use_slot)
                 if c.buy:                 # покупка в магазине (проверяет buy: ассортимент, цена, место)
@@ -278,7 +278,7 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
                 "heroes": {p.id: p.hero for p in self.players},
                 "winner": getattr(w, "id", w),
                 "hp": {p.id: p.hp for p in self.players}, "max_hp": {p.id: p.max_hp for p in self.players},
-                "gear": {p.id: list(p.gear) for p in self.players}, "stats": self.stats}
+                "gear": {p.id: list(p.inventory.gear) for p in self.players}, "stats": self.stats}
 
     def hurt_player(self, p, n, hit=True):
         """Маг теряет n жизней (щит проверяется до этого). Пока у него есть зомби — урон
@@ -367,12 +367,10 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
     def sell_out(self, p):
         """Гибель с запасом жизней: артефакты (ячейки, очередь) и снаряжение продаются за SELL_SHARE цены,
         плюс DEATH_BONUS; новый герой начинает без них. Деньги остаются у игрока."""
-        kinds = [k for i, k in enumerate(p.items) if k
-                 for _ in range(p.item_counts.get(i, 1))] + list(p.queue) + list(p.gear)
+        kinds = p.inventory.sell_all()          # компонует и очищает инвентарь, цену считает правило
         gain = sum(int(ITEM_PRICES.get(k, 0) * SELL_SHARE) for k in kinds) + DEATH_BONUS
-        p.items = [None] * len(p.items)
-        p.item_charges, p.item_counts, p.queue, p.gear = {}, {}, [], []
-        p.casting, p.item_cd = None, {}
+        p.casting = None
+        p.inventory.clear_cooldowns()
         p.money += gain
         self.emit("sold", p.id, gain)
 
@@ -444,7 +442,8 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
         p.bear_saved = p.bear_at = None
         p.reset_effects()
         p.lasso_by = None
-        p.casting, p.item_cd = None, {}           # новая жизнь — без каста и кулдаунов
+        p.casting = None
+        p.inventory.clear_cooldowns()             # новая жизнь — без каста и кулдаунов
         p.ammo = max(p.ammo, stat(p.hero, "ammo"))
         self.emit("respawn", p.id)
 

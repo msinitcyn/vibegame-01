@@ -56,9 +56,9 @@ def observe(bot, me, foe, threats, goal_mask):
            _clip(bot.threat_score(me.x, me.y, threats)), 1.0 if bot.item_cd > 0 else 0.0,
            _clip(m.match_time / MAX_TIME)]
     out += [_clip(me.effects.get(e, 0.0) / 8) for e in EFFECTS]
-    for kind in me.items:                                  # ячейки: что лежит
+    for kind in me.inventory.kinds():                       # ячейки: что лежит
         out += _one_hot(kind, SLOT_KINDS)
-    out += [me.gear.count(g) / GEAR_STACK for g in GEARS]
+    out += [me.inventory.gear.count(g) / GEAR_STACK for g in GEARS]
     out += _one_hot(me.hero, LEGACY_HEROES) + _one_hot(foe_p.hero, LEGACY_HEROES)
     if foe is not None:                                    # соперник — как видно (с задержкой реакции)
         dx, dy = foe[0] - me.x, foe[1] - me.y
@@ -67,7 +67,7 @@ def observe(bot, me, foe, threats, goal_mask):
         out += [0.0, 0.0, 0.0, 0.0]
     out += [_clip(foe_p.hp / 30), _clip(foe_p.ammo / 60), 1.0 if zone_at(foe_p.x, foe_p.y) == foe_p.id else 0.0]
     out += [_clip(foe_p.effects.get(e, 0.0) / 8) for e in EFFECTS]
-    foe_items = [k for k in foe_p.items if k]               # что у соперника в ячейках (видно на панели)
+    foe_items = [k for k in foe_p.inventory.kinds() if k]   # что у соперника в ячейках (видно на панели)
     out += [1.0 if k in foe_items else 0.0 for k in SLOT_KINDS]
     mobs = sorted((x for x in m.mobs if x.alive and x.zombie_of is None),
                   key=lambda x: math.hypot(x.x - me.x, x.y - me.y))[:NEAR_MOBS]

@@ -5,12 +5,16 @@
 Поэтому запись — это начало партии и команды каждого такта, плюс тестовые команды (/give, /bot, /drops…),
 которые меняют матч мимо команд. Файл — JSON в gzip, logs/replays/<дата>-<режим>-<зерно>.json.gz:
 
-    {"format": 1, "version": "0.7.4", "mode": "net", "seed": 123, "hp": 10,
+    {"format": 2, "version": "0.7.4", "mode": "net", "seed": 123, "hp": 10,
      "heroes": {"blue": "fire", "red": "frost"}, "players": {...},
-     "ticks": [[такт, {"blue": [[dx, dy], fire, melee, slot, aim], ...}], ...],   # только изменившиеся
+     "ticks": [[такт, {"blue": {"move": [dx, dy], "fire": false, "melee": false, "slot": null,
+                              "aim": 0.0, "reach": null, "buy": null, "pick": null, "swap": null}, ...}], ...],
      "actions": [[такт, цвет, {"do": "give", ...}], ...],                         # тестовые команды
      "result": {...summary() в конце...},
      "tuning": ["BASE_SPEED=140", ...]}                                            # лаборатория: другие числа
+
+Формат 2 пишет команду словарём (имена полей сети), поэтому новое поле команды не сдвигает старые.
+Формат 1 — прежний позиционный список (5–9 полей); он читается и дальше, без пересохранения файла.
 
 Команда такта пишется, только если отличается от прошлой у этого игрока (идёт — не пишем каждый такт);
 выстрел, удар и ячейка — разовые, поэтому такт с ними пишется всегда.
@@ -29,18 +33,20 @@ from pathlib import Path
 from . import testcmd, tuning
 from .commands import Command
 from .match import STEP, Match
+from .wire import decode_command, encode_command
 
-FORMAT = 1
+FORMAT = 2
 KEEP = 50                         # сколько последних повторов хранить в папке
 
 
 def pack(c):
-    return [list(c.move), bool(c.fire), bool(c.melee), c.use_slot, c.aim, c.reach, c.buy, c.pick,
-            list(c.swap) if c.swap else None]
+    return encode_command(c)
 
 
 def unpack(row):
-    move, fire, melee, slot, aim = row[:5]
+    if isinstance(row, dict):                 # формат 2: поля по именам, неизвестное — мимо
+        return decode_command(row)
+    move, fire, melee, slot, aim = row[:5]    # формат 1: старый позиционный список
     reach = row[5] if len(row) > 5 else None          # старые повторы — без «до курсора»
     buy = row[6] if len(row) > 6 else None            # и без покупок
     pick = row[7] if len(row) > 7 else None           # выбор после гибели
@@ -68,10 +74,13 @@ class Recorder:
         changed = {}
         for pid, c in commands.items():
             row = pack(c)
-            one_shot = row[1] or row[2] or row[3] is not None or row[6] or row[7] or row[8]
+            one_shot = (row["fire"] or row["melee"] or row["slot"] is not None
+                        or row["buy"] or row["pick"] or row["swap"])
             if one_shot or self.last.get(pid) != row:
                 changed[pid] = row
-            self.last[pid] = [row[0], False, False, None, row[4], row[5], None, None, None]   # разовые нажатия не «держатся»
+            # разовые нажатия не «держатся»: в следующем такте остаются движение, прицел и reach
+            self.last[pid] = {**row, "fire": False, "melee": False, "slot": None,
+                              "buy": None, "pick": None, "swap": None}
         if changed:
             self.ticks.append([self.n, changed])
         self.n += 1
@@ -212,10 +221,10 @@ class Player:
         commands = {}
         for pid in (p.id for p in self.match.players):     # 2×2 — все четверо
             if pid in now:
-                commands[pid] = unpack(now[pid])
-                move, aim = now[pid][0], now[pid][4]
-                reach = now[pid][5] if len(now[pid]) > 5 else None
-                self.held[pid] = [move, False, False, None, aim, reach]
+                c = unpack(now[pid])
+                commands[pid] = c
+                # на следующем такте держатся только движение и прицел; разовые поля — нет
+                self.held[pid] = encode_command(Command(move=c.move, aim=c.aim, reach=c.reach))
             elif pid in self.held:
                 commands[pid] = unpack(self.held[pid])
         self.n += 1

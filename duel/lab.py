@@ -42,10 +42,10 @@ from pathlib import Path
 
 from . import config, tuning
 from .brain import LEVELS, STRATEGIES, SmartBot
-from .commands import Command
 from .config import HEROES
 from .match import STEP, Match
 from .replay import Recorder, lab_root, read_index, summary as replay_summary, write_index
+from .wire import command_from_args
 
 _say = [print]                     # куда писать отчёт (main(say=…) подменяет)
 
@@ -77,7 +77,7 @@ def play(job, record=False):
             names = {pid: f"{job[pid][0]} · {job[pid][1]}" for pid in ("blue", "red")}
             rec = Recorder(m, "lab", players=names, tuning=list(job.get("set") or []))
         for tick in range(int(job["limit"] / STEP)):
-            commands = {pid: compact(Command(*b.act())) for pid, b in bots.items()}
+            commands = {pid: compact(command_from_args(b.act())) for pid, b in bots.items()}
             for p in m.players:
                 if p.picking:
                     from .brain import pick_hero
@@ -93,7 +93,7 @@ def play(job, record=False):
                 if timing["blood"] is None and m.stats[p.id]["damage_taken"] > 0:
                     timing["blood"] = round(m.match_time, 1)
                 o = m.other(p)
-                if "gear" not in first and p.gear:
+                if "gear" not in first and p.inventory.gear:
                     first["gear"] = p.id
                 if "item" not in first and m.stats[p.id]["picked"]:
                     first["item"] = p.id
@@ -118,7 +118,7 @@ def play(job, record=False):
                 "spent": {pid: m.stats[pid]["spent"] for pid in ("blue", "red")},
                 "earned": {pid: m.stats[pid]["earned"] for pid in ("blue", "red")},
                 "money": {p.id: p.money for p in m.players},
-                "gear": {p.id: len(p.gear) for p in m.players}, "tag": job.get("tag"),
+                "gear": {p.id: len(p.inventory.gear) for p in m.players}, "tag": job.get("tag"),
                 "hp": {p.id: max(0, p.hp) for p in m.players},
                 "set": list(job.get("set") or []), "limit": job["limit"],
                 **({"recorder": rec, "match": m} if record else {})}

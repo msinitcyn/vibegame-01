@@ -11,6 +11,7 @@ from .items import item_name, ring_color
 from .platform import WEB
 from . import keys
 from .snapshot import player as snap_player
+from .ui.pointer import Pointer
 from . import config
 from . import settings
 from .config import CHARGE_ITEMS, HEIGHT, TOP, WIDTH
@@ -410,10 +411,14 @@ class InputMixin:
             return None
         return slot
 
+    def pointer(self):
+        """Преобразование экран ↔ поле для текущей партии (снимок знает размер поля)."""
+        size = (getattr(self, "snap", None) or {}).get("field")
+        return Pointer((WIDTH, HEIGHT), tuple(size) if size else None)
+
     def field_scale(self):
         """Во сколько раз поле партии больше окна: 1×1 — 1, 2×2 — FIELD_2V2 (снимок знает размер поля)."""
-        size = (getattr(self, "snap", None) or {}).get("field")
-        return size[0] / WIDTH if size else 1.0
+        return self.pointer().scale
 
     def my_pids(self):
         """Чьи выборы артефактов видны на этом экране: по сети — только свой маг, за одним компьютером — оба."""
@@ -499,7 +504,7 @@ class InputMixin:
             y = max(0.0, min(TOP + fh - 1.0, self.mouse_pos[1] + rel[1] * k))
             self.mouse_pos = (x, y)
         else:
-            self.mouse_pos = (pos[0] * fk, TOP + (pos[1] - TOP) * fk) if fk != 1 else pos
+            self.mouse_pos = self.pointer().screen_to_field(pos)
         side = self.mouse_side()
         if side:
             self.aim_source[side] = "mouse"

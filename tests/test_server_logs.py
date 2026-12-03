@@ -23,7 +23,7 @@ def test_result_stats_and_recent_commands(monkeypatch):
         wait(srv, lambda: len(room.recent) > 5, clients=(a,))
         assert any(line.startswith("связь: ") and "пинг 42" in line for line in lines)
         tick, t, cmds = room.recent[-1]
-        assert a.you in cmds and len(cmds[a.you]) == 5
+        assert a.you in cmds and set(cmds[a.you]) >= {"move", "fire", "melee", "slot", "aim"}
         room.match.player("red" if a.you == "blue" else "blue").hp = 0
         wait(srv, lambda: room.phase == "over", clients=(a,))
         result = [line for line in lines if line.startswith("партия окончена")]

@@ -91,14 +91,15 @@ class EconomyRules:
         (ячейки и очередь). Нет места — артефакт остаётся лежать."""
         if kind in INSTANT_ITEMS or kind in GEAR_ITEMS:
             return True
-        return sum(1 for k in p.items if k) + len(p.queue) < CARRY_MAX
+        inv = p.inventory
+        return sum(1 for slot in inv.slots if slot.kind is not None) + len(inv.queue) < CARRY_MAX
 
     def receive_item(self, p, kind):
         """Выдать магу артефакт обычным путём: снаряжение надеть, остальное — в ячейку или очередь."""
         if kind in INSTANT_ITEMS or kind in GEAR_ITEMS:
             self.apply_item(p, kind)
         else:
-            p.add_item(kind)
+            p.inventory.add(kind)
 
     def take_artifact(self, p, a):
         """Артефакт — магу p: мгновенный сразу применяется, остальные — в ячейку или очередь."""
@@ -115,7 +116,7 @@ class EconomyRules:
         shop = self.shop_for(p)
         if p.dead_at is not None or "sealed" in p.effects or shop is None or kind not in self.shop_stock(shop):
             return False
-        if kind in GEAR_ITEMS and p.gear.count(kind) >= GEAR_STACK:
+        if kind in GEAR_ITEMS and p.inventory.gear.count(kind) >= GEAR_STACK:
             return False                      # снаряжение уже на максимуме — деньги не тратим
         if self.level_gate and p.level < need_level(kind):
             return False                      # герой ещё слаб для этого артефакта

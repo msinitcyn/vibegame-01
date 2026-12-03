@@ -450,13 +450,13 @@ class SmartBot:
         """Что из этого магазина бот хочет и может купить прямо сейчас."""
         if me.money <= 0:
             return []
-        have = {k for k in me.items if k} | set(me.queue)
+        have = {k for k in me.inventory.kinds() if k} | set(me.inventory.queue)
         out = []
         for kind in self.match.shop_stock(shop):
             if kind in have or (self.match.level_gate and me.level < need_level(kind)):
                 continue
             if kind in GEAR_ITEMS:
-                if me.gear.count(kind) >= GEAR_STACK:
+                if me.inventory.gear.count(kind) >= GEAR_STACK:
                     continue
             elif not self.match.can_carry(me, kind):
                 continue
@@ -697,8 +697,9 @@ class SmartBot:
         angry = [x for x in self.match.mobs if x.alive and x.target is me and x.zombie_of is None]
         near_mobs = [x for x in self.match.mobs if x.alive and x.zombie_of is None
                      and math.hypot(x.x - me.x, x.y - me.y) < ZOMBIE_RADIUS]
-        for i, kind in enumerate(me.items):
-            if kind is None or me.item_cd.get(kind, 0) > 0:
+        for i, slot in enumerate(me.inventory.slots):
+            kind = slot.kind
+            if kind is None or me.inventory.cooldown(kind) > 0:
                 continue
             cast, _, _, interrupt, _ = cast_spec(kind)
             if cast > 0 and "damage" in interrupt and under_fire:
@@ -755,13 +756,13 @@ class SmartBot:
         """Ячейки, которые сейчас можно применить вообще (не пусто, не снаряжение, нет запрета и паузы)."""
         if self.item_cd > 0 or "noitems" in me.effects or me.stunned:
             return []
-        return [i for i, kind in enumerate(me.items)
-                if kind is not None and ITEMS.get(kind, ("self",))[0] != "gear"]
+        return [i for i, slot in enumerate(me.inventory.slots)
+                if slot.kind is not None and ITEMS.get(slot.kind, ("self",))[0] != "gear"]
 
     def use_slot(self, me, foe, slot, reach=None):
         """Применить ячейку: пауза перед следующим (как человек); заклинание на область — «до курсора» в соперника."""
         self.item_cd = 1.0
-        kind = me.items[slot]
+        kind = me.inventory.slots[slot].kind
         if reach is None:
             reach = self.item_reach(kind, me, foe)
         if reach is not None and foe is not None:

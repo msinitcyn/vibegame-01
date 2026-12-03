@@ -10,16 +10,16 @@
 import math
 
 from . import field
-from .config import BEAR_HP, CHARGE_ITEMS
+from .config import BEAR_HP
 from .items import cast_spec
 from .heroes import level_for, stat_of
 from .config import XP_LEVELS
 
 
 
-def _cd_share(p, kind):
+def _cd_share(inv, kind):
     """Сколько осталось кулдауна вида в ячейке — доля от полного (0 — готов)."""
-    left = p.item_cd.get(kind, 0.0) if kind else 0.0
+    left = inv.cooldown(kind)
     if left <= 0:
         return 0
     full = cast_spec(kind)[2]
@@ -50,6 +50,7 @@ def snapshot(match):
 def _snapshot(match):
     m = match
     shop_of = {p.id: m.shop_for(p) for p in m.players}
+    inv_of = {p.id: p.inventory.snapshot_data() for p in m.players}
     return {
         "time": _t(m.match_time),
         "wave": m.mob_wave,
@@ -73,17 +74,16 @@ def _snapshot(match):
             "ammo": p.ammo, "effects": _effects(p), "shield_hits": p.shield_hits,
             "shield_flash": _t(p.shield_flash), "shield_break": _t(p.shield_break), "reveal": _t(p.reveal),
             "exposed": _t(p.exposed),
-            "items": list(p.items),
-            "counts": [p.item_counts.get(i, 1) if p.items[i] else 0 for i in range(len(p.items))],
-            "charges": [p.item_charges.get(i, CHARGE_ITEMS.get(p.items[i], 0))
-                        for i in range(len(p.items))],
-            "item_cd": [_cd_share(p, k) for k in p.items],          # кулдаун ячейки: доля оставшегося 0..1
+            "items": inv_of[p.id]["items"],
+            "counts": inv_of[p.id]["counts"],
+            "charges": inv_of[p.id]["charges"],
+            "item_cd": [_cd_share(p.inventory, k) for k in inv_of[p.id]["items"]],   # кулдаун ячейки: доля 0..1
             "fire_fx": None if p.fire_fx is None else {
                 "kind": p.fire_fx["kind"], "age": _t(p.fire_fx["t"]), "x": _xy(p.fire_fx["x"]),
                 "y": _xy(p.fire_fx["y"]), "item": p.fire_fx["item"]},
             "cast": None if p.casting is None else {
                 "kind": p.casting["kind"], "p": _t(p.casting["t"] / p.casting["cast"]), "fired": p.casting["fired"]},
-            "queue": list(p.queue), "gear": list(p.gear), "money": p.money,
+            "queue": list(p.inventory.queue), "gear": list(p.inventory.gear), "money": p.money,
             "hit_flash": _t(p.hit_flash), "melee_flash": _t(p.melee_flash), "heal_fx": _t(p.heal_fx),
             "dead": None if p.dead_at is None else _t(m.match_time - p.dead_at),
             "cleanse_fx": _t(p.cleanse_fx), "clear_fx": _t(p.clear_fx), "evade_flash": _t(p.evade_flash),

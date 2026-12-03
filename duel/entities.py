@@ -20,7 +20,6 @@ from .config import (
     SENTRY_RANGE,
     SENTRY_TIME,
     CLONE_HP,
-    CHARGE_ITEMS,
     BULLET_WALL_BOUNCES,
     FREEZE_BREAK_DAMAGE,
     FIRE_RING_HEAT,
@@ -81,7 +80,6 @@ from .config import (
     CLONE_TIME,
     CLONE_TURN_EVERY,
     DURATION,
-    INVENTORY_SIZE,
     RAPID_FACTOR,
     SHIELD_GAP,
     SHIELD_FLASH,
@@ -98,6 +96,7 @@ from .config import (
 from .items import WEAPON_ITEMS
 from .effects import EFFECTS, has_flag, mult
 from .heroes import stat, stat_of
+from .inventory import ChargesView, Inventory, ItemsView
 
 
 def make_bullets(owner, x, y, angle, radius, offsets, wavy=False):
@@ -315,14 +314,9 @@ class Player(Unit):
         self.ring_t = 0.0             # сколько стоит у огненной стены с последнего урона
         self.reset_effects()
         self.money = 0                 # подобранные деньги — на покупки в магазине
-        self.items = [None] * INVENTORY_SIZE
-        self.item_charges = {}         # ячейка -> заряды (Водяной залп: 3 применения)
-        self.item_counts = {}          # ячейка -> сколько одинаковых артефактов в стопке
+        self.inventory = Inventory()   # ячейки, очередь, снаряжение, кулдауны (duel/inventory.py)
         self.casting = None            # идущий каст: {"kind", "t", "cast", "release", "fired", "effects", …}
-        self.item_cd = {}              # вид артефакта -> секунд кулдауна осталось
         self.fire_fx = None            # только что сработал артефакт (для анимации): {"kind", "t", "x", "y", "item"}
-        self.queue = []               # собранные артефакты, ждущие свободной ячейки
-        self.gear = []                # снаряжение (GEAR_ITEMS) — действует до конца партии
         self.moving = 0               # -1 вверх, +1 вниз, 0 — по вертикали стоит
         self.aim = 0.0 if self.dir > 0 else math.pi    # прицел (радианы): сначала — на соперника
         self.reach = None             # до курсора, пикс (огненный круг — там); None — на всю дальность
@@ -335,6 +329,70 @@ class Player(Unit):
         self.gear_fx = 0.0            # …только что надел снаряжение
         self.gear_fx_kind = None
 
+    # ------------------------------------------------------------------ инвентарь: старый интерфейс
+    # Состояние живёт в Inventory; свойства и методы ниже — адаптеры для тестов, UI и внешнего кода.
+
+    @property
+    def items(self):
+        """Виды в ячейках: чтение и запись идут в Inventory (старый `p.items`)."""
+        return ItemsView(self.inventory)
+
+    @items.setter
+    def items(self, kinds):
+        self.inventory.set_kinds(kinds)
+
+    @property
+    def item_counts(self):
+        """Стопки по ячейкам {ячейка: сколько} — только чтение, как старый `p.item_counts`."""
+        return {i: s.count for i, s in enumerate(self.inventory.slots) if s.kind is not None}
+
+    @item_counts.setter
+    def item_counts(self, counts):
+        for i, s in enumerate(self.inventory.slots):
+            s.count = 1 if s.kind is not None else 0
+        for i, n in counts.items():
+            self.inventory.slots[i].count = int(n)
+
+    @property
+    def item_charges(self):
+        """Заряды по ячейкам {ячейка: осталось} — view в Inventory, запись идёт в слот."""
+        return ChargesView(self.inventory)
+
+    @item_charges.setter
+    def item_charges(self, charges):
+        for s in self.inventory.slots:
+            s.charges = None
+        for i, n in charges.items():
+            self.inventory.slots[i].charges = int(n)
+
+    @property
+    def item_cd(self):
+        """Кулдаун вида артефакта -> секунды (словарь Inventory, не копия)."""
+        return self.inventory.cooldowns
+
+    @item_cd.setter
+    def item_cd(self, cooldowns):
+        self.inventory.cooldowns.clear()
+        self.inventory.cooldowns.update(cooldowns)
+
+    @property
+    def queue(self):
+        """Собранные артефакты, ждущие свободной ячейки (список Inventory, не копия)."""
+        return self.inventory.queue
+
+    @queue.setter
+    def queue(self, kinds):
+        self.inventory.queue[:] = kinds
+
+    @property
+    def gear(self):
+        """Снаряжение до конца партии (список Inventory, не копия)."""
+        return self.inventory.gear
+
+    @gear.setter
+    def gear(self, kinds):
+        self.inventory.gear[:] = kinds
+
     @property
     def speed(self):
         """Скорость с эффектами; на чужой земле и в арене — медленнее. ground_slow — замедление земли,
@@ -343,7 +401,7 @@ class Player(Unit):
         slow = getattr(self, "ground_slow", None)
         if slow is None:
             slow = FOE_LAND_SLOW if zone == self.foe_zone else ARENA_SLOW if zone == "arena" else 1.0
-        boots = GEAR_SPEED * self.gear.count("boots")          # ботинки: + за каждый стак
+        boots = GEAR_SPEED * self.inventory.gear.count("boots")  # ботинки: + за каждый стак
         return (stat_of(self, "speed") + boots) * self.speed_mult * slow
 
     @property
@@ -352,44 +410,15 @@ class Player(Unit):
 
     def add_item(self, kind):
         """Подобранный артефакт: одинаковые стопкой в одной ячейке, иначе в свободную/очередь."""
-        for i, have in enumerate(self.items):
-            if have == kind:
-                self.item_counts[i] = self.item_counts.get(i, 1) + 1
-                return
-        if None in self.items:
-            i = self.items.index(None)
-            self.items[i] = kind
-            self.item_counts[i] = 1
-        else:
-            self.queue.append(kind)
+        self.inventory.add(kind)
 
     def swap_slots(self, a, b):
         """Поменять артефакты (заряды и размер стопки) местами; пустая ячейка — тоже позиция."""
-        if a == b or not (0 <= a < len(self.items) and 0 <= b < len(self.items)):
-            return
-        self.items[a], self.items[b] = self.items[b], self.items[a]
-        for data in (self.item_charges, self.item_counts):
-            da, db = data.pop(a, None), data.pop(b, None)
-            if da is not None:
-                data[b] = da
-            if db is not None:
-                data[a] = db
+        self.inventory.swap(a, b)
 
     def take_item(self, slot):
         """Достать артефакт; из стопки — одну штуку, иначе освободить ячейку очередью."""
-        kind = self.items[slot]
-        if self.item_counts.get(slot, 1) > 1:
-            self.item_counts[slot] -= 1
-            if kind in CHARGE_ITEMS:
-                self.item_charges[slot] = CHARGE_ITEMS[kind]
-            return kind
-        nxt = self.queue.pop(0) if self.queue else None
-        self.items[slot] = nxt
-        self.item_counts.pop(slot, None)
-        self.item_charges.pop(slot, None)
-        if nxt is not None:
-            self.item_counts[slot] = 1
-        return kind
+        return self.inventory.take(slot)
 
     def update(self, dt, move):
         """move — (dx, dy) из команды игрока: каждое -1, 0 или 1."""
@@ -448,7 +477,7 @@ class Player(Unit):
             return []
         self.ammo -= 1                # веер тоже тратит один патрон
         cd_mult = mult(self, "shot_cd")
-        base = stat_of(self, "shot_cd") - GEAR_FIRE * self.gear.count("gun") * cd_mult  # автомат: минус до множителя
+        base = stat_of(self, "shot_cd") - GEAR_FIRE * self.inventory.gear.count("gun") * cd_mult  # автомат: минус до множителя
         self.cooldown = max(MIN_SHOT_COOLDOWN, base)
         self.shot_flash = SHOT_FLASH
         # пуля летит по прицелу; движение на направление не влияет
