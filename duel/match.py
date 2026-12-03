@@ -251,6 +251,8 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
                     self.fire(p)
                 if c.melee:
                     self.melee(p)
+                if c.swap:
+                    p.swap_slots(*c.swap)
                 if c.use_slot is not None:
                     self.use_item(p, c.use_slot)
                 if c.buy:                 # покупка в магазине (проверяет buy: ассортимент, цена, место)

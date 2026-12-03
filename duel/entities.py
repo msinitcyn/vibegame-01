@@ -355,6 +355,18 @@ class Player(Unit):
         else:
             self.queue.append(kind)
 
+    def swap_slots(self, a, b):
+        """Поменять артефакты (и заряды) местами; пустая ячейка — тоже позиция."""
+        if a == b or not (0 <= a < len(self.items) and 0 <= b < len(self.items)):
+            return
+        self.items[a], self.items[b] = self.items[b], self.items[a]
+        ca = self.item_charges.pop(a, None)
+        cb = self.item_charges.pop(b, None)
+        if ca is not None:
+            self.item_charges[b] = ca
+        if cb is not None:
+            self.item_charges[a] = cb
+
     def take_item(self, slot):
         """Достать артефакт из ячейки; на его место сразу встаёт первый из очереди."""
         kind = self.items[slot]

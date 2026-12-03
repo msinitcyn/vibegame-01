@@ -449,6 +449,11 @@ class Room:
                 pick = msg.get("pick")
                 if isinstance(pick, str) and pick in PLAYABLE_HEROES:
                     c.pick = pick
+                swap = msg.get("swap")
+                if (isinstance(swap, (list, tuple)) and len(swap) == 2
+                        and all(isinstance(v, int) and not isinstance(v, bool) and 0 <= v < 4 for v in swap)
+                        and swap[0] != swap[1]):
+                    c.swap = (swap[0], swap[1])
             elif kind == "buy":              # покупка в магазине: проверяет Match.buy (ассортимент, цена, место)
                 kind_item = msg.get("kind")
                 if self.phase == "play" and not self.match.winner and isinstance(kind_item, str):
@@ -761,8 +766,9 @@ class Room:
         self.pending = {pid: Command(move=self.pending[pid].move) for pid in self.pids}
         self.rec().tick(commands)
         self.recent.append([self.tick_no, round(self.match.match_time, 3),
-                            {pid: [list(c.move), c.fire, c.melee, c.use_slot,
-                                   None if c.aim is None else round(c.aim, 3)] for pid, c in commands.items()}])
+                            {pid: ([list(c.move), c.fire, c.melee, c.use_slot,
+                                    None if c.aim is None else round(c.aim, 3)]
+                                   + ([c.swap] if c.swap else [])) for pid, c in commands.items()}])
         self.events += [list(e) for e in self.match.step(STEP, commands)]
 
     def all_conns(self):

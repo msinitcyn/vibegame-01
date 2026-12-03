@@ -94,11 +94,12 @@ class NetClientMixin:
             fire, melee = fire or p.fire, melee or p.melee
             slot = p.use_slot if p.use_slot is not None else slot
         pick = (self.pending.get(self.me) or Command()).pick
+        swap = (self.pending.get(self.me) or Command()).swap
         self.pending = self.net_pending()
         move = self.walk_move(self.me, (max(-1, min(1, dx)), max(-1, min(1, dy))))
         return {"type": "cmd", "move": list(move), "fire": fire, "melee": melee, "slot": slot,
                 "aim": self.aim_for(self.me, move), "reach": self.reach_for(self.me),
-                "pick": pick}
+                "pick": pick, "swap": list(swap) if swap else None}
 
     def on_net_message(self, msg, now):
         """Сообщение сервера. None — играем дальше; True/False — net_frame сразу возвращает это."""

@@ -203,6 +203,62 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
         mine = [p for p in players if p.get("id") in self.my_pids()]
         return any(p.get("in_shop") for p in mine)
 
+    def item_at(self, pos):
+        if pos is None:
+            return None
+        return next((h for h in getattr(self, "item_hits", []) if h["rect"].collidepoint(pos)), None)
+
+    def status_at(self, pos):
+        if pos is None:
+            return None
+        return next((h for h in getattr(self, "status_hits", []) if h["rect"].collidepoint(pos)), None)
+
+    def draw_hud_tooltips(self):
+        """Подсказки HUD: артефакт под курсором (с задержкой) и значок статуса."""
+        if getattr(self, "drag_item", None):
+            if self.ui_mouse:
+                draw_icon(self.screen, self.drag_item["kind"], self.ui_mouse, 20)
+            return
+        pos = getattr(self, "ui_mouse", None)
+        now = pygame.time.get_ticks()
+        hit = self.item_at(pos)
+        if hit and hit.get("kind"):
+            key = (hit["side"], hit["slot"], hit["kind"])
+            hov = getattr(self, "item_hover", None)
+            if not hov or hov.get("key") != key:
+                self.item_hover = {"key": key, "since": now}
+            elif now - hov["since"] >= 420:
+                self.draw_hit_tooltip(pos, hit["kind"])
+        else:
+            self.item_hover = None
+        sh = self.status_at(pos)
+        if sh and sh.get("kind") not in (None, "+", "|", "money", "ammo"):
+            kind = sh["kind"][6:] if sh["kind"].startswith("queue:") else sh["kind"]
+            if kind in ITEMS:
+                self.draw_hit_tooltip(pos, kind)
+
+    def draw_hit_tooltip(self, pos, kind):
+        """Общая карточка подсказки для ячейки артефакта/статуса."""
+        if pos is None or kind not in ITEMS:
+            return
+        title = self.small.render(item_name(kind), True, ITEMS[kind][1])
+        lines = self.wrap(item_help(kind), 250, self.tiny_text)[:5]
+        body = [self.tiny_text.render(line, True, WHITE) for line in lines]
+        w = 270
+        h = 12 + title.get_height() + 5 + len(body) * 15 + 8
+        x = min(WIDTH - w - 6, max(6, pos[0] + 14))
+        y = min(HEIGHT - h - 6, max(TOP + 34, pos[1] + 14))
+        box = pygame.Rect(x, y, w, h)
+        back = pygame.Surface(box.size, pygame.SRCALPHA)
+        back.fill((8, 10, 17, 245))
+        self.screen.blit(back, box)
+        pygame.draw.rect(self.screen, ITEMS[kind][1], box, 2, border_radius=6)
+        self.screen.blit(title, (box.x + 8, box.y + 7))
+        yy = box.y + 8 + title.get_height()
+        for img in body:
+            self.screen.blit(img, (box.x + 8, yy))
+            yy += 15
+
     def shop_cursor(self):
         """Где сейчас перекрестие/курсор в координатах окна (для наведения на магазин)."""
         if self.mouse_captured and self.mouse_pos:
@@ -308,6 +364,8 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
 
     def draw_hud(self):
         s = self.screen
+        self.item_hits = []
+        self.status_hits = []
         pygame.draw.rect(s, (30, 33, 45), (0, 0, WIDTH, HUD_H))
         pygame.draw.line(s, GREY, (0, HUD_H), (WIDTH, HUD_H), 2)
         self.draw_wave_timer()
@@ -328,6 +386,7 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
                     k = 0.5 + 0.5 * math.sin(pygame.time.get_ticks() / 120)
                     gold = (255, int(200 + 40 * k), 80)
                     pygame.draw.rect(s, gold, rect.inflate(4, 4), 3, border_radius=8)
+                self.item_hits.append({"rect": rect, "side": pid, "slot": i, "kind": kind})
                 if kind:
                     draw_icon(s, kind, rect.center, rect.w // 2 - 4)
                     charge = (p.get("charges") or [])[i] if i < len(p.get("charges") or []) else 0
@@ -357,14 +416,20 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
             # Жизни — только полоской над магом.
             avail = WIDTH // 2 - HUD_CENTER - inv_w - 20
             line1 = self.name_line(p, color)
-            line2 = self.status_chips(p, self.snap)
+            chip_hits = []
+            line2 = self.status_chips(p, self.snap, chip_hits)
             for img, cy in ((line1, HUD_H // 2 - 14), (line2, HUD_H // 2 + 14)):
-                if img.get_width() > avail:
+                scaled = img.get_width() > avail
+                if scaled:
                     img = pygame.transform.smoothscale(
                         img, (avail, img.get_height()))
                 rect = img.get_rect(midleft=(10, cy)) if left \
                     else img.get_rect(midright=(WIDTH - 10, cy))
                 s.blit(img, rect)
+                if img is line2 and not scaled:
+                    for ck, clabel, cr in chip_hits:
+                        self.status_hits.append({"rect": cr.move(rect.x, rect.y), "side": pid,
+                                                 "kind": ck, "label": clabel})
 
     def field_background(self, heroes=None):
         """Поле: земли игроков — фонами их героев по половинам (кромками к центральной линии),
@@ -430,6 +495,8 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
         """2×2: у каждой стороны две строки — сверху ведущий (★), ниже напарник: имя, патроны и действующие
         артефакты, у центра — его ячейки. Свои ячейки подписаны клавишами, выбранная — в золотой рамке."""
         s = self.screen
+        self.item_hits = getattr(self, "item_hits", [])
+        self.status_hits = getattr(self, "status_hits", [])
         size, gap = 34, 3
         mine = set(self.my_pids())
         lives = self.snap.get("team_lives") or {}
@@ -450,6 +517,7 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
                     pygame.draw.rect(s, color if kind else GREY, rect, 1, border_radius=5)
                     if i == armed:
                         pygame.draw.rect(s, (255, 225, 80), rect.inflate(4, 4), 3, border_radius=7)
+                    self.item_hits.append({"rect": rect, "side": pid, "slot": i, "kind": kind})
                     if kind:
                         draw_icon(s, kind, rect.center, size // 2 - 4)
                         charge = (p.get("charges") or [])[i] if i < len(p.get("charges") or []) else 0
@@ -521,7 +589,7 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
             x += 2 * r + gap
         return surf
 
-    def status_chips(self, p, snap):
+    def status_chips(self, p, snap, hits=None):
         """Вторая строка статуса: патроны, значки всех действующих на игрока артефактов
         с таймерами (сначала оружие, потом остальное, стены, двойники) и очередь подобранных
         артефактов (после «│», до QUEUE_SHOWN и «+N»). p — маг из снимка snap."""
@@ -566,6 +634,8 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
         surf = pygame.Surface((max(1, width), 2 * r + 2), pygame.SRCALPHA)
         x = 0
         for kind, txt in rendered:
+            if hits is not None:
+                hits.append((kind, txt, pygame.Rect(x, 0, chip_w(kind, txt), 2 * r + 2)))
             if kind == "money":
                 draw_coin(surf, (x + r, r + 1), r)
             elif kind == "ammo":
@@ -998,6 +1068,7 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
             self.shop_hits = []
             self.shop_hover = None
         self.draw_hud()
+        self.draw_hud_tooltips()
         self.draw_countdown()
 
         if self.snap["winner"] and self.death_shown():   # сначала дух улетает, потом — кто победил

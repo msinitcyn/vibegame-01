@@ -578,7 +578,15 @@ class InputMixin:
         return False
 
     def on_mouse_up(self, button):
-        """Кнопка мыши отпущена — «клавиша» отпущена."""
+        """Кнопка мыши отпущена — «клавиша» отпущена; закончить перенос артефакта."""
+        if button == 1 and getattr(self, "drag_item", None):
+            src = self.drag_item
+            dst = self.item_at(getattr(self, "ui_mouse", None))
+            if dst and dst["side"] == src["side"] and dst["slot"] != src["slot"]:
+                self.pending.setdefault(src["side"], Command()).swap = (src["slot"], dst["slot"])
+                self.armed.pop(src["side"], None)
+            self.drag_item = None
+            return
         if self.state == "addon":
             self.addon_drag = False
         code = keys.mouse_code(button)
@@ -594,6 +602,11 @@ class InputMixin:
         if self.state == "keys" and self.keys_wait and code is not None:
             self.keys_key(code)
             return
+        if button == 1 and self.state == "play" and not self.paused and not self.snap.get("winner"):
+            hit = self.item_at(pos or getattr(self, "ui_mouse", None))
+            if hit and hit.get("kind") and hit["side"] in self.my_pids():
+                self.drag_item = dict(hit)          # тянем артефакт, выстрел не срабатывает
+                return
         if self.in_ui():
             if button == 1:
                 hit = self.ui_hit(self.ui_mouse)
