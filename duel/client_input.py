@@ -475,6 +475,7 @@ class InputMixin:
     def on_mouse_move(self, pos, rel=None):
         """Курсор захвачен (партия) — перекрестие сдвигается на rel·скорость в пределах поля;
         иначе — стоит там, где курсор. В меню — наведение выбирает пункт, как стрелки."""
+        self.ui_mouse = pos                    # HUD/статус-бар видит мышь и при захваченном курсоре
         if not self.mouse_captured:
             # наведение срабатывает, только когда мышь правда сдвинулась (а не дрогнула на месте):
             # иначе на выборе героев дрожание мыши перебивало бы выбор с клавиатуры
@@ -483,7 +484,6 @@ class InputMixin:
             if moved:
                 self.hover_from = pos
                 self.mouse_quiet = False
-            self.ui_mouse = pos
             if self.state == "addon" and getattr(self, "addon_drag", False) and pygame.mouse.get_pressed()[0]:
                 self.addon_text_drag(pos)
             if self.in_ui() and not getattr(self, "mouse_quiet", False):

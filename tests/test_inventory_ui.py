@@ -39,3 +39,16 @@ def test_hud_has_item_and_status_hits(game):
     game.draw()
     assert any(h["side"] == "blue" for h in game.item_hits)
     assert any(h["kind"] == "shield" for h in game.status_hits)
+
+
+def test_hud_mouse_updates_while_cursor_captured(game):
+    game.start(heroes={"blue": "fire", "red": "frost"})
+    game.countdown = 0
+    game.match.apply_item(game.match.blue, "shield")
+    game.refresh_snap()
+    game.draw()
+    game.mouse_captured = True
+    pos = game.status_hits[0]["rect"].center
+    game.on_mouse_move(pos)
+    assert game.ui_mouse == pos
+    game.draw_hud_tooltips()

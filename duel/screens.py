@@ -236,6 +236,8 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
             kind = sh["kind"][6:] if sh["kind"].startswith("queue:") else sh["kind"]
             if kind in ITEMS:
                 self.draw_hit_tooltip(pos, kind)
+        if getattr(self, "mouse_captured", False) and pos and (self.item_at(pos) or self.status_at(pos)):
+            self.draw_shop_cursor(pos)          # системный курсор скрыт в бою — показываем свой над HUD
 
     def draw_hit_tooltip(self, pos, kind):
         """Общая карточка подсказки для ячейки артефакта/статуса."""

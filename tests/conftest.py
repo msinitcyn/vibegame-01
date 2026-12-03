@@ -101,6 +101,9 @@ def game(_game):
     _game.pads.pads = []
     _game.settings["keys"] = {}             # клавиши и кнопки мыши — по умолчанию (прошлый тест мог поменять)
     _game.settings["dev_mode"] = False      # новый выбор героев — только в тесте dev-режима
+    _game.mouse_captured = False            # курсор из прошлой партии не должен ломать меню
+    _game.drag_item = None
+    _game.item_hover = None
     _game.warmup = False
     _game.apply_keys()
     _game.walk_to, _game.walk_hold = None, False
