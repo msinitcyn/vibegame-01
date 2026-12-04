@@ -1,7 +1,7 @@
 """Аддон «Экономика»: калибровка цен и дропа по прогонам ботов.
 
 Запускается из игры, крутит цены в заданных границах, пишет отчёт и умеет применить
-готовый вектор в duel/config.py. Работает в фоне, можно остановить.
+готовый вектор в duel/config/balance.py. Работает в фоне, можно остановить.
 """
 import os
 import time
@@ -12,7 +12,7 @@ from duel.brain import LEVELS, STRATEGIES
 from .lab import side_options
 
 NAME = "Экономика"
-DESCRIPTION = "калибровка цен и дропа по ботам; запись в config.py"
+DESCRIPTION = "калибровка цен и дропа по ботам; запись в balance.py"
 API_VERSION = 0
 
 api = None
@@ -67,7 +67,7 @@ def build():
     else:
         rows.append(api.Button("Запустить", start))
         if state["done"] and state["prices"] and not state["applied"]:
-            rows.append(api.Button("Применить к config.py", apply_config))
+            rows.append(api.Button("Применить к balance.py", apply_config))
     if state["status"]:
         rows.append(api.Label(state["status"]))
     if state["file"]:
@@ -126,7 +126,7 @@ def start():
             if not changed and before_drop == drop:
                 summary = ["ИТОГ: без изменений"]
             state["summary"] = summary
-            state["status"] = "готово: проверь итог и нажми «Применить к config.py»"
+            state["status"] = "готово: проверь итог и нажми «Применить к balance.py»"
             lines.append(f"\nготово за {time.time() - t0:.0f} с.")
             lines.append("\nитоговый вектор:")
             lines.extend(f"  {k:12} {prices[k]}" for k in economy.active_items())
@@ -149,11 +149,11 @@ def apply_config():
         path = economy.apply_to_config(state["prices"], state["drop"])
         state["applied"] = True
         state["status"] = f"✔ записано: {path} — перезапусти игру и проверь"
-        state["lines"].append(f"config.py обновлён: {path}")
+        state["lines"].append(f"balance.py обновлён: {path}")
         api.log.info("экономика: цены записаны в %s", path)
     except Exception as e:
-        state["status"] = f"не удалось записать config.py: {type(e).__name__}: {e}"
-        state["lines"].append(f"не удалось записать config.py: {type(e).__name__}: {e}")
+        state["status"] = f"не удалось записать balance.py: {type(e).__name__}: {e}"
+        state["lines"].append(f"не удалось записать balance.py: {type(e).__name__}: {e}")
 
 
 def save_report(lines):

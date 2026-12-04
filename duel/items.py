@@ -392,7 +392,7 @@ def ring_color(kind):
 
 def cast_spec(kind):
     """Каст артефакта: (время каста, момент срабатывания, кулдаун, чем сбивается, обрывается ли действие).
-    Числа — из duel/config.py в момент вызова (лаборатория их крутит)."""
+    Числа — из duel/config/balance.py в момент вызова (лаборатория их крутит)."""
     from . import config
     cast = float(config.CAST_TIME.get(kind, 0.0))
     release = config.CAST_RELEASE.get(kind)

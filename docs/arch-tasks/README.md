@@ -22,7 +22,7 @@
 - `duel/snapshot.py` — снимок партии для отрисовки и сети. `duel/net.py: PROTO` — версия сетевого формата.
 - `duel/game.py` — приложение (`Game` из 12 миксинов `client_*.py`, `screens*.py`).
 - `duel/room.py`, `duel/server.py` — сервер. `duel/replay.py` — реплеи. `duel/brain.py` — бот.
-- `duel/lab.py`, `tools/lab.py`, `duel/tuning.py` — лаборатория: подменяет константы `duel/config.py` на лету.
+- `duel/lab.py`, `tools/lab.py`, `duel/tuning.py` — лаборатория: подменяет константы пакета `duel/config/` на лету.
 - Окружение: `.venv/bin/python`. Пользователь говорит по-русски; отвечай по-русски.
 
 ## Обязательные правила

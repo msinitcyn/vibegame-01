@@ -9,7 +9,7 @@
   2. eval   — каждая сеть против hard-бота, результат в eval/<hero>.json;
   3. economy — ИИ-боты играют друг с другом (пары героев), цены и MONEY_DROP подкручиваются
               эвристикой economy.propose; по умолчанию пишется только кандидат в out/economy/,
-              с --apply — сразу в duel/config.py.
+              с --apply — сразу в duel/config/balance.py.
 
 По умолчанию экономика НЕ применяется к игре: сначала смотрите summary.md и candidate.
 Остановка Ctrl-C безопасна: готовые сети и state.json остаются, повтор с --resume продолжит.
@@ -283,14 +283,14 @@ class Night:
             self.state["economy"].update({"rounds": reports, "prices": dict(prices), "drop": drop})
             self.save()
         candidate = self.out / "economy" / "config.candidate.py"
-        shutil.copyfile(config.__file__, candidate)
+        shutil.copyfile(economy.config_path(), candidate)
         economy.apply_to_config(prices, drop, path=candidate, live=False)
         (self.out / "economy" / "prices.json").write_text(
             json.dumps({"ITEM_PRICES": prices, "MONEY_DROP": drop}, ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8")
         if self.a.apply:
             economy.apply_to_config(prices, drop, live=True)
-            self.log("  ВАЖНО: кандидат применён в duel/config.py (--apply)")
+            self.log("  ВАЖНО: кандидат применён в duel/config/balance.py (--apply)")
         else:
             self.log(f"  кандидат: {candidate} (в игру НЕ применён; --apply — применить)")
         return True
@@ -313,7 +313,7 @@ class Night:
                              f"{r['report'].get('purchases', 0):.1f}, заработано {r['report'].get('earned', 0):.0f}")
             lines += ["", f"Кандидат: `{self.out / 'economy' / 'config.candidate.py'}`", ""]
             if self.a.apply:
-                lines.append("**Применён в `duel/config.py`.**")
+                lines.append("**Применён в `duel/config/balance.py`.**")
             else:
                 lines.append("В игру не применён.")
         else:
@@ -367,7 +367,7 @@ def main(argv=None):
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--resume", action="store_true", help="продолжить готовые сети/чекпоинты")
     ap.add_argument("--retrain", action="store_true", help="переучить даже готовые сети")
-    ap.add_argument("--apply", action="store_true", help="применить кандидата в duel/config.py (по умолчанию только файл)")
+    ap.add_argument("--apply", action="store_true", help="применить кандидата в duel/config/balance.py (по умолчанию только файл)")
     ap.add_argument("--skip-train", action="store_true")
     ap.add_argument("--skip-eval", action="store_true")
     ap.add_argument("--skip-economy", action="store_true")

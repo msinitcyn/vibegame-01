@@ -4,7 +4,7 @@
 
 Копирует файлы (без перекодирования) и записывает источники в assets/sounds/SOURCES.md:
 назначение, оригинальное имя (в нём автор) и номер на Pixabay. Папка raw/ — черновая,
-в git не идёт. Обрезка, склейка шагов, громкость — числа в assets/sounds/edits.json и config.py.
+в git не идёт. Обрезка, склейка шагов, громкость — числа в assets/sounds/edits.json и duel/config/visual.py.
 """
 import re
 import shutil

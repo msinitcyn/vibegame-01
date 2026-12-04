@@ -1,4 +1,4 @@
-"""Экономическая калибровка магазинов: прогоны ботов, метрики покупок и правка config.py.
+"""Экономическая калибровка магазинов: прогоны ботов, метрики покупок и правка баланса.
 
     from duel import economy
     prices = dict(config.ITEM_PRICES)
@@ -169,11 +169,17 @@ def report_lines(report, prices, drop):
     return lines
 
 
+def config_path():
+    """Файл с балансом (ITEM_PRICES и MONEY_DROP): после A6 — duel/config/balance.py."""
+    module = getattr(config, "balance", config)
+    return Path(module.__file__).resolve()
+
+
 def apply_to_config(prices, drop, path=None, live=True):
-    """Записать ITEM_PRICES и MONEY_DROP в config.py, проверив синтаксис. Возвращает путь."""
-    path = Path(path or config.__file__).resolve()
+    """Записать ITEM_PRICES и MONEY_DROP в balance.py, проверив синтаксис. Возвращает путь."""
+    path = Path(path or config_path()).resolve()
     if path.suffix != ".py":
-        raise RuntimeError(f"config.py не найден: {path}")
+        raise RuntimeError(f"balance.py не найден: {path}")
     text = path.read_text(encoding="utf-8")
     tree = ast.parse(text)
     spans = {}
@@ -184,7 +190,7 @@ def apply_to_config(prices, drop, path=None, live=True):
         if isinstance(target, ast.Name) and target.id in ("ITEM_PRICES", "MONEY_DROP"):
             spans[target.id] = (node.lineno - 1, node.end_lineno)
     if set(spans) != {"ITEM_PRICES", "MONEY_DROP"}:
-        raise RuntimeError("в config.py не найдены ITEM_PRICES и MONEY_DROP")
+        raise RuntimeError("в balance.py не найдены ITEM_PRICES и MONEY_DROP")
     ordered = {k: int(prices[k]) for k in config.ITEM_PRICES if k in prices}
     for k, v in prices.items():
         ordered.setdefault(k, int(v))

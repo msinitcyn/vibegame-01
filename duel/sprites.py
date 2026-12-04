@@ -2,7 +2,7 @@
 
 Источник — текстовый <имя>.sprite (палитра букв и кадры, см. duel/spritefile.py), а если его нет — <имя>.png
 (один кадр idle). Маг нарисован один раз (mage.sprite, ледяные цвета — герой Холод); остальные герои
-получаются заменой цветов (MAGE_RED/GREEN/BLACK/YELLOW/EARTH_PALETTE в config.py). В игре F5 перечитывает картинки с диска.
+получаются заменой цветов (MAGE_RED/GREEN/BLACK/YELLOW/EARTH_PALETTE в duel/config/visual.py). В игре F5 перечитывает картинки с диска.
 """
 import json
 import math
