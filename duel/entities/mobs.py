@@ -1,0 +1,212 @@
+"""Мобы и их снаряды."""
+
+import math
+
+from ..config import (
+    MOBSWAP_FX,
+    MOB_DAMAGE,
+    MOB_HIT_COOLDOWN,
+    MOB_HP,
+    MOB_KEEP_DISTANCE,
+    MOB_RADIUS,
+    MOB_RANGE,
+    MOB_REACH_EXTRA,
+    MOB_SHOT_COOLDOWN,
+    MOB_SHOT_SPEED,
+    MOB_SPEED,
+    MOB_SWING_TIME,
+    MOB_WINDUP,
+    MONEY_DROP,
+    TOP,
+    WALL_W,
+)
+
+from ..field import F
+
+
+__all__ = [
+    "Mob",
+    "MobShot",
+]
+
+
+class Mob:
+    """Моб в середине поля. Стоит, пока в него не попадут; потом идёт на того,
+    кто попал последним, и бьёт при касании. Дальнобойный (ranged) вместо этого держится
+    на расстоянии и стреляет снарядами. Артефакты не берёт, эффекты на него не действуют."""
+
+    def __init__(self, x, y, hp=None, ranged=False, tier="weak", money=None, damage=None):
+        hp = MOB_HP if hp is None else hp
+        self.id = None
+        self.x, self.y = x, y
+        self.hp = self.max_hp = hp
+        self.ranged = ranged
+        self.tier = tier                 # weak / medium / strong — для цвета полоски и денег
+        self.ring = None                 # кольцо спавна: outer / middle / inner
+        self.slot = None                 # номер слота в кольце (для проверки занятости)
+        self.money = MONEY_DROP if money is None else money
+        self.damage = MOB_DAMAGE if damage is None else damage   # сильные бьют больнее
+        self.last_attacker = None     # кто нанёс последний удар (для правила «на чужой земле не роняет»)
+        self.shot_cd = MOB_SHOT_COOLDOWN
+        self.detour = None            # обход стены: (стена, высота торца, куда проходить)
+        self.radius = MOB_RADIUS
+        self.target = None            # игрок, на которого злится
+        self.hit_cd = 0.0
+        self.windup = 0.0             # замах: сколько секунд до удара (0 — не замахивается)
+        self.swing = 0.0              # сколько ещё видна дуга удара
+        self.swing_dir = 0.0          # куда бил (радианы)
+        self.swing_hit = False        # удар попал (иначе — промах)
+        self.flash = 0.0
+        self.facing = 1
+        self.alive = True
+        self.armor = 1.0              # «Шкуры»: мобы, бьющие соперника, получают броню
+        self.zombie_of = None         # «Восставшие мертвецы»: маг-хозяин зомби
+        self.zombie_life = 0.0
+        self.swap = 0.0               # «Мобы на соперника»: сколько ещё видна анимация перенаправления
+        self.swap_by = None           # кто перенаправил (цвет)
+        self.peace = 0.0              # «Мир с мобами» успокоил: сколько ещё виден белый флажок
+        self.swap_dir = None          # куда теперь идёт (радианы) или None — успокоился
+        self.immortal = False         # сцены «Обучения» и роликов: жизни кончились — снова полные (не гибнет)
+        self.heal_fx = 0.0            # для анимации: зомби вылечили
+
+    def redirect(self, caster, target):
+        """Тьма перенаправила моба на target (None — на него «Мир с мобами»: просто успокоился)."""
+        self.target = target
+        self.swap, self.swap_by = MOBSWAP_FX, caster
+        self.swap_dir = None if target is None else math.atan2(target.y - self.y, target.x - self.x)
+
+    def hurt(self, attacker, damage=1):
+        if self.armor != 1.0:
+            damage *= self.armor
+        """Попадание: моб злится на того, кто ударил (маг или двойник)."""
+        self.hp -= damage
+        self.flash = 0.12
+        hero = getattr(attacker, "owner", attacker)
+        self.last_attacker = hero
+        if "mobpeace" in hero.effects:        # «Мир с мобами» хозяина: не злит
+            if self.target is attacker:
+                self.target = None
+        elif "firmground" in hero.effects:    # «Твёрдая почва»: Земля напала на моба — почва слетает, моб злится
+            del hero.effects["firmground"]
+            self.target = attacker
+        else:
+            self.target = attacker
+        if self.hp <= 0:
+            if self.immortal and self.zombie_of is None:
+                self.hp = self.max_hp             # бессмертный (сцена): снова полные жизни
+            else:
+                self.alive = False
+
+    def update(self, dt, speed=1.0, walls=()):
+        """Двигается к цели (speed — множитель скорости от «быстрых пуль»/«замедления»).
+        Ближний моб, дойдя до мага, замахивается и бьёт. Возвращает игрока, которого ударил
+        в этом кадре, иначе None (промах виден по swing и swing_hit)."""
+        self.flash = max(0.0, self.flash - dt)
+        self.hit_cd = max(0.0, self.hit_cd - dt)
+        self.swing = max(0.0, self.swing - dt)
+        self.swap = max(0.0, self.swap - dt)
+        self.peace = max(0.0, self.peace - dt)
+        p = self.target
+        if p is None:
+            self.windup = 0.0
+            return None
+        reach = p.radius + self.radius
+        if self.windup > 0:                   # замах: стоит, а потом бьёт — попал или нет
+            self.windup = max(0.0, self.windup - dt)
+            if self.windup > 0:
+                return None
+            self.hit_cd = MOB_HIT_COOLDOWN
+            self.swing = MOB_SWING_TIME
+            self.swing_dir = math.atan2(p.y - self.y, p.x - self.x)
+            self.swing_hit = math.hypot(p.x - self.x, p.y - self.y) <= reach + MOB_REACH_EXTRA
+            return p if self.swing_hit else None
+        if self.ranged:
+            # дальнобойный: идёт прямо к цели, пока она дальше части дальности, потом стоит
+            dx, dy = p.x - self.x, p.y - self.y
+            dist = max(0.0, math.hypot(dx, dy) - MOB_RANGE * MOB_KEEP_DISTANCE)
+        else:
+            # Встаёт прямо перед игроком, со стороны поля, а не на него: игрок стреляет вперёд,
+            # и моб, «севший» сверху или снизу, был бы неуязвим.
+            spot_x = p.x + p.dir * (reach - 4)
+            dx, dy = spot_x - self.x, p.y - self.y
+            dist = math.hypot(dx, dy)
+        if dist > 0:
+            step = min(MOB_SPEED * speed * dt, dist)
+            norm = math.hypot(dx, dy)
+            self.move_around(dx / norm * step, dy / norm * step, walls)
+        self.facing = -p.dir                  # лицом к игроку
+        # дальнобойный вблизи не бьёт; ближний, дойдя до мага, начинает замах
+        if not self.ranged and math.hypot(p.x - self.x, p.y - self.y) <= reach + 1 and self.hit_cd == 0:
+            self.windup = MOB_WINDUP
+        return None
+
+    def move_around(self, dx, dy, walls):
+        """Шаг (dx, dy), но сквозь стены нельзя. Упёрся под углом — скользит вдоль стены;
+        упёрся лбом — обходит: вдоль стены до ближнего торца, потом мимо неё, и снова к цели."""
+        r = self.radius
+        step = math.hypot(dx, dy)
+        if self.detour:
+            w, end, side = self.detour
+            if w not in walls:
+                self.detour = None            # стена исчезла — обход больше не нужен
+            elif abs(self.y - end) > 0.5:
+                self.y += max(-step, min(step, end - self.y))      # к торцу
+                return
+            else:
+                self.x += side * step         # мимо торца
+                if (self.x - w.x) * side > WALL_W / 2 + r:
+                    self.detour = None
+                return
+        nx, ny = self.x + dx, self.y + dy
+        blocking = [w for w in walls if w.blocks(nx, ny, r) and not w.blocks(self.x, self.y, r)]
+        if not blocking:
+            self.x, self.y = nx, ny           # свободно (или стену поставили прямо на моба — выходит)
+            return
+        if dx and not any(w.blocks(nx, self.y, r) for w in walls):
+            self.x = nx                       # скольжение по горизонтали
+            return
+        if abs(dy) > 0.3 * step and not any(w.blocks(self.x, ny, r) for w in walls):
+            self.y = ny                       # скольжение по вертикали (если движется вдоль стены)
+            return
+        w = blocking[0]                       # упёрся лбом — обход через ближний торец
+        ends = [e for e in (w.y1 - r - 1, w.y2 + r + 1) if TOP + r <= e <= F().bottom - r]
+        if not ends:                          # стена во всю высоту — обойти нельзя, стоим
+            return
+        end = min(ends, key=lambda e: abs(self.y - e))   # ближний торец, до которого можно дойти
+        self.detour = (w, end, 1 if w.x > self.x else -1)
+
+    def shoot(self, dt):
+        """Дальнобойный злой моб: снаряд в цель, если она не дальше MOB_RANGE и прошла
+        перезарядка. Возвращает MobShot или None."""
+        self.shot_cd = max(0.0, self.shot_cd - dt)
+        p = self.target
+        if not self.ranged or p is None or self.shot_cd > 0:
+            return None
+        if math.hypot(p.x - self.x, p.y - self.y) > MOB_RANGE:
+            return None
+        self.shot_cd = MOB_SHOT_COOLDOWN
+        return MobShot(self.x, self.y, p, damage=self.damage)
+
+
+class MobShot:
+    """Снаряд дальнобойного моба: летит прямо в точку, где была цель в момент выстрела,
+    исчезает, пролетев MOB_RANGE или у края поля. Стены на него не действуют."""
+
+    def __init__(self, x, y, target, owner=None, damage=1):
+        self.id = None
+        self.x, self.y = x, y
+        self.target = target
+        self.owner = owner            # маг, чей это снаряд (страж Природы), — его не ранит
+        self.damage = damage          # урон снаряда моба (у сильных — 2)
+        d = math.hypot(target.x - x, target.y - y) or 1.0
+        self.dx, self.dy = (target.x - x) / d, (target.y - y) / d
+        self.travelled = 0.0
+        self.alive = True
+
+    def update(self, dt, speed=1.0):
+        step = MOB_SHOT_SPEED * speed * dt
+        self.x += self.dx * step
+        self.y += self.dy * step
+        self.travelled += step
+        if self.travelled >= MOB_RANGE or not (F().left <= self.x <= F().right and TOP <= self.y <= F().bottom):
+            self.alive = False

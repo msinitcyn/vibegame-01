@@ -1,0 +1,290 @@
+"""Зоны и стены: ауры, кольца, лужи, лесные стены и зеркало."""
+
+import math
+
+from ..config import (
+    ACID_R,
+    ACID_TICK,
+    ACID_TIME,
+    BULLET_R,
+    BULLET_SPEED,
+    FIRE_RING_HEAT,
+    FIRE_RING_R,
+    FIRE_RING_TIME,
+    HERO_FADE,
+    ICE_LIFE,
+    ICE_R,
+    MOB_SHOT_R,
+    PULL_TIME,
+    TOP,
+    TREE_LENGTH,
+    TREE_SPEED,
+    TREE_TIME,
+    TREE_W,
+    WALL_H,
+    WALL_OFFSET,
+    WALL_TIME,
+    WALL_W,
+    WATER_R,
+    WATER_TIME,
+)
+
+from ..field import F
+
+from .common import dist_to_segment
+from .projectiles import Bullet
+
+
+__all__ = [
+    "Zone",
+    "PullZone",
+    "FireRing",
+    "IceTrail",
+    "WaterPuddle",
+    "AcidRain",
+    "TreeWall",
+    "Wall",
+]
+
+
+class Zone:
+    """Область-аура: живёт время, следует за хозяином или стоит на месте."""
+
+    def __init__(self, owner, x, y, radius, life, ally=None, enemy=None, dps=0, follow=False):
+        self.id = None
+        self.owner = owner
+        self.x, self.y = x, y
+        self.radius = radius
+        self.life = life
+        self.ally, self.enemy, self.dps, self.follow = ally, enemy, dps, follow
+        self.alive = True
+
+
+class PullZone:
+    """Зона притяжения/отталкивания: действует PULL_TIME секунд на врагов в радиусе."""
+
+    def __init__(self, owner, x, y, radius, force, push=False):
+        self.id = None
+        self.owner = owner
+        self.x, self.y = x, y
+        self.radius = radius
+        self.force = force
+        self.push = push
+        self.life = PULL_TIME
+        self.alive = True
+
+
+class FireRing:
+    """«Огненный круг»: кольцо радиусом FIRE_RING_R вокруг точки at (см. Match.ring_spot). Стену не пересекает
+    никто, кроме огненного мага; сопернику хозяина у стены больно; пули изнутри наружу гаснут."""
+
+    def __init__(self, owner, at, players):
+        self.id = None
+        self.owner = owner
+        self.x, self.y = at
+        self.life = FIRE_RING_TIME
+        self.inside = {p for p in players if math.hypot(p.x - self.x, p.y - self.y) < FIRE_RING_R}
+
+    def keep(self, p):
+        """Удержать мага по свою сторону стены. Огненный маг проходит сквозь неё свободно."""
+        if getattr(p, "hero", None) == "fire":
+            return
+        dx, dy = p.x - self.x, p.y - self.y
+        d = math.hypot(dx, dy)
+        if d == 0:
+            return
+        r = p.radius
+        lim = FIRE_RING_R - r if p in self.inside else FIRE_RING_R + r
+        if (p in self.inside and d > lim) or (p not in self.inside and d < lim):
+            lim = max(0.0, lim)
+            p.x, p.y = self.x + dx / d * lim, self.y + dy / d * lim
+
+    def near_wall(self, p):
+        d = math.hypot(p.x - self.x, p.y - self.y)
+        return abs(d - FIRE_RING_R) - p.radius < FIRE_RING_HEAT
+
+    def stops(self, x0, y0, x1, y1):
+        """Снаряд перелетел изнутри наружу."""
+        return (math.hypot(x0 - self.x, y0 - self.y) < FIRE_RING_R
+                <= math.hypot(x1 - self.x, y1 - self.y))
+
+
+class IceTrail:
+    """Кусок ледяного следа «Ледяной тропы»: земля его хозяина, тает через ICE_LIFE."""
+
+    def __init__(self, x, y, owner):
+        self.id = None
+        self.x = max(F().left + ICE_R, min(F().right - ICE_R, x))
+        self.y = y
+        self.owner = owner
+        self.life = ICE_LIFE
+
+    def under(self, x, y):
+        return math.hypot(x - self.x, y - self.y) < ICE_R
+
+
+class WaterPuddle:
+    """Лужа Воды: временная чужая земля для врагов хозяина. «Смена земель» может сделать её землёй Земли."""
+
+    def __init__(self, x, y, owner):
+        self.id = None
+        self.owner = owner
+        self.x = max(F().left + WATER_R, min(F().right - WATER_R, x))
+        self.y = max(TOP + WATER_R, min(F().bottom - WATER_R, y))
+        self.r = WATER_R
+        self.life = WATER_TIME
+        self.earth = False            # True — «Смена земель» уже превратила лужу в землю Земли
+
+    def under(self, x, y):
+        return math.hypot(x - self.x, y - self.y) < self.r
+
+
+class AcidRain:
+    """Кислотный дождь: область, накрытая каплями; урон наносится при касте, облако живёт для анимации."""
+
+    def __init__(self, owner, x, y):
+        self.id = None
+        self.owner = owner
+        self.x = max(F().left + ACID_R, min(F().right - ACID_R, x))
+        self.y = max(TOP + ACID_R, min(F().bottom - ACID_R, y))
+        self.r = ACID_R
+        self.life = ACID_TIME
+        self.tick = ACID_TICK
+
+    def under(self, x, y, r=0.0):
+        return math.hypot(x - self.x, y - self.y) <= self.r + r
+
+
+class TreeWall:
+    """«Стена деревьев»: отрезок от края мага по прицелу, растёт до TREE_LENGTH, непроходим для
+    магов, мобов, пуль и снарядов; под конец исчезает от мага к концу."""
+
+    def __init__(self, owner):
+        self.id = None
+        self.owner = owner
+        self.angle = owner.aim
+        gap = owner.radius + TREE_W / 2 + 4          # растёт от края мага, а не из него
+        cos, sin = math.cos(self.angle), math.sin(self.angle)
+        self.x = max(F().left + TREE_W / 2, min(F().right - TREE_W / 2,
+                                                  owner.x + cos * gap))
+        self.y = max(TOP + TREE_W / 2, min(F().bottom - TREE_W / 2, owner.y + sin * gap))
+        # не выпускаем деревья в полосы магазинов
+        self.max_length = TREE_LENGTH
+        if cos > 1e-9:
+            self.max_length = min(self.max_length, (F().right - TREE_W / 2 - self.x) / cos)
+        elif cos < -1e-9:
+            self.max_length = min(self.max_length, (F().left + TREE_W / 2 - self.x) / cos)
+        if sin > 1e-9:
+            self.max_length = min(self.max_length, (F().bottom - TREE_W / 2 - self.y) / sin)
+        elif sin < -1e-9:
+            self.max_length = min(self.max_length, (TOP + TREE_W / 2 - self.y) / sin)
+        self.max_length = max(0.0, self.max_length)
+        self.length = 0.0
+        self.life = TREE_TIME
+
+    @property
+    def start(self):
+        return self.length * max(0.0, 1 - self.life / HERO_FADE)
+
+    def update(self, dt):
+        self.life -= dt
+        self.length = min(self.max_length, self.length + TREE_SPEED * dt)
+
+    def hits(self, x, y, r):
+        """Круг (x, y, r) задевает деревья."""
+        if self.length <= self.start:
+            return False
+        return dist_to_segment(x, y, self.x, self.y, self.angle, self.start, self.length) < r + TREE_W / 2
+
+    def push_out(self, x, y, r):
+        """Вытолкнуть круг из деревьев по перпендикуляру к стене (или от торца)."""
+        cos, sin = math.cos(self.angle), math.sin(self.angle)
+        t = max(self.start, min(self.length, (x - self.x) * cos + (y - self.y) * sin))
+        px, py = self.x + cos * t, self.y + sin * t
+        dx, dy = x - px, y - py
+        d = math.hypot(dx, dy)
+        need = r + TREE_W / 2
+        if d >= need:
+            return x, y
+        if d < 1e-9:
+            dx, dy, d = -sin, cos, 1.0
+        return px + dx / d * need, py + dy / d * need
+
+
+class Wall:
+    """Стена-зеркало — заклинание на область: отрезок длиной WALL_H с центром (cx, cy), повёрнутый лицом
+    от хозяина (нормаль nx, ny — от мага к месту, куда поставил). Лицевая сторона — зеркало: пули соперника,
+    пересёкшие её, отражаются (угол падения — угол отражения), становятся пулями хозяина и снова могут
+    отскочить от стенок поля BULLET_WALL_BOUNCES раз. Свои пули хозяина пролетают насквозь. Мобы сквозь
+    стену не проходят (см. Mob). x, y1, y2 — прямоугольник вокруг (для обхода мобами и старых игр)."""
+
+    def __init__(self, owner, at=None):
+        self.id = None
+        self.owner = owner
+        if at is None:                            # без точки — перед магом, как раньше
+            at = (owner.x + owner.dir * WALL_OFFSET, owner.y)
+        dx, dy = at[0] - owner.x, at[1] - owner.y
+        d = math.hypot(dx, dy)
+        if d < 1e-6:
+            dx, dy, d = float(owner.dir), 0.0, 1.0
+        self.nx, self.ny = dx / d, dy / d          # лицо — от хозяина
+        self.tx, self.ty = -self.ny, self.nx       # вдоль стены
+        half = WALL_H / 2
+        ex, ey = abs(self.tx) * half, abs(self.ty) * half      # не выходить за поле
+        self.cx = max(F().left + ex, min(F().right - ex, at[0]))
+        self.cy = max(TOP + ey, min(F().bottom - ey, at[1]))
+        self.x = self.cx
+        self.y1, self.y2 = self.cy - ey - WALL_W / 2, self.cy + ey + WALL_W / 2
+        self.life = WALL_TIME
+
+    @property
+    def angle(self):
+        """Куда смотрит зеркало (радианы, нормаль от хозяина)."""
+        return math.atan2(self.ny, self.nx)
+
+    def face_dist(self, x, y):
+        """Расстояние до лицевой (зеркальной) плоскости, со знаком: > 0 — со стороны соперника."""
+        return (x - self.cx) * self.nx + (y - self.cy) * self.ny - WALL_W / 2
+
+    def along(self, x, y):
+        return (x - self.cx) * self.tx + (y - self.cy) * self.ty
+
+    def crossed(self, x0, y0, x, y, r):
+        """Пересёк ли за кадр зеркало с лицевой стороны (свои выстрелы — с тыла — пролетают насквозь)."""
+        if abs(self.along(x, y)) > WALL_H / 2 + r:
+            return False
+        return self.face_dist(x0, y0) >= 0 > self.face_dist(x, y)
+
+    def mirror_point(self, x, y):
+        f = self.face_dist(x, y)
+        return x - 2 * f * self.nx, y - 2 * f * self.ny
+
+    def mirror_vec(self, vx, vy):
+        k = vx * self.nx + vy * self.ny
+        return vx - 2 * k * self.nx, vy - 2 * k * self.ny
+
+    def hit(self, b, prev_x=None):
+        """Пуля пересекла зеркало за этот кадр — отражается, теперь она хозяина, отскоки — заново."""
+        if self.crossed(b.px, b.py, b.x, b.y, BULLET_R):
+            b.x, b.y = self.mirror_point(b.x, b.y)
+            b.vx, b.vy = self.mirror_vec(b.vx, b.vy)
+            b.owner = self.owner                  # теперь это наша пуля
+            b.bounces = 0                         # зеркало — путь пули начинается заново
+            b.travelled = 0.0
+            return True
+        return False
+
+    def reflect_shot(self, s, prev):
+        """Снаряд моба попал в зеркало — вместо него пуля хозяина стены, летящая отражённо. Bullet или None."""
+        if not self.crossed(prev[0], prev[1], s.x, s.y, MOB_SHOT_R):
+            return None
+        s.alive = False
+        x, y = self.mirror_point(s.x, s.y)
+        vx, vy = self.mirror_vec(s.dx * BULLET_SPEED, s.dy * BULLET_SPEED)
+        return Bullet(x, y, vx, vy, self.owner)
+
+    def blocks(self, x, y, r):
+        """Пересекает ли круг (x, y, r) стену — для мобов, которым сквозь неё нельзя."""
+        a = max(-WALL_H / 2, min(WALL_H / 2, self.along(x, y)))
+        px, py = self.cx + self.tx * a, self.cy + self.ty * a
+        return math.hypot(x - px, y - py) < WALL_W / 2 + r

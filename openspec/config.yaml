@@ -20,13 +20,15 @@ context: |
   цели), match.py (Match — состояние и шаг партии, step(dt, команды) -> события, случайность — match.rng;
   правила по системам — примеси duel/rules/: combat, items (обработчики артефактов — ITEM_HANDLERS), terrain,
   economy, mobs),
-  entities.py (маг, пули, мобы, постройки…), commands.py (команда такта, в т. ч. покупка), field.py (геометрия
-  поля 2×2), snapshot.py (снимок для экрана и сети), brain.py (бот на правилах), ai_env.py/ai_policy.py (ИИ-бот),
+  entities/ (пакет: units — маг и двойник, mobs — мобы, projectiles — пули и луч, summons — призывы,
+  zones — зоны и стены, pickups — артефакты/деньги/магазины, common — полевые хелперы), commands.py
+  (команда такта, в т. ч. покупка), field.py (геометрия поля 2×2), snapshot.py (снимок для экрана и сети),
+  brain.py (бот на правилах), ai_env.py/ai_policy.py (ИИ-бот),
   server.py/room.py/net.py (сеть), accounts.py, game.py + client_*.py + screens*.py (приложение), render.py
   и fx/ (отрисовка по снимку), i18n.py (тексты — assets/lang/*.json), screen_table.py (экраны вне партии), lab.py (лаборатория); tools/ — сборка, лаборатория, ИИ, нагрузка.
 
   Conventions:
-  - Правила — только в match.py/entities.py (без pygame, звука, текста); вид и звук — через события матча.
+  - Правила — только в match.py/entities/ (без pygame, звука, текста); вид и звук — через события матча.
   - Всё, что меняет партию, — через команду такта (Command), чтобы повтор воспроизводил партию.
   - Намеренное изменение правил — новый эталон: tools/fingerprint.py --save tests/data/fingerprint.json.
   - Числа баланса — константы в duel/config/balance.py, не «магические числа» в коде.
