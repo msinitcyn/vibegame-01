@@ -4,7 +4,12 @@ import math
 
 from ..config import (
     MOBSWAP_FX,
+    MOB_AGGRO_R,
+    MOB_AGGRO_R_RANGED,
     MOB_AGGRO_TIME,
+    MOB_BEHAVIORS,
+    MOB_CHASE_SLACK,
+    MOB_FIGHT_PAD,
     MOB_DAMAGE,
     MOB_HIT_COOLDOWN,
     MOB_HP,
@@ -31,6 +36,30 @@ __all__ = [
 ]
 
 
+
+def mob_behavior(name):
+    """Профиль поведения моба: общие числа агра с поправками config.MOB_BEHAVIORS[name]."""
+    b = {"sight": MOB_AGGRO_R, "sight_ranged": MOB_AGGRO_R_RANGED, "patience": MOB_AGGRO_TIME,
+         "fight_pad": MOB_FIGHT_PAD, "chase_slack": MOB_CHASE_SLACK, "leash": 0}
+    b.update(MOB_BEHAVIORS.get(name) or {})
+    return b
+
+
+def hit_aggro_time(m, attacker):
+    """Агр от урона: не меньше терпения и не меньше, чем бежать до обидчика (расстояние + запас) — ударили через всё
+    поле, значит, злится дольше."""
+    b = mob_behavior(m.behavior)
+    if b["patience"] is None:
+        return math.inf
+    d = math.hypot(attacker.x - m.x, attacker.y - m.y)
+    return max(b["patience"], (d + b["chase_slack"]) / MOB_SPEED)
+
+
+def mob_fight_range(ranged, radius, target_radius, behavior):
+    """Радиус боя: от центра моба до центра цели, пока она в нём — моб не отстаёт."""
+    reach = MOB_RANGE if ranged else radius + target_radius + MOB_REACH_EXTRA
+    return reach + behavior["fight_pad"]
+
 class Mob:
     """Моб в середине поля. Стоит на своём месте, пока к нему не подойдут или в него не попадут; потом идёт на того,
     кто подошёл или попал последним, и бьёт при касании; ушёл далеко от места — возвращается (rules/mobs.py). Дальнобойный (ranged) вместо этого держится
@@ -49,7 +78,8 @@ class Mob:
         self.returning = False           # остыл и идёт домой — по пути не агрится на увиденных (урон — агрит)
         self.unleashed = False           # перенаправлен Тьмой — гонится без поводка, пока не потеряет цель
         self.regen_t = 0.0               # накопленное время восстановления жизней без цели
-        self.aggro_t = 0.0               # сколько ещё злится без новой встречи с целью и без нового урона
+        self.aggro_t = 0.0               # терпение: сколько ещё гонится за целью вне радиуса боя без нового урона
+        self.behavior = "default"        # профиль поведения (config.MOB_BEHAVIORS)
         self.money = MONEY_DROP if money is None else money
         self.damage = MOB_DAMAGE if damage is None else damage   # сильные бьют больнее
         self.last_attacker = None     # кто нанёс последний удар (для правила «на чужой земле не роняет»)
@@ -98,8 +128,8 @@ class Mob:
             self.target = attacker
         else:
             self.target = attacker
-        if self.target is not None:
-            self.aggro_t = MOB_AGGRO_TIME     # урон — злится заново (rules/mobs.py: mob_aggro)
+        if self.target is not None:           # урон — злится заново (rules/mobs.py: mob_aggro)
+            self.aggro_t = max(self.aggro_t, hit_aggro_time(self, attacker))
             self.returning = False
         if self.hp <= 0:
             if self.immortal and self.zombie_of is None:

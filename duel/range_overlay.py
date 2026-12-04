@@ -3,7 +3,8 @@
 * show_cast_range — дальность кастов у мага: артефакты в инвентаре (огненный круг, лассо, кислота, вода, страж,
   зеркало и все с ITEM_RANGE), у Огня — его огненный круг; одинаковые дальности — один круг, подписи вместе;
 * show_attack_range — удар мага, удар/выстрел мобов, выстрел лесных стражей;
-* show_aggro_range — обзор мобов волны; у злого — круг ярче и полоска: сколько ещё злится.
+* show_aggro_range — обзор мобов волны (точки); у злого — круг ярче, радиус боя (пунктир: пока цель в нём, моб не
+  отстаёт) и полоска терпения: сколько ещё погонится без нового урона.
 
 Цвета — не главное (подписи и вид линии различают слои): каст — пунктир с подписью, атака — сплошная тонкая,
 агр — точки. Только по снимку: работает и по сети, и в повторе.
@@ -20,8 +21,6 @@ from .config import (
     GEAR_REACH,
     LASSO_RANGE,
     MELEE_RANGE,
-    MOB_AGGRO_R,
-    MOB_AGGRO_R_RANGED,
     MOB_AGGRO_TIME,
     MOB_RANGE,
     MOB_REACH_EXTRA,
@@ -30,6 +29,7 @@ from .config import (
     WALL_RANGE,
     WATER_RANGE,
 )
+from .entities.mobs import mob_behavior, mob_fight_range
 from .items import ITEM_RANGE
 
 SETTINGS = ("show_cast_range", "show_attack_range", "show_aggro_range")
@@ -74,7 +74,13 @@ def mob_attack_range(m):
 
 
 def mob_sight(m):
-    return MOB_AGGRO_R_RANGED if m.get("ranged") else MOB_AGGRO_R
+    b = mob_behavior(m.get("behavior", "default"))
+    return b["sight_ranged"] if m.get("ranged") else b["sight"]
+
+
+def mob_fight(m):
+    """Радиус боя моба — до центра мага обычного размера."""
+    return mob_fight_range(m.get("ranged"), m["r"], BASE_RADIUS, mob_behavior(m.get("behavior", "default")))
 
 
 def _dashed(surf, color, c, r, dash=10, width=1):
@@ -111,10 +117,11 @@ def draw(surf, snap, conf, font=None, viewer=None):
             angry = m.get("aggro") is not None
             _dotted(surf, AGGRO_ANGRY if angry else AGGRO_CALM, c, mob_sight(m))
             if angry:
+                _dashed(surf, AGGRO_ANGRY, c, mob_fight(m), dash=6)
                 w = 28
                 left = int(m["x"] - w / 2)
                 top = int(m["y"] - m["r"] - 14)
-                frac = max(0.0, min(1.0, m["aggro"] / MOB_AGGRO_TIME))
+                frac = max(0.0, min(1.0, m["aggro"] / MOB_AGGRO_TIME))     # больше терпения (урон издалека) — полная
                 pygame.draw.rect(surf, (20, 20, 26), (left - 1, top - 1, w + 2, 5))
                 pygame.draw.rect(surf, AGGRO_ANGRY, (left, top, int(w * frac), 3))
     if "show_attack_range" in layers:

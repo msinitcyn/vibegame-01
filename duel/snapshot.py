@@ -111,8 +111,9 @@ def _snapshot(match):
             "swap": _t(x.swap), "swap_by": _pid(x.swap_by), "peace": _t(x.peace),
             "swap_dir": None if x.swap_dir is None else round(x.swap_dir, 2),
             "target": _pid(getattr(x.target, "owner", x.target)),     # на двойника — цвет хозяина
-            "aggro": _t(max(0.0, x.aggro_t)) if x.target is not None and x.home is not None and not x.unleashed
-            else None,                                                  # сколько ещё злится, с (для радиусов агра)
+            "aggro": _t(min(999.0, max(0.0, x.aggro_t))) if x.target is not None and x.home is not None
+            and not x.unleashed else None,                              # сколько ещё злится, с (для радиусов агра)
+            "behavior": getattr(x, "behavior", "default"),
         } for x in m.mobs],
         "mob_shots": [{"id": s.id, "x": _xy(s.x), "y": _xy(s.y), "owner": _pid(s.owner)} for s in m.mob_shots],
         "sentries": [{"id": st.id, "owner": st.owner.id, "x": _xy(st.x), "y": _xy(st.y), "hp": st.hp,

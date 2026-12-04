@@ -9,11 +9,8 @@ from ..config import (
     SENTRY_DAMAGE,
     FAST_BULLET_FACTOR,
     MONEY_DROP,
-    MOB_AGGRO_R,
-    MOB_AGGRO_R_RANGED,
     MOB_EVERY,
     MOB_HOME_REGEN,
-    MOB_AGGRO_TIME,
     MOB_RADIUS,
     MOB_SPEED,
     MOB_RANGED_EVERY,
@@ -30,6 +27,7 @@ from ..config import (
     MISS_CHANCE,
 )
 from ..entities import Bullet, Mob
+from ..entities.mobs import mob_behavior, mob_fight_range
 
 
 
@@ -267,25 +265,42 @@ class MobsRules:
 
     def mob_sees(self, m, p):
         """Моб видит мага: тот жив, не невидимка, без «Мира с мобами» и в радиусе обзора (стрелок видит дальше)."""
-        sight = MOB_AGGRO_R_RANGED if m.ranged else MOB_AGGRO_R
+        b = mob_behavior(m.behavior)
+        sight = b["sight_ranged"] if m.ranged else b["sight"]
         return (getattr(p, "dead_at", None) is None and "mobpeace" not in p.effects and not self.mob_hidden(p)
                 and math.hypot(p.x - m.x, p.y - m.y) <= sight + p.radius)
 
+    def mob_calm(self, m):
+        """Остыл: бросает цель и идёт домой."""
+        m.target = None
+        m.windup = 0.0
+        m.aggro_t = 0.0
+        m.returning = True
+
     def mob_aggro(self, m, dt):
-        """Агр моба волны (у кого есть своё место) — на время: увидел мага или получил урон — злится MOB_AGGRO_TIME с.
-        Продлевает агр только урон: видит ли моб цель дальше — неважно, убежал и не стрелял — моб остывает и идёт
-        домой; по дороге никого не замечает (урон — замечает). Перенаправленный Тьмой гонится, пока не потеряет цель."""
+        """Агр моба волны (у кого есть своё место). Увидел мага (обзор) или получил урон — злится. Пока цель в радиусе
+        боя (достаёт ударом/выстрелом + запас) — не отстаёт; вне его — гонится, пока не кончится терпение (без урона).
+        Урон даёт агр не меньше времени бега до обидчика (Mob.hurt). Остыл — идёт домой, по дороге никого не замечает
+        (урон — замечает). Поводок профиля — дальше от дома бросает цель. Перенаправленный Тьмой гонится, пока не
+        потеряет цель."""
         if m.home is None:
             return
         if m.target is not None:
             m.returning = False
             if m.unleashed:
                 return
+            b = mob_behavior(m.behavior)
+            if b["leash"] and math.hypot(m.x - m.home[0], m.y - m.home[1]) > b["leash"]:
+                self.mob_calm(m)
+                return
+            t = m.target
+            fight = mob_fight_range(m.ranged, m.radius, getattr(t, "radius", 0), b)
+            if math.hypot(t.x - m.x, t.y - m.y) <= fight:
+                m.aggro_t = max(m.aggro_t, b["patience"] if b["patience"] is not None else math.inf)
+                return
             m.aggro_t -= dt
             if m.aggro_t <= 0:
-                m.target = None
-                m.windup = 0.0
-                m.returning = True
+                self.mob_calm(m)
             return
         m.unleashed = False
         if m.returning:                           # идёт домой — смотрит под ноги
@@ -293,7 +308,8 @@ class MobsRules:
         near = [p for p in self.players if self.mob_sees(m, p)]
         if near:
             m.target = min(near, key=lambda p: math.hypot(p.x - m.x, p.y - m.y))
-            m.aggro_t = MOB_AGGRO_TIME
+            patience = mob_behavior(m.behavior)["patience"]
+            m.aggro_t = patience if patience is not None else math.inf
             m.returning = False
 
     def mob_go_home(self, m, dt):

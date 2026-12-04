@@ -29,7 +29,7 @@ def test_snapshot_tells_how_long_mob_stays_angry(match):
     park(match.blue, m.x - 60, m.y)
     step(match, 1.0)
     a = build_snap(match)["mobs"][0]["aggro"]
-    assert a is not None and 0 < a < MOB_AGGRO_TIME
+    assert a == MOB_AGGRO_TIME                                          # маг в радиусе боя — терпение не тратится
 
 
 def test_overlay_draws_every_layer(match):

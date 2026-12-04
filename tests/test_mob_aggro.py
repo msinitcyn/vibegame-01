@@ -1,7 +1,9 @@
-"""Агр мобов волны: своё место до смерти; злится на увиденного и на ударившего на время; продлевает только урон."""
+"""Агр мобов волны: своё место до смерти; обзор и радиус боя; терпение погони; урон издалека — агр дольше."""
 import math
 
-from duel.config import BULLET_DAMAGE, MOB_AGGRO_R, MOB_AGGRO_R_RANGED, MOB_AGGRO_TIME, MOB_HOME_REGEN, WIDTH
+from duel.config import (BULLET_DAMAGE, MOB_AGGRO_R, MOB_AGGRO_R_RANGED, MOB_AGGRO_TIME, MOB_CHASE_SLACK,
+                         MOB_HOME_REGEN, MOB_SPEED, WIDTH)
+from duel.entities.mobs import mob_behavior, mob_fight_range
 from duel.entities import Bullet
 from tests.conftest import step
 
@@ -87,23 +89,90 @@ def test_seen_then_gone_mob_calms_down_after_aggro_time(match):
     assert m.target is None                                         # остыл — идёт домой
 
 
-def test_seen_mage_who_keeps_close_still_escapes_after_aggro_time(match):
-    """Моб гонится и всё время видит мага — но агр от взгляда не продлевается: без урона остывает и идёт домой,
+def chase_away(match, m, gap, seconds):
+    """Маг всё время держится в gap пикселей от моба — в сторону дальнего края поля."""
+    side = 1 if m.home[0] < WIDTH / 2 else -1
+    for _ in range(int(seconds / 0.1)):
+        park(match.blue, m.x + side * gap, m.y)
+        step(match, 0.1)
+
+
+def fight_r(m, p):
+    return mob_fight_range(m.ranged, m.radius, p.radius, mob_behavior(m.behavior))
+
+
+def test_mob_in_fight_range_never_gives_up(match):
+    """Цель в радиусе боя (достаёт ударом) — моб не отстаёт, сколько бы это ни длилось."""
+    m = calm(match)
+    b = match.blue
+    b.hp = b.max_hp = 9999
+    park(b, m.x + 40, m.y)
+    step(match)
+    assert m.target is b
+    chase_away(match, m, fight_r(m, b) - 15, MOB_AGGRO_TIME * 3)
+    assert m.target is b
+
+
+def test_mage_outside_fight_range_escapes_after_patience(match):
+    """Маг ушёл из радиуса боя (но моб его видит и бежит следом) — без урона моб остывает и идёт домой,
     а по дороге домой мага не замечает."""
     m = calm(match)
     b = match.blue
     b.hp = b.max_hp = 999
-    side = 1 if m.home[0] < WIDTH / 2 else -1
-    park(b, m.x + side * 60, m.y)
+    park(b, m.x + 40, m.y)
     step(match)
     assert m.target is b
-    for _ in range(int((MOB_AGGRO_TIME + 0.5) / 0.1)):
-        park(b, m.x + side * 60, m.y)                # убегает, но всё время в обзоре
+    chase_away(match, m, fight_r(m, b) + 10, MOB_AGGRO_TIME + 0.5)
+    assert m.target is None and m.returning
+    chase_away(match, m, 60, 0.2)
+    assert m.target is None
+
+
+def test_hit_from_afar_gives_longer_aggro(match):
+    """Урон издалека — агр не меньше времени бега до обидчика; вблизи — обычное терпение."""
+    m = calm(match)
+    b = match.blue
+    park(b, *beyond(m, 900))
+    m.hurt(b, 1)
+    assert m.aggro_t >= (900 + MOB_CHASE_SLACK) / MOB_SPEED > MOB_AGGRO_TIME
+    m.aggro_t = 0.0
+    park(b, m.x + 50, m.y)
+    m.hurt(b, 1)
+    assert m.aggro_t == MOB_AGGRO_TIME
+
+
+def test_leash_behavior_keeps_mob_near_home(match, monkeypatch):
+    """Поведение — строка в MOB_BEHAVIORS: с поводком моб не уходит от дома дальше него."""
+    from duel.config import balance
+    monkeypatch.setitem(balance.MOB_BEHAVIORS, "nest", {"leash": 80})
+    m = calm(match)
+    m.behavior = "nest"
+    b = match.blue
+    b.hp = b.max_hp = 9999
+    park(b, m.x + 40, m.y)
+    step(match)
+    assert m.target is b
+    far = 0.0
+    side = 1 if m.home[0] < WIDTH / 2 else -1
+    for _ in range(30):
+        park(b, m.x + side * 40, m.y)
         step(match, 0.1)
-    assert m.target is None and m.returning          # остыл и идёт домой
-    park(b, m.x + side * 60, m.y)
-    step(match, 0.2)
-    assert m.target is None                          # по дороге домой не замечает
+        far = max(far, math.hypot(m.x - m.home[0], m.y - m.home[1]))
+    assert far <= 80 + 10
+
+
+def test_endless_patience_behavior(match, monkeypatch):
+    """Терпение None — моб не остывает, даже если цель вне радиуса боя."""
+    from duel.config import balance
+    monkeypatch.setitem(balance.MOB_BEHAVIORS, "berserk", {"patience": None})
+    m = calm(match)
+    m.behavior = "berserk"
+    b = match.blue
+    b.hp = b.max_hp = 9999
+    park(b, m.x + 40, m.y)
+    step(match)
+    chase_away(match, m, fight_r(m, b) + 10, MOB_AGGRO_TIME * 3)
+    assert m.target is b
 
 
 def test_damage_renews_aggro_from_afar(match):
