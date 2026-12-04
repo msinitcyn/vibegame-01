@@ -10,14 +10,13 @@
     screens*.py       — отрисовка (ScreensMixin)
 """
 import gc
-import os
 
 import pygame
 
 from .platform import WEB
 from . import config
 from . import settings
-from .audio import Audio, MUSIC_END
+from .audio import MUSIC_END
 from .ai_env import bot_levels, make_game_bot
 from .brain import LEVEL_NAMES, pick_hero
 from .replay import Player as ReplayPlayer, Recorder
@@ -37,7 +36,6 @@ from .config import (
     BAD_TEXT,
     DEFAULT_HERO,
     FPS,
-    HEIGHT,
     HERO_COLOR,
     MOB_IDLE_COLOR,
     MONEY_COLOR,
@@ -47,7 +45,7 @@ from .config import (
 )
 from .discovery import DISCOVERY_PORT
 from .gamepad import Gamepads
-from .i18n import set_lang, t
+from .i18n import t
 from .heroes import PLAYABLE_HEROES
 from .lives import LifeProvider
 from .items import item_name, ITEMS, ring_color
@@ -56,13 +54,15 @@ from .net import PORT
 from .render import DIR
 from .scene import Shake
 from .screens import ScreensMixin
-from .snapshot import player as snap_player, snapshot
+from .snapshot import player as snap_player
 from .update import Updater
-from .client_common import MAX_STEPS_PER_FRAME, GO_FLASH, load_font, set_window_icon, PLAYER_IDS, MENU_STATES
+from .client_common import MAX_STEPS_PER_FRAME, GO_FLASH, PLAYER_IDS, MENU_STATES
 from .client_input import InputMixin
 from .client_lobby import LobbyMixin
 from .client_menus import MenusMixin
 from .client_net import NetClientMixin
+from .session import Session, session_property
+from .app import App, app_property
 
 
 def collect_garbage():
@@ -78,6 +78,31 @@ def collect_garbage():
 class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, ChatMixin, AddonsMixin, RecentMixin,
            AdminMixin, SeatsMixin, AwayMixin, ScreenFrames):
     """Приложение поверх матча: хотсит — оба игрока за одним компьютером."""
+
+    # Партия живёт в Session (duel/session.py); старые имена — адаптеры для экранов и тестов (A5).
+    match = session_property("match")
+    snap = session_property("snap")
+    paused = session_property("paused")
+    replay = session_property("replay")
+    replay_speed = session_property("replay_speed")
+    replay_paused = session_property("replay_paused")
+    replay_acc = session_property("replay_acc")
+    replay_back = session_property("replay_back")
+    recorder = session_property("recorder")
+    rec_match = session_property("rec_match")
+
+    # Окно, звук, настройки и шрифты живут в App (duel/app.py); старые имена — адаптеры (A5b/B1).
+    settings = app_property("settings")
+    audio = app_property("audio")
+    screen = app_property("screen")
+    fullscreen = app_property("fullscreen")
+    clock = app_property("clock")
+    font = app_property("font")
+    measure_font = app_property("measure_font")
+    small = app_property("small")
+    tiny = app_property("tiny")
+    tiny_text = app_property("tiny_text")
+    big = app_property("big")
 
     @property
     def item_hits(self):
@@ -108,28 +133,8 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
         replay — данные повтора партии (duel/replay.py): игра только показывает его; movie — показать ролик;
         intro — обычный запуск main.py: показать ролик, если стоит галка «Показывать при старте»."""
         gc.disable()                  # мусор собирает только главный поток — collect_garbage() в каждом кадре
-        pygame.init()
-        self.settings = settings.load()
-        set_lang(self.settings["lang"])
-        self.audio = Audio()
-        self.audio.set_volumes(self.settings.get("music_volume", 5), self.settings.get("sfx_volume", 5))
-        pygame.display.set_caption(t("title"))
-        set_window_icon()             # до создания окна — так значок подхватывают все системы
-        # SCALED: поле остаётся WIDTH×HEIGHT, а на экран растягивается с сохранением пропорций
-        self.fullscreen = not windowed
-        flags = pygame.SCALED if windowed else pygame.SCALED | pygame.FULLSCREEN
-        self.screen = pygame.display.set_mode((WIDTH, HEIGHT), flags)
-        try:
-            pygame.mouse.set_cursor(pygame.SYSTEM_CURSOR_CROSSHAIR)     # курсор-перекрестие для прицела
-        except pygame.error:
-            pass
-        self.clock = pygame.time.Clock()
-        self.font = load_font(18, bold=True)
-        self.measure_font = self.font          # шрифт для геометрии; подменяемый self.font его не меняет
-        self.small = load_font(14)
-        self.tiny = load_font(11, bold=True)
-        self.tiny_text = load_font(12)
-        self.big = load_font(56, bold=True)
+        self.session = Session()      # партия, снимок, пауза, повтор — одно место (duel/session.py)
+        self.app = App(windowed)      # окно, звук, настройки, шрифты, цикл (duel/app.py)
 
         self.apply_keys()
         self.held = set()             # зажатые физические клавиши
@@ -303,88 +308,6 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
         self.movie.render(self, self.screen)
         pygame.display.flip()
 
-    def toggle_fullscreen(self):
-        """F11: окно <-> полный экран. Окно пересоздаётся на том мониторе, где оно сейчас: просто
-        toggle_fullscreen в Linux оставлял поле размером с прежний монитор в углу большого."""
-        if WEB:
-            pygame.display.toggle_fullscreen()
-            return
-        try:
-            display = self.sdl_window().display_index
-        except Exception:
-            display = 0
-        want = not self.fullscreen
-        flags = pygame.SCALED | (pygame.FULLSCREEN if want else 0)
-        # 1) переключаем само окно SDL, не пересоздавая (масштаб SCALED остаётся, монитор — тот же). Пересоздание
-        # окна (set_mode) в pygame 2.6.1 / SDL 2.28 (собранная игра) падает «failed to create renderer» и оставляет
-        # pygame сломанным — следующий кадр роняет процесс; поэтому оно только запасное. 2–4) запасные.
-        # pygame.display.toggle_fullscreen не берём: поле в углу большого экрана, а в ролике — падение SDL.
-        recreate = lambda: pygame.display.set_mode((WIDTH, HEIGHT), flags, display=display)   # noqa: E731
-        switch = lambda: self.window_fullscreen(want)                                           # noqa: E731
-        attempts = [switch, recreate,
-                    lambda: pygame.display.set_mode((WIDTH, HEIGHT), flags),
-                    self.software_mode(flags)]
-        if pygame.version.vernum < (2, 6):    # pygame 2.5 (сборка): пересоздание работает и растягивает поле само
-            attempts = [recreate] + [a for a in attempts if a is not recreate]
-        for attempt in attempts:
-            try:
-                surf = attempt()
-            except Exception as e:                                 # pygame.error, нет _sdl2 и т. п.
-                log.warning("полный экран: %s", e)
-                continue
-            if surf is not None:
-                self.screen, self.fullscreen = surf, want
-                if attempt is not switch:
-                    self.__dict__.pop("_sdl_window", None)   # окно пересоздано — старые объекты окна не годятся
-                    self.__dict__.pop("_sdl_renderer", None)
-                return
-        log.warning("полный экран не переключился — остаёмся как есть")
-        surf = pygame.display.get_surface()
-        if surf is None:                                            # окно пропало — вернуть обычное
-            try:
-                surf = self.software_mode(pygame.SCALED)()
-            except pygame.error:
-                surf = pygame.display.set_mode((WIDTH, HEIGHT))
-        self.screen = surf
-
-    def sdl_window(self):
-        """Окно SDL игры — один объект на всё время (pygame 2.6.1: каждый новый Window.from_display_module(),
-        выброшенный после F11, портил окно — следующее переключение роняло игру)."""
-        from pygame._sdl2.video import Window
-        if pygame.version.vernum < (2, 6):    # pygame 2.5: как раньше — временный объект (держать его опасно:
-            return Window.from_display_module()   # окно пересоздаётся при F11, а он остался бы на старом)
-        window = self.__dict__.get("_sdl_window")
-        if window is None:
-            window = self._sdl_window = Window.from_display_module()
-        return window
-
-    def window_fullscreen(self, on):
-        """Полный экран (на весь рабочий стол) или окно — у того же окна SDL, без пересоздания. Масштаб SCALED
-        сам не пересчитывается (поле оставалось маленьким посреди экрана) — задаём отрисовщику логический размер
-        заново: SDL растягивает картинку на всё окно с сохранением пропорций."""
-        window = self.sdl_window()
-        if on:
-            window.set_fullscreen(desktop=True)
-        else:
-            window.set_windowed()
-        try:
-            renderer = self.__dict__.get("_sdl_renderer")
-            if renderer is None:
-                from pygame._sdl2.video import Renderer
-                renderer = self._sdl_renderer = Renderer.from_window(window)    # один на всё время, как окно
-            renderer.logical_size = (WIDTH, HEIGHT)
-        except Exception as e:
-            log.warning("полный экран: масштаб не пересчитан — %s", e)
-        return pygame.display.get_surface()
-
-    @staticmethod
-    def software_mode(flags):
-        """Попытка с программной отрисовкой (SDL_RENDER_DRIVER=software) — когда ускоренная не создаётся."""
-        def attempt():
-            os.environ["SDL_RENDER_DRIVER"] = "software"
-            return pygame.display.set_mode((WIDTH, HEIGHT), flags)
-        return attempt
-
     @property
     def players(self):
         return self.match.players
@@ -550,7 +473,7 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
 
     def refresh_snap(self):
         """Снимок матча — экран и надписи читают только его (как будет у клиента в сети)."""
-        self.snap = snapshot(self.match)
+        self.session.refresh()
         if not hasattr(self, "pick_field"):
             self.pick_field = {}
 
@@ -577,8 +500,7 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
             commands[pid] = cmds
         self.pending = self.fresh_pending()
         self.rec().tick(commands)
-        events = self.match.step(dt, commands)
-        self.refresh_snap()
+        events = self.session.step(commands, dt)
         self.handle_events(events)
         self.tick_popups(dt)
 
@@ -590,9 +512,10 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
             self.leave_net(t(self.net_end), voluntary=False)
 
     def run(self):
-        """Главный цикл; на выходе — закрыть сетевую игру и остановить свой сервер."""
+        """Главный цикл (крутит App); на выходе — закрыть сетевую игру и остановить свой сервер."""
         try:
-            self.main_loop()
+            self.start_update_check()
+            self.app.run(self.frame)
         finally:
             for conn in (self.net, self.lobby_conn):
                 if conn and not conn.closed:
@@ -601,17 +524,10 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
                     conn.close()
             self.stop_own_server()
 
-    def main_loop(self):
-        self.start_update_check()
-        while self.frame():
-            pass
-
     async def run_web(self):
-        """Браузер (pygbag): тот же кадр, но после каждого — отдать управление странице."""
-        import asyncio
+        """Браузер (pygbag): цикл App, тот же кадр; на выходе — остановить свой сервер."""
         try:
-            while self.frame():
-                await asyncio.sleep(0)
+            await self.app.run_web(self.frame)
         finally:
             self.stop_own_server()
 
@@ -620,6 +536,9 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
         dt = self.clock.tick(FPS) / 1000
         self.go_flash = max(0.0, self.go_flash - dt)
         collect_garbage()
+        # геометрия кадра — до событий: обработчики ввода видят то же, что нарисовано, а не layout
+        # прошлого кадра (draw() пересоберёт его, если матч шагнул внутри этого кадра)
+        self.layout = self.build_frame_layout()
         for e in pygame.event.get():
             if e.type == pygame.QUIT:
                 return False

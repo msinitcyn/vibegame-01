@@ -1,6 +1,7 @@
 """Управление: клавиши в любой раскладке, геймпады, меню."""
 import math
 import os
+import sys
 
 import pygame
 
@@ -278,18 +279,14 @@ def test_fullscreen_falls_back_and_never_crashes(game, monkeypatch):
     monkeypatch.delenv("SDL_RENDER_DRIVER", raising=False)
     monkeypatch.setattr(pygame.version, "vernum", (2, 6, 1))   # порядок попыток — как у pygame 2.6
     switched = []
-    monkeypatch.setattr(game, "window_fullscreen", lambda on: switched.append(on) or pygame.display.get_surface())
+    monkeypatch.setattr(game.app, "window_fullscreen", lambda on: switched.append(on) or pygame.display.get_surface())
     was = game.fullscreen
-    game.toggle_fullscreen()                       # окно не пересоздаётся — переключается само окно SDL
-    assert game.fullscreen != was and switched == [not was] and calls == []     # set_mode даже не пробовали
-    monkeypatch.setattr(game, "window_fullscreen", lambda on: (_ for _ in ()).throw(pygame.error("нет")))
-    was = game.fullscreen
-    game.toggle_fullscreen()                       # и это не вышло — программная отрисовка
-    assert game.fullscreen != was and calls[-1] == "software"
+    game.app.toggle_fullscreen()                       # из исходников set_mode первым, но он упал
+    assert game.fullscreen != was and calls[0] is None and calls[-1] == "software" and not switched
     monkeypatch.setattr(pygame.display, "set_mode", lambda *a, **k: (_ for _ in ()).throw(pygame.error("нет")))
     monkeypatch.setattr(pygame.display, "toggle_fullscreen", lambda: (_ for _ in ()).throw(pygame.error("нет")))
     state = game.fullscreen
-    game.toggle_fullscreen()                       # ничего не вышло — остаёмся как есть, без падения
+    game.app.toggle_fullscreen()                       # ничего не вышло — остаёмся как есть, без падения
     assert game.fullscreen == state and game.screen is not None
 
 
@@ -312,9 +309,9 @@ def test_sdl_window_object_is_kept(game, monkeypatch):
     """pygame 2.6: объект окна SDL — один на всё время (новый на каждый F11 и выброшенный портил окно)."""
     monkeypatch.setattr(pygame.version, "vernum", (2, 6, 1))
     try:
-        assert game.sdl_window() is game.sdl_window()
+        assert game.app.sdl_window() is game.app.sdl_window()
     finally:
-        game.__dict__.pop("_sdl_window", None)         # не оставлять другим тестам (pygame 2.5 — окно пересоздаётся)
+        game.app.__dict__.pop("_sdl_window", None)         # не оставлять другим тестам (pygame 2.5 — окно пересоздаётся)
 
 
 def test_fullscreen_on_pygame_25_recreates_window_first(game, monkeypatch):
@@ -322,9 +319,9 @@ def test_fullscreen_on_pygame_25_recreates_window_first(game, monkeypatch):
     calls, switched = [], []
     monkeypatch.setattr(pygame.version, "vernum", (2, 5, 2))
     monkeypatch.setattr(pygame.display, "set_mode", lambda size, flags=0, **kw: calls.append(flags) or pygame.Surface(size))
-    monkeypatch.setattr(game, "window_fullscreen", lambda on: switched.append(on))
+    monkeypatch.setattr(game.app, "window_fullscreen", lambda on: switched.append(on))
     was = game.fullscreen
-    game.toggle_fullscreen()
+    game.app.toggle_fullscreen()
     assert game.fullscreen != was and len(calls) == 1 and not switched
 
 
@@ -351,3 +348,42 @@ def test_slow_item_use_applies_on_attack(game, monkeypatch):
     game.press("blue", "fire")                    # атака применяет выбранное
     assert game.pending["blue"].use_slot == 0 and not game.pending["blue"].fire
     assert "blue" not in game.armed
+
+
+def test_fullscreen_source_tries_set_mode_first(game, monkeypatch):
+    """Из исходников pygame 2.6 set_mode пересоздаёт окно и сразу задаёт масштаб (в сборке — переключение окна)."""
+    monkeypatch.delenv("SDL_RENDER_DRIVER", raising=False)
+    monkeypatch.setattr(pygame.version, "vernum", (2, 6, 1))
+    monkeypatch.setattr(sys, "frozen", False, raising=False)
+    calls = []
+    monkeypatch.setattr(pygame.display, "set_mode",
+                        lambda size, flags=0, **kw: calls.append(flags) or pygame.Surface(size))
+    monkeypatch.setattr(game.app, "window_fullscreen",
+                        lambda on: (_ for _ in ()).throw(AssertionError("set_mode должен быть первым")))
+    was = game.fullscreen
+    game.app.toggle_fullscreen()
+    assert game.fullscreen != was and len(calls) == 1
+
+
+def test_fullscreen_frozen_2_6_switches_window_first(game, monkeypatch):
+    """В собранной игре на pygame 2.6 set_mode падал — сначала переключаем само окно."""
+    monkeypatch.setattr(pygame.version, "vernum", (2, 6, 1))
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    switched = []
+    monkeypatch.setattr(game.app, "window_fullscreen",
+                        lambda on: switched.append(on) or pygame.display.get_surface())
+    monkeypatch.setattr(pygame.display, "set_mode",
+                        lambda *a, **k: (_ for _ in ()).throw(AssertionError("set_mode не первым")))
+    was = game.fullscreen
+    game.app.toggle_fullscreen()
+    assert game.fullscreen != was and switched == [not was]
+
+
+def test_failed_fullscreen_keeps_old_screen(game, monkeypatch):
+    """Неудачная попытка set_mode могла оставить поверхность размером с окно — её не подставляем."""
+    old = game.screen
+    monkeypatch.setattr(pygame.display, "set_mode",
+                        lambda *a, **k: (_ for _ in ()).throw(pygame.error("failed to create renderer")))
+    monkeypatch.setattr(pygame.display, "get_surface", lambda: pygame.Surface((1024, 768)))
+    game.app.toggle_fullscreen()
+    assert game.screen is old

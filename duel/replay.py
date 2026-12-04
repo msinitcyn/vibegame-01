@@ -151,7 +151,20 @@ def folders(cfg=None):
 def summary(data):
     """Строка списка повторов по записи: режим, герои, игроки, победитель, длительность, числа."""
     res = data.get("result") or {}
-    return {"mode": data.get("mode", ""), "heroes": data.get("heroes") or {}, "players": data.get("players") or {},
+    if not isinstance(res, dict):
+        res = {}
+    heroes = data.get("heroes") or {}
+    if not isinstance(heroes, dict):
+        heroes = {}
+    if not all(isinstance(heroes.get(pid), str) for pid in ("blue", "red")):
+        # старые записи (0.11.x) хранили в heroes тройки на драфт — для списка берём итоговых героев
+        final = res.get("heroes") or {}
+        if isinstance(final, dict):
+            heroes = {**heroes, **{pid: h for pid, h in final.items() if isinstance(h, str)}}
+    players = data.get("players") or {}
+    if not isinstance(players, dict):
+        players = {}
+    return {"mode": data.get("mode", ""), "heroes": heroes, "players": players,
             "winner": res.get("winner"), "time": res.get("time", data.get("length", 0) / 60),
             "tuning": data.get("tuning") or []}
 

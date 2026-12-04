@@ -162,3 +162,22 @@ def test_settings_index_cannot_go_out_of_range(game):
     game.on_key(pygame.KSCAN_DOWN)
     assert 0 <= game.settings_index < len(game.settings_rows)
     game.settings_page, game.settings_rows, game.settings_index = "main", game.main_rows, 0
+
+
+def test_old_replay_with_draft_heroes_does_not_crash(game, tmp_path, monkeypatch):
+    """Старые записи 0.11.x: heroes — тройки на драфт; список берёт итоговых героев из result."""
+    import gzip
+    import json
+    data = {"format": 1, "mode": "test", "seed": 1, "hp": None,
+            "heroes": {"blue": ["fire", "frost", "earth"], "red": ["nature", "dark", "light"]},
+            "players": None, "length": 10,
+            "result": {"winner": "blue", "time": 414.3,
+                       "heroes": {"blue": "frost", "red": "light"}}}
+    with gzip.open(tmp_path / "20261130-134805-test-1.json.gz", "wt", encoding="utf-8") as f:
+        json.dump(data, f)
+    monkeypatch.setitem(game.settings, "replay_dir", str(tmp_path))
+    game.open_replays()
+    game.draw_replays()                    # раньше: TypeError — "hero." + список
+    row = game.replay_list[0]
+    assert row["heroes"] == {"blue": "frost", "red": "light"}
+    assert not row.get("broken")

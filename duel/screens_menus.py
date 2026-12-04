@@ -47,6 +47,13 @@ from .demos import Demo, has_demo, load as load_demo
 from .icons import draw_icon
 from .items import item_help, item_name, ITEMS
 from .heroes import FACTIONS, HERO_FACTION
+
+
+def _hero_name(h):
+    """Герой строки повтора: в старых записях (0.11.x) — тройка на драфт, берём первого строкового."""
+    if isinstance(h, (list, tuple)):
+        h = next((x for x in h if isinstance(x, str)), None)
+    return h if isinstance(h, str) else None
 from .sprites import draw_unit, own_sheet, portrait, sprite_image, sprite_size
 
 
@@ -532,14 +539,15 @@ class MenuScreensMixin:
             s.blit(img, img.get_rect(midleft=(x, rect.centery)))
             return
         parts = [(when, color), (tr("replays.mode." + mode) if mode in REPLAY_MODES else mode, color)]
-        heroes = r["heroes"]
+        heroes = r.get("heroes") if isinstance(r.get("heroes"), dict) else {}
+        players = r.get("players") if isinstance(r.get("players"), dict) else {}
         for pid in ("blue", "red"):
-            h = heroes.get(pid)
+            h = _hero_name(heroes.get(pid))
             name = tr("hero." + h) if h else "?"
-            who = r["players"].get(pid)
+            who = players.get(pid)
             parts.append((name + (f" ({who})" if who else ""), HERO_COLOR.get(h, color) if h else color))
         w = r["winner"]
-        wh = heroes.get(w) if w in ("blue", "red") else None
+        wh = _hero_name(heroes.get(w)) if w in ("blue", "red") else None
         win = (tr("win.draw") if w == "draw" else tr("replays.won", side=tr("hero." + wh)) if wh
                else tr("replays.won", side=tr("name." + w)) if w in ("blue", "red") else tr("replays.unfinished"))
         sec = int(r["time"] or 0)

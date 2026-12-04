@@ -45,7 +45,7 @@ class InputMixin:
             self.__dict__.pop("_demos", None)
             self.__dict__.pop("_demo_bg", None)
         if sc == pygame.KSCAN_F11:
-            self.toggle_fullscreen()
+            self.app.toggle_fullscreen()
             self.held.clear()
         if self.state == "movie":                 # ролик: Esc — пропустить; F5 — перечитать и сначала
             if sc == pygame.KSCAN_ESCAPE:

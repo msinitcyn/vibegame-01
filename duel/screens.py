@@ -210,12 +210,12 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
         return any(p.get("in_shop") for p in mine)
 
     def item_at(self, pos):
-        layout = getattr(self, "layout", None)
-        return layout.item_at(pos) if layout is not None else None
+        """Ячейка инвентаря под точкой — по текущей геометрии кадра (не прошлого)."""
+        return self.ensure_layout().item_at(pos)
 
     def status_at(self, pos):
-        layout = getattr(self, "layout", None)
-        return layout.status_at(pos) if layout is not None else None
+        """Значок статус-бара под точкой — по текущей геометрии кадра."""
+        return self.ensure_layout().status_at(pos)
 
     def hud_mouse(self):
         """Координаты мыши для HUD: в бою курсор скрыт/захвачен — спрашиваем SDL напрямую."""
@@ -287,8 +287,7 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
 
     def shop_at(self, pos):
         """Артефакт магазина под точкой окна: {"side", "kind", "price", "rect"} или None."""
-        layout = getattr(self, "layout", None)
-        return layout.shop_at(pos) if layout is not None else None
+        return self.ensure_layout().shop_at(pos)
 
     def draw_shops(self):
         """Компактная панель покупок у верхнего угла игрока, пока он стоит на магазине.

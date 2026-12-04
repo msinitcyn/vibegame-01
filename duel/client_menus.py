@@ -987,7 +987,7 @@ class MenusMixin:
 
     def pick_field_click(self, pos):
         """Клик по карточке героя после гибели (за одним компьютером — левый игрок)."""
-        for pid, cards in getattr(self, "pick_field_rects", {}).items():
+        for pid, cards in self.ensure_layout().picks.items():
             if pid not in self.human_pids():
                 continue
             for rect, hero in cards:

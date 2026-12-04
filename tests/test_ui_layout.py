@@ -144,3 +144,39 @@ def test_pick_cards_come_from_layout(game):
     assert cards and len(cards) == len(game.match.pick_candidates(game.match.blue))
     assert game.layout.picks["blue"] == cards
     assert all(pygame.Rect(0, 0, WIDTH, HEIGHT).contains(r) for r, _hero in cards)
+
+
+def test_frame_builds_layout_before_events(game, monkeypatch):
+    """Ввод кадра видит уже собранную геометрию — и она от текущего снимка, а не прошлого кадра."""
+    game.start()
+    game.countdown = 0
+    game.layout = None
+    seen = []
+
+    def event(e):
+        seen.append((game.layout is not None, game.layout.snap_id == id(game.snap)))
+
+    monkeypatch.setattr(game, "on_event", event)
+    key = pygame.event.Event(pygame.KEYDOWN, key=pygame.K_a, scancode=pygame.KSCAN_A, mod=0, unicode="a")
+    monkeypatch.setattr(pygame.event, "get", lambda: [key])
+    assert game.frame() is True
+    assert seen == [(True, True)]
+
+
+def test_hit_testing_after_step_uses_fresh_layout(game):
+    game.start()
+    game.countdown = 0
+    game.draw()
+    old = game.layout
+    game.update(1 / 60)
+    game.item_at((0, 0))                          # ввод после такта — геометрия нового снимка
+    assert game.layout is not old
+    assert game.layout.snap_id == id(game.snap)
+
+
+def test_pick_field_click_without_draw_builds_layout(game):
+    game.start()
+    game.countdown = 0
+    game.layout = None
+    assert game.pick_field_click((0, 0)) is False
+    assert game.layout is not None and game.layout.snap_id == id(game.snap)
