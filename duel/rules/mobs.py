@@ -9,13 +9,17 @@ from ..config import (
     SENTRY_DAMAGE,
     FAST_BULLET_FACTOR,
     MONEY_DROP,
+    MOB_AGGRO_R,
+    MOB_AGGRO_R_RANGED,
     MOB_EVERY,
+    MOB_HOME_REGEN,
+    MOB_LEASH_R,
     MOB_RADIUS,
+    MOB_SPEED,
     MOB_RANGED_EVERY,
     MOB_RING_RADIUS,
     MOB_RING_SLOTS,
     MOB_SHOT_R,
-    MOB_SLOT_CLEAR,
     MOB_SWING_TIME,
     MOB_TIERS,
     MOB_WAVE_PLAN,
@@ -189,7 +193,10 @@ class MobsRules:
                 if m.target is not None and (self.mob_hidden(m.target) or not getattr(m.target, "alive", True)
                                              or getattr(m.target, "dead_at", None) is not None):
                     m.target = None           # невидимку не видно, двойник исчез — моб теряет цель
+                self.mob_aggro(m)
                 p = m.update(dt, self.chaser_speed(m.target) if m.target else 1.0, self.walls)
+                if m.target is None:
+                    self.mob_go_home(m, dt)
             if self.blocked(m.x, m.y, m.radius):      # сквозь деревья не пройти: шаг по одной оси или стоять
                 nx, ny = m.x, m.y
                 if not self.blocked(nx, y0, m.radius):
@@ -258,9 +265,61 @@ class MobsRules:
         angle = offset + 2 * math.pi * i / n
         return F().arena[0] + radius * math.cos(angle), F().arena[1] + radius * math.sin(angle)
 
-    def mob_slot_free(self, x, y):
-        """Слот свободен, если на нём не стоит моб и рядом нет колонны."""
-        if any(math.hypot(x - m.x, y - m.y) < MOB_SLOT_CLEAR for m in self.mobs):
+    def mob_aggro(self, m):
+        """Агр и поводок моба волны (у кого есть своё место): спокойный злится на ближайшего видимого мага в радиусе агра;
+        цель дальше MOB_LEASH_R от места (или сам моб так далеко) — бросает её и идёт домой. Перенаправленный Тьмой
+        поводка не слушается."""
+        if m.home is None:
+            return
+        hx, hy = m.home
+        if m.target is not None:
+            m.returning = False
+            if m.unleashed:
+                return
+            t = m.target
+            if math.hypot(t.x - hx, t.y - hy) > MOB_LEASH_R or math.hypot(m.x - hx, m.y - hy) > MOB_LEASH_R:
+                m.target = None
+                m.windup = 0.0
+                m.returning = True
+            return
+        m.unleashed = False
+        if m.returning:
+            return
+        reach = MOB_AGGRO_R_RANGED if m.ranged else MOB_AGGRO_R
+        near = [p for p in self.players
+                if getattr(p, "dead_at", None) is None and "mobpeace" not in p.effects and not self.mob_hidden(p)
+                and math.hypot(p.x - m.x, p.y - m.y) <= reach + p.radius]
+        if near:
+            m.target = min(near, key=lambda p: math.hypot(p.x - m.x, p.y - m.y))
+
+    def mob_go_home(self, m, dt):
+        """Моб без цели идёт на своё место и восстанавливает жизни; дошёл — снова сторожит."""
+        if m.home is None:
+            return
+        if m.hp < m.max_hp and MOB_HOME_REGEN > 0:    # по целой жизни раз в 1/MOB_HOME_REGEN с
+            m.regen_t += dt
+            while m.regen_t >= 1.0 / MOB_HOME_REGEN and m.hp < m.max_hp:
+                m.regen_t -= 1.0 / MOB_HOME_REGEN
+                m.hp = min(m.max_hp, m.hp + 1)
+        else:
+            m.regen_t = 0.0
+        hx, hy = m.home
+        dx, dy = hx - m.x, hy - m.y
+        dist = math.hypot(dx, dy)
+        if dist <= 1.0:
+            m.x, m.y = hx, hy
+            if m.returning:                           # вернулся по поводку — снова полные жизни
+                m.hp = m.max_hp
+            m.returning = False
+            return
+        step = min(MOB_SPEED * dt, dist)
+        m.move_around(dx / dist * step, dy / dist * step, self.walls)
+        if dx:
+            m.facing = 1 if dx > 0 else -1
+
+    def mob_slot_free(self, ring, i, x, y):
+        """Слот свободен, если он не чьё-то место (моб держит его до смерти, даже когда гонится) и рядом нет колонны."""
+        if any(m.alive and m.ring == ring and m.slot == i for m in self.mobs):
             return False
         return not any(g.alive and math.hypot(x - g.x, y - g.y) <= g.radius + MOB_RADIUS + 4
                        for g in self.guardians)
@@ -272,7 +331,7 @@ class MobsRules:
         free = []
         for i in range(n):
             x, y = self.mob_ring_point(ring, i, n)
-            if self.mob_slot_free(x, y):
+            if self.mob_slot_free(ring, i, x, y):
                 free.append((i, x, y))
         if not free:
             return False
@@ -284,6 +343,7 @@ class MobsRules:
         money = max(1, round(MONEY_DROP * data["money_mult"]))
         m = Mob(x, y, hp=data["hp"], ranged=ranged, tier=tier, money=money, damage=data["damage"])
         m.ring, m.slot = ring, i
+        m.home = (x, y)
         self.mobs.append(m)
         return True
 

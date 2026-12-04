@@ -11,7 +11,6 @@ from duel.config import (
     MOB_COUNT,
     MOB_DELAY,
     MOB_EVERY,
-    MOB_HP,
     MOB_TIERS,
     MOB_TOTAL_SLOTS,
     MOB_RADIUS,
@@ -30,6 +29,8 @@ def spawn(match):
     match.next_wave = match.match_time
     step(match)
     match.next_wave = 1e9
+    for m in match.mobs:            # здесь — сама погоня и удар; агр и поводок — tests/test_mob_aggro.py
+        m.home = None
     return match.mobs
 
 
@@ -44,7 +45,7 @@ def test_first_wave_right_at_start(match):
     match.next_wave = MOB_DELAY                  # как в настоящей игре
     step(match)
     assert len(match.mobs) == MOB_COUNT
-    assert all(m.tier == "weak" and m.hp == MOB_HP and
+    assert all(m.tier == "weak" and m.hp == MOB_TIERS["weak"]["hp"] and
                m.money == round(MONEY_DROP * MOB_TIERS["weak"]["money_mult"]) for m in match.mobs)
 
 
@@ -135,7 +136,7 @@ def test_wave_timer_draws(game):
 def test_mob_blocks_bullets_and_goes_for_shooter(match):
     m = spawn(match)[0]
     shoot_mob(match, m, match.blue)
-    assert match.bullets == [] and m.hp == MOB_HP - BULLET_DAMAGE and m.target is match.blue
+    assert match.bullets == [] and m.hp == MOB_TIERS["weak"]["hp"] - BULLET_DAMAGE and m.target is match.blue
     x0 = m.x
     step(match, 1.0)
     assert m.x < x0                             # идёт к синему (влево)
@@ -176,7 +177,7 @@ def test_shield_absorbs_mob_hit(match):
 
 def test_mob_dies_after_three_hits(match):
     m = spawn(match)[0]
-    for _ in range(MOB_HP // BULLET_DAMAGE):
+    for _ in range(-(-MOB_TIERS["weak"]["hp"] // BULLET_DAMAGE)):
         shoot_mob(match, m, match.blue)
     assert m not in match.mobs and len(match.mobs) == MOB_COUNT - 1
 

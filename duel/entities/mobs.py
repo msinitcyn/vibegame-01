@@ -31,8 +31,8 @@ __all__ = [
 
 
 class Mob:
-    """Моб в середине поля. Стоит, пока в него не попадут; потом идёт на того,
-    кто попал последним, и бьёт при касании. Дальнобойный (ranged) вместо этого держится
+    """Моб в середине поля. Стоит на своём месте, пока к нему не подойдут или в него не попадут; потом идёт на того,
+    кто подошёл или попал последним, и бьёт при касании; ушёл далеко от места — возвращается (rules/mobs.py). Дальнобойный (ranged) вместо этого держится
     на расстоянии и стреляет снарядами. Артефакты не берёт, эффекты на него не действуют."""
 
     def __init__(self, x, y, hp=None, ranged=False, tier="weak", money=None, damage=None):
@@ -44,6 +44,10 @@ class Mob:
         self.tier = tier                 # weak / medium / strong — для цвета полоски и денег
         self.ring = None                 # кольцо спавна: outer / middle / inner
         self.slot = None                 # номер слота в кольце (для проверки занятости)
+        self.home = None                 # своё место (x, y) — у мобов волны; None — без поводка (сцены, зомби)
+        self.returning = False           # бросил цель (поводок) и идёт домой — по пути не агрится на близких
+        self.unleashed = False           # перенаправлен Тьмой — гонится без поводка, пока не потеряет цель
+        self.regen_t = 0.0               # накопленное время восстановления жизней без цели
         self.money = MONEY_DROP if money is None else money
         self.damage = MOB_DAMAGE if damage is None else damage   # сильные бьют больнее
         self.last_attacker = None     # кто нанёс последний удар (для правила «на чужой земле не роняет»)
@@ -72,13 +76,17 @@ class Mob:
     def redirect(self, caster, target):
         """Тьма перенаправила моба на target (None — на него «Мир с мобами»: просто успокоился)."""
         self.target = target
+        self.unleashed = target is not None
         self.swap, self.swap_by = MOBSWAP_FX, caster
         self.swap_dir = None if target is None else math.atan2(target.y - self.y, target.x - self.x)
 
     def hurt(self, attacker, damage=1):
         if self.armor != 1.0:
             damage *= self.armor
-        """Попадание: моб злится на того, кто ударил (маг или двойник)."""
+        """Попадание: моб злится на того, кто ударил (маг или двойник). Возвращается домой по поводку — неуязвим."""
+        if self.returning:
+            self.flash = 0.12
+            return
         self.hp -= damage
         self.flash = 0.12
         hero = getattr(attacker, "owner", attacker)

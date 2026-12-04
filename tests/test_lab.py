@@ -47,7 +47,7 @@ def test_lab_overrides_apply_inside_game():
     job = lab.jobs_for(1, ("normal", "hero"), ("normal", "hero"), ["MAX_HP=1"], 60, 5)[0]
     job["heroes"] = ("frost", "fire")
     r = lab.play(job)
-    assert r["length"] < 40                 # с одной жизнью партия короткая
+    assert r["winner"] in ("blue", "red") and r["length"] < 60   # с одной жизнью партия кончается, не по таймауту
     assert Match(seed=1).blue.hp == config.MAX_HP
 
 
