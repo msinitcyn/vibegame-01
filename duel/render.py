@@ -68,7 +68,7 @@ from .fx.summons import draw_summon
 from .fx import bullets as fx_bullets, earth as fx_earth, mage as fx_mage, spells as fx_spells, water as fx_water, wind as fx_wind
 from .icons import draw_coin, draw_icon
 from .items import ITEMS
-from .sprites import SPRITE_TO_HITBOX, dir_count, dir_frame, display_factor, draw_unit, sheet_flag, frame_names, own_sheet, recolored_image, sprite, sprite_px, walk_frames
+from .sprites import SPRITE_TO_HITBOX, dir_count, dir_frame, display_factor, draw_unit, sheet_flag, sheet_value, frame_names, own_sheet, recolored_image, sprite, sprite_px, walk_frames
 
 DIR = {"blue": 1, "red": -1, "blue2": 1, "red2": -1}   # +1 стреляет вправо, -1 влево (стороны поля; 2×2 — и напарники)
 
@@ -655,8 +655,41 @@ def roll_frame(m, name, n):
     return f"walk{int(math.floor(hx / per_frame)) % n + 1}"
 
 
+_MOB_DIR = {}                    # моб -> (x, y, когда последний раз сдвинулся, направление 0..3)
+MOB_STILL = 0.2                  # не двигался дольше — стоит
+MOB_TURN = 1.25                  # смена оси (вбок ↔ вверх-вниз) — только если по новой оси заметно больше
+
+
+def mob_dir_frame(m, name, time=None):
+    """Моб с листом направлений (dir0…dir3: вправо, вниз, влево, вверх): направление и шаг — по тому, как моб сдвинулся
+    между кадрами (в снимке скорости моба нет); замах и удар — к цели; стоит — последнее направление, кадр dirK."""
+    time = pygame.time.get_ticks() / 1000 if time is None else time
+    x, y, key = m["x"], m["y"], m.get("id", id(m))
+    px, py, moved_at, d = _MOB_DIR.get(key, (x, y, -1.0, 0))
+    dx, dy = x - px, y - py
+    if math.hypot(dx, dy) > 40:                   # телепорт, новая волна — не шаг
+        dx = dy = 0.0
+    if math.hypot(dx, dy) > 0.3:
+        moved_at = time
+        if abs(dx) > abs(dy) * MOB_TURN:
+            d = 0 if dx > 0 else 2
+        elif abs(dy) > abs(dx) * MOB_TURN:
+            d = 1 if dy > 0 else 3
+    if (m.get("windup", 0) > 0 or m.get("swing", 0) > 0) and m.get("swing_dir") is not None:
+        d = round((math.degrees(m["swing_dir"]) % 360) / 90) % 4
+    _MOB_DIR[key] = (x, y, moved_at, d)
+    if time - moved_at < MOB_STILL:
+        steps = walk_frames(name, f"dir{d}_walk")
+        if steps:
+            return f"dir{d}_walk{int(time * float(sheet_value(name, 'walk_fps', 10))) % steps + 1}"
+    return f"dir{d}"
+
+
 def mob_frame(m, name):
-    """Кадр моба со своим листом: шаг (walkN) — если моб идёт и кадры есть; иначе стоит."""
+    """Кадр моба со своим листом: по направлениям (dir0…), катится (roll) или шаг (walkN) — если моб идёт и кадры
+    есть; иначе стоит."""
+    if own_sheet(name) and dir_count(name) >= 4:
+        return mob_dir_frame(m, name)
     walks = walk_frames(name) if own_sheet(name) else 0
     if walks and sheet_flag(name, "roll"):
         return roll_frame(m, name, walks)
@@ -688,7 +721,7 @@ def draw_mob(surf, m, font=None, heroes=DEFAULT_HERO):
             pygame.draw.circle(aura, (*side_color(heroes, zombie), 220), (c, c), r + 8, 3)
             surf.blit(aura, aura.get_rect(center=pos))
         draw_unit(surf, name + ("_zombie" if zombie else ""), pos, m["r"],
-                  1 if sheet_flag(name, "roll") else m["facing"], white=m["flash"] > 0,
+                  1 if sheet_flag(name, "roll") or dir_count(name) >= 4 else m["facing"], white=m["flash"] > 0,
                   frame=mob_frame(m, name))
     if m.get("peace", 0) > 0:                       # «Мир с мобами» успокоил — белый флажок
         fx_mage.draw_peace_flag(surf, pos[0], pos[1] - m["r"], 1 - m["peace"] / PEACE_FX, m["peace"])

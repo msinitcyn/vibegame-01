@@ -179,6 +179,13 @@ def sheet_flag(name, key):
     return path.exists() and bool(json.loads(path.read_text(encoding="utf-8")).get(key))
 
 
+@lru_cache(maxsize=None)
+def sheet_value(name, key, default=None):
+    """Число из листа спрайта (.json): например "walk_fps" — скорость шага моба."""
+    path = SPRITES_DIR / f"{_file(name)}.json"
+    return json.loads(path.read_text(encoding="utf-8")).get(key, default) if path.exists() else default
+
+
 def own_sheet(name):
     """Спрайт рисуется из листа кадров (assets/sprites/<файл>.json): масштаб по пикселям, без зеркала у направлений."""
     return (SPRITES_DIR / f"{_file(name)}.json").exists()
@@ -267,7 +274,7 @@ def recolored_image(name, palette, size):
 
 def reload_all():
     """Сбросить кэш — следующая отрисовка перечитает PNG с диска."""
-    for f in (_frames, _base, sprite, sprite_image, recolored_image, portrait, own_melee, outline, sheet_scale, sheet_flag):
+    for f in (_frames, _base, sprite, sprite_image, recolored_image, portrait, own_melee, outline, sheet_scale, sheet_flag, sheet_value):
         f.cache_clear()
 
 
