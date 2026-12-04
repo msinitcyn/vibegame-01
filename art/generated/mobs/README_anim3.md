@@ -22,3 +22,9 @@
 Поворот из первого кадра нового шага вниз (`front_src.png`) → `rotate_0.png`; вправо — клетка 4, вверх — 7.
 `raw_*.png` — клетки как есть (на голове лишний крючок), `dir_right|up.png` — крючок стёрт. Шаг вправо и вверх —
 из `dir_*`, вниз — прежний `../walk_down_0.png`. Превью — `range1_v2_walk_preview.gif`.
+
+## melee3 и range3 v2 (`<моб>_anim/v2/`)
+
+Как range1 v2: чистый вид спереди (RD Core img2img из клетки 3 поворота, 64×64 «symmetric front view»; выбран
+`f96_1` → `front_src.png` = `dir_down.png`) → поворот → вправо — клетка 4, вверх — клетка 7 → шаг в трёх
+направлениях. В игре — `assets/sprites/mob_strong_melee|ranged` (tools/mob_dir_sheet.py).
