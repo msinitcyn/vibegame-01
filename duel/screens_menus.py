@@ -647,19 +647,9 @@ class MenuScreensMixin:
         pygame.display.flip()
 
     def draw_crash_ask(self):
-        """В прошлый раз игра упала: можно ли отправлять отчёты о падениях серверу."""
-        s = self.screen
-        s.fill(BG)
-        img = self.big.render(tr("crash.title"), True, WHITE)
-        s.blit(img, img.get_rect(center=(WIDTH // 2, 170)))
-        for i, line in enumerate(self.wrap(tr("crash.text"), 720, self.font)):
-            img = self.font.render(line, True, (200, 205, 220))
-            s.blit(img, img.get_rect(center=(WIDTH // 2, 250 + i * 30)))
-        self.button((WIDTH // 2 - 170, 440), tr("crash.yes"), lambda: self.crash_answer(True), w=300)
-        self.button((WIDTH // 2 + 170, 440), tr("crash.no"), lambda: self.crash_answer(False), w=300)
-        img = self.small.render(tr("crash.hint"), True, GREY)
-        s.blit(img, img.get_rect(center=(WIDTH // 2, 510)))
-        pygame.display.flip()
+        """Делегат: сам экран — в duel/screen_crash_ask.py (A5b/B3c)."""
+        from .screen_crash_ask import draw
+        draw(self.context)
 
     def settings_click(self, i, rect):
         """Щелчок по строке настроек: строки со стрелками — левая половина «◀», правая «▶»;

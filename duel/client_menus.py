@@ -501,17 +501,14 @@ class MenusMixin:
         return True
 
     def crash_answer(self, yes):
-        """Ответ на «Отправлять отчёты о падениях?» — запомнить и в меню."""
-        self.settings["crash_reports"] = "yes" if yes else "no"
-        settings.save(self.settings)
-        self.state = "menu"
+        """Делегат: ответ на «Отправлять отчёты?» — в duel/screen_crash_ask.py."""
+        from .screen_crash_ask import answer
+        answer(self.context, yes)
 
     def crash_ask_key(self, sc):
-        K = pygame
-        if sc in (K.KSCAN_Y, K.KSCAN_RETURN, K.KSCAN_KP_ENTER):
-            self.crash_answer(True)
-        elif sc in (K.KSCAN_N, K.KSCAN_ESCAPE, K.KSCAN_BACKSPACE):
-            self.crash_answer(False)
+        """Делегат: клавиши экрана — в duel/screen_crash_ask.py."""
+        from .screen_crash_ask import key
+        key(self.context, sc)
 
     def settings_key(self, sc):
         """Экран настроек: W/S — строка, A/D или Enter — изменить, Esc — назад.

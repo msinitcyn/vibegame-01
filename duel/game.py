@@ -66,6 +66,7 @@ from .app import App, app_property
 from .net_session import NetSession, net_property
 from .screen_stack import ScreenStack
 from .play_view import PlayView, play_view_property
+from .screen_context import screen_context
 
 
 def collect_garbage():
@@ -164,6 +165,11 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
     @state.setter
     def state(self, name):
         self.screen_stack.replace(name)
+
+    @property
+    def context(self):
+        """Контекст экрана: session/app/net_session/play_view/screen_stack (A5b/B3c)."""
+        return screen_context(self)
 
     # Кадр партии — в PlayView (duel/play_view.py); старые имена — адаптеры (A5b/B3b).
     pending = play_view_property("pending")
