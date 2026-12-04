@@ -1,0 +1,1227 @@
+{
+  "version": 1,
+  "hash": "sha256-rgba",
+  "icons": [
+    {
+      "id": "acidrain",
+      "file": "assets/icons/acidrain.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/acidrain_new0.png",
+      "variant": "new0",
+      "hash": "d2a8c1bd8f9f2e92fc4ecde3efca6bf234bde44d5e5160e094cb3c8f8f2a0d90"
+    },
+    {
+      "id": "airpit",
+      "file": "assets/icons/airpit.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/airpit_new0.png",
+      "variant": "new0",
+      "hash": "d8e7fe53501608e7cbab5e14393faa5e393632a66ee96943e653707c10bcb49c"
+    },
+    {
+      "id": "alpha",
+      "file": "assets/icons/alpha.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/alpha_new0.png",
+      "variant": "new0",
+      "hash": "08ffa57b864b3f8ed363d6ee693d8a9c91655780cb211dab40f7e46e565f91bc"
+    },
+    {
+      "id": "anchor",
+      "file": "assets/icons/anchor.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/anchor_new0.png",
+      "variant": "new0",
+      "hash": "84f2f8142e804f46a0b7ac69085a9c3fbefafd1a645e088559445410d1d15809"
+    },
+    {
+      "id": "armor",
+      "file": "assets/icons/armor.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/armor_new0.png",
+      "variant": "new0",
+      "hash": "df94daf15b839ab4581c0d82803c5827cd4b795ab431786c2e9b7da928d457fc"
+    },
+    {
+      "id": "ash",
+      "file": "assets/icons/ash.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/ash_new0.png",
+      "variant": "new0",
+      "hash": "c0ccaa5351f2bcfa360ea0825cb3b1cbf538ec2927399b44ff2c32e4da8db396"
+    },
+    {
+      "id": "backstab",
+      "file": "assets/icons/backstab.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/backstab_v0.png",
+      "variant": "v0",
+      "hash": "c73b5715a3f22943bd5ecfb34b84b3ef3d8db9c33b5bdc08e1a83483c6581ffa"
+    },
+    {
+      "id": "beam",
+      "file": "assets/icons/beam.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/beam_new0.png",
+      "variant": "new0",
+      "hash": "ea98bbe7b2b9ccbd767e2acff425ef827327c85dfe81c447eea2cbd82e49cbc3"
+    },
+    {
+      "id": "bear",
+      "file": "assets/icons/bear.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/bear_v1.png",
+      "variant": "v1",
+      "hash": "f6bc771146f4f12ca5e14a70888187be0c00b1fca67f397730e3d23f61eb124e"
+    },
+    {
+      "id": "biome_wall",
+      "file": "assets/icons/biome_wall.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/biome_wall_new0.png",
+      "variant": "new0",
+      "hash": "09065e0da4fe02c4538d01324c3c67ed56b5dd47a373fbd3dc45451f05e47b20"
+    },
+    {
+      "id": "blessed_blade",
+      "file": "assets/icons/blessed_blade.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/blessed_blade_w1.png",
+      "variant": "w1",
+      "hash": "bf72818968a2bb632bd99eff46d44c25a4242ab91667526f50c790d8496416bf"
+    },
+    {
+      "id": "blessing",
+      "file": "assets/icons/blessing.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/blessing_new0.png",
+      "variant": "new0",
+      "hash": "f131794bef2be82177fe1451e64eb4a9908a18649ab400bb8c4d7f918c8fc562"
+    },
+    {
+      "id": "bloodrage",
+      "file": "assets/icons/bloodrage.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/manual/bloodrage.png",
+      "variant": "manual",
+      "hash": "e7330223793aada5443ac7a38d3586cb191b9f8ab72c207fa9af2dd03f2476ad"
+    },
+    {
+      "id": "bone_cage",
+      "file": "assets/icons/bone_cage.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/bone_cage_new0.png",
+      "variant": "new0",
+      "hash": "cb77bb3b5be81cd671d72a9c614e43f5606495fcf16c93fa36dd0123ff8db0ae"
+    },
+    {
+      "id": "boots",
+      "file": "assets/icons/boots.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/boots_new0.png",
+      "variant": "new0",
+      "hash": "37c3e4ee2b7ab1e375c3b91c4e6277ce3a4d6bd99e010cef7479a2b17a00e3d8"
+    },
+    {
+      "id": "bulletvortex",
+      "file": "assets/icons/bulletvortex.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/bulletvortex_new0.png",
+      "variant": "new0",
+      "hash": "215692068384827bb5b9c76f0548d46b17ea95a977dccf732b3113e0c39fd2fb"
+    },
+    {
+      "id": "burnstrip",
+      "file": "assets/icons/burnstrip.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/burnstrip_new0.png",
+      "variant": "new0",
+      "hash": "5fbf6d37e4e82c37c03ff16ee45c070c575cc5a138463fffc9168e311521f00f"
+    },
+    {
+      "id": "cauldron",
+      "file": "assets/icons/cauldron.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/cauldron_new0.png",
+      "variant": "new0",
+      "hash": "aab2b5c500e20d0619b8ff607e7b34529cb0043676cfb053ddfdb015b8cc8c81"
+    },
+    {
+      "id": "chain",
+      "file": "assets/icons/chain.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/chain_v1.png",
+      "variant": "v1",
+      "hash": "7a87d2073139687cf60fc35bf79070f89c5dc7a0888e02b7331b6033bc674968"
+    },
+    {
+      "id": "cleanse",
+      "file": "assets/icons/cleanse.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/manual/cleanse.png",
+      "variant": "manual",
+      "hash": "aa2bd500e14419a74fc7beee330ad6ac76953baa252f4761eacc4407cd16eab1"
+    },
+    {
+      "id": "clearfoe",
+      "file": "assets/icons/clearfoe.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/clearfoe.png",
+      "variant": "base",
+      "hash": "679611d9a2360b5fdb81047a654aaf19fa0774ac914a6c414a37a186fee79c8b"
+    },
+    {
+      "id": "clones",
+      "file": "assets/icons/clones.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/manual/clones.png",
+      "variant": "manual",
+      "hash": "60aa0898d14b05907b46f38c9a15e0f5f6744ab5d228e16129f1a6526dcda9d2"
+    },
+    {
+      "id": "cloud",
+      "file": "assets/icons/cloud.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/cloud_v0.png",
+      "variant": "v0",
+      "hash": "a076440ad483d0d4bfa37029379af1fe809dd519388610d280984206e086771a"
+    },
+    {
+      "id": "cloudwall",
+      "file": "assets/icons/cloudwall.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/cloudwall_new0.png",
+      "variant": "new0",
+      "hash": "8f5f8ef82650b1a16162e0880d50f1a4852f83d782195a8017bd60fb58d18c6d"
+    },
+    {
+      "id": "damage_steal",
+      "file": "assets/icons/damage_steal.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/damage_steal_new0.png",
+      "variant": "new0",
+      "hash": "597bb05ee1eda85ab14aed96139981e43ee73bde5de925b6f08d215ae85d546a"
+    },
+    {
+      "id": "dive",
+      "file": "assets/icons/dive.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/dive_new0.png",
+      "variant": "new0",
+      "hash": "ef4f54298d3a4113d1263cf50c68ee032d0fa5a97b0269d271922b541efbcee7"
+    },
+    {
+      "id": "dome",
+      "file": "assets/icons/dome.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/dome_new0.png",
+      "variant": "new0",
+      "hash": "b557321c4e5c5e8613c4148bc69c140b4b431a07deb86c7f2cb816a4ef7e2783"
+    },
+    {
+      "id": "druze",
+      "file": "assets/icons/druze.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/druze_new0.png",
+      "variant": "new0",
+      "hash": "bb030c19f8477acae368f1b50fe58be377a7eddd9a18e2dd8770d753c845fd99"
+    },
+    {
+      "id": "ebb",
+      "file": "assets/icons/ebb.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/ebb_new0.png",
+      "variant": "new0",
+      "hash": "e68a784bce95cbe004f66782ed437954e6c231895bc68764722b9a14805476b3"
+    },
+    {
+      "id": "evasion",
+      "file": "assets/icons/evasion.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/evasion_new0.png",
+      "variant": "new0",
+      "hash": "dd7e9194f123c8af8e7f19b3104960fb3228c4d8654eeff5f64474bf2dfe8e0d"
+    },
+    {
+      "id": "evil_eye",
+      "file": "assets/icons/evil_eye.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/evil_eye_new0.png",
+      "variant": "new0",
+      "hash": "46f6a3582e4ed782825c75f356b72261dc0ef0cea7a52ac5cbed35e7e442dfb6"
+    },
+    {
+      "id": "explosive",
+      "file": "assets/icons/explosive.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/explosive_new0.png",
+      "variant": "new0",
+      "hash": "ce518e11ee9d2f06bd80f31ccfe71edee83bb6444da1faf1734e2cc0c9aba4dd"
+    },
+    {
+      "id": "fastshots",
+      "file": "assets/icons/fastshots.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/manual/fastshots.png",
+      "variant": "manual",
+      "hash": "a9be11d601637c8594d5151a940938502c88ed26baa36d73e20ffd3233018e6f"
+    },
+    {
+      "id": "firering",
+      "file": "assets/icons/firering.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/firering_v1.png",
+      "variant": "v1",
+      "hash": "8293f6a24bdb23d7f35fce8a757c18ae0071fa5fa2a3d4ed526be015e0f91648"
+    },
+    {
+      "id": "firewings",
+      "file": "assets/icons/firewings.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/firewings_new0.png",
+      "variant": "new0",
+      "hash": "7fc2bd1159c16b5f8f03ccee00315e1de1797d52261119c6a066c8ae7d14a003"
+    },
+    {
+      "id": "firmground",
+      "file": "assets/icons/firmground.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/firmground_new0.png",
+      "variant": "new0",
+      "hash": "c8f297b5d34cfdc59dc8e4e2f05963a03a93ffe6b3e4eb408af0b09fe7eb1f18"
+    },
+    {
+      "id": "flash",
+      "file": "assets/icons/flash.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/flash_new0.png",
+      "variant": "new0",
+      "hash": "b0417bbf1268a23dbc270618e717e80adfe1c65aa0898ae670f8dd58991cc65d"
+    },
+    {
+      "id": "foe_freeze",
+      "file": "assets/icons/foe_freeze.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/foe_freeze_v1.png",
+      "variant": "v1",
+      "hash": "4c2e37c557476f8b48beae49d4c2cf84fd4a62bb00d0a11c3efe04224696aec2"
+    },
+    {
+      "id": "foe_grow",
+      "file": "assets/icons/foe_grow.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/foe_grow_new0.png",
+      "variant": "new0",
+      "hash": "9cae0d33774127ae9e71bec9f4606285009316136356c45ebeb8669537ade6d1"
+    },
+    {
+      "id": "foe_invert",
+      "file": "assets/icons/foe_invert.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/foe_invert_new0.png",
+      "variant": "new0",
+      "hash": "1c058025c4d47f06272627b1ff93620640fa709c4f22cc91a4007fd55ddd80bf"
+    },
+    {
+      "id": "foe_nofire",
+      "file": "assets/icons/foe_nofire.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/foe_nofire_new0.png",
+      "variant": "new0",
+      "hash": "f91dc491483c57563d0bf833a3e0757e9a87fbdc7126ccb5e4514b578e34b6ef"
+    },
+    {
+      "id": "foe_noitems",
+      "file": "assets/icons/foe_noitems.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/foe_noitems_new0.png",
+      "variant": "new0",
+      "hash": "8840bb8edf91eef665dde5c631b7b0df651c4959b6026d343e21b349a057502c"
+    },
+    {
+      "id": "foe_slow",
+      "file": "assets/icons/foe_slow.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/foe_slow_new0.png",
+      "variant": "new0",
+      "hash": "28b414856566c86f131a68a95af0e046fb9e93e0d6eca7e9d5177f8332d7b07b"
+    },
+    {
+      "id": "fog",
+      "file": "assets/icons/fog.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/fog_new0.png",
+      "variant": "new0",
+      "hash": "ddb202d03d5d0fa5fd3c74bea291b53bbe9f72ca3f53cda69eee3e16b01140de"
+    },
+    {
+      "id": "guard_aura",
+      "file": "assets/icons/guard_aura.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/guard_aura_new0.png",
+      "variant": "new0",
+      "hash": "19271183eb3fa2c40a5e1148edfd99b92d02d187d13b397495df89feab446c91"
+    },
+    {
+      "id": "gun",
+      "file": "assets/icons/gun.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/gun_new0.png",
+      "variant": "new0",
+      "hash": "e65e1aeb6b997fe022ee6cfabf6c002c137fe4fcf17d9a9b3b9cedbfad27df63"
+    },
+    {
+      "id": "gust",
+      "file": "assets/icons/gust.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/gust_new0.png",
+      "variant": "new0",
+      "hash": "5ac35b33ebe6742d47c61c18560905ddfbfbefb8a944df8b0dcf60cc2672737a"
+    },
+    {
+      "id": "harvest",
+      "file": "assets/icons/harvest.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/harvest_new0.png",
+      "variant": "new0",
+      "hash": "4f3c6e7fcf7230e7ad4b22cad28d4824a653e2754d83c99399558da81a070d40"
+    },
+    {
+      "id": "hawk",
+      "file": "assets/icons/hawk.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/hawk_new0.png",
+      "variant": "new0",
+      "hash": "28af78dac44ec81f2650ca46a922a27598a2062870ede80922e5f0b61da4eda4"
+    },
+    {
+      "id": "haze",
+      "file": "assets/icons/haze.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/haze_new0.png",
+      "variant": "new0",
+      "hash": "c43b0b99f2941b3c98f53c3f716423d1459f5eaff874192290c94c96d5cb8cad"
+    },
+    {
+      "id": "heal",
+      "file": "assets/icons/heal.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/manual/heal.png",
+      "variant": "manual",
+      "hash": "32c150615a15719a19467d86c29f293a707a7fec4dd47dca59d88c3f3d340123"
+    },
+    {
+      "id": "heal_mobs",
+      "file": "assets/icons/heal_mobs.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/heal_mobs_new0.png",
+      "variant": "new0",
+      "hash": "e432da0ade2ad75e600b4167b02f3d4759214c8cd4ceb68585027411ca7830fc"
+    },
+    {
+      "id": "heat",
+      "file": "assets/icons/heat.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/heat_new0.png",
+      "variant": "new0",
+      "hash": "27892dc9837950cbdb4d92430043821766e084ee0b7571280678fedfc8b385e2"
+    },
+    {
+      "id": "hex",
+      "file": "assets/icons/hex.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/hex_new0.png",
+      "variant": "new0",
+      "hash": "64363e2247a7eb0073673b1c1b8cde0df15e085998881e97a691f3b7db2731ce"
+    },
+    {
+      "id": "holy_ground",
+      "file": "assets/icons/holy_ground.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/holy_ground_new0.png",
+      "variant": "new0",
+      "hash": "5626eb3996224e27688c81d377c462cc7e4f3a8598a875e041559cb9047eca74"
+    },
+    {
+      "id": "homing",
+      "file": "assets/icons/homing.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/homing_w0.png",
+      "variant": "w0",
+      "hash": "a6199fc1db0225584f8825aed5553a3fbf8a733850f76fcd661a2b50c19d4ffb"
+    },
+    {
+      "id": "icewalk",
+      "file": "assets/icons/icewalk.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/icewalk_v0.png",
+      "variant": "v0",
+      "hash": "26deda4a2f88c2667849aa18a933402ce6cd0eb3e012d6c8c46ad978c1aa699a"
+    },
+    {
+      "id": "immune",
+      "file": "assets/icons/immune.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/immune_v0.png",
+      "variant": "v0",
+      "hash": "bc65b1cbbdda38f4ca6127e95591ff2dc13432bb8082290ca51a2acbe75fc83f"
+    },
+    {
+      "id": "invisible",
+      "file": "assets/icons/invisible.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/invisible.png",
+      "variant": "base",
+      "hash": "05d63535f637a0e71aaa9dfd4ebdd128a657e78a1ac9f6277afb0aa9b4ea2007"
+    },
+    {
+      "id": "judgement",
+      "file": "assets/icons/judgement.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/judgement_v0.png",
+      "variant": "v0",
+      "hash": "2531498a461d67d0ef195974e912c2a7f0df0ac65154d7b29f42e6028eadf0e0"
+    },
+    {
+      "id": "landswap",
+      "file": "assets/icons/landswap.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/landswap_new0.png",
+      "variant": "new0",
+      "hash": "0faf0a1d2bf59051f31296ef14179ea6a92c7e3443041f28c570f4666fa31ed3"
+    },
+    {
+      "id": "lasso",
+      "file": "assets/icons/lasso.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/lasso_v1.png",
+      "variant": "v1",
+      "hash": "7cc95c29bfe7e55229d5340c556373ad85e0e6400b129e21fb04930f3e8343e0"
+    },
+    {
+      "id": "lens",
+      "file": "assets/icons/lens.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/lens_new0.png",
+      "variant": "new0",
+      "hash": "f4bf9c4ec34bc2888f31354522d226410a8dc39ba2cfc1e41d7992deb087bf11"
+    },
+    {
+      "id": "mark",
+      "file": "assets/icons/mark.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/mark_new0.png",
+      "variant": "new0",
+      "hash": "1c3f0811e9a2d1bc03fa68a05a009b0db2cc95424b065a90babfe9311a193b1b"
+    },
+    {
+      "id": "mine",
+      "file": "assets/icons/mine.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/mine_new0.png",
+      "variant": "new0",
+      "hash": "cf39bd3de563fedf69ac7fb043f8980a04616b40687ffe556395912f1aa8c571"
+    },
+    {
+      "id": "mirage",
+      "file": "assets/icons/mirage.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/mirage_new0.png",
+      "variant": "new0",
+      "hash": "837710a02edab0e1ccd08f6e52a84ae478e053250f2ff4a22efa915c9879a182"
+    },
+    {
+      "id": "mobpeace",
+      "file": "assets/icons/mobpeace.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/manual/mobpeace.png",
+      "variant": "manual",
+      "hash": "646102da683cac6d858ee63a1c292ef462f39e9869488e085ecf1721f9e81973"
+    },
+    {
+      "id": "mobswap",
+      "file": "assets/icons/mobswap.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/mobswap_new0.png",
+      "variant": "new0",
+      "hash": "ef39d0d9842e86908646e11061b9dd42b381f7af9c941abde28a04b71dff8791"
+    },
+    {
+      "id": "napalm",
+      "file": "assets/icons/napalm.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/napalm_new0.png",
+      "variant": "new0",
+      "hash": "60a09e009ff446b4ffc78bd446b010ab97bf8eba6d9b63de686d6c1d934ef7f2"
+    },
+    {
+      "id": "oath",
+      "file": "assets/icons/oath.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/oath_new0.png",
+      "variant": "new0",
+      "hash": "e73c3ae423756870cc53f82a6e3ccae3b8ec439a456da41fa71c6ece1bd838c8"
+    },
+    {
+      "id": "overclock",
+      "file": "assets/icons/overclock.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/overclock_new0.png",
+      "variant": "new0",
+      "hash": "c725a62ea0e46cb19cc8b942b688b488d0f54ddad6b24cec3bc2a78ad81a51f2"
+    },
+    {
+      "id": "pelts",
+      "file": "assets/icons/pelts.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/pelts_new0.png",
+      "variant": "new0",
+      "hash": "2b340551f72c2d27d74ab9a78e7874294827dbda57ad7b955f6aa32f2893f34a"
+    },
+    {
+      "id": "pressure",
+      "file": "assets/icons/pressure.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/pressure_new0.png",
+      "variant": "new0",
+      "hash": "edbbd759b177b673e459a88d1bc5930a22f49812840301d1c10e11d2b78a457b"
+    },
+    {
+      "id": "quake",
+      "file": "assets/icons/quake.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/quake_new0.png",
+      "variant": "new0",
+      "hash": "b9e0374dbcbdc3a5386da8448fe6b2d551b20b911c8a2cdceda074164cccb6ae"
+    },
+    {
+      "id": "raise_mob",
+      "file": "assets/icons/raise_mob.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/raise_mob_new0.png",
+      "variant": "new0",
+      "hash": "bbf40e0f4dbd3908fdf215209890688aff3f267193cfcdb2dbb7d1fc6a698282"
+    },
+    {
+      "id": "rapid",
+      "file": "assets/icons/rapid.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/rapid_v0.png",
+      "variant": "v0",
+      "hash": "3dfc274ece0ab2b0a1e94345bfbe45b01dd001506c69ebb4f021e6b9a694cef8"
+    },
+    {
+      "id": "ratesteal",
+      "file": "assets/icons/ratesteal.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/ratesteal_v0.png",
+      "variant": "v0",
+      "hash": "301a6f4bc57ff52cf1cd5de934c6da1480f0c65f5565e4b46baf85b39181a596"
+    },
+    {
+      "id": "redemption",
+      "file": "assets/icons/redemption.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/redemption_new0.png",
+      "variant": "new0",
+      "hash": "c709b9ff6ea21b415c9248e8f24a973e42c6ae40bd0048424edcb4100262d774"
+    },
+    {
+      "id": "regen",
+      "file": "assets/icons/regen.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/regen_new0.png",
+      "variant": "new0",
+      "hash": "8bf4a754e08c3effdc333a47f6bbe4e94ba53730dd8a193010a0d74164a4788b"
+    },
+    {
+      "id": "rocket",
+      "file": "assets/icons/rocket.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/rocket_new0.png",
+      "variant": "new0",
+      "hash": "1d0b88d56ead3e59eadcf5d1d0a2f66deca46389f705ede5ecdbb9b55089eed4"
+    },
+    {
+      "id": "scorch",
+      "file": "assets/icons/scorch.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/scorch_new0.png",
+      "variant": "new0",
+      "hash": "f07b010addacb77deba2c6f806c3ec36229964a643273d0c430eb49e6f8b2d98"
+    },
+    {
+      "id": "seal_shop",
+      "file": "assets/icons/seal_shop.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/seal_shop_new0.png",
+      "variant": "new0",
+      "hash": "704bb77996062b0d3536573013474ff538dff5b2b67e45d1f7c0aeef09632415"
+    },
+    {
+      "id": "sentries",
+      "file": "assets/icons/sentries.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/sentries_v0.png",
+      "variant": "v0",
+      "hash": "3243e11c89c972cd98642c38e1faeb16bc2c1810173280651ca16af0da3f6f45"
+    },
+    {
+      "id": "shadowstep",
+      "file": "assets/icons/shadowstep.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/shadowstep_v1.png",
+      "variant": "v1",
+      "hash": "25b8916c9bfaadba0de13eb1fc8b95711ffdbec5e6f967dc15df6ca6a842b504"
+    },
+    {
+      "id": "shards",
+      "file": "assets/icons/shards.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/shards_new0.png",
+      "variant": "new0",
+      "hash": "b246ab663593c2fa9169227cff7f5d4788dceea3455a3fc5832cf7e8f203ecc6"
+    },
+    {
+      "id": "shield",
+      "file": "assets/icons/shield.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/shield_v1.png",
+      "variant": "v1",
+      "hash": "1f5efcc326c9754df745b78905c6881cb8e6b6915268ca9a2f2c4037e26bb731"
+    },
+    {
+      "id": "shopsteal",
+      "file": "assets/icons/shopsteal.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/shopsteal_new0.png",
+      "variant": "new0",
+      "hash": "d9489ceed2cc41929483ef35ed542336bb101de53814ee73b899079eb0718818"
+    },
+    {
+      "id": "shrink",
+      "file": "assets/icons/shrink.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/manual/shrink.png",
+      "variant": "manual",
+      "hash": "ce0539b5f6fe29b899d7d50da57c144ce01b581a09625426efdf3a4daaebc3d5"
+    },
+    {
+      "id": "slowfoe",
+      "file": "assets/icons/slowfoe.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/slowfoe_w1.png",
+      "variant": "w1",
+      "hash": "68ef6c83545271dc87172a19eccb17fbe4fcb7298495f1897529bb387f70df2c"
+    },
+    {
+      "id": "speed",
+      "file": "assets/icons/speed.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/speed.png",
+      "variant": "base",
+      "hash": "15d985a14da65197a0abb051d1d65fb04b8f0b163336313e54b93a9d4283f051"
+    },
+    {
+      "id": "speedsteal",
+      "file": "assets/icons/speedsteal.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/speedsteal_new0.png",
+      "variant": "new0",
+      "hash": "ce0711aac1bd7d05055760fdaebc98f676f4f3d1fc0b9744e74e66a9630ff5c4"
+    },
+    {
+      "id": "spellsteal",
+      "file": "assets/icons/spellsteal.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/spellsteal_v0.png",
+      "variant": "v0",
+      "hash": "fa7b0a6db76e7c9a4b3420828cb9e5cfe82c98d18dc3a70463589ef52b003a63"
+    },
+    {
+      "id": "static",
+      "file": "assets/icons/static.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/static_v1.png",
+      "variant": "v1",
+      "hash": "76f04eefb3eb6721f92735f981c23a32d2c2be26a117256ebddaa94e0fd13d30"
+    },
+    {
+      "id": "sword",
+      "file": "assets/icons/sword.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/sword_new0.png",
+      "variant": "new0",
+      "hash": "e00b458138805e9bfbfa1ca4b3fd39c7b268979f59db07afea5c6e5c0b687f15"
+    },
+    {
+      "id": "teleport",
+      "file": "assets/icons/teleport.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/teleport_new0.png",
+      "variant": "new0",
+      "hash": "d098176df09ea84ba082ded18d3cdd7cad14eed52cbe7fa79c11bce6f90f8562"
+    },
+    {
+      "id": "tentacle",
+      "file": "assets/icons/tentacle.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/tentacle_new0.png",
+      "variant": "new0",
+      "hash": "9c68868d08bb22809e76cae415e3857a7aded7fdb2c4aa9cfbebd054bc1c0804"
+    },
+    {
+      "id": "thorns",
+      "file": "assets/icons/thorns.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/thorns_new0.png",
+      "variant": "new0",
+      "hash": "918f7799b980f3f655f098c15b7f2671d914866d15734ca65b0f588114533f68"
+    },
+    {
+      "id": "tornado",
+      "file": "assets/icons/tornado.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/tornado_new0.png",
+      "variant": "new0",
+      "hash": "1f07e3e53b5a98d26d15aef06ee372439a2dccf789dad5d3917ee6007a3e5b87"
+    },
+    {
+      "id": "trees",
+      "file": "assets/icons/trees.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/trees_v1.png",
+      "variant": "v1",
+      "hash": "bb638af47a4979b592abe8c5f9af277b01451e6d2bb68a91da98ae483671cb6e"
+    },
+    {
+      "id": "trial",
+      "file": "assets/icons/trial.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/trial_v0.png",
+      "variant": "v0",
+      "hash": "c2e5aeb65ddaab5db5571a8a861298b2813e89bc96cadeb3ae096260065fe6c0"
+    },
+    {
+      "id": "triple",
+      "file": "assets/icons/triple.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/triple_v0.png",
+      "variant": "v0",
+      "hash": "9c2309f9acc5ef51b59f8d610e3c5cf44bcaa4009231f780c8b8b818c508ad8c"
+    },
+    {
+      "id": "updraft",
+      "file": "assets/icons/updraft.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/updraft_new0.png",
+      "variant": "new0",
+      "hash": "b256d1566ee2db280c69f781a75e0c81fc598a790b793f7f86675703c591a39f"
+    },
+    {
+      "id": "wall",
+      "file": "assets/icons/wall.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/manual/wall.png",
+      "variant": "manual",
+      "hash": "1d5b690293e102e6885d79c501a4887d05cef55d9d78391783679b200e6623f6"
+    },
+    {
+      "id": "walls",
+      "file": "assets/icons/walls.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/walls_new0.png",
+      "variant": "new0",
+      "hash": "2492bd057ad1d83dd9b53e555663f2bb67f50c225e9071c95a093e0921af4d52"
+    },
+    {
+      "id": "watertrio",
+      "file": "assets/icons/watertrio.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/watertrio_new0.png",
+      "variant": "new0",
+      "hash": "78558a07eb784ed3f9d380cb919becfa628ff950caf47904d47abbaf415ab138"
+    },
+    {
+      "id": "wave",
+      "file": "assets/icons/wave.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/wave_new0.png",
+      "variant": "new0",
+      "hash": "238826d2d07c153bf62b29d4f964f14c9e89ca727480c7e1cf065437ebaae1d5"
+    },
+    {
+      "id": "wavy",
+      "file": "assets/icons/wavy.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/manual/wavy.png",
+      "variant": "manual",
+      "hash": "20af3fbd510eabc384975bd339cd8344ce8a293cd5a476dacaaf8db023cbdfbf"
+    },
+    {
+      "id": "whirlpool",
+      "file": "assets/icons/whirlpool.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/whirlpool_new0.png",
+      "variant": "new0",
+      "hash": "e7806b0be5cceb4a589811a7558be91564f913e7f395113569694d49b78c0f99"
+    },
+    {
+      "id": "wolf",
+      "file": "assets/icons/wolf.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/wolf_new0.png",
+      "variant": "new0",
+      "hash": "680b44e1eb383c034a73400399824af7951457699d65cce183a92c1e389881e3"
+    },
+    {
+      "id": "wrath",
+      "file": "assets/icons/wrath.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/wrath_v0.png",
+      "variant": "v0",
+      "hash": "a3ad77fd1dfea692af2f9ec3030cde202e13210e5869e413e07de4de9a3278dc"
+    },
+    {
+      "id": "zombies",
+      "file": "assets/icons/zombies.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/zombies_new0.png",
+      "variant": "new0",
+      "hash": "08bc002d0a89ab950a912d9901e607f73f46b5fd9937ecebb7882908c50b488f"
+    }
+  ]
+}
