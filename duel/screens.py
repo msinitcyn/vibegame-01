@@ -928,7 +928,7 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
     def death_clock(self, snap):
         """Сколько секунд назад погиб маг — по своим часам: партия встаёт через DEATH_TIME после гибели
         (итог), а дух улетает дольше (SPIRIT_TIME). Снимок с полем «dead» — для рисования."""
-        seen = self.__dict__.setdefault("death_seen", {})
+        seen = self.death_seen
         now = pygame.time.get_ticks()
         out = []
         for p in snap.get("players", []):
@@ -942,7 +942,7 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
 
     def death_shown(self):
         """Анимации гибели доиграли — можно показывать, кто победил."""
-        seen = self.__dict__.get("death_seen", {})
+        seen = self.death_seen
         now = pygame.time.get_ticks()
         return all((now - t0) / 1000 >= SPIRIT_TIME for t0 in seen.values())
 

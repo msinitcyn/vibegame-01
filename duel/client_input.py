@@ -29,7 +29,7 @@ from .match import STEP
 from .render import DIR
 from .sprites import reload_all
 from .client_common import PLAYER_IDS, MENU_STATES
-from .screen_table import SCREENS, pad_layouts
+from .screen_table import pad_layouts
 
 
 class InputMixin:
@@ -58,7 +58,7 @@ class InputMixin:
         if getattr(self, "replay", None):         # повтор партии: только просмотр
             self.replay_key(sc)
             return
-        screen = SCREENS.get(self.state)          # экраны вне партии — по таблице (duel/screen_table.py)
+        screen = self.screen_stack.current()      # экраны вне партии — по таблице (duel/screen_table.py)
         if screen is not None and screen.key:
             getattr(self, screen.key)(sc)
             return
@@ -214,7 +214,7 @@ class InputMixin:
     def pad_keys(self):
         """Кнопки геймпада в меню-экранах -> клавиши (None — экран не меню, см. on_pad)."""
         layouts = pad_layouts()
-        screen = SCREENS.get(self.state)
+        screen = self.screen_stack.current()
         if screen is not None:                     # экраны вне партии — раскладка из таблицы (pick — своя, on_pad)
             return layouts.get(screen.pad) if screen.pad else None
         B = pygame

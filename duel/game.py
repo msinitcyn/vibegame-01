@@ -63,6 +63,9 @@ from .client_menus import MenusMixin
 from .client_net import NetClientMixin
 from .session import Session, session_property
 from .app import App, app_property
+from .net_session import NetSession, net_property
+from .screen_stack import ScreenStack
+from .play_view import PlayView, play_view_property
 
 
 def collect_garbage():
@@ -104,6 +107,74 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
     tiny_text = app_property("tiny_text")
     big = app_property("big")
 
+    # Сеть и лобби живут в NetSession (duel/net_session.py); старые имена — адаптеры (A5b/B2).
+    net = net_property("net")
+    me = net_property("me")
+    net_seats = net_property("net_seats")
+    net_waiting = net_property("net_waiting")
+    net_phase = net_property("net_phase")
+    net_paused = net_property("net_paused")
+    net_hold = net_property("net_hold")
+    net_menus = net_property("net_menus")
+    net_pauses = net_property("net_pauses")
+    net_can_hold = net_property("net_can_hold")
+    net_countdown = net_property("net_countdown")
+    net_room = net_property("net_room")
+    net_spectators = net_property("net_spectators")
+    net_test_mode = net_property("net_test_mode")
+    net_bot_level = net_property("net_bot_level")
+    net_bot_levels = net_property("net_bot_levels")
+    net_addr = net_property("net_addr")
+    net_token = net_property("net_token")
+    net_end = net_property("net_end")
+    reconnect_until = net_property("reconnect_until")
+    menu_sent = net_property("menu_sent")
+    lobby_conn = net_property("lobby_conn")
+    lobby_addr = net_property("lobby_addr")
+    lobby_server = net_property("lobby_server")
+    lobby_players = net_property("lobby_players")
+    lobby_games = net_property("lobby_games")
+    lobby_you = net_property("lobby_you")
+    lobby_index = net_property("lobby_index")
+    lobby_error = net_property("lobby_error")
+    lobby_notice = net_property("lobby_notice")
+    lobby_id = net_property("lobby_id")
+    lobby_bots = net_property("lobby_bots")
+    lobby_levels = net_property("lobby_levels")
+    finder = net_property("finder")
+    notice_until = net_property("notice_until")
+    incoming = net_property("incoming")
+    outgoing = net_property("outgoing")
+    seeking = net_property("seeking")
+    address = net_property("address")
+    join_error = net_property("join_error")
+    join_pick = net_property("join_pick")
+    join_touched = net_property("join_touched")
+    host_server = net_property("host_server")
+    net_port = net_property("net_port")
+    discovery_port = net_property("discovery_port")
+    warmup = net_property("warmup")
+    toast = net_property("toast")
+
+    # Текущий экран — в ScreenStack (duel/screen_stack.py); Game.state — адаптер (A5b/B3).
+    @property
+    def state(self):
+        return self.screen_stack.name
+
+    @state.setter
+    def state(self, name):
+        self.screen_stack.replace(name)
+
+    # Кадр партии — в PlayView (duel/play_view.py); старые имена — адаптеры (A5b/B3b).
+    pending = play_view_property("pending")
+    countdown = play_view_property("countdown")
+    time_acc = play_view_property("time_acc")
+    popups = play_view_property("popups")
+    win_time = play_view_property("win_time")
+    go_flash = play_view_property("go_flash")
+    pick_field = play_view_property("pick_field")
+    death_seen = play_view_property("death_seen")
+
     @property
     def item_hits(self):
         """Ячейки инвентаря последнего layout (совместимость; источник — duel/ui/layout.py)."""
@@ -135,6 +206,10 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
         gc.disable()                  # мусор собирает только главный поток — collect_garbage() в каждом кадре
         self.session = Session()      # партия, снимок, пауза, повтор — одно место (duel/session.py)
         self.app = App(windowed)      # окно, звук, настройки, шрифты, цикл (duel/app.py)
+        self.net_session = NetSession(address=self.settings.get("last_address", "localhost"),
+                                      net_port=PORT, discovery_port=DISCOVERY_PORT)
+        self.screen_stack = ScreenStack("menu")   # какой экран сейчас; Game.state — адаптер
+        self.play_view = PlayView()               # очередь, отсчёт, попапы и часы гибели
 
         self.apply_keys()
         self.held = set()             # зажатые физические клавиши
@@ -156,43 +231,23 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
         self.pause_index = 0
         self.settings_back = "menu"   # куда вернуться из настроек: в меню или в партию (с паузы)
         self.menu_message = None      # ошибка или «связь потеряна» — показывается в меню
-        self.address = self.settings.get("last_address", "localhost")
-        self.join_error = None
-        self.join_pick = None         # адрес выбранной найденной игры (None — строка ручного ввода)
-        self.join_touched = False     # игрок листал или набирал — тогда игру сами не выбираем
-        self.finder = None            # поиск серверов в сети, пока открыт экран серверов
-        self.lobby_conn = None        # соединение с сервером на экране комнат
-        self.lobby_addr = self.lobby_server = None
-        self.lobby_players, self.lobby_games, self.lobby_you = [], [], None
-        self.lobby_index, self.lobby_error = 0, None
-        self.incoming = self.outgoing = None  # окна вызова: входящий {"from", "name", "until"}, исходящий
-        self.seeking = False          # ищу соперника
-        self.notice_until = 0.0
-        self.net_room = None
-        self.warmup = False           # разминка против бота, пока ждём соперника в лобби комнаты
         self.test_bot = None          # тестовый режим: бот за красного (за одним компьютером)
         self.test_mode = False        # чекбокс «Тестовый режим»: команды консоли в любой партии
-        self.net_test_mode = False    # то же для сетевой комнаты (приходит в state)
         self.console_hist, self.console_hist_i = [], 0   # история команд консоли (↑/↓)
         self.countdown = 0.0          # отсчёт перед партией за этим компьютером (хотсит, разминка), сек
-        self.net_countdown = 0.0      # отсчёт с сервера (сетевая партия)
         self.go_flash = 0.0           # сколько ещё показывать «В бой!»
         self.hits = []                # [(Rect, по щелчку, при наведении)] — отмечает экран при отрисовке
         self.layout = None            # геометрия текущего кадра (duel/ui/layout.py)
         self.ui_mouse = None          # где курсор (в меню)
-        self.lobby_notice = None      # надпись в лобби («Соперник пришёл!»)
-        self.lobby_id = None          # номер сервера (для запомненного входа)
         self.server_db = None         # база аккаунтов своего сервера (None — рядом с настройками)
         self.account_user = None      # вошли в аккаунт на этом сервере — имя, иначе гость
         self.account_admin = False    # аккаунт papanja — видно админ-меню
-        self.lobby_bots, self.lobby_levels = [], ["easy", "normal", "hard"]   # сети и уровни ботов сервера
         self.acc_name, self.acc_password, self.acc_row, self.acc_error = "", "", 0, None
         self.acc_register = False
         self.entry_name, self.entry_row = "", 1
         self.admin_list, self.admin_index = [], 0       # экран «Боты сервера»
         self.admin_uploading, self.admin_notice = None, None
         self.menu_index = 0
-        self.toast = None             # уведомление с сервера поверх меню (client_away.py)
         pygame.display.flip = self.show_frame     # кадр меню — с уведомлением, если подключён к серверу
         self.walk_to = None           # кнопка мыши «идти»: куда идёт маг; walk_hold — кнопка зажата
         self.walk_hold, self.walk_pid, self.walk_code = False, None, None
@@ -209,30 +264,12 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
         self.settings_index = 0
         self.state = "menu"
         self.start_hp = None              # None — жизни героев (/hp в консоли — свои)
-        self.net, self.me, self.pad_index = None, None, pad
-        self.host_server = None       # свой сервер («Создать игру»), работает в фоновом потоке
-        self.net_port = PORT          # порт своего сервера (тесты ставят 0 — любой свободный)
-        self.discovery_port = DISCOVERY_PORT    # порт поиска игр (тесты ставят None — не отвечать в сеть)
-        self.net_waiting = False      # сервер ждёт второго игрока
-        self.net_spectators = 0       # сколько зрителей у сетевой игры
-        self.net_seats = {}           # места из сообщений сервера: кто сидит, имя, готовность
-        self.net_bot_level = "normal" # выбранный бот комнаты
-        self.net_bot_levels = ["easy", "normal", "hard"]
-        self.net_phase = "lobby"      # lobby / play / over
-        self.net_paused = False       # кто-то потерял связь — партия на паузе
-        self.net_hold = None          # кто поставил общую паузу (сетевая игра)
-        self.net_menus = {}           # кто из игроков в меню
-        self.net_pauses = {}          # сколько общих пауз осталось у каждого
-        self.net_can_hold = {}        # можно ли сейчас поставить паузу
-        self.menu_sent = False        # что последним сказали серверу про своё меню
+        self.pad_index = pad
         self.chat_reset()
         self.net_stats_reset()
         self.show_netstats = False    # /net в чате — панель статистики связи
         self.sound_demo = None        # чья сценка звучит в справке (сменилась — звуки обрываем)
         self.demo_snap = None         # снимок идущей сценки — для звуков-циклов
-        self.net_addr = self.net_token = None    # куда и с каким ключом возвращаться после обрыва
-        self.reconnect_until = None   # пока не None — связь потеряна, пытаемся вернуться
-        self.net_end = "net.lost"     # почему закончилась сетевая игра (текст для меню)
         self.mouse_pos = None         # перекрестие мыши на поле (логические координаты окна)
         self.mouse_captured = False   # в партии курсор спрятан, мышь двигает перекрестие
         self.focused = True
@@ -474,8 +511,6 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
     def refresh_snap(self):
         """Снимок матча — экран и надписи читают только его (как будет у клиента в сети)."""
         self.session.refresh()
-        if not hasattr(self, "pick_field"):
-            self.pick_field = {}
 
     def update(self, dt=STEP):
         """Один такт матча с текущим вводом; события → звук и надписи."""

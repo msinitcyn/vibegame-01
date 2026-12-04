@@ -72,7 +72,7 @@ class ScreenFrames:
         """Кадр экрана вне партии. False — это не экран таблицы (партия или обновление)."""
         self.background_net(dt)               # подключён к серверу, а на экране меню — сеть живёт дальше
         state = self.state
-        screen = SCREENS.get(state)
+        screen = self.screen_stack.current()
         if screen is None or screen.draw is None:
             return False
         if screen.prep:
