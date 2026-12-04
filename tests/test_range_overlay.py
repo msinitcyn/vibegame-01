@@ -100,3 +100,9 @@ def test_help_in_local_game_lists_settings_commands(con):
     con.chat_command("help")
     lines = " ".join(line[2] for line in con.chat_lines[-3:])
     assert "/set" in lines and "/get" in lines
+
+
+@pytest.mark.parametrize("line", ["set show_cast_range = true", "set show_cast_range=true", "set show_cast_range =1"])
+def test_set_accepts_equals_sign(con, line):
+    con.chat_command(line)
+    assert con.settings["show_cast_range"] is True

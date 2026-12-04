@@ -398,7 +398,7 @@
  "cmd.disconnect": "Dropping the connection — reconnecting now",
  "cmd.unknown": "No such command: {cmd}. /help — list",
  "cmd.help_local": "Commands: /set key value — change a setting, /get [part of key] — show settings, /pause — pause",
- "cmd.set_usage": "/set key value — change a setting (saved); /get [part of key] — show settings",
+ "cmd.set_usage": "/set key value (or key = value) — change a setting (saved), e.g. /set show_cast_range on; /get [part of key] — show settings",
  "cmd.set_unknown": "No such setting: {name}. /get — list",
  "cmd.set_bad": "Bad value for {name}: {value} (like: {default})",
  "compat.older": "Server v{v} is older than the game v{mine} — update the server.",

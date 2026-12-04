@@ -288,7 +288,12 @@ class ChatMixin:
             self.chat_system(f"{k} = {cfg.show_value(self.settings.get(k, cfg.DEFAULTS[k]))}")
 
     def console_set(self, args):
-        """/set ключ значение — выставить настройку и сохранить; /set или /set часть — как /get."""
+        """/set ключ значение (или ключ=значение, ключ = значение) — выставить настройку и сохранить;
+        /set или /set часть — как /get."""
+        line = " ".join(args)
+        if "=" in line:                               # /set show_cast_range = true, /set show_cast_range=true
+            key, _, rest = line.partition("=")
+            args = key.split()[:1] + rest.split() if key.strip() else args
         if len(args) < 2:
             self.console_get(args)
             if not args:
