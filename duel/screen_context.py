@@ -33,6 +33,14 @@ class ScreenContext:
         """Разбить текст на строки по ширине."""
         return self.game.wrap(text, width, font)
 
+    def apply_keys(self):
+        """Перечитать раскладки после смены языка/настроек (пока в Game)."""
+        self.game.apply_keys()
+
+    def start_intro(self):
+        """Показать вступление после выбора языка (пока в Game)."""
+        self.game.first_start_intro()
+
 
 def screen_context(game):
     """Собрать контекст из готовых объектов `Game`."""

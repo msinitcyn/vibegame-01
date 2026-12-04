@@ -67,6 +67,7 @@ from .net_session import NetSession, net_property
 from .screen_stack import ScreenStack
 from .play_view import PlayView, play_view_property
 from .screen_context import screen_context
+from .screen_lang_pick import LangPick
 
 
 def collect_garbage():
@@ -216,6 +217,7 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
                                       net_port=PORT, discovery_port=DISCOVERY_PORT)
         self.screen_stack = ScreenStack("menu")   # какой экран сейчас; Game.state — адаптер
         self.play_view = PlayView()               # очередь, отсчёт, попапы и часы гибели
+        self.lang_pick = LangPick()               # выбор языка на первом запуске (экраном владеет B3c)
 
         self.apply_keys()
         self.held = set()             # зажатые физические клавиши

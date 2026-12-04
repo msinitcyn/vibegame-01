@@ -112,38 +112,9 @@ class MenuScreensMixin:
         pygame.display.flip()
 
     def draw_update(self):
-        """Экран обновления: скачивание с долей, проверка, установка или ошибка."""
-        s = self.screen
-        s.fill(BG)
-        u = self.updater
-        img = self.big.render(tr("update.title", v=u.latest or ""), True, WHITE)
-        s.blit(img, img.get_rect(center=(WIDTH // 2, 160)))
-        state = u.state
-        text = tr("update." + state) if state != "error" else tr("update.err." + (u.error or "download"))
-        img = self.font.render(text, True, BAD_TEXT if state == "error" else WHITE)
-        s.blit(img, img.get_rect(center=(WIDTH // 2, 300)))
-        if state == "downloading":
-            bar = pygame.Rect(0, 0, 500, 22)
-            bar.center = (WIDTH // 2, 350)
-            pygame.draw.rect(s, (26, 29, 40), bar, border_radius=6)
-            fill = bar.copy()
-            fill.w = max(6, int(bar.w * u.progress))
-            pygame.draw.rect(s, BLUE, fill, border_radius=6)
-            pygame.draw.rect(s, GREY, bar, 2, border_radius=6)
-            pct = self.small.render(f"{int(u.progress * 100)} %", True, WHITE)
-            s.blit(pct, pct.get_rect(center=bar.center))
-        hint = {"error": "update.hint_error", "downloading": "update.hint_back"}.get(state)
-        if hint:
-            img = self.small.render(tr(hint), True, GREY)
-            s.blit(img, img.get_rect(center=(WIDTH // 2, 430)))
-        if state == "error":
-            self.button((WIDTH // 2 - 110, 490), tr("update.retry"), lambda: self.on_key(pygame.KSCAN_RETURN), w=200)
-            self.button((WIDTH // 2 + 110, 490), tr("update.menu"), lambda: self.on_key(pygame.KSCAN_ESCAPE), w=200)
-        elif state == "downloading":
-            self.button((WIDTH // 2, 490), tr("update.cancel"), lambda: self.on_key(pygame.KSCAN_ESCAPE), w=200)
-        img = self.small.render(tr("update.from", a=u.version, b=u.latest or ""), True, GREY)
-        s.blit(img, img.get_rect(center=(WIDTH // 2, 220)))
-        pygame.display.flip()
+        """Делегат: экран обновления — в duel/screen_update.py."""
+        from .screen_update import draw
+        draw(self.context, self.updater)
 
     def draw_pick_backgrounds(self):
         """Фон всего экрана — земля выбранной фракции: у левой половины своя, у правой своя."""
@@ -629,22 +600,9 @@ class MenuScreensMixin:
         pygame.display.flip()
 
     def draw_lang_pick(self):
-        """Самый первый запуск: выбор языка — три кнопки, названия языков на них самих; ↑/↓, Enter, мышь."""
-        from .i18n import LANGS
-        s = self.screen
-        s.fill(BG)
-        codes = self.lang_order()
-        for i, code in enumerate(codes):
-            name = LANGS[code]
-            rect = pygame.Rect(0, 0, 360, 56)
-            rect.center = (WIDTH // 2, HEIGHT // 2 + (i - (len(codes) - 1) / 2) * 74)
-            self.hit(rect, lambda code=code: self.choose_lang(code), lambda i=i: setattr(self, "lang_index", i))
-            sel = i == self.lang_index
-            pygame.draw.rect(s, (40, 46, 66) if sel else (26, 29, 40), rect, border_radius=12)
-            pygame.draw.rect(s, (255, 230, 140) if sel else (60, 64, 80), rect, 3 if sel else 1, border_radius=12)
-            img = self.font.render(name, True, WHITE if sel else (200, 205, 220))
-            s.blit(img, img.get_rect(center=rect.center))
-        pygame.display.flip()
+        """Делегат: выбор языка — в duel/screen_lang_pick.py."""
+        from .screen_lang_pick import draw
+        draw(self.context, self.lang_pick)
 
     def draw_crash_ask(self):
         """Делегат: сам экран — в duel/screen_crash_ask.py (A5b/B3c)."""

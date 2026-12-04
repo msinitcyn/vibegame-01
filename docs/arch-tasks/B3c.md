@@ -1,4 +1,4 @@
-# B3c. `ScreenContext` — экраны получают контекст, а не весь `Game` — **часть 1 сделана**
+# B3c. `ScreenContext` — экраны получают контекст, а не весь `Game` — **части 1–2 сделаны**
 
 > Создано после B3b (2026-12-04). `Game` уже фасад для партии (`Session`), окна (`App`), сети
 > (`NetSession`), кадра (`PlayView`) и текущего экрана (`ScreenStack`), но экраны по-прежнему читают
@@ -37,9 +37,17 @@ app, net_session, play_view, screen_stack, временный `game`; делег
 `duel/` +75 (`screen_context.py` 40, `screen_crash_ask.py` 42, `game.py` 830→836); тесты +4; полный
 прогон — 1219 passed, 2 skipped, 403.13 с.
 
+**Итог части 2 (2026-12-04):** `duel/screen_lang_pick.py` (`LangPick`: индекс, возврат, ролик;
+`draw`/`key`/`choose`) и `duel/screen_update.py` (`draw`/`key`); `Game.lang_pick`, делегаты
+`open_lang_pick`/`lang_order`/`choose_lang`/`lang_pick_key`/`draw_lang_pick`/`draw_update`/`update_key`;
+`ScreenContext.apply_keys`/`start_intro`; `update_frame` (установка) остался в `Game`. Тесты —
+существующие `test_first_start`/`test_update`/`test_mouse_ui` через делегаты. Метрики: `duel/` +74
+(`screen_lang_pick.py` 72, `screen_update.py` 53, `game.py` 836→838); тесты 1221; полный прогон —
+1219 passed, 2 skipped, 406.07 с.
+
 **Осталось:** перевести остальные экраны группами (настройки/клавиши, повторы/недавние, лобби/сеть,
 выбор героев); вынести `hit`/`hovered`/`button`/`wrap` из `Game` в UI-модуль; убрать `ctx.game`,
-когда экраны перестанут им пользоваться.
+когда экраны перестанут им пользоваться; перенести `Updater` в `App` вместе с `update_frame`.
 
 **Не делать:** не переписывать все экраны сразу; не менять вид, меню, клавиши, сеть и правила.
 

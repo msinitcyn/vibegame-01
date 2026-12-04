@@ -14,7 +14,7 @@ from . import settings
 from .config import DEFAULT_HERO, HELP_BASICS, HELP_LANDS, INTRO_MOVIE, HELP_PAGES, HELP_TABS, HERO_ONLY_ITEMS, HEROES
 from .heroes import FACTIONS, HERO_FACTION, PLAYABLE_HEROES
 from .items import HELP_SECTIONS
-from .i18n import get_lang, guess_lang, LANGS, set_lang, t
+from .i18n import get_lang, LANGS, set_lang, t
 from .ai_env import bot_levels
 from .replay import (folder as replay_dir, folders as replay_folders, load as replay_load, read_index,
                      summary as replay_summary)
@@ -166,14 +166,9 @@ class MenusMixin:
         return True                       # Windows: установщик запущен — выходим
 
     def update_key(self, sc):
-        if sc in (pygame.KSCAN_ESCAPE, pygame.KSCAN_BACKSPACE) and self.updater.state not in (
-                "verifying", "installing", "ready"):
-            self.state = "menu"
-            if self.updater.state == "error":
-                self.updater.state = "available"
-        elif sc in (pygame.KSCAN_RETURN, pygame.KSCAN_KP_ENTER, pygame.KSCAN_SPACE) and \
-                self.updater.state == "error":
-            self.updater.start()          # ещё раз
+        """Делегат: клавиши экрана обновления — в duel/screen_update.py."""
+        from .screen_update import key
+        key(self.context, self.updater, sc)
 
     def menu_key(self, sc):
         up = (pygame.KSCAN_W, pygame.KSCAN_UP)
@@ -397,37 +392,23 @@ class MenusMixin:
     # ------------------------------------------------------------------ выбор языка при первом запуске
 
     def open_lang_pick(self, then_intro=False):
-        """Самый первый запуск: выбрать язык (потом его можно сменить в настройках); then_intro — потом ролик."""
-        codes = self.lang_order()
-        self.lang_index = codes.index(guess_lang()) if guess_lang() in codes else codes.index("en")
-        self.lang_back, self.lang_then_intro = self.state, then_intro
+        """Первый запуск: выбор языка (потом его можно сменить в настройках); then_intro — потом ролик."""
+        self.lang_pick.open(self.state, then_intro)
         self.state = "lang_pick"
 
-    LANG_ORDER = ("en", "ru", "fi")       # порядок на экране выбора языка
-
     def lang_order(self):
-        return [c for c in self.LANG_ORDER if c in LANGS] + [c for c in LANGS if c not in self.LANG_ORDER]
+        """Порядок языков на экране (делегат; логика — в screen_lang_pick)."""
+        return self.lang_pick.order()
 
     def lang_pick_key(self, sc):
-        K = pygame
-        n = len(LANGS)
-        if sc in (K.KSCAN_UP, K.KSCAN_W, K.KSCAN_LEFT, K.KSCAN_A):
-            self.lang_index = (self.lang_index - 1) % n
-        elif sc in (K.KSCAN_DOWN, K.KSCAN_S, K.KSCAN_RIGHT, K.KSCAN_D, K.KSCAN_TAB):
-            self.lang_index = (self.lang_index + 1) % n
-        elif sc in (K.KSCAN_RETURN, K.KSCAN_KP_ENTER, K.KSCAN_SPACE):
-            self.choose_lang(self.lang_order()[self.lang_index])
+        """Делегат: клавиши выбора языка — в duel/screen_lang_pick.py."""
+        from .screen_lang_pick import key
+        key(self.context, self.lang_pick, sc)
 
     def choose_lang(self, code):
-        """Язык выбран: сохранить, всё — на нём; дальше — ролик (если надо) и меню."""
-        self.settings["lang"], self.settings["lang_chosen"] = code, True
-        settings.save(self.settings)
-        set_lang(code)
-        pygame.display.set_caption(t("title"))
-        self.apply_keys()
-        self.state = self.lang_back
-        if self.lang_then_intro:
-            self.first_start_intro()
+        """Делегат: выбор языка — в duel/screen_lang_pick.py."""
+        from .screen_lang_pick import choose
+        choose(self.context, self.lang_pick, code)
 
     def watch_intro(self):
         """«Об игре» → «Смотреть ролик»: ролик первого запуска, потом — обратно сюда."""
