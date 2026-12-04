@@ -257,7 +257,8 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
             main_rows = [r for r in main_rows
                          if r not in ("aim_mode", "updates", "check_now", "crash_reports", "advanced")]
         self.settings_view = SettingsView(
-            main_rows, ["quick_items", "save_replays", "dev_mode", "replay_dir", "replays", "addons", "back"])
+            main_rows, ["quick_items", "save_replays", "dev_mode", "show_cast_range", "show_attack_range", "show_aggro_range",
+             "replay_dir", "replays", "addons", "back"])
         self.keys_view = KeysView()
         self.addons = None            # аддоны (duel/addons.py) — только настольная игра
         if not WEB:

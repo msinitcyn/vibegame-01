@@ -37,6 +37,9 @@ DEFAULTS = {"lang": "en", "name": "", "last_address": "localhost",
             "quick_items": True,                  # «Дополнительно»: артефакт применяется сразу, без выбора
             "save_replays": True,                 # «Дополнительно»: писать повторы партий
             "dev_mode": False,                    # «Дополнительно»: новый выбор всех 24 героев
+            "show_cast_range": False,             # «Дополнительно»: радиусы на поле (duel/range_overlay.py) — касты,
+            "show_attack_range": False,           #   удары и выстрелы,
+            "show_aggro_range": False,            #   обзор и агр мобов
             "replay_dir": "",                     # папка повторов; пусто — logs/replays рядом с настройками
             "intro_on_start": True,               # ролик (assets/movies/intro) при каждом запуске — галка в «Об игре»
             "lang_chosen": False}                 # язык выбран (на экране выбора при первом запуске или в настройках)
@@ -44,6 +47,40 @@ VOLUME_LEVELS = (0, 10)
 AIM_MODES = ("move", "stick")
 AIM_LEVELS = (1, 10)
 NAME_MAX = 16                     # длина имени игрока
+
+
+TRUE_WORDS = ("1", "on", "yes", "true", "да", "вкл")
+FALSE_WORDS = ("0", "off", "no", "false", "нет", "выкл")
+
+
+def parse_value(key, text):
+    """Значение настройки key из строки консоли (/set): тип — как у значения по умолчанию (да/нет, число, строка;
+    словарь и список — JSON). Нет такой настройки или не тот тип — ValueError."""
+    if key not in DEFAULTS:
+        raise ValueError(key)
+    default, text = DEFAULTS[key], text.strip()
+    if isinstance(default, bool):
+        if text.lower() in TRUE_WORDS:
+            return True
+        if text.lower() in FALSE_WORDS:
+            return False
+        raise ValueError(text)
+    if isinstance(default, int):
+        return int(text)
+    if isinstance(default, float):
+        return float(text)
+    if isinstance(default, (dict, list)) or default is None:
+        value = json.loads(text)
+        if default is not None and not isinstance(value, type(default)):
+            raise ValueError(text)
+        return value
+    return text
+
+
+def show_value(value):
+    """Значение для консоли: одной строкой."""
+    return json.dumps(value, ensure_ascii=False) if isinstance(value, (dict, list, str)) or value is None \
+        else str(value).lower() if isinstance(value, bool) else str(value)
 
 
 def path(system=None):

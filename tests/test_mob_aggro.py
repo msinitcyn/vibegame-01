@@ -1,4 +1,4 @@
-"""Агр мобов волны: своё место до смерти; злится на увиденного и на ударившего на время, продлевается, остывает."""
+"""Агр мобов волны: своё место до смерти; злится на увиденного и на ударившего на время; продлевает только урон."""
 import math
 
 from duel.config import BULLET_DAMAGE, MOB_AGGRO_R, MOB_AGGRO_R_RANGED, MOB_AGGRO_TIME, MOB_HOME_REGEN, WIDTH
@@ -85,6 +85,25 @@ def test_seen_then_gone_mob_calms_down_after_aggro_time(match):
     assert m.target is b                                            # ещё злится — идёт следом
     step(match, 1.0)
     assert m.target is None                                         # остыл — идёт домой
+
+
+def test_seen_mage_who_keeps_close_still_escapes_after_aggro_time(match):
+    """Моб гонится и всё время видит мага — но агр от взгляда не продлевается: без урона остывает и идёт домой,
+    а по дороге домой мага не замечает."""
+    m = calm(match)
+    b = match.blue
+    b.hp = b.max_hp = 999
+    side = 1 if m.home[0] < WIDTH / 2 else -1
+    park(b, m.x + side * 60, m.y)
+    step(match)
+    assert m.target is b
+    for _ in range(int((MOB_AGGRO_TIME + 0.5) / 0.1)):
+        park(b, m.x + side * 60, m.y)                # убегает, но всё время в обзоре
+        step(match, 0.1)
+    assert m.target is None and m.returning          # остыл и идёт домой
+    park(b, m.x + side * 60, m.y)
+    step(match, 0.2)
+    assert m.target is None                          # по дороге домой не замечает
 
 
 def test_damage_renews_aggro_from_afar(match):

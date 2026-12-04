@@ -4,6 +4,7 @@
 сделать за кадр до рисования (слушать лобби, искать серверы…). Ввод (on_key, pad_keys) и кадр (screen_frame)
 берут это отсюда; новый экран — новая строка таблицы и его методы у Game.
 """
+import time
 from dataclasses import dataclass
 
 import pygame
@@ -81,6 +82,8 @@ class ScreenFrames:
                 return True
         draw = getattr(self, screen.draw)
         draw(dt) if screen.draw_dt else draw()
+        if getattr(self, "console", False) and getattr(self, "chat_typing", False):
+            self.draw_console(time.monotonic())        # консоль (~) открыта и вне партии
         return True
 
     def prep_lobby(self, dt):

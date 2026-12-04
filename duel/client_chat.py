@@ -11,15 +11,16 @@ import time
 
 import pygame
 
-from . import keys, testcmd
+from . import keys, settings as cfg, testcmd
 from .config import AMMO_PACK, CHAT_BUBBLE, CHAT_KEEP, CHAT_MAX, TOP, BOTTOM, WIDTH
-from .i18n import t as tr
+from .i18n import LANGS, t as tr
 from .items import ITEMS, item_name
 from .logs import log
 
 CONSOLE_KEY = pygame.KSCAN_GRAVE      # ~ (перед 1): консоль внизу — история и ввод, после Enter не закрывается
 CONSOLE_PART = 0.4                    # консоль — такая доля поля сверху
 CONSOLE_SCROLLED = (255, 210, 120)
+CONSOLE_SCREENS = ("menu", "help", "replays", "addons", "addon", "pick", "join", "recent", "admin")
 KEEP_LINES = 200                      # строк в истории (консоль листается PgUp/PgDn)
 
 # команды чата: /команда (и её русские имена) — выполняются у себя, в чат не уходят
@@ -35,6 +36,8 @@ COMMANDS = {
     "hp": ("hp", "жизни", "хп"),
     "money": ("money", "деньги", "деньга", "монеты"),
     "drops": ("drops", "drop", "дроп", "выпадение"),
+    "set": ("set", "настройка"),                           # настройки: /set — все, /set ключ значение
+    "get": ("get",),
 }
 
 
@@ -116,9 +119,24 @@ class ChatMixin:
         return bool(self.net) or self.warmup or self.local_test()
 
     def can_console(self):
-        """Консоль (~) — в любом игровом режиме, кроме просмотра и повтора."""
-        return (self.state == "play" and not getattr(self, "watching", False)
-                and not getattr(self, "replay", None))
+        """Консоль (~) — в любом игровом режиме, кроме просмотра и повтора, и на экранах меню (настройки /set
+        нужны всегда), кроме тех, где ~ — это ввод (имя, путь, пароль, переназначение клавиш)."""
+        if getattr(self, "replay", None):
+            return False
+        if self.state == "play":
+            return not getattr(self, "watching", False)
+        if self.state == "settings":
+            view = self.settings_view
+            return view.rows[view.index] not in ("name", "replay_dir") if view.rows else True
+        return self.state in CONSOLE_SCREENS
+
+    def menu_console_key(self, sc):
+        """Клавиша на экране вне партии: открыть консоль или ввод в открытую. True — съедена."""
+        if self.chat_typing and self.console:
+            return self.chat_key(sc)
+        if sc == CONSOLE_KEY and self.can_console():
+            return self.chat_key(sc)
+        return False
 
     def has_bots(self):
         """Есть ли в текущей партии бот (тогда доступны тестовые команды)."""
@@ -223,10 +241,12 @@ class ChatMixin:
             if self.net:
                 self.net.close()                  # как пропала сеть: дальше — переподключение
         elif cmd == "help":
-            self.chat_system(tr("cmd.help"))
+            self.chat_system(tr("cmd.help" if self.net else "cmd.help_local"))
             if self.test_context() and (self.test_mode_on() or self.has_bots()):
                 self.chat_system(tr("cmd.help_test"))
                 self.chat_system(tr("cmd.target_help"))
+            elif self.state == "play":
+                self.chat_system(tr("cmd.test_off"))          # тестовые команды — с галкой в паузе
         elif cmd == "give":
             self.test_give(args)
         elif cmd == "items":
@@ -245,6 +265,10 @@ class ChatMixin:
             self.test_hp(args)
         elif cmd == "money":
             self.test_money(args)
+        elif cmd == "set":
+            self.console_set(words[1:])
+        elif cmd == "get":
+            self.console_get(words[1:])
         elif cmd == "drops":
             on = True if args and args[0] in testcmd.ON_WORDS else False if args and args[0] in testcmd.OFF_WORDS else None
             if on is None:
@@ -253,6 +277,48 @@ class ChatMixin:
                 self.chat_system(tr("cmd.drops_on" if on else "cmd.drops_off"))
         else:
             self.chat_system(tr("cmd.unknown", cmd="/" + word))
+
+    def console_get(self, args):
+        """/get [часть ключа]: настройки с текущими значениями (все или чьё имя содержит часть)."""
+        part = args[0].lower() if args else ""
+        keys_ = [k for k in sorted(cfg.DEFAULTS) if part in k]
+        if not keys_:
+            self.chat_system(tr("cmd.set_unknown", name=part))
+        for k in keys_:
+            self.chat_system(f"{k} = {cfg.show_value(self.settings.get(k, cfg.DEFAULTS[k]))}")
+
+    def console_set(self, args):
+        """/set ключ значение — выставить настройку и сохранить; /set или /set часть — как /get."""
+        if len(args) < 2:
+            self.console_get(args)
+            if not args:
+                self.chat_system(tr("cmd.set_usage"))
+            return
+        key, text = args[0].lower(), " ".join(args[1:])
+        try:
+            value = cfg.parse_value(key, text)
+        except (ValueError, TypeError):
+            self.chat_system(tr("cmd.set_unknown", name=key) if key not in cfg.DEFAULTS
+                             else tr("cmd.set_bad", name=key, value=text,
+                                     default=cfg.show_value(cfg.DEFAULTS[key])))
+            return
+        if key == "lang":
+            if value not in tuple(LANGS):
+                self.chat_system(tr("cmd.set_bad", name=key, value=text, default=", ".join(tuple(LANGS))))
+                return
+            self.set_language(value)
+        else:
+            self.settings[key] = value
+            cfg.save(self.settings)
+        self.settings_applied(key)
+        self.chat_system(f"{key} = {cfg.show_value(self.settings[key])}")
+
+    def settings_applied(self, key):
+        """Настройка поменялась из консоли — то, что зависит от неё, применить сразу."""
+        if key in ("music_volume", "sfx_volume"):
+            self.app.audio.set_volumes(self.settings.get("music_volume", 5), self.settings.get("sfx_volume", 5))
+        elif key == "keys":
+            self.apply_keys()
 
     def test_give(self, args):
         """/give [кому] <артефакт>: кому — side seat, all, bots, me или цвет."""

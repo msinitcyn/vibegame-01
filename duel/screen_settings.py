@@ -5,6 +5,7 @@ from . import settings as cfg
 from .ai_env import bot_levels
 from .config import AMMO_COLOR, BG, BLUE, GREY, HEIGHT, WHITE, WIDTH
 from .i18n import LANGS, get_lang, t as tr
+from .range_overlay import SETTINGS as RANGE_ROWS
 
 
 def _bot_level_name(level):
@@ -50,6 +51,7 @@ def draw(ctx, view):
               "quick_items": f"◀  {tr('settings.quick_items', v=tr('yes' if conf.get('quick_items', True) else 'no'))}  ▶",
               "save_replays": f"◀  {tr('settings.save_replays', v=tr('yes' if conf.get('save_replays', True) else 'no'))}  ▶",
               "dev_mode": f"◀  {tr('settings.dev_mode', v=tr('yes' if conf.get('dev_mode', False) else 'no'))}  ▶",
+              **{k: f"◀  {tr('settings.' + k, v=tr('yes' if conf.get(k, False) else 'no'))}  ▶" for k in RANGE_ROWS},
               "replay_dir": tr("settings.replay_dir", path=rdir if rdir.strip() else tr("settings.replay_dir_default")),
               "replays": tr("settings.replays"),
               "addons": tr("settings.addons"),
@@ -170,10 +172,10 @@ def key(ctx, view, sc):
     elif row == "addons":
         if sc in (K.KSCAN_RETURN, K.KSCAN_KP_ENTER, K.KSCAN_SPACE, K.KSCAN_D, K.KSCAN_RIGHT) and ctx.addons:
             ctx.open_addons()
-    elif row in ("quick_items", "save_replays", "dev_mode"):
+    elif row in ("quick_items", "save_replays", "dev_mode") + RANGE_ROWS:
         if sc in (K.KSCAN_A, K.KSCAN_LEFT, K.KSCAN_D, K.KSCAN_RIGHT, K.KSCAN_RETURN, K.KSCAN_KP_ENTER,
                   K.KSCAN_SPACE):
-            default = {"quick_items": True, "save_replays": True, "dev_mode": False}[row]
+            default = {"quick_items": True, "save_replays": True}.get(row, False)
             conf[row] = not conf.get(row, default)
             cfg.save(conf)
     elif row == "crash_reports":

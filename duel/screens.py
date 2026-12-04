@@ -53,6 +53,7 @@ from .icons import draw_ammo_icon, draw_coin, draw_icon
 from .items import ALLY, FOE, ITEM_RANGE, ITEM_TARGETS, LAND, MOB
 from .config import HERO_SPRITE, TARGET_RADIUS
 from .items import ITEMS, item_help, item_name, need_level
+from . import range_overlay
 from .render import draw_field
 from .snapshot import player as snap_player
 from .commands import REACH_FAR
@@ -1000,6 +1001,7 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
         viewer = (getattr(self, "me", None) or "") if (self.net or getattr(self, "warmup", False)) and not self.watching \
             else ("" if self.watching else None)
         draw_field(s, self.death_clock(self.snap), self.tiny, viewer)   # погибший — тело и вылетающий дух
+        range_overlay.draw(s, self.snap, self.settings, self.tiny, viewer or None)   # радиусы (настройки)
         if getattr(self, "addons", None):                # слои аддонов — поверх поля, под интерфейсом
             self.addons.draw_field(s, self.snap, viewer or None, self.tiny)
         self.draw_armed_previews(s)

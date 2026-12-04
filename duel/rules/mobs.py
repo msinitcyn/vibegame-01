@@ -272,17 +272,14 @@ class MobsRules:
                 and math.hypot(p.x - m.x, p.y - m.y) <= sight + p.radius)
 
     def mob_aggro(self, m, dt):
-        """Агр моба волны (у кого есть своё место) — на время: увидел мага или получил урон — злится MOB_AGGRO_TIME с;
-        пока видит цель или получает урон — агр продлевается; иначе истёк — моб успокаивается и идёт домой.
-        Перенаправленный Тьмой гонится, пока не потеряет цель."""
+        """Агр моба волны (у кого есть своё место) — на время: увидел мага или получил урон — злится MOB_AGGRO_TIME с.
+        Продлевает агр только урон: видит ли моб цель дальше — неважно, убежал и не стрелял — моб остывает и идёт
+        домой; по дороге никого не замечает (урон — замечает). Перенаправленный Тьмой гонится, пока не потеряет цель."""
         if m.home is None:
             return
         if m.target is not None:
             m.returning = False
             if m.unleashed:
-                return
-            if self.mob_sees(m, m.target):
-                m.aggro_t = MOB_AGGRO_TIME
                 return
             m.aggro_t -= dt
             if m.aggro_t <= 0:
@@ -291,6 +288,8 @@ class MobsRules:
                 m.returning = True
             return
         m.unleashed = False
+        if m.returning:                           # идёт домой — смотрит под ноги
+            return
         near = [p for p in self.players if self.mob_sees(m, p)]
         if near:
             m.target = min(near, key=lambda p: math.hypot(p.x - m.x, p.y - m.y))

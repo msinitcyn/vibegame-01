@@ -59,6 +59,8 @@ class InputMixin:
             self.replay_key(sc)
             return
         screen = self.screen_stack.current()      # экраны вне партии — по таблице (duel/screen_table.py)
+        if screen is not None and screen.key and self.menu_console_key(sc):   # ~ — консоль и вне партии
+            return
         if screen is not None and screen.key:
             getattr(self, screen.key)(sc)
             return
