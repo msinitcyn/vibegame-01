@@ -10,3 +10,9 @@
 - range3 — «crawling, tentacles writhing and pulling its body along, body squashing and stretching»
 
 `<моб>_anim/<моб>_walk_preview.gif` — превью (влево, вверх, вниз, вправо). В игру ещё не подключено.
+
+## range1: вниз и вверх переделаны
+
+Чистого вида спереди в повороте не было — `range1_anim/front_try/`: перерисовка клетки 2 (RD Core, img2img, 0.6)
+в 64×64 «symmetric front view», выбран `f96_2.png` (на холсте 96) → `dir_down.png`. Шаг вниз и вверх
+перезапущен с описанием «stepping with left foot then right foot in turn, feet stay close to the ground… no jumping».
