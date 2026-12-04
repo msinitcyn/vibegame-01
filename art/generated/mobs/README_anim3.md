@@ -1,0 +1,12 @@
+# melee3, range1, range3: шаг в 4 направлениях (Retro Diffusion)
+
+Как melee1 (`melee1_anim/README.md`): исходник из `art/archive/generated/mobs/` на холсте 96×96 → `rotate_0.png`
+(поворот, сетка 3×3) → `dir_*` (вправо — клетка 1, вниз — 3, вверх — 7 (средняя нижняя), влево — 5) →
+`walk_right|down|up_0.png` (custom_action, 8 кадров, лист 4×2 по 96). Влево — зеркало вправо.
+У range1 и range3 перед поворотом убран нарисованный выстрел (плевок, брызги).
+
+- melee3 — «heavy stomping steps, shoulders rolling, bone claws swinging»
+- range1 — «waddling on short legs, big belly bouncing, small bat wings flapping»
+- range3 — «crawling, tentacles writhing and pulling its body along, body squashing and stretching»
+
+`<моб>_anim/<моб>_walk_preview.gif` — превью (влево, вверх, вниз, вправо). В игру ещё не подключено.
