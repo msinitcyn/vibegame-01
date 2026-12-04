@@ -16,3 +16,9 @@
 Чистого вида спереди в повороте не было — `range1_anim/front_try/`: перерисовка клетки 2 (RD Core, img2img, 0.6)
 в 64×64 «symmetric front view», выбран `f96_2.png` (на холсте 96) → `dir_down.png`. Шаг вниз и вверх
 перезапущен с описанием «stepping with left foot then right foot in turn, feet stay close to the ground… no jumping».
+
+## range1 v2: один гоблин во всех направлениях (`range1_anim/v2/`)
+
+Поворот из первого кадра нового шага вниз (`front_src.png`) → `rotate_0.png`; вправо — клетка 4, вверх — 7.
+`raw_*.png` — клетки как есть (на голове лишний крючок), `dir_right|up.png` — крючок стёрт. Шаг вправо и вверх —
+из `dir_*`, вниз — прежний `../walk_down_0.png`. Превью — `range1_v2_walk_preview.gif`.
