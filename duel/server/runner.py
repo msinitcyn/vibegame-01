@@ -1,0 +1,144 @@
+"""Такт партии в комнате: отсчёт, команды мест и ботов, шаг матча и снимок.
+
+`RunnerMixin` — примесь `Room` без собственного состояния: читает и пишет поля комнаты. Вынесено
+из `room.py`, чтобы места и фазы не смешивались с ходом партии и ботами.
+"""
+from collections import deque
+
+from .. import config, testcmd
+from ..brain import LEVELS, SmartBot
+from ..commands import Command
+from ..match import STEP, Match
+from ..replay import Recorder
+from ..snapshot import snapshot
+from ..wire import command_from_args, encode_command
+from . import protocol
+from .transport import broadcast
+
+RECENT_TICKS = 300                # команд скольких тактов помнить для файла ошибки (5 с)
+STATS_LOG_EVERY = 3600            # связь игроков в лог — раз в столько тактов боя (минута)
+SEND_EVERY = 2                    # снимок раз в 2 такта — 30 в секунду
+
+
+class RunnerMixin:
+    def bot_for(self, pid):
+        """Бот места: загруженная сеть для ai:<имя> или бот на правилах. Битая сеть — откат на правила."""
+        level = self.bot_level
+        if level.startswith("ai:") and self.bots_dir is not None:
+            name = level[3:]
+            try:
+                from ..ai_env import AiBot, obs_size
+                from ..ai_policy import load_shared
+                policy = load_shared(self.bots_dir / f"{name}.json", seed=self.rng.randint(1, 10 ** 6))
+                if policy.obs_size > obs_size():
+                    raise ValueError("другая раскладка наблюдения")
+                return AiBot(None, pid, "normal", self.rng.randint(1, 10 ** 6), policy=policy)
+            except (OSError, ValueError, KeyError, TypeError, IndexError) as e:
+                self.log(f"бот {name} не загрузился ({e}) — играет бот на правилах")
+                self.bot_level = level = "normal"
+        return SmartBot(None, pid, level if level in LEVELS else "normal", self.rng.randint(1, 10 ** 6))
+
+    def rebuild_bots(self):
+        self.bots = {pid: self.bot_for(pid) for pid in self.pids}
+
+    def new_match(self):
+        self.games += 1
+        self.recent = deque(maxlen=RECENT_TICKS)
+        self.recorder = None
+        self.match = Match(mode=self.mode, lives=config.LIVES if self.mode == "1v1" else 1)
+        self.hold, self.resume, self.pause_cool = None, 0.0, 0.0
+        self.pauses = {pid: config.PAUSE_LIMIT for pid in self.pids}
+        self.pending = {pid: Command() for pid in self.pids}
+        for b in self.bots.values():      # тестовый режим бота (/bot stop) — только на одну партию
+            testcmd.set_bot_mode(b, "play")
+            b.use_next = None
+        for s in self.seats.values():
+            s.ready = False
+        self.log(f"новая партия (зерно {self.match.seed})")
+
+    def start_countdown(self):
+        """Все готовы: герои по местам, отсчёт перед партией (0 — сразу в бой)."""
+        self.match.set_heroes(self.seat_heroes())
+        self.countdown = float(config.COUNTDOWN)
+        self.phase = "countdown" if self.countdown > 0 else "play"
+
+    def tick(self):
+        self.tick_no += 1
+        if self.phase == "lobby" and self.all_ready():
+            self.start_countdown()
+            for s in self.seats.values():
+                s.ready = False
+            self.log("все готовы — отсчёт")
+        elif self.phase == "over" and self.all_ready():
+            self.new_match()                  # реванш — снова выбор героя, потом отсчёт
+            self.bot_heroes = {}              # бот выбирает заново
+            self.phase = "lobby"
+            self.log("реванш — выбор героя")
+        paused = any(s.away_until is not None for s in self.seats.values())
+        if self.phase != "play":
+            self.hold, self.resume = None, 0.0
+        if self.hold is None and self.resume > 0 and not paused:     # отсчёт после паузы
+            self.resume = max(0.0, self.resume - STEP)
+            if self.resume <= 0:
+                self.pause_cool = config.PAUSE_COOLDOWN
+                self.log("пауза кончилась — играем")
+        held = self.hold is not None or self.resume > 0
+        if held:                              # стоим: нажатия за паузу не копим
+            self.pending = {pid: Command(move=(0, 0)) for pid in self.pids}
+        elif self.phase == "play" and not paused:
+            self.pause_cool = max(0.0, self.pause_cool - STEP)
+        if self.phase == "countdown" and not paused:
+            self.countdown -= STEP
+            if self.countdown <= 1e-9:
+                self.countdown = 0.0
+                self.phase = "play"
+                self.log("партия началась")
+        if self.phase == "play" and not paused and not held:
+            self.play_tick()
+            if self.match.winner:
+                self.phase = "over"
+                self.log_result()
+            elif self.tick_no % STATS_LOG_EVERY == 0:
+                self.log_stats()
+        if self.tick_no % SEND_EVERY == 0:
+            msg = protocol.state(
+                room=self.id, tick=self.tick_no, game=self.games, phase=self.phase,
+                waiting=self.phase == "lobby", paused=paused,
+                countdown=round(self.countdown if self.phase == "countdown" else self.resume, 2),
+                hold=self.hold, menus={pid: s.in_menu for pid, s in self.seats.items() if s.conn},
+                pauses=dict(self.pauses), can_hold={pid: self.can_hold(pid) for pid in self.pids},
+                stats={pid: s.stats for pid, s in self.seats.items() if s.conn and s.stats},
+                seats=self.seats_info(), spectators=len(self.spectators), mode=self.mode,
+                captains=dict(self.captain), bot_level=self.bot_level, bots=self.bot_levels(),
+                test_mode=self.test_mode, snap=snapshot(self.match), events=self.events)
+            self.events = []
+            broadcast(list(self.conns.values()) + self.spectators, msg)
+
+    def rec(self):
+        """Запись идущей партии (заводится в первом такте боя)."""
+        if self.recorder is None:
+            bots = self.bot_seats()
+            self.recorder = Recorder(self.match, "net-bot" if bots else "net", room=self.id,
+                                     players={pid: "bot" if pid in bots else (self.seats[pid].name or "guest")
+                                              for pid in self.pids})
+        return self.recorder
+
+    def play_tick(self):
+        commands = {}
+        bots = self.bot_seats()
+        for pid in self.pids:
+            if self.seats[pid].conn:
+                commands[pid] = self.pending[pid]
+            elif pid in bots:
+                self.bots[pid].match = self.match         # партия могла смениться (реванш)
+                commands[pid] = command_from_args(self.bots[pid].act())
+                p = self.match.player(pid)
+                if self.match.flow.is_picking(p):
+                    from ..brain import pick_hero
+                    commands[pid].pick = pick_hero(p, self.match.other(p), self.match.pick_candidates(p))
+        # нажатия — один раз; направление и прицел держатся до следующей команды клиента
+        self.pending = {pid: Command(move=self.pending[pid].move) for pid in self.pids}
+        self.rec().tick(commands)
+        self.recent.append([self.tick_no, round(self.match.match_time, 3),
+                            {pid: encode_command(c) for pid, c in commands.items()}])
+        self.events += [list(e) for e in self.match.step(STEP, commands)]

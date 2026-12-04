@@ -5,9 +5,9 @@
     python -m duel.server --bot           # в новых комнатах пустое место сразу занимает бот
     python -m duel.server --port 5555
 
-Протокол 5 (подробно — duel/net.py): сервер шлёт hello; клиент в лобби просит список комнат
+Протокол 19 (подробно — duel/net.py): сервер шлёт hello; клиент в лобби просит список комнат
 (rooms), создаёт комнату (create) или входит в неё (join — игроком или зрителем). В комнате —
-партия (duel/room.py). Вышедший из комнаты (leave) возвращается в лобби на том же соединении.
+партия (duel/server/room.py). Вышедший из комнаты (leave) возвращается в лобби на том же соединении.
 
 Сервер шагает все комнаты 60 раз в секунду, раз в секунду шлёт список комнат тем, кто в лобби;
 пустые комнаты убирает. Свой сервер внутри игры («Создать свой сервер») — тот же класс в потоке.
@@ -20,39 +20,38 @@ import os
 import re
 import select
 import socket
+import sys
 import threading
+import types
 import time
 import traceback
 from pathlib import Path
 
-from . import discovery
-from .accounts import ADMIN_NAME, AuthError, Accounts, default_path
-from .brain import LEVELS
-from .net import FEATURES, PORT, PROTO, Conn, version_tuple
-from .room import Room, clean_name
-from .status import Health, serve as serve_status
-from .ws import WS_PORT, WSConn
-from .match import STEP
-from .config import CHAT_GAP, CHAT_MAX, LOBBY_CHAT_KEEP
-from .replay import load as replay_load
+from .. import discovery
+from ..accounts import ADMIN_NAME, AuthError, Accounts, default_path
+from ..brain import LEVELS
+from ..net import FEATURES, PORT, PROTO
+from .room import Room, Seat, clean_name
+from ..status import Health, serve as serve_status
+from ..ws import WS_PORT
+from ..match import STEP
+from ..replay import load as replay_load
+from . import protocol
+from . import lobby as _lobby_impl
+from . import transport as _transport_impl
+from .lobby import (CHALLENGE_TIME, FAIL_WINDOW, MAX_FAILS, MAX_REGS, MAX_ROOMS, REG_WINDOW,
+                    LobbyMixin)
+from .transport import MAX_CONNS, MAX_PENDING, TransportMixin, create_listeners, open_fd
 
 RECENT_KEEP = 50                  # «Последние игры»: столько последних сетевых партий (повторы хранятся столько же)
 RECENT_CHUNK = 48 * 1024          # повтор — кусками не длиннее (сообщение — не длиннее MAX_LINE = 64 КБ)
 RECENT_NAME = re.compile(r"^\d{8}-\d{6}-net(-bot)?-\d+(-\d+)?\.json\.gz$")   # только сетевые; путь не подсунуть
 
 JOIN_WAIT = 5.0                   # новичок без запроса столько секунд — закрываем
-MAX_PENDING = 16                  # подключений, ещё ничего не попросивших
-MAX_CONNS = 128                    # соединений всего (в лобби, в комнатах, новички)
-MAX_ROOMS = 48                    # комнат на сервере
 LIST_EVERY = 30                   # список игроков и партий тем, кто в лобби, — два раза в секунду (тактов)
-CHALLENGE_TIME = 20.0             # секунд на ответ на вызов
-MAX_FAILS = 10                    # неудачных входов с одного адреса …
-FAIL_WINDOW = 300.0               # … за столько секунд — дальше вход с адреса отклоняется
 CRASH_REPORTS = 3                 # отчётов о падениях с одного соединения
 CRASH_MAX = 20_000                # и длина каждого
 CRASH_FILES_MAX = 500             # файлов отчётов в папке — больше не пишем (только строка в лог)
-MAX_REGS = 3                      # новых аккаунтов с одного адреса …
-REG_WINDOW = 3600.0               # … за столько секунд
 MAX_BOTS = 32                     # загруженных сетей на сервере
 BOT_MAX = 4 * 1024 * 1024         # сама сеть — не больше, байт
 BOT_CHUNK = 48 * 1024             # кусок base64 в сообщении (лимит строки — 64 КБ)
@@ -61,21 +60,21 @@ BOT_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,31}$")
 MAX_PER_IP = 6                    # соединений с одного адреса (семья из одного дома — один адрес)
 MSG_BURST, MSG_RATE = 240, 150    # сообщений от соединения: запас и в секунду (игра шлёт ~65/с)
 
+__all__ = ["Server", "Room", "Seat", "clean_name", "open_fd", "start_in_thread", "users_command",
+           "main", "protocol", "FEATURES", "PROTO", "PORT", "JOIN_WAIT", "LIST_EVERY",
+           "RECENT_KEEP", "RECENT_CHUNK", "RECENT_NAME", "CHALLENGE_TIME", "MAX_FAILS",
+           "FAIL_WINDOW", "MAX_ROOMS", "MAX_REGS", "REG_WINDOW", "MAX_PENDING", "MAX_CONNS",
+           "CRASH_REPORTS", "CRASH_MAX", "CRASH_FILES_MAX", "MAX_BOTS", "BOT_MAX", "BOT_CHUNK",
+           "BOT_NAME", "MAX_PER_IP", "MSG_BURST", "MSG_RATE", "ADMIN_NAME", "AuthError",
+           "Accounts", "default_path"]
 
-def open_fd(sock):
-    """Сокет (или соединение) ещё открыт: select с закрытым (fileno -1) падает ValueError и роняет поток сервера."""
-    try:
-        return sock.fileno() >= 0
-    except (OSError, ValueError, AttributeError):
-        return False
 
-
-class Server:
+class Server(LobbyMixin, TransportMixin):
     def __init__(self, port=PORT, bot=False, host="0.0.0.0", proto=PROTO, log=print,
                  discovery_port=discovery.DISCOVERY_PORT, clock=time.monotonic, name=None, db=":memory:",
                  dump_dir=None, records=None, ws_port=None, max_per_ip=None, msg_rate=None,
                  bots_dir=None, admin_password=None):
-        from .logs import version
+        from ..logs import version
         self.version = version()      # версия игры сервера — клиентам в hello и в ответ на поиск
         self.health = Health(self.version)    # для страницы состояния (--status-port, duel/status.py)
         self.log = self.health.watch(log)     # ошибки и итоги партий — ещё и в счётчики здоровья
@@ -85,14 +84,8 @@ class Server:
         self.msg_rate = msg_rate      # (запас, в секунду) сообщений от соединения (None — без лимита)
         self.regs = {}                # адрес -> [моменты регистраций]
         self.clock = clock            # часы (тесты подменяют, чтобы не ждать секунды)
-        self.listener = socket.create_server((host, port))
-        self.listener.setblocking(False)
-        self.port = self.listener.getsockname()[1]
-        self.ws_listener = None       # WebSocket (браузер, wss через прокси): тот же протокол в кадрах
-        if ws_port is not None:
-            self.ws_listener = socket.create_server((host, ws_port))
-            self.ws_listener.setblocking(False)
-        self.ws_port = self.ws_listener.getsockname()[1] if self.ws_listener else None
+        # TCP — для обычных игр, WebSocket — для браузера (wss через прокси): тот же протокол в кадрах
+        self.listener, self.port, self.ws_listener, self.ws_port = create_listeners(host, port, ws_port)
         self.name = clean_name(name) or socket.gethostname()[:16]
         self.accounts = Accounts(db)  # аккаунты этого сервера (файл SQLite; тесты — в памяти)
         self.id = self.accounts.server_id
@@ -201,23 +194,23 @@ class Server:
         return "normal"
 
     def send_bots(self, conn):
-        conn.send({"type": "bots", "list": self.bots_info(), "levels": self.bot_levels()})
+        conn.send(protocol.bots(self.bots_info(), self.bot_levels()))
 
     def broadcast_bots(self):
-        msg = {"type": "bots", "list": self.bots_info(), "levels": self.bot_levels()}
+        msg = protocol.bots(self.bots_info(), self.bot_levels())
         for conn in self.lobby:
             if getattr(conn, "member", None) is not None and not conn.closed:
                 conn.send(msg)
 
     def bot_error(self, conn, why, name=""):
         conn.bot_upload = None
-        conn.send({"type": "bot_error", "error": why, "name": name})
+        conn.send(protocol.bot_error(why, name))
         self.log(f"админ: загрузка бота не удалась ({why})")
 
     def validate_bot(self, raw):
         """Проверить JSON сети до записи: формат, наблюдение и рабочие слои."""
-        from .ai_env import GOALS, N_ITEMS, obs_size
-        from .ai_policy import Policy
+        from ..ai_env import GOALS, N_ITEMS, obs_size
+        from ..ai_policy import Policy
         if len(raw) > BOT_MAX:
             raise ValueError("size")
         data = json.loads(raw.decode("utf-8"))
@@ -256,7 +249,7 @@ class Server:
             self.log(f"админ: не записал сеть «{name}» — {e}")
             return
         self._bots_cache = None           # список сетей — заново
-        conn.send({"type": "bot_uploaded", "name": name})
+        conn.send(protocol.bot_uploaded(name))
         self.broadcast_bots()
         self.log(f"админ загрузил сеть «{name}» ({len(raw)} байт)")
 
@@ -316,179 +309,10 @@ class Server:
             self.bot_error(conn, "storage", name)
             self.log(f"админ: не удалил сеть «{name}» — {e}")
             return
-        conn.send({"type": "bot_deleted", "name": name})
+        conn.send(protocol.bot_deleted(name))
         self._bots_cache = None
         self.broadcast_bots()
         self.log(f"админ удалил сеть «{name}»")
-
-    def send_rooms(self, conns=None):
-        msg = {"type": "rooms", "server": self.name, "rooms": self.rooms_info()}
-        for conn in (self.lobby if conns is None else conns):
-            conn.send(msg)
-
-    # ------------------------------------------------------------------ лобби: участники и список
-
-    def ensure_member(self, conn, name=None):
-        """Соединение — участник лобби (номер, имя для списка игроков)."""
-        if getattr(conn, "member", None) is None:
-            conn.member = self.next_member
-            self.next_member += 1
-        if name is not None:
-            conn.wanted_name = name
-        return conn.member
-
-    def member_conns(self):
-        return [c for c in self.all_conns() if getattr(c, "member", None) is not None and not c.closed]
-
-    def find_member(self, mid):
-        return next((c for c in self.member_conns() if c.member == mid), None)
-
-    def room_of(self, conn):
-        """(комната, роль) соединения: игрок или зритель; вне комнат — (None, None)."""
-        for r in self.rooms.values():
-            if conn in r.conns.values():
-                return r, "player"
-            if conn in r.spectators:
-                return r, "spectator"
-        return None, None
-
-    def status(self, conn):
-        room, role = self.room_of(conn)
-        if room is None:
-            return "seeking" if conn in self.seeking else "lobby"
-        if role == "spectator":
-            return "watching"
-        return "picking" if room.phase == "lobby" else "playing"
-
-    def lobby_info(self, conn):
-        players = [{"id": c.member, "name": self.player_name(c, getattr(c, "wanted_name", "")) or "?",
-                    "status": self.status(c), "account": bool(c.user)} for c in self.member_conns()]
-        games = [r.game_info() for r in sorted(self.rooms.values(), key=lambda r: r.id) if r.conns]
-        return {"type": "lobby", "server": self.name, "you": getattr(conn, "member", None),
-                "players": players, "games": games,
-                "bots": self.bots_info(), "levels": self.bot_levels(),
-                "admin": self.is_admin_conn(conn)}
-
-    def lobby_chat(self, conn, text, now):
-        """Сообщение в чат лобби: только печатные знаки, не длиннее CHAT_MAX, не чаще CHAT_GAP — всем в лобби."""
-        if not isinstance(text, str) or now - getattr(conn, "last_lobby_chat", -1e9) < CHAT_GAP:
-            return
-        text = "".join(ch for ch in text if ch.isprintable()).strip()[:CHAT_MAX]
-        if not text:
-            return
-        conn.last_lobby_chat = now
-        line = {"from": conn.member, "name": self.player_name(conn, getattr(conn, "wanted_name", "")) or "?",
-                "text": text}
-        self.lobby_chat_log = (self.lobby_chat_log + [line])[-LOBBY_CHAT_KEEP:]
-        for c in self.lobby:
-            if getattr(c, "member", None) is not None and not c.closed:
-                c.send({"type": "lobby_chat", **line})
-        self.log(f"чат лобби {line['name']}: {text}")
-
-    def push_lobby(self, conns=None):
-        for conn in (self.lobby if conns is None else conns):
-            if getattr(conn, "member", None) is not None and not conn.closed:
-                conn.send(self.lobby_info(conn))
-
-    # ------------------------------------------------------------------ вызовы, поиск, бот
-
-    def drop_challenges(self, mid, why="cancel"):
-        """Участник ушёл из лобби — его вызовы (и вызовы ему) снимаются."""
-        for frm, ch in list(self.challenges.items()):
-            if frm == mid or ch["to"] == mid:
-                del self.challenges[frm]
-                a, b = self.find_member(frm), self.find_member(ch["to"])
-                if b and b.member != mid:
-                    b.send({"type": "challenge_over", "from": frm})
-                if a and a.member != mid:
-                    a.send({"type": "declined", "name": self.member_name(b), "why": "busy"})
-
-    def member_name(self, conn):
-        return self.player_name(conn, getattr(conn, "wanted_name", "")) if conn else "?"
-
-    def challenge(self, conn, to):
-        target = self.find_member(to) if isinstance(to, int) and not isinstance(to, bool) else None
-        mid = self.ensure_member(conn)
-        busy = (target is None or target is conn or target not in self.lobby
-                or any(ch["to"] == to for ch in self.challenges.values())
-                or to in self.challenges)
-        if busy:
-            conn.send({"type": "declined", "name": self.member_name(target), "why": "busy"})
-            return
-        self.cancel_challenge(conn)
-        self.challenges[mid] = {"to": to, "until": self.clock() + CHALLENGE_TIME}
-        target.send({"type": "challenged", "from": mid, "name": self.member_name(conn), "left": CHALLENGE_TIME})
-        self.log(f"«{self.member_name(conn)}» вызывает «{self.member_name(target)}»")
-
-    def cancel_challenge(self, conn):
-        ch = self.challenges.pop(getattr(conn, "member", None), None)
-        if ch:
-            target = self.find_member(ch["to"])
-            if target:
-                target.send({"type": "challenge_over", "from": conn.member})
-
-    def answer(self, conn, frm, accept, now):
-        ch = self.challenges.get(frm)
-        if not ch or ch["to"] != getattr(conn, "member", None):
-            return
-        del self.challenges[frm]
-        challenger = self.find_member(frm)
-        if challenger is None or challenger not in self.lobby:
-            return
-        if not accept:
-            challenger.send({"type": "declined", "name": self.member_name(conn), "why": "no"})
-            return
-        self.start_duel(challenger, conn, now)
-
-    def seek(self, conn, now, on=True):
-        if conn in self.seeking:
-            self.seeking.remove(conn)
-        if not on:
-            return
-        other = next((c for c in self.seeking if not c.closed and c in self.lobby), None)
-        if other:
-            self.seeking.remove(other)
-            self.start_duel(other, conn, now)       # кто раньше начал искать — синий
-        else:
-            self.seeking.append(conn)
-
-    def start_duel(self, a, b, now):
-        """Партия двоих из лобби: комната, a — синий, b — красный, фаза выбора героя."""
-        room = self.create_room(self.member_name(a))
-        if room is None:
-            for c in (a, b):
-                c.send({"type": "full", "why": "rooms"})
-            return
-        room.duel = True
-        for c in (a, b):
-            self.leave_lobby(c)
-            room.seat(c, {"role": "player", "name": self.member_name(c)}, now)
-        self.log(f"партия: «{self.member_name(a)}» против «{self.member_name(b)}» (комната {room.id})")
-        self.push_lobby()
-
-    def team_game(self, conn, now):
-        """2×2 из лобби: комната на четверых, создатель — синий ведущий. Остальные входят из списка партий,
-        на пустые места игроки комнаты ставят ботов."""
-        room = self.create_room(self.member_name(conn), mode="2v2")
-        if room is None:
-            conn.send({"type": "full", "why": "rooms"})
-            return
-        self.leave_lobby(conn)
-        room.seat(conn, {"role": "player", "name": self.member_name(conn)}, now)
-        self.log(f"«{self.member_name(conn)}» открыл партию 2×2 (комната {room.id})")
-        self.push_lobby()
-
-    def bot_game(self, conn, now, level=None):
-        room = self.create_room(self.member_name(conn), bot_level=self.normalize_bot_level(level))
-        if room is None:
-            conn.send({"type": "full", "why": "rooms"})
-            return
-        room.duel, room.bot = True, True
-        self.leave_lobby(conn)
-        room.seat(conn, {"role": "player", "name": self.member_name(conn)}, now)
-        self.push_lobby()
-
-    # ------------------------------------------------------------------ «Последние игры»
 
     def recent_folder(self):
         return Path(self.dump_dir) / "replays" if self.dump_dir else None
@@ -526,76 +350,17 @@ class Server:
         """Повтор партии — кусками (сообщение не длиннее MAX_LINE): recent_part i из n, байты — gzip в base64."""
         folder = self.recent_folder()
         if folder is None or not isinstance(name, str) or not RECENT_NAME.match(name):
-            conn.send({"type": "recent_part", "id": name, "error": "noreplay"})
+            conn.send(protocol.recent_part(name, error="noreplay"))
             return
         try:
             raw = (folder / name).read_bytes()
         except OSError:
-            conn.send({"type": "recent_part", "id": name, "error": "noreplay"})
+            conn.send(protocol.recent_part(name, error="noreplay"))
             return
         b64 = base64.b64encode(raw).decode()
         parts = [b64[i:i + RECENT_CHUNK] for i in range(0, len(b64), RECENT_CHUNK)] or [""]
         for i, part in enumerate(parts):
-            conn.send({"type": "recent_part", "id": name, "i": i, "n": len(parts), "data": part})
-
-    def leave_lobby(self, conn):
-        """Соединение уходит из лобби в комнату: снять поиск и вызовы."""
-        if conn in self.seeking:
-            self.seeking.remove(conn)
-        mid = getattr(conn, "member", None)
-        if mid is not None:
-            self.drop_challenges(mid)
-        if conn in self.lobby:
-            self.lobby.remove(conn)
-        conn.in_room = True
-
-    def create_room(self, name="", mode="1v1", bot_level="normal"):
-        if len(self.rooms) >= MAX_ROOMS:
-            return None
-        room = Room(self.next_room, name=name, bot=self.bot, clock=self.clock, log=self.log,
-                    record=self.record_match if self.records else None, replays=self.dump_dir, mode=mode,
-                    bot_level=self.normalize_bot_level(bot_level), bot_levels=self.bot_levels,      # список — живой: новые сети видны и в уже открытых комнатах
-                    bots_dir=self.bots_dir)
-        self.rooms[room.id] = room
-        self.next_room += 1
-        self.log(f"комната {room.id} создана")
-        return room
-
-    def quick_room(self, role):
-        """Комната для join без номера: игроку — первая со свободным местом (иначе новая),
-        зрителю — первая с игроками."""
-        rooms = sorted(self.rooms.values(), key=lambda r: r.id)
-        if role == "spectator":
-            return next(iter(rooms), None)
-        free = [r for r in rooms if r.open_seat()]
-        # сначала — комнаты в лобби (там ждут), потом — где можно сменить бота
-        return next((r for r in free if r.phase == "lobby"), None) or next(iter(free), None) \
-            or self.create_room()
-
-    # ------------------------------------------------------------------ подключения
-
-    def accept(self):
-        for listener, kind in ((self.listener, Conn), (self.ws_listener, WSConn)):
-            if listener is not None:
-                self.accept_from(listener, kind)
-
-    def accept_from(self, listener, kind):
-        while True:
-            try:
-                sock, addr = listener.accept()
-            except (BlockingIOError, OSError):
-                return
-            if len(self.newcomers) >= MAX_PENDING or len(self.all_conns()) >= MAX_CONNS:
-                sock.close()              # наплыв подключений — лишние сразу закрываем
-                continue
-            conn = kind(sock)
-            conn.addr = addr              # у WebSocket за прокси — уточнится после рукопожатия
-            if self.msg_rate:
-                conn.limit_rate(*self.msg_rate)
-            conn.user = None              # вошёл в аккаунт — имя аккаунта, иначе гость
-            conn.send({"type": "hello", "proto": self.proto, "role": "lobby", "server": self.name, "id": self.id,
-                       "version": self.version, "features": list(FEATURES)})
-            self.newcomers.append((conn, self.clock()))
+            conn.send(protocol.recent_part(name, i=i, n=len(parts), data=part))
 
     def read_lobby(self):
         """Новички и соединения в лобби: rooms / create / join."""
@@ -647,183 +412,6 @@ class Server:
             return True
         return False
 
-    def handle(self, conn, now):
-        """Запросы соединения вне комнат. Возвращает: "room" — ушло в комнату, "lobby" — в лобби
-        (смотрит список), None — ещё ничего не решено."""
-        where = None
-        for msg in conn.recv():
-            kind = msg.get("type")
-            if kind == "rooms":
-                where = "lobby"
-                self.send_rooms([conn])
-            elif kind == "compress":              # игра просит сжатый поток (снимки ~в 30 раз меньше)
-                conn.start_compress()
-            elif kind == "crash":                 # отчёт о падении игры (игрок разрешил отправлять)
-                self.save_crash_report(conn, msg)
-            elif kind == "lobby":
-                where = "lobby"
-                v = msg.get("version")
-                if isinstance(v, str) and getattr(conn, "version", None) is None:
-                    conn.version = v[:20]
-                    newer = version_tuple(v) and version_tuple(self.version) and version_tuple(v) > version_tuple(self.version)
-                    self.log(f"{conn.addr[0]}: игра v{conn.version}" + (" — новее сервера, обновите сервер" if newer else ""))
-                name = msg.get("name")
-                self.ensure_member(conn, name if isinstance(name, str) else "")
-                if conn not in self.lobby:        # сразу участник лобби: следом могут прийти seek, challenge
-                    self.lobby.append(conn)
-                self.push_lobby([conn])
-                conn.send({"type": "lobby_chat_log", "lines": self.lobby_chat_log})
-            elif kind == "recent" and getattr(conn, "member", None) is not None:
-                where = where or "lobby"      # «Последние игры»: список сетевых партий сервера
-                conn.send({"type": "recent", "list": self.recent_games()})
-            elif kind == "recent_get" and getattr(conn, "member", None) is not None:
-                where = where or "lobby"
-                self.send_recent_game(conn, msg.get("id"))
-            elif kind == "admin_bots" and getattr(conn, "member", None) is not None:
-                where = where or "lobby"
-                if self.is_admin_conn(conn):
-                    self.send_bots(conn)
-                else:
-                    self.bot_error(conn, "admin")
-            elif kind == "bot_upload":
-                where = where or "lobby"
-                self.bot_upload(conn, msg)
-            elif kind == "bot_delete":
-                where = where or "lobby"
-                self.bot_delete(conn, msg)
-            elif kind == "lobby_chat" and getattr(conn, "member", None) is not None:
-                where = where or "lobby"
-                if conn in self.lobby:
-                    self.lobby_chat(conn, msg.get("text"), now)
-            elif kind == "challenge" and getattr(conn, "member", None) is not None:
-                where = where or "lobby"
-                if conn in self.lobby:
-                    self.challenge(conn, msg.get("to"))
-            elif kind == "cancel":
-                where = where or "lobby"
-                self.cancel_challenge(conn)
-            elif kind == "answer":
-                where = where or "lobby"
-                if conn in self.lobby:
-                    self.answer(conn, msg.get("from"), bool(msg.get("accept")), now)
-                    if getattr(conn, "in_room", False):
-                        return "room"
-            elif kind in ("seek", "unseek") and getattr(conn, "member", None) is not None:
-                where = where or "lobby"
-                if conn in self.lobby:
-                    self.seek(conn, now, kind == "seek")
-                    if getattr(conn, "in_room", False):
-                        return "room"
-            elif kind == "team_game" and getattr(conn, "member", None) is not None:
-                where = where or "lobby"
-                if conn in self.lobby:
-                    self.team_game(conn, now)
-                    return "room"
-            elif kind == "bot_game" and getattr(conn, "member", None) is not None:
-                where = where or "lobby"
-                if conn in self.lobby:
-                    self.bot_game(conn, now, msg.get("level"))
-                    return "room"
-            elif kind == "wait":              # «Как войти?»: человек выбирает — не закрывать по JOIN_WAIT
-                where = where or "lobby"
-            elif kind in ("register", "login", "resume", "logout"):
-                where = where or "lobby"
-                self.auth(conn, kind, msg)
-            elif kind == "create":
-                self.ensure_member(conn, msg.get("name") if isinstance(msg.get("name"), str) and msg.get("name") else None)
-                msg["name"] = self.player_name(conn, msg.get("name"))
-                room = self.create_room(msg["name"])
-                if room is None:
-                    conn.send({"type": "full", "why": "rooms"})
-                    where = "lobby"
-                    continue
-                room.seat(conn, {"role": "player", "name": msg.get("name")}, now)
-                self.leave_lobby(conn)
-                return "room"
-            elif kind == "join":
-                self.ensure_member(conn, msg.get("name") if isinstance(msg.get("name"), str) and msg.get("name") else None)
-                msg["name"] = self.player_name(conn, msg.get("name") or getattr(conn, "wanted_name", ""))
-                role = "spectator" if msg.get("role") == "spectator" else "player"
-                rid = msg.get("room")
-                token = msg.get("token")
-                mine = next((r for r in self.rooms.values()
-                             if token and any(s.token == token for s in r.seats.values())), None)
-                if rid is None and mine is not None:
-                    room = mine               # возврат на своё место по ключу
-                elif rid is None:
-                    room = self.quick_room(role)
-                else:
-                    room = self.rooms.get(rid) if isinstance(rid, int) and not isinstance(rid, bool) else None
-                if room is None:
-                    conn.send({"type": "noroom"} if rid is not None else {"type": "full"})
-                    where = "lobby"
-                    continue
-                if room.seat(conn, msg, now):
-                    self.leave_lobby(conn)
-                    return "room"
-                where = "lobby"       # мест нет — остаётся в лобби, может войти зрителем
-            elif kind == "leave":
-                conn.close()
-                return None
-        return where
-
-    # ------------------------------------------------------------------ аккаунты
-
-    def player_name(self, conn, name):
-        """Имя в комнате: у вошедшего — имя аккаунта; у гостя — своё, а если оно занято аккаунтом —
-        с пометкой «(гость)»."""
-        if conn.user:
-            return conn.user
-        name = clean_name(name)
-        if name and self.accounts.taken(name):
-            return (name[:8] + " (гость)").strip()
-        return name
-
-    def auth(self, conn, kind, msg):
-        """Вход, регистрация, вход по ключу, выход. Ответ — {"type": "auth", …}."""
-        if kind == "logout":
-            if isinstance(msg.get("token"), str):
-                self.accounts.logout(msg["token"])
-            conn.user = None
-            conn.send({"type": "auth", "ok": True, "user": None, "admin": False})
-            return
-        ip = conn.addr[0]
-        now = self.clock()
-        fails = [t for t in self.fails.get(ip, []) if now - t < FAIL_WINDOW]
-        self.fails[ip] = fails
-        if kind != "resume" and len(fails) >= MAX_FAILS:
-            conn.send({"type": "auth", "ok": False, "why": "wait"})
-            return
-        if kind == "register":                # новые аккаунты с одного адреса — не чаще MAX_REGS в час
-            regs = [t for t in self.regs.get(ip, []) if now - t < REG_WINDOW]
-            self.regs[ip] = regs
-            if len(regs) >= MAX_REGS:
-                conn.send({"type": "auth", "ok": False, "why": "wait"})
-                self.log(f"{ip}: слишком много новых аккаунтов — отказ")
-                return
-        try:
-            if kind == "resume":
-                user = self.accounts.resume(msg.get("token"))
-                if user is None:
-                    raise AuthError("expired")
-                token = msg["token"]
-            else:
-                name, password = msg.get("name"), msg.get("password")
-                if not isinstance(name, str) or not isinstance(password, str) or len(password) > 200:
-                    raise AuthError("bad")
-                token = (self.accounts.register if kind == "register" else self.accounts.login)(name, password)
-                user = self.accounts.resume(token)
-        except AuthError as e:
-            if kind == "login" and e.why == "bad":
-                fails.append(now)
-            conn.send({"type": "auth", "ok": False, "why": e.why})
-            return
-        conn.user = user
-        if kind == "register":
-            self.regs.setdefault(ip, []).append(now)
-        conn.send({"type": "auth", "ok": True, "user": user, "token": token, "admin": self.accounts.is_admin(user)})
-        self.log(f"{ip}: вошёл «{user}»" + (" (новый аккаунт)" if kind == "register" else ""))
-
     def answer_finders(self):
         """Ответить всем, кто ищет серверы в сети: порт, имя, комнат и игроков."""
         while self.finder_sock:
@@ -858,9 +446,9 @@ class Server:
                 del self.challenges[frm]
                 a, b = self.find_member(frm), self.find_member(ch["to"])
                 if b:
-                    b.send({"type": "challenge_over", "from": frm})
+                    b.send(protocol.challenge_over(frm))
                 if a:
-                    a.send({"type": "declined", "name": self.member_name(b), "why": "timeout"})
+                    a.send(protocol.declined(self.member_name(b), "timeout"))
         self.seeking = [c for c in self.seeking if not c.closed and c in self.lobby]
         for room in list(self.rooms.values()):
             try:
@@ -868,7 +456,7 @@ class Server:
                     self.back_to_lobby(conn)
                 if room.closing:                     # партия двоих: один ушёл — все в лобби
                     for conn in room.all_conns():
-                        conn.send({"type": "room_closed", "why": room.closing})
+                        conn.send(protocol.room_closed(room.closing))
                         self.back_to_lobby(conn)
                     room.seats = room.fresh_seats()
                     room.spectators = []
@@ -910,7 +498,7 @@ class Server:
         """Закрыть всё; подключённым — «bye»: сервер закрывается, переподключаться некуда."""
         conns = self.all_conns()
         for conn in conns:
-            conn.send({"type": "bye"})
+            conn.send(protocol.bye())
             conn.flush()
             try:
                 conn.sock.shutdown(socket.SHUT_WR)   # «bye» и конец передачи — до закрытия
@@ -937,7 +525,7 @@ class Server:
                 pass
 
     def record_match(self, summary, mode):
-        from .logs import record_match
+        from ..logs import record_match
         record_match(summary, mode, path=Path(self.records), server=self.name)
 
     def save_crash_report(self, conn, msg):
@@ -1032,7 +620,7 @@ def start_in_thread(port=PORT, bot=False, log=None, discovery_port=discovery.DIS
     Остановить: server.stop(); server.thread.join()."""
     dump_dir = None
     if log is None:                   # свой сервер в игре — в game.log с пометкой, ошибки комнат — в logs/
-        from .logs import log as game_log, log_dir, to_logger
+        from ..logs import log as game_log, log_dir, to_logger
         log, dump_dir = to_logger(game_log, "[сервер] "), log_dir()
     records = dump_dir / "matches.jsonl" if dump_dir else None
     srv = Server(port, bot, log=log, discovery_port=discovery_port, name=name, db=db, dump_dir=dump_dir,
@@ -1112,7 +700,7 @@ def main(argv=None):
     ap.add_argument("--status-host", default="127.0.0.1",
                     help="на каком адресе страница состояния (по умолчанию только этот компьютер)")
     args = ap.parse_args(argv)
-    from . import logs
+    from .. import logs
     folder = Path(args.logs) if args.logs else logs.log_dir()
     log = logs.setup_server(folder)
     try:
@@ -1142,6 +730,20 @@ def main(argv=None):
         srv.run()
     except KeyboardInterrupt:
         log("сервер остановлен (Ctrl+C)")
+
+
+
+class _CompatModule(types.ModuleType):
+    """Подмена константы в старом `duel.server` действует и в новых модулях (тесты патчат JOIN_WAIT и др.)."""
+
+    def __setattr__(self, name, value):
+        super().__setattr__(name, value)
+        for mod in (_lobby_impl, _transport_impl):
+            if name in mod.__dict__:
+                setattr(mod, name, value)
+
+
+sys.modules[__name__].__class__ = _CompatModule
 
 
 if __name__ == "__main__":
