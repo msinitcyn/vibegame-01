@@ -68,6 +68,7 @@ from .screen_stack import ScreenStack
 from .play_view import PlayView, play_view_property
 from .screen_context import screen_context
 from .screen_lang_pick import LangPick
+from .settings_view import KeysView, SettingsView, view_property
 
 
 def collect_garbage():
@@ -108,6 +109,18 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
     tiny = app_property("tiny")
     tiny_text = app_property("tiny_text")
     big = app_property("big")
+
+    # Состояние настроек/клавиш — в SettingsView/KeysView (duel/settings_view.py); старые имена — адаптеры.
+    settings_page = view_property("settings_view", "page")
+    settings_back = view_property("settings_view", "back")
+    settings_index = view_property("settings_view", "index")
+    main_rows = view_property("settings_view", "main_rows")
+    advanced_rows = view_property("settings_view", "advanced_rows")
+    keys_tab = view_property("keys_view", "tab")
+    keys_col = view_property("keys_view", "col")
+    keys_row = view_property("keys_view", "row")
+    keys_wait = view_property("keys_view", "wait")
+    keys_msg = view_property("keys_view", "msg")
 
     # Сеть и лобби живут в NetSession (duel/net_session.py); старые имена — адаптеры (A5b/B2).
     net = net_property("net")
@@ -183,6 +196,18 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
     death_seen = play_view_property("death_seen")
 
     @property
+    def settings_rows(self):
+        """Строки текущей страницы настроек (совместимость; источник — SettingsView.rows)."""
+        return self.settings_view.rows
+
+    @settings_rows.setter
+    def settings_rows(self, rows):
+        if self.settings_view.page == "advanced":
+            self.settings_view.advanced_rows = rows
+        else:
+            self.settings_view.main_rows = rows
+
+    @property
     def item_hits(self):
         """Ячейки инвентаря последнего layout (совместимость; источник — duel/ui/layout.py)."""
         layout = getattr(self, "layout", None)
@@ -226,7 +251,14 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
         self.menu = self.base_menu()
         self.replay_list, self.replay_index = [], 0       # экран «Повторы»: файлы и выбранный
         self.replay_back = None       # повтор открыт из «Повторов» — Esc возвращает туда, а не закрывает игру
-        self.advanced_rows = ["quick_items", "save_replays", "dev_mode", "replay_dir", "replays", "addons", "back"]   # «Настройки → Дополнительно»
+        main_rows = ["lang", "name", "aim_mode", "aim_stick", "aim_mouse", "bot_level", "music", "sfx", "keys",
+                     "updates", "check_now", "crash_reports", "advanced", "back"]
+        if WEB:                           # в браузере: прицел «по движению» не бывает, обновлений, отчётов и файлов нет
+            main_rows = [r for r in main_rows
+                         if r not in ("aim_mode", "updates", "check_now", "crash_reports", "advanced")]
+        self.settings_view = SettingsView(
+            main_rows, ["quick_items", "save_replays", "dev_mode", "replay_dir", "replays", "addons", "back"])
+        self.keys_view = KeysView()
         self.addons = None            # аддоны (duel/addons.py) — только настольная игра
         if not WEB:
             try:
@@ -234,10 +266,8 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
                 self.addons = Addons(self.settings, self)
             except Exception:         # noqa: BLE001 — аддоны не должны мешать игре запуститься
                 log.exception("аддоны не загрузились")
-        self.settings_page = "main"
         self.paused = False           # пауза в партии (Esc): за одним компьютером матч стоит
         self.pause_index = 0
-        self.settings_back = "menu"   # куда вернуться из настроек: в меню или в партию (с паузы)
         self.menu_message = None      # ошибка или «связь потеряна» — показывается в меню
         self.test_bot = None          # тестовый режим: бот за красного (за одним компьютером)
         self.test_mode = False        # чекбокс «Тестовый режим»: команды консоли в любой партии
@@ -259,17 +289,9 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
         pygame.display.flip = self.show_frame     # кадр меню — с уведомлением, если подключён к серверу
         self.walk_to = None           # кнопка мыши «идти»: куда идёт маг; walk_hold — кнопка зажата
         self.walk_hold, self.walk_pid, self.walk_code = False, None, None
-        self.settings_rows = ["lang", "name", "aim_mode", "aim_stick", "aim_mouse", "bot_level", "music", "sfx", "keys",
-                              "updates", "check_now", "crash_reports", "advanced", "back"]
-        if WEB:                           # в браузере: прицел «по движению» не бывает, обновлений, отчётов и файлов нет
-            self.settings_rows = [r for r in self.settings_rows
-                                  if r not in ("aim_mode", "updates", "check_now", "crash_reports", "advanced")]
-        self.main_rows = self.settings_rows
-        self.keys_col, self.keys_row, self.keys_wait, self.keys_msg = 0, 0, None, None
         self.updater = Updater()          # новая версия: проверка — в run(), по настройке
         self.help_page = self.help_index = 0      # справка: вкладка и артефакт в ней
         self.help_full = False                    # «Подробнее»: сценка во весь экран
-        self.settings_index = 0
         self.state = "menu"
         self.start_hp = None              # None — жизни героев (/hp в консоли — свои)
         self.pad_index = pad
