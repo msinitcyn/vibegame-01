@@ -41,7 +41,7 @@ from .config import (
     WHITE,
     WIDTH,
 )
-from .i18n import get_lang, LANGS, t as tr
+from .i18n import t as tr
 from . import keys
 from .demos import Demo, has_demo, load as load_demo
 from .icons import draw_icon
@@ -537,67 +537,9 @@ class MenuScreensMixin:
             x += img.get_width() + 10
 
     def draw_settings(self):
-        s = self.screen
-        s.fill(BG)
-        title = "settings.advanced_title" if self.settings_page == "advanced" else "settings.title"
-        img = self.big.render(tr(title), True, WHITE)
-        s.blit(img, img.get_rect(center=(WIDTH // 2, 92)))
-        if not self.settings_rows:
-            return
-        self.settings_index = max(0, min(self.settings_index, len(self.settings_rows) - 1))
-        row = self.settings_rows[self.settings_index]
-        rdir = self.settings.get("replay_dir", "")
-        if row == "replay_dir":
-            rdir += "_" if pygame.time.get_ticks() // 500 % 2 else " "
-        if len(rdir) > 30:
-            rdir = "…" + rdir[-29:]
-        name = self.settings.get("name", "")
-        if row == "name":
-            name += "_" if pygame.time.get_ticks() // 500 % 2 else " "
-        labels = {"lang": f"◀  {tr('settings.lang', lang=LANGS[get_lang()])}  ▶",
-                  "name": tr("settings.name", name=name) if name.strip() or row == "name"
-                  else tr("settings.name", name=tr("settings.name_empty")),
-                  "aim_mode": f"◀  {tr('settings.aim_mode', mode=tr('aim_mode.' + self.settings.get('aim_mode', 'move')))}  ▶",
-                  "aim_stick": f"◀  {tr('settings.aim_stick', n=self.settings.get('aim_stick', 6))}  ▶",
-                  "aim_mouse": f"◀  {tr('settings.aim_mouse', n=self.settings.get('aim_mouse', 5))}  ▶",
-                  "bot_level": f"◀  {tr('settings.bot_level', v=bot_level_name(self.bot_level()))}  ▶",
-                  "music": f"◀  {tr('settings.music', n=self.settings.get('music_volume', 5))}  ▶",
-                  "sfx": f"◀  {tr('settings.sfx', n=self.settings.get('sfx_volume', 5))}  ▶",
-                  "keys": tr("settings.keys"),
-                  "updates": f"◀  {tr('settings.updates', v=tr('yes' if self.settings.get('check_updates', True) else 'no'))}  ▶",
-                  "check_now": tr("settings.check_now"),
-                  "crash_reports": f"◀  {tr('settings.crash', v=tr('yes' if self.settings.get('crash_reports') == 'yes' else 'no'))}  ▶",
-                  "advanced": tr("settings.advanced"),
-                  "quick_items": f"◀  {tr('settings.quick_items', v=tr('yes' if self.settings.get('quick_items', True) else 'no'))}  ▶",
-                  "save_replays": f"◀  {tr('settings.save_replays', v=tr('yes' if self.settings.get('save_replays', True) else 'no'))}  ▶",
-                  "dev_mode": f"◀  {tr('settings.dev_mode', v=tr('yes' if self.settings.get('dev_mode', False) else 'no'))}  ▶",
-                  "replay_dir": tr("settings.replay_dir", path=rdir if rdir.strip() else tr("settings.replay_dir_default")),
-                  "replays": tr("settings.replays"),
-                  "addons": tr("settings.addons"),
-                  "back": tr("settings.back")}
-        step = min(46, (HEIGHT - 230) // len(self.settings_rows))     # строк много — плотнее
-        for i, line in enumerate(self.settings_rows):
-            sel = i == self.settings_index
-            rect = pygame.Rect(0, 0, 460, step - 6)
-            rect.center = (WIDTH // 2, 170 + i * step)
-            pygame.draw.rect(s, (40, 46, 66) if sel else (26, 29, 40), rect, border_radius=10)
-            pygame.draw.rect(s, BLUE if sel else GREY, rect, 2, border_radius=10)
-            txt = self.font.render(labels[line], True, WHITE if sel else GREY)
-            s.blit(txt, txt.get_rect(center=rect.center))
-            self.hit(rect, lambda i=i, rect=rect: self.settings_click(i, rect),
-                     lambda i=i: setattr(self, "settings_index", i))
-        self.back_button()
-        if row in ("updates", "check_now"):                # итог последней проверки обновлений
-            img = self.small.render(self.update_status_text(), True, AMMO_COLOR)
-            s.blit(img, img.get_rect(center=(WIDTH // 2, 170 + len(self.settings_rows) * step + 24)))
-        hint = ("settings.name_hint" if row == "name" else "settings.crash_hint" if row == "crash_reports"
-                else "settings.replay_dir_hint" if row == "replay_dir" else "settings.hint")
-        img = self.small.render(tr(hint), True, GREY)
-        s.blit(img, img.get_rect(center=(WIDTH // 2, 170 + len(self.settings_rows) * step)))
-        if self.settings_page == "advanced":           # куда пишутся повторы — полностью
-            img = self.tiny_text.render(tr("settings.replay_dir_now", path=str(self.replay_folder())), True, GREY)
-            s.blit(img, img.get_rect(center=(WIDTH // 2, 170 + len(self.settings_rows) * step + 30)))
-        pygame.display.flip()
+        """Делегат: экран настроек — в duel/screen_settings.py."""
+        from .screen_settings import draw
+        draw(self.context, self.settings_view)
 
     def draw_lang_pick(self):
         """Делегат: выбор языка — в duel/screen_lang_pick.py."""
@@ -610,91 +552,14 @@ class MenuScreensMixin:
         draw(self.context)
 
     def settings_click(self, i, rect):
-        """Щелчок по строке настроек: строки со стрелками — левая половина «◀», правая «▶»;
-        «Назад» — в меню; «Имя» — выбрать строку (дальше набирать с клавиатуры)."""
-        self.settings_index = i
-        row = self.settings_rows[i]
-        if row in ("back", "keys", "check_now", "advanced", "replays", "addons"):
-            self.on_key(pygame.KSCAN_RETURN)
-        elif row not in ("name", "replay_dir"):
-            left = self.ui_mouse is not None and self.ui_mouse[0] < rect.centerx
-            self.on_key(pygame.KSCAN_LEFT if left else pygame.KSCAN_RIGHT)
+        """Делегат: щелчок по строке настроек — в duel/screen_settings.py."""
+        from .screen_settings import click
+        click(self.context, self.settings_view, i, rect)
 
     def draw_keys(self):
-        """Экран клавиш: вкладки «За одним компьютером» (левый и правый игрок) и «По сети» (свой маг);
-        общие пауза и чат — в обеих; «Сбросить по умолчанию» — для вкладки."""
-        from . import keys as K
-        s = self.screen
-        s.fill(BG)
-        img = self.big.render(tr("keys.title"), True, WHITE)
-        s.blit(img, img.get_rect(center=(WIDTH // 2, 44)))
-        tab = getattr(self, "keys_tab", "hotseat")
-        for i, name in enumerate(("hotseat", "net")):            # вкладки (Tab — переключить)
-            self.button((WIDTH // 2 - 160 + i * 320, 96), tr("keys.tab_" + name),
-                        lambda name=name: self.keys_tab_switch(name), w=300, sel=tab == name)
-        current = K.current(self.settings.get("keys"))
-        row_h, top, step, cell_w, gap = 26, 160, 30, 128, 6
-        n_keys = len(K.ACTIONS)
-        blocks = ([("blue", "keys.left", 40), ("red", "keys.right", 520)] if tab == "hotseat"
-                  else [("net", "keys.net", 250)])
-        block_w = 440 if tab == "hotseat" else 500
-
-        def cell(rect, text, sel, waiting):
-            on = sel or self.hovered(rect)
-            pygame.draw.rect(s, (40, 46, 66) if on else (26, 29, 40), rect, border_radius=7)
-            pygame.draw.rect(s, AMMO_COLOR if waiting else (BLUE if on else (60, 64, 80)), rect, 2, border_radius=7)
-            font = self.font if self.font.size(text)[0] <= rect.w - 10 else self.small
-            img = font.render(text, True, AMMO_COLOR if waiting else WHITE)
-            s.blit(img, img.get_rect(center=rect.center))
-
-        for b, (group, title, x) in enumerate(blocks):
-            img = self.small.render(tr(title), True, (200, 205, 220))
-            s.blit(img, (x, top - 24))
-            for i, slot_title in enumerate(("keys.slot1", "keys.slot2")):
-                img = self.tiny_text.render(tr(slot_title), True, GREY)
-                cx = x + block_w - 2 * cell_w - gap + i * (cell_w + gap) + cell_w // 2
-                s.blit(img, img.get_rect(midbottom=(cx, top - 4)))
-            for row, action in enumerate(K.ACTIONS):
-                y = top + row * step
-                name = "keys." + action + ("_" if action in ("left", "right") else "")   # «влево» ≠ «левый игрок»
-                sel_row = row == self.keys_row
-                img = self.small.render(tr(name), True, WHITE if sel_row else (200, 205, 220))
-                s.blit(img, img.get_rect(midleft=(x + 4, y + row_h // 2)))
-                for slot in range(K.SLOTS):
-                    col = b * 2 + slot
-                    rect = pygame.Rect(x + block_w - 2 * cell_w - gap + slot * (cell_w + gap), y, cell_w, row_h)
-                    waiting = self.keys_wait == (group, action, slot)
-                    text = tr("keys.press") if waiting else K.label(current[group][action][slot])
-                    cell(rect, text, (col, row) == (self.keys_col, self.keys_row), waiting)
-                    self.hit(rect, lambda col=col, row=row: self.keys_pick(col, row),
-                             lambda col=col, row=row: (setattr(self, "keys_col", col), setattr(self, "keys_row", row)))
-        y = top + n_keys * step + 12                     # общие: пауза | чат
-        for col, action in enumerate(K.COMMON_ACTIONS):
-            rect = pygame.Rect(40 + col * 480, y, 440, row_h)
-            waiting = self.keys_wait == ("common", action, 0)
-            sel = (col, n_keys) == (self.keys_col, self.keys_row)
-            on = sel or self.hovered(rect)
-            pygame.draw.rect(s, (40, 46, 66) if on else (26, 29, 40), rect, border_radius=8)
-            pygame.draw.rect(s, AMMO_COLOR if waiting else (BLUE if on else (60, 64, 80)), rect, 2, border_radius=8)
-            img = self.small.render(tr("keys." + action), True, WHITE if on else (200, 205, 220))
-            s.blit(img, img.get_rect(midleft=(rect.left + 12, rect.centery)))
-            key = tr("keys.press") if waiting else K.label(current["common"][action][0])
-            img = self.font.render(key, True, AMMO_COLOR if waiting else WHITE)
-            s.blit(img, img.get_rect(midright=(rect.right - 12, rect.centery)))
-            self.hit(rect, lambda col=col: self.keys_pick(col, n_keys),
-                     lambda col=col: (setattr(self, "keys_col", col), setattr(self, "keys_row", n_keys)))
-        reset_y = top + (n_keys + 1) * step + 28
-        self.button((WIDTH // 2, reset_y), tr("keys.reset"), lambda: self.keys_pick(self.keys_col, n_keys + 1),
-                    w=320, sel=self.keys_row > n_keys)
-        if self.keys_msg:
-            img = self.small.render(self.keys_msg, True, AMMO_COLOR)
-            s.blit(img, img.get_rect(center=(WIDTH // 2, reset_y + 40)))
-        img = self.small.render(tr("keys.fixed"), True, GREY)       # служебные клавиши — их не назначить
-        s.blit(img, img.get_rect(center=(WIDTH // 2, HEIGHT - 48)))
-        img = self.small.render(tr("keys.hint_wait" if self.keys_wait else "keys.hint"), True, GREY)
-        s.blit(img, img.get_rect(center=(WIDTH // 2, HEIGHT - 24)))
-        self.back_button()
-        pygame.display.flip()
+        """Делегат: экран клавиш — в duel/screen_keys.py."""
+        from .screen_keys import draw
+        draw(self.context, self.keys_view)
 
     def draw_help(self):
         """Справка: вкладки (общие, герои, правила); слева список артефактов вкладки, справа — сценка

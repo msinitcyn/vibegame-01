@@ -14,8 +14,7 @@ from . import settings
 from .config import DEFAULT_HERO, HELP_BASICS, HELP_LANDS, INTRO_MOVIE, HELP_PAGES, HELP_TABS, HERO_ONLY_ITEMS, HEROES
 from .heroes import FACTIONS, HERO_FACTION, PLAYABLE_HEROES
 from .items import HELP_SECTIONS
-from .i18n import get_lang, LANGS, set_lang, t
-from .ai_env import bot_levels
+from .i18n import get_lang, set_lang, t
 from .replay import (folder as replay_dir, folders as replay_folders, load as replay_load, read_index,
                      summary as replay_summary)
 
@@ -492,121 +491,9 @@ class MenusMixin:
         key(self.context, sc)
 
     def settings_key(self, sc):
-        """Экран настроек: W/S — строка, A/D или Enter — изменить, Esc — назад.
-        На строке «Имя» буквы набирают имя (on_text), строки листаются только стрелками."""
-        K = pygame
-        if not self.settings_rows:
-            return
-        self.settings_index = max(0, min(self.settings_index, len(self.settings_rows) - 1))
-        row = self.settings_rows[self.settings_index]
-        if row == "replay_dir":                  # путь к папке: набирать, Ctrl+V — вставить, Backspace — стереть
-            if sc == K.KSCAN_ESCAPE:
-                self.close_settings()
-            elif sc == K.KSCAN_BACKSPACE:
-                self.set_replay_dir(self.settings.get("replay_dir", "")[:-1])
-            elif sc == K.KSCAN_V and pygame.key.get_mods() & pygame.KMOD_CTRL:
-                self.set_replay_dir(self.settings.get("replay_dir", "") + clipboard_text())
-            elif sc == K.KSCAN_UP:
-                self.settings_index -= 1
-            elif sc in (K.KSCAN_DOWN, K.KSCAN_RETURN, K.KSCAN_KP_ENTER):
-                self.settings_index += 1
-            return
-        if row == "name":
-            if sc == K.KSCAN_ESCAPE:
-                self.close_settings()
-            elif sc == K.KSCAN_BACKSPACE:
-                self.set_name(self.settings["name"][:-1])
-            elif sc == K.KSCAN_UP:
-                self.settings_index -= 1
-            elif sc in (K.KSCAN_DOWN, K.KSCAN_RETURN, K.KSCAN_KP_ENTER):
-                self.settings_index += 1
-            return
-        if sc in (K.KSCAN_ESCAPE, K.KSCAN_BACKSPACE):
-            self.close_settings()
-        elif sc in (K.KSCAN_W, K.KSCAN_UP):
-            self.settings_index = (self.settings_index - 1) % len(self.settings_rows)
-        elif sc in (K.KSCAN_S, K.KSCAN_DOWN):
-            self.settings_index = (self.settings_index + 1) % len(self.settings_rows)
-        elif row == "back" and sc in (K.KSCAN_RETURN, K.KSCAN_KP_ENTER, K.KSCAN_SPACE):
-            self.close_settings()
-        elif row == "aim_mode":
-            if sc in (K.KSCAN_A, K.KSCAN_LEFT, K.KSCAN_D, K.KSCAN_RIGHT, K.KSCAN_RETURN, K.KSCAN_KP_ENTER,
-                      K.KSCAN_SPACE):
-                modes = settings.AIM_MODES
-                self.settings["aim_mode"] = modes[(modes.index(self.settings.get("aim_mode", "move")) + 1)
-                                                  % len(modes)]
-                settings.save(self.settings)
-        elif row == "bot_level":                  # сложность бота: лёгкий / обычный / сложный
-            step = {K.KSCAN_A: -1, K.KSCAN_LEFT: -1, K.KSCAN_D: 1, K.KSCAN_RIGHT: 1,
-                    K.KSCAN_RETURN: 1, K.KSCAN_KP_ENTER: 1, K.KSCAN_SPACE: 1}.get(sc)
-            if step:
-                levels = bot_levels()          # лёгкий, обычный, сложный и обученные сети ИИ
-                self.settings["bot_level"] = levels[(levels.index(self.bot_level()) + step) % len(levels)]
-                settings.save(self.settings)
-        elif row in ("aim_stick", "aim_mouse"):
-            step = {K.KSCAN_A: -1, K.KSCAN_LEFT: -1, K.KSCAN_D: 1, K.KSCAN_RIGHT: 1}.get(sc)
-            if step:
-                lo, hi = settings.AIM_LEVELS
-                self.settings[row] = max(lo, min(hi, self.settings.get(row, settings.DEFAULTS[row]) + step))
-                settings.save(self.settings)
-        elif row in ("music", "sfx"):
-            step = {K.KSCAN_A: -1, K.KSCAN_LEFT: -1, K.KSCAN_D: 1, K.KSCAN_RIGHT: 1}.get(sc)
-            if step:
-                key = row + "_volume"
-                lo, hi = settings.VOLUME_LEVELS
-                self.settings[key] = max(lo, min(hi, self.settings.get(key, 5) + step))
-                settings.save(self.settings)
-                self.audio.set_volumes(self.settings.get("music_volume", 5), self.settings.get("sfx_volume", 5))
-                if row == "sfx":
-                    self.audio.melee()              # пробный звук
-        elif row == "keys":
-            if sc in (K.KSCAN_RETURN, K.KSCAN_KP_ENTER, K.KSCAN_SPACE, K.KSCAN_D, K.KSCAN_RIGHT):
-                self.open_keys()
-        elif row == "advanced":
-            if sc in (K.KSCAN_RETURN, K.KSCAN_KP_ENTER, K.KSCAN_SPACE, K.KSCAN_D, K.KSCAN_RIGHT):
-                self.open_advanced()
-        elif row == "replays":
-            if sc in (K.KSCAN_RETURN, K.KSCAN_KP_ENTER, K.KSCAN_SPACE, K.KSCAN_D, K.KSCAN_RIGHT):
-                self.open_replays()
-        elif row == "addons":
-            if sc in (K.KSCAN_RETURN, K.KSCAN_KP_ENTER, K.KSCAN_SPACE, K.KSCAN_D, K.KSCAN_RIGHT) and self.addons:
-                self.open_addons()
-        elif row == "quick_items":
-            if sc in (K.KSCAN_A, K.KSCAN_LEFT, K.KSCAN_D, K.KSCAN_RIGHT, K.KSCAN_RETURN, K.KSCAN_KP_ENTER,
-                      K.KSCAN_SPACE):
-                self.settings["quick_items"] = not self.settings.get("quick_items", True)
-                settings.save(self.settings)
-        elif row == "save_replays":
-            if sc in (K.KSCAN_A, K.KSCAN_LEFT, K.KSCAN_D, K.KSCAN_RIGHT, K.KSCAN_RETURN, K.KSCAN_KP_ENTER,
-                      K.KSCAN_SPACE):
-                self.settings["save_replays"] = not self.settings.get("save_replays", True)
-                settings.save(self.settings)
-        elif row == "dev_mode":
-            if sc in (K.KSCAN_A, K.KSCAN_LEFT, K.KSCAN_D, K.KSCAN_RIGHT, K.KSCAN_RETURN, K.KSCAN_KP_ENTER,
-                      K.KSCAN_SPACE):
-                self.settings["dev_mode"] = not self.settings.get("dev_mode", False)
-                settings.save(self.settings)
-        elif row == "crash_reports":
-            if sc in (K.KSCAN_A, K.KSCAN_LEFT, K.KSCAN_D, K.KSCAN_RIGHT, K.KSCAN_RETURN, K.KSCAN_KP_ENTER,
-                      K.KSCAN_SPACE):
-                self.settings["crash_reports"] = "no" if self.settings.get("crash_reports") == "yes" else "yes"
-                settings.save(self.settings)
-        elif row == "updates":
-            if sc in (K.KSCAN_A, K.KSCAN_LEFT, K.KSCAN_D, K.KSCAN_RIGHT, K.KSCAN_RETURN, K.KSCAN_KP_ENTER,
-                      K.KSCAN_SPACE):
-                self.settings["check_updates"] = not self.settings.get("check_updates", True)
-                settings.save(self.settings)
-                if self.settings["check_updates"]:
-                    self.start_update_check()
-        elif row == "check_now":
-            if sc in (K.KSCAN_RETURN, K.KSCAN_KP_ENTER, K.KSCAN_SPACE):
-                self.check_updates_now()
-        elif row == "lang":
-            step = {K.KSCAN_A: -1, K.KSCAN_LEFT: -1, K.KSCAN_D: 1, K.KSCAN_RIGHT: 1,
-                    K.KSCAN_RETURN: 1, K.KSCAN_KP_ENTER: 1, K.KSCAN_SPACE: 1}.get(sc)
-            if step:
-                codes = list(LANGS)
-                self.set_language(codes[(codes.index(get_lang()) + step) % len(codes)])
+        """Делегат: клавиши настроек — в duel/screen_settings.py."""
+        from .screen_settings import key
+        key(self.context, self.settings_view, sc)
 
     def set_language(self, code):
         """Сменить язык сразу и запомнить его между запусками."""
@@ -640,95 +527,22 @@ class MenusMixin:
         self.key_names = {pid: [keys.label(ks[0]) if ks else "" for ks in self.controls[pid].items]
                           for pid in PLAYER_IDS}
 
-    def open_keys(self):
-        self.keys_col, self.keys_row, self.keys_wait, self.keys_msg = 0, 0, None, None
-        self.keys_tab = "net" if self.net_keys_mode() else "hotseat"     # открыть тот набор, что действует
-        self.state = "keys"
-
-    def keys_tab_switch(self, tab=None):
-        self.keys_tab = tab or ("net" if getattr(self, "keys_tab", "hotseat") == "hotseat" else "hotseat")
-        self.keys_wait, self.keys_msg = None, None
-        self.keys_col = min(self.keys_col, self.keys_cols() - 1)
-
     KEY_ROWS = len(keys.ACTIONS)      # строки действий; потом пауза | чат, потом «Сбросить»
 
-    def keys_row_kind(self, row):
-        """Что за строка экрана клавиш: "key", "common" (пауза | чат), "reset"."""
-        if row < self.KEY_ROWS:
-            return "key"
-        return "common" if row == self.KEY_ROWS else "reset"
-
-    def keys_cols(self):
-        """Сколько колонок клавиш: за одним компьютером — 2 игрока × 2 клавиши, по сети — 2 клавиши."""
-        return 2 if getattr(self, "keys_tab", "hotseat") == "net" else 4
-
-    def keys_cell(self, col):
-        """Колонка -> (набор, ячейка: 0 — основная, 1 — дополнительная)."""
-        if getattr(self, "keys_tab", "hotseat") == "net":
-            return "net", col
-        return PLAYER_IDS[col // 2], col % 2
-
-    def keys_save(self, custom):
-        self.settings["keys"] = custom
-        settings.save(self.settings)
-        self.apply_keys()
+    def open_keys(self):
+        """Делегат: открыть экран клавиш — в duel/screen_keys.py."""
+        from .screen_keys import open_screen
+        open_screen(self.context, self.keys_view)
 
     def keys_key(self, sc):
-        """Экран клавиш: Tab — вкладка, ↑/↓ — действие, ←/→ — клавиша (основная, дополнительная; у двоих —
-        и игрок), Enter или щелчок — назначить (дальше — нажать клавишу или кнопку мыши), Delete — снять,
-        строка «Сбросить» — вернуть вкладку; Esc — к настройкам (при ожидании клавиши — отмена)."""
-        K = pygame
-        if self.keys_wait:
-            if sc == K.KSCAN_ESCAPE:
-                self.keys_wait = None
-                return
-            if sc == K.KSCAN_DELETE:
-                sc = None                         # «без клавиши»
-            elif not keys.valid(sc):
-                self.keys_msg = t("keys.reserved", name=keys.label(sc))
-                return
-            group, action, slot = self.keys_wait
-            self.keys_save(keys.assign(self.settings.get("keys"), group, action, slot, sc))
-            self.keys_wait, self.keys_msg = None, None
-            return
-        kind = self.keys_row_kind(self.keys_row)
-        if sc in (K.KSCAN_ESCAPE, K.KSCAN_BACKSPACE):
-            self.state = "settings"
-        elif sc == K.KSCAN_TAB:
-            self.keys_tab_switch()
-        elif sc in (K.KSCAN_UP, K.KSCAN_W):
-            self.keys_row = max(0, self.keys_row - 1)
-        elif sc in (K.KSCAN_DOWN, K.KSCAN_S):
-            self.keys_row = min(self.KEY_ROWS + 1, self.keys_row + 1)
-            if self.keys_row_kind(self.keys_row) == "common":
-                self.keys_col = min(self.keys_col, 1)
-        elif sc == K.KSCAN_DELETE and kind == "key":
-            group, slot = self.keys_cell(self.keys_col)
-            self.keys_save(keys.assign(self.settings.get("keys"), group, keys.ACTIONS[self.keys_row], slot, None))
-        elif sc in (K.KSCAN_LEFT, K.KSCAN_A, K.KSCAN_RIGHT, K.KSCAN_D):
-            step = -1 if sc in (K.KSCAN_LEFT, K.KSCAN_A) else 1
-            last = 1 if kind == "common" else self.keys_cols() - 1
-            self.keys_col = max(0, min(last, self.keys_col + step))
-        elif sc in (K.KSCAN_RETURN, K.KSCAN_KP_ENTER, K.KSCAN_SPACE):
-            self.keys_pick(self.keys_col, self.keys_row)
+        """Делегат: клавиши экрана — в duel/screen_keys.py."""
+        from .screen_keys import key
+        key(self.context, self.keys_view, sc)
 
     def keys_pick(self, col, row):
-        """Выбрать ячейку: действие — ждём клавишу (или щелчок мыши); пауза | чат; «Сбросить по умолчанию»
-        (последняя строка) — только эта вкладка."""
-        kind = self.keys_row_kind(row)
-        self.keys_col, self.keys_row = col, row
-        net = getattr(self, "keys_tab", "hotseat") == "net"
-        if kind == "common":
-            self.keys_wait = ("common", keys.COMMON_ACTIONS[min(col, 1)], 0)
-            self.keys_msg = None
-        elif kind == "reset":                     # сброс — только своей вкладки (общие пауза и чат — тоже)
-            drop = ("net", "common") if net else ("blue", "red", "common")
-            self.keys_save({k: v for k, v in (self.settings.get("keys") or {}).items() if k not in drop})
-            self.keys_msg = t("keys.reset_done")
-        else:
-            group, slot = self.keys_cell(col)
-            self.keys_wait = (group, keys.ACTIONS[row], slot)
-            self.keys_msg = None
+        """Делегат: выбор ячейки — в duel/screen_keys.py."""
+        from .screen_keys import pick
+        pick(self.context, self.keys_view, col, row)
 
     def open_pick(self, hp, bot=False, mode="1v1"):
         """Экран выбора героев перед партией за одним компьютером; последний выбор запоминается. Сверху — кто

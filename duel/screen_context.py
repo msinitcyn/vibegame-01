@@ -41,6 +41,72 @@ class ScreenContext:
         """Показать вступление после выбора языка (пока в Game)."""
         self.game.first_start_intro()
 
+    # ------------------------------------------------------------------ действия экранов (пока в Game)
+
+    def back_button(self):
+        """Кнопка «←» — назад, как Esc."""
+        self.game.back_button()
+
+    def on_key(self, sc):
+        """Передать клавишу обычному обработчику Game (переходы экранов)."""
+        self.game.on_key(sc)
+
+    @property
+    def ui_mouse(self):
+        """Курсор в меню (для клика по половине строки)."""
+        return self.game.ui_mouse
+
+    @property
+    def addons(self):
+        """Аддоны (только настольная игра; None — нет)."""
+        return self.game.addons
+
+    def update_status_text(self, short=False):
+        return self.game.update_status_text(short)
+
+    def replay_folder(self):
+        return self.game.replay_folder()
+
+    def bot_level(self):
+        return self.game.bot_level()
+
+    def open_keys(self):
+        self.game.open_keys()
+
+    def open_replays(self, i=0):
+        self.game.open_replays(i)
+
+    def open_addons(self):
+        self.game.open_addons()
+
+    def open_advanced(self):
+        self.game.open_advanced()
+
+    def close_settings(self):
+        self.game.close_settings()
+
+    def check_updates_now(self):
+        self.game.check_updates_now()
+
+    def start_update_check(self):
+        self.game.start_update_check()
+
+    def net_keys_mode(self):
+        return self.game.net_keys_mode()
+
+    def set_language(self, code):
+        self.game.set_language(code)
+
+    def set_name(self, name):
+        self.game.set_name(name)
+
+    def set_replay_dir(self, path):
+        self.game.set_replay_dir(path)
+
+    def clipboard_text(self):
+        from .client_menus import clipboard_text
+        return clipboard_text()
+
 
 def screen_context(game):
     """Собрать контекст из готовых объектов `Game`."""
