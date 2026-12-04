@@ -4,6 +4,7 @@ import math
 
 from ..config import (
     MOBSWAP_FX,
+    MOB_AGGRO_TIME,
     MOB_DAMAGE,
     MOB_HIT_COOLDOWN,
     MOB_HP,
@@ -48,6 +49,7 @@ class Mob:
         self.returning = False           # бросил цель (поводок) и идёт домой — по пути не агрится на близких
         self.unleashed = False           # перенаправлен Тьмой — гонится без поводка, пока не потеряет цель
         self.regen_t = 0.0               # накопленное время восстановления жизней без цели
+        self.aggro_t = 0.0               # сколько ещё злится без новой встречи с целью и без нового урона
         self.money = MONEY_DROP if money is None else money
         self.damage = MOB_DAMAGE if damage is None else damage   # сильные бьют больнее
         self.last_attacker = None     # кто нанёс последний удар (для правила «на чужой земле не роняет»)
@@ -83,10 +85,7 @@ class Mob:
     def hurt(self, attacker, damage=1):
         if self.armor != 1.0:
             damage *= self.armor
-        """Попадание: моб злится на того, кто ударил (маг или двойник). Возвращается домой по поводку — неуязвим."""
-        if self.returning:
-            self.flash = 0.12
-            return
+        """Попадание: моб злится на того, кто ударил (маг или двойник)."""
         self.hp -= damage
         self.flash = 0.12
         hero = getattr(attacker, "owner", attacker)
@@ -99,6 +98,9 @@ class Mob:
             self.target = attacker
         else:
             self.target = attacker
+        if self.target is not None:
+            self.aggro_t = MOB_AGGRO_TIME     # урон — злится заново (rules/mobs.py: mob_aggro)
+            self.returning = False
         if self.hp <= 0:
             if self.immortal and self.zombie_of is None:
                 self.hp = self.max_hp             # бессмертный (сцена): снова полные жизни

@@ -13,7 +13,7 @@ from ..config import (
     MOB_AGGRO_R_RANGED,
     MOB_EVERY,
     MOB_HOME_REGEN,
-    MOB_LEASH_R,
+    MOB_AGGRO_TIME,
     MOB_RADIUS,
     MOB_SPEED,
     MOB_RANGED_EVERY,
@@ -193,7 +193,7 @@ class MobsRules:
                 if m.target is not None and (self.mob_hidden(m.target) or not getattr(m.target, "alive", True)
                                              or getattr(m.target, "dead_at", None) is not None):
                     m.target = None           # невидимку не видно, двойник исчез — моб теряет цель
-                self.mob_aggro(m)
+                self.mob_aggro(m, dt)
                 p = m.update(dt, self.chaser_speed(m.target) if m.target else 1.0, self.walls)
                 if m.target is None:
                     self.mob_go_home(m, dt)
@@ -265,53 +265,57 @@ class MobsRules:
         angle = offset + 2 * math.pi * i / n
         return F().arena[0] + radius * math.cos(angle), F().arena[1] + radius * math.sin(angle)
 
-    def mob_aggro(self, m):
-        """Агр и поводок моба волны (у кого есть своё место): спокойный злится на ближайшего видимого мага в радиусе агра;
-        цель дальше MOB_LEASH_R от места (или сам моб так далеко) — бросает её и идёт домой. Перенаправленный Тьмой
-        поводка не слушается."""
+    def mob_sees(self, m, p):
+        """Моб видит мага: тот жив, не невидимка, без «Мира с мобами» и в радиусе обзора (стрелок видит дальше)."""
+        sight = MOB_AGGRO_R_RANGED if m.ranged else MOB_AGGRO_R
+        return (getattr(p, "dead_at", None) is None and "mobpeace" not in p.effects and not self.mob_hidden(p)
+                and math.hypot(p.x - m.x, p.y - m.y) <= sight + p.radius)
+
+    def mob_aggro(self, m, dt):
+        """Агр моба волны (у кого есть своё место) — на время: увидел мага или получил урон — злится MOB_AGGRO_TIME с;
+        пока видит цель или получает урон — агр продлевается; иначе истёк — моб успокаивается и идёт домой.
+        Перенаправленный Тьмой гонится, пока не потеряет цель."""
         if m.home is None:
             return
-        hx, hy = m.home
         if m.target is not None:
             m.returning = False
             if m.unleashed:
                 return
-            t = m.target
-            if math.hypot(t.x - hx, t.y - hy) > MOB_LEASH_R or math.hypot(m.x - hx, m.y - hy) > MOB_LEASH_R:
+            if self.mob_sees(m, m.target):
+                m.aggro_t = MOB_AGGRO_TIME
+                return
+            m.aggro_t -= dt
+            if m.aggro_t <= 0:
                 m.target = None
                 m.windup = 0.0
                 m.returning = True
             return
         m.unleashed = False
-        if m.returning:
-            return
-        reach = MOB_AGGRO_R_RANGED if m.ranged else MOB_AGGRO_R
-        near = [p for p in self.players
-                if getattr(p, "dead_at", None) is None and "mobpeace" not in p.effects and not self.mob_hidden(p)
-                and math.hypot(p.x - m.x, p.y - m.y) <= reach + p.radius]
+        near = [p for p in self.players if self.mob_sees(m, p)]
         if near:
             m.target = min(near, key=lambda p: math.hypot(p.x - m.x, p.y - m.y))
+            m.aggro_t = MOB_AGGRO_TIME
+            m.returning = False
 
     def mob_go_home(self, m, dt):
-        """Моб без цели идёт на своё место и восстанавливает жизни; дошёл — снова сторожит."""
+        """Моб без цели идёт на своё место; стоит на месте — восстанавливает жизни и снова сторожит."""
         if m.home is None:
             return
-        if m.hp < m.max_hp and MOB_HOME_REGEN > 0:    # по целой жизни раз в 1/MOB_HOME_REGEN с
-            m.regen_t += dt
-            while m.regen_t >= 1.0 / MOB_HOME_REGEN and m.hp < m.max_hp:
-                m.regen_t -= 1.0 / MOB_HOME_REGEN
-                m.hp = min(m.max_hp, m.hp + 1)
-        else:
-            m.regen_t = 0.0
         hx, hy = m.home
         dx, dy = hx - m.x, hy - m.y
         dist = math.hypot(dx, dy)
         if dist <= 1.0:
             m.x, m.y = hx, hy
-            if m.returning:                           # вернулся по поводку — снова полные жизни
-                m.hp = m.max_hp
             m.returning = False
+            if m.hp < m.max_hp and MOB_HOME_REGEN > 0:    # по целой жизни раз в 1/MOB_HOME_REGEN с
+                m.regen_t += dt
+                while m.regen_t >= 1.0 / MOB_HOME_REGEN and m.hp < m.max_hp:
+                    m.regen_t -= 1.0 / MOB_HOME_REGEN
+                    m.hp = min(m.max_hp, m.hp + 1)
+            else:
+                m.regen_t = 0.0
             return
+        m.regen_t = 0.0
         step = min(MOB_SPEED * dt, dist)
         m.move_around(dx / dist * step, dy / dist * step, self.walls)
         if dx:

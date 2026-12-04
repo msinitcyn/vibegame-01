@@ -66,7 +66,7 @@ PUBLIC_NAMES = """\
     resource_root sys unit
 """.split()
 
-# Снимок ручек лаборатории до разбиения: набор не должен меняться (+ агр и поводок мобов).
+# Снимок ручек лаборатории до разбиения: набор не должен меняться (+ агр мобов).
 KNOB_NAMES = """\
     ACID_DAMAGE ACID_R ACID_RANGE ACID_TICK ACID_TIME AMMO_LIFETIME AMMO_PACK ARENA_DPS ARENA_R
     ARENA_SLOW ARTIFACT_LIFETIME ARTIFACT_R ASH_HP_SHARE ASH_TIME BACKSTAB_FACTOR BASE_RADIUS
@@ -104,7 +104,7 @@ KNOB_NAMES = """\
     WATER_CAST_CD WATER_DPS WATER_R WATER_RANGE WATER_SHOTS WATER_SLOW WATER_TIME WAVE_DAMAGE
     WAVE_LENGTH WAVE_WIDTH WEAPON_MAX WEAPON_TIME WIDTH ZOMBIE_LEASH ZOMBIE_MAX ZOMBIE_RADIUS
     ZOMBIE_RISE ZOMBIE_TIME
-    MOB_AGGRO_R MOB_AGGRO_R_RANGED MOB_LEASH_R MOB_HOME_REGEN
+    MOB_AGGRO_R MOB_AGGRO_R_RANGED MOB_AGGRO_TIME MOB_HOME_REGEN
 """.split()
 
 # Снимок таблиц лаборатории до разбиения: набор не должен меняться.

@@ -44,10 +44,10 @@ def test_lab_game_result_and_report(capsys):
 
 
 def test_lab_overrides_apply_inside_game():
-    job = lab.jobs_for(1, ("normal", "hero"), ("normal", "hero"), ["MAX_HP=1"], 60, 5)[0]
+    job = lab.jobs_for(1, ("normal", "hero"), ("normal", "hero"), ["MAX_HP=1"], 1, 5)[0]
     job["heroes"] = ("frost", "fire")
-    r = lab.play(job)
-    assert r["winner"] in ("blue", "red") and r["length"] < 60   # с одной жизнью партия кончается, не по таймауту
+    r = lab.play(job, record=True)                # секунда партии — уровни ещё не выросли
+    assert r["match"].blue.max_hp == 1 and r["match"].red.max_hp == 1     # подмена действует внутри партии
     assert Match(seed=1).blue.hp == config.MAX_HP
 
 
