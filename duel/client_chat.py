@@ -505,7 +505,7 @@ class ChatMixin:
             self.chat_lines.append((pid, str(msg.get("name") or ""), text, time.monotonic()))
             self.chat_lines = self.chat_lines[-KEEP_LINES:]
             if pid != getattr(self.net_session, "me", None):
-                self.chat_toast(str(msg.get("name") or self.player_label(pid)), text)
+                self.away.chat_toast(str(msg.get("name") or self.player_label(pid)), text)
 
     # ------------------------------------------------------------------ рисование
 

@@ -197,7 +197,7 @@ def test_register_in_game_and_auto_login_next_time(game):
     game.draw_lobby_screen()
     game.on_key(pygame.KSCAN_ESCAPE)              # в меню, не отключаясь
     assert game.state == "menu" and game.net_session.lobby_conn and game.menu[0] == "back"
-    game.disconnect()                             # отключиться — к серверам, и снова на свой сервер
+    game.away.disconnect()                             # отключиться — к серверам, и снова на свой сервер
     game.net_session.join_touched, game.net_session.join_pick = True, "own"
     game.on_key(pygame.KSCAN_RETURN)
     assert game.state == "entering"               # входим по ключу — без пароля и без «Как войти?»

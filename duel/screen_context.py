@@ -56,6 +56,16 @@ class ScreenContext:
         """Словарь мелких кэшей экрана (раньше — `Game.__dict__`)."""
         return self._game.__dict__
 
+    @property
+    def away(self):
+        """Уход в меню при живом соединении и уведомления (duel/client_away.py)."""
+        return self._game.away
+
+    @property
+    def seat_ctl(self):
+        """Списки «кто играет» на экране выбора (duel/client_seats.py)."""
+        return self._game.seat_ctl
+
     # ------------------------------------------------------------------ UI-делегаты
 
     @property
@@ -292,11 +302,9 @@ class ScreenContext:
     can_join_team = _forward("can_join_team")
     close_finder = _forward("close_finder")
     connect_web = _forward("connect_web")
-    connected = _forward("connected")
     controls = _forward("controls")
     demo_snap = _forward("demo_snap")
     draw_chat = _forward("draw_chat")
-    draw_seats_row = _forward("draw_seats_row")
     enter_lobby = _forward("enter_lobby")
     entry_name = _forward("entry_name")
     entry_pick = _forward("entry_pick")
@@ -346,21 +354,17 @@ class ScreenContext:
     pick_ctl = _forward("pick_ctl")
     net_pick_control = _forward("net_pick_control")
     net_pick_side = _forward("net_pick_side")
-    pick_side = _forward("pick_side")
     pick_spell = _forward("pick_spell")
     player_label = _forward("player_label")
     quit_match = _forward("quit_match")
     save_account = _forward("save_account")
     saved_account = _forward("saved_account")
     scene_frame = _forward("scene_frame")
-    seats_key = _forward("seats_key")
     send_auth = _forward("send_auth")
     send_ready = _forward("send_ready")
     server_can = _forward("server_can")
     server_compat = _forward("server_compat")
     settings_view = _forward("settings_view")
-    side_device = _forward("side_device")
-    side_is_bot = _forward("side_is_bot")
     sync_menu = _forward("sync_menu")
     toggle_intro_on_start = _forward("toggle_intro_on_start")
     toggle_seek = _forward("toggle_seek")

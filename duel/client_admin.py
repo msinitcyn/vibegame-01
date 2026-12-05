@@ -20,7 +20,7 @@ class AdminMixin:
     @screen_method
     def open_admin(self):
         """Пункт «Админ»: только подключённый админ; иначе — понятная надпись."""
-        if not self.account_admin or not self.connected() or not self.net_session.lobby_conn:
+        if not self.account_admin or not self.away.connected() or not self.net_session.lobby_conn:
             self.notify(t("admin.only_admin"))
             return
         self.admin_back = "lobby" if self.state == "lobby" else "menu"

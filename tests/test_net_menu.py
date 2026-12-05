@@ -568,7 +568,7 @@ def test_red_uses_1234_and_sees_1234(game, monkeypatch):
 def test_guest_choice_remembered_per_server(game):
     srv = own_server_lobby(game)
     assert game.settings["accounts"][srv.id] == {"guest": True} and game.player_name() == "Тест"
-    game.disconnect()                             # к серверам — и снова на свой
+    game.away.disconnect()                             # к серверам — и снова на свой
     game.net_session.join_touched, game.net_session.join_pick = True, "own"
     game.on_key(pygame.KSCAN_RETURN)
     assert game.state == "lobby"                  # без «Как войти?»

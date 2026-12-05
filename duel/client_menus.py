@@ -130,7 +130,7 @@ class MenusMixin:
     def sync_menu(self):
         """Подключён к серверу — «Вернуться в лобби / в партию», обучение, настройки, «Отключиться»."""
         base = self.base_menu()
-        if self.connected():
+        if self.away.connected():
             base = ["back", "help", "settings", "disconnect"]     # своя игра — после отключения
             if getattr(self, "account_admin", False) and getattr(self.net_session, "lobby_conn", None):
                 base.insert(1, "admin")
@@ -209,9 +209,9 @@ class MenusMixin:
             else:
                 self.open_join()
         elif action == "back":
-            self.back_to_server()
+            self.away.back_to_server()
         elif action == "disconnect":
-            self.disconnect()
+            self.away.disconnect()
         elif action == "update":
             self.state = "update"
             self.app.updater.start()
@@ -531,7 +531,7 @@ class MenusMixin:
         self.pick_hp = hp
         self.pick_bot = bot
         self._test_lineups = {}
-        self.init_seats(mode, bot)
+        self.seat_ctl.init_seats(mode, bot)
         session = make_session("local", self.pick_pool(), preview=last)
         self.pick_ctl = LocalPick(session, self.pick_bot_sides, self.pick_start)
         self.pick_ctl.sync()
@@ -546,27 +546,27 @@ class MenusMixin:
         return "all" if self.is_dev_mode() else "main"
 
     def pick_bot_sides(self):
-        return [side for side in ("blue", "red") if self.side_is_bot(side)]
+        return [side for side in ("blue", "red") if self.seat_ctl.side_is_bot(side)]
 
     def pick_start(self, heroes):
         """Выбор завершён — партия с героями сторон."""
-        seats, bots = self.seat_args()
-        self.start(self.pick_hp, heroes, bot="red" in bots and self.seat_mode == "1v1",
-                   mode=self.seat_mode, seats=seats, seat_bots=bots)
+        seats, bots = self.seat_ctl.seat_args()
+        self.start(self.pick_hp, heroes, bot="red" in bots and self.seat_ctl.mode == "1v1",
+                   mode=self.seat_ctl.mode, seats=seats, seat_bots=bots)
 
     def pick_key(self, sc):
         """Каждый игрок — своими клавишами (по умолчанию левый A/D и Пробел, правый ←/→ и Enter): влево/вправо —
         листать героев, вверх/вниз — артефакты, выстрел — «выбрать» (ещё раз — снять), удар — снять;
         Tab — к спискам «кто играет»; Esc — меню."""
         self.mouse_quiet = True               # выбрали клавиатурой — дрожание мыши не перебивает
-        if self.seats_key(sc):
+        if self.seat_ctl.seats_key(sc):
             return
         if sc == pygame.KSCAN_ESCAPE:
             self.state = "menu"
             return
         ctl = self.pick_ctl
         for layout in ("blue", "red"):
-            side = self.pick_side("kb:" + layout)
+            side = self.seat_ctl.pick_side("kb:" + layout)
             if side is None:
                 continue
             c = self.controls[layout]

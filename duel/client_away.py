@@ -7,6 +7,11 @@
 последним — «Отключиться».
 
 Уведомление рисуется поверх любого экрана меню перед показом кадра (show_frame вместо pygame.display.flip).
+
+A11-2a: это объект, а не примесь `Game`. Зависимости — конструктором: `net_session` (уведомление и
+соединения), `app` (экран и шрифты), `ui` (клики), `screen_stack` (где мы) и пять действий экранов,
+которые пока живут в `Game`: `net_frame`, `leave_net`, `lobby_frame`, `poll_connecting`,
+`answer_challenge`; `connecting()` — идёт ли подключение к серверу (браузер).
 """
 import time
 
@@ -20,24 +25,39 @@ _real_flip = pygame.display.flip   # настоящий показ кадра (�
 TOAST_TIME = 6.0                  # сколько видно уведомление (вызов — пока не истёк)
 
 
-class AwayMixin:
+class Away:
+    """Уход в меню при живом соединении: фоновая сеть и уведомления поверх экрана."""
+
+    def __init__(self, net_session, app, ui, screen_stack, net_frame, leave_net,
+                 lobby_frame, poll_connecting, answer_challenge, connecting):
+        self.net_session = net_session
+        self.app = app
+        self.ui = ui
+        self.screen_stack = screen_stack
+        self.net_frame = net_frame
+        self.leave_net = leave_net
+        self.lobby_frame = lobby_frame
+        self.poll_connecting = poll_connecting
+        self.answer_challenge = answer_challenge
+        self.connecting = connecting
+
     # ------------------------------------------------------------------ где сейчас игрок
 
     def connected(self):
         """Подключён к серверу (лобби или комната), не разминка."""
         return bool(getattr(self.net_session, "lobby_conn", None) or getattr(self.net_session, "net", None)) and not getattr(self.net_session, "warmup", False)
 
-    def away(self):
+    def is_away(self):
         """Подключён, а на экране — меню (не лобби и не партия)."""
-        return self.connected() and self.state not in LOBBY_STATES + ("play",)
+        return self.connected() and self.screen_stack.name not in LOBBY_STATES + ("play",)
 
     def back_to_server(self):
         """Из меню — туда, где ждут: в комнату (партия, выбор героя) или в лобби."""
         self.net_session.toast = None
         if getattr(self.net_session, "net", None):
-            self.state = "play"
+            self.screen_stack.replace("play")
         elif getattr(self.net_session, "lobby_conn", None):
-            self.state = "lobby"
+            self.screen_stack.replace("lobby")
 
     def disconnect(self):
         self.net_session.toast = None
@@ -48,17 +68,17 @@ class AwayMixin:
     def background_net(self, dt):
         """Меню при подключении: лобби и комната живут дальше. Если там что-то изменилось (нашли соперника,
         закрыли комнату), экран остаётся меню, а игроку — уведомление."""
-        if not self.away():
-            if getattr(self, "connecting", None):        # браузер: подключение к серверу идёт без ожидания
+        if not self.is_away():
+            if self.connecting():                         # браузер: подключение к серверу идёт без ожидания
                 self.poll_connecting()
             return
-        state = self.state
+        state = self.screen_stack.name
         hold, phase = getattr(self.net_session, "net_hold", None), getattr(self.net_session, "net_phase", None)
         lobby_before = getattr(self.net_session, "lobby_conn", None)
         if getattr(self.net_session, "net", None):
             if not self.net_frame(dt):
                 self.leave_net(t(self.net_session.net_end), voluntary=False)
-                self.state = state if state not in ("join",) else "menu"
+                self.screen_stack.replace(state if state not in ("join",) else "menu")
                 self.show_toast(t(self.net_session.net_end))
                 return
             if hold and not getattr(self.net_session, "net_hold", None):
@@ -74,9 +94,9 @@ class AwayMixin:
             elif getattr(self.net_session, "incoming", None) and not (self.net_session.toast or {}).get("challenge"):
                 self.show_toast(t("lobby.challenged", name=self.net_session.incoming["name"]), challenge=True,
                                 until=self.net_session.incoming["until"])
-        if self.state != state:                           # переход случился в фоне — экран прежний
-            if self.state in LOBBY_STATES + ("play", "join"):
-                self.state = state
+        if self.screen_stack.name != state:               # переход случился в фоне — экран прежний
+            if self.screen_stack.name in LOBBY_STATES + ("play", "join"):
+                self.screen_stack.replace(state)
 
     def show_toast(self, text, go=False, challenge=False, until=None):
         self.net_session.toast = {"text": text, "go": go, "challenge": challenge,
@@ -84,14 +104,14 @@ class AwayMixin:
 
     def chat_toast(self, name, text):
         """Сообщение в чате, пока игрок в меню."""
-        if self.away():
+        if self.is_away():
             self.show_toast(f"{name}: {text}", go=True)
 
     # ------------------------------------------------------------------ рисование
 
     def show_frame(self):
         """Показать кадр: поверх меню — уведомление и строка «на сервере», потом flip."""
-        if self.away():
+        if self.is_away():
             self.draw_away_overlay()
         _real_flip()
 
@@ -137,4 +157,4 @@ class AwayMixin:
         self.net_session.toast = None
         self.answer_challenge(accept)
         if accept:
-            self.state = "lobby"            # соперник ждёт: сразу туда (партию откроет лобби)
+            self.screen_stack.replace("lobby")      # соперник ждёт: сразу туда (партию откроет лобби)

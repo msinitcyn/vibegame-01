@@ -77,7 +77,7 @@ class LobbyMixin:
 
     def connect_web(self):
         """Браузер: подключиться к своему серверу (с которого открыта страница) — без экрана серверов."""
-        if self.connected() or getattr(self, "connecting", None):
+        if self.away.connected() or getattr(self, "connecting", None):
             return
         self.menu_message = None
         self.open_lobby(config.WEB_SERVER)
@@ -407,7 +407,7 @@ class LobbyMixin:
             elif kind == "lobby_chat":
                 self.lobby_chat = (self.lobby_chat + [msg])[-LOBBY_CHAT_KEEP:]
                 if msg.get("from") != self.net_session.lobby_you:
-                    self.chat_toast(str(msg.get("name") or "?"), str(msg.get("text") or ""))
+                    self.away.chat_toast(str(msg.get("name") or "?"), str(msg.get("text") or ""))
             elif kind == "auth":
                 self.on_auth(msg)
             elif kind in ("recent", "recent_part"):

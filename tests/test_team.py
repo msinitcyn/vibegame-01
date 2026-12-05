@@ -98,28 +98,28 @@ def test_pick_2v2_dropdowns_captain_and_start(game):
     game.state = "menu"
     game.menu_index = game.menu.index("team")
     game.on_key(pygame.KSCAN_RETURN)
-    assert game.state == "pick" and game.seat_mode == "2v2"
-    assert game.seat_who["blue"] == "kb:blue" and game.seat_who["red"] == "kb:red"
-    assert game.seat_who["blue2"].startswith("bot:") and game.captain == {"blue": "kb:blue", "red": "kb:red"}
+    assert game.state == "pick" and game.seat_ctl.mode == "2v2"
+    assert game.seat_ctl.who["blue"] == "kb:blue" and game.seat_ctl.who["red"] == "kb:red"
+    assert game.seat_ctl.who["blue2"].startswith("bot:") and game.seat_ctl.captain == {"blue": "kb:blue", "red": "kb:red"}
     game.hits = []
     game.draw_pick()
-    assert set(game.seat_rects()) == {"blue", "blue2", "red", "red2"}
+    assert set(game.seat_ctl.seat_rects()) == {"blue", "blue2", "red", "red2"}
     game.on_key(pygame.KSCAN_TAB)                        # к спискам: первый — синий ведущий
     game.on_key(pygame.KSCAN_RIGHT)                      # → синий напарник
     game.on_key(pygame.KSCAN_RETURN)                     # открыть
-    assert game.seat_open == "blue2"
-    opts = game.seat_options()
-    game.seat_opt = opts.index("kb:red")
+    assert game.seat_ctl.open == "blue2"
+    opts = game.seat_ctl.seat_options()
+    game.seat_ctl.opt = opts.index("kb:red")
     game.on_key(pygame.KSCAN_RETURN)                     # правая раскладка — синим напарником
-    assert game.seat_who["blue2"] == "kb:red" and game.seat_who["red"].startswith("bot:")   # красный ведущий — бот
-    assert game.captain["red"] is None and game.side_is_bot("red")
+    assert game.seat_ctl.who["blue2"] == "kb:red" and game.seat_ctl.who["red"].startswith("bot:")   # красный ведущий — бот
+    assert game.seat_ctl.captain["red"] is None and game.seat_ctl.side_is_bot("red")
     game.on_key(pygame.KSCAN_ESCAPE)                     # уйти со списков
     game.hits = []
     game.draw_pick()
-    cap = game.captain["blue"]
+    cap = game.seat_ctl.captain["blue"]
     assert cap in ("kb:blue", "kb:red")
     other = "kb:red" if cap == "kb:blue" else "kb:blue"
-    assert game.pick_side(cap) == "blue" and game.pick_side(other) is None   # героя листает только капитан
+    assert game.seat_ctl.pick_side(cap) == "blue" and game.seat_ctl.pick_side(other) is None   # героя листает только капитан
     ses = game.pick_ctl.session
     hero = next(h for h in ("dark", "light") if h != ses.current("blue"))
     pick_lineup(game, "blue", [hero], ready=False)       # капитан смотрит героя
@@ -146,10 +146,10 @@ def test_pick_2v2_dropdowns_captain_and_start(game):
 def test_pick_1v1_two_dropdowns_bot_side(game):
     game.pads.pads = []
     game.open_pick(10, bot=True)
-    assert game.seat_mode == "1v1" and set(game.seat_rects()) == {"blue", "red"}
-    assert game.seat_who["red"].startswith("bot:") and game.pick_side("kb:red") == "red"   # не играет — листает бота
-    game.set_seat("blue", "bot:hard")                    # оба — боты
-    assert game.pick_side("kb:blue") == "blue"
+    assert game.seat_ctl.mode == "1v1" and set(game.seat_ctl.seat_rects()) == {"blue", "red"}
+    assert game.seat_ctl.who["red"].startswith("bot:") and game.seat_ctl.pick_side("kb:red") == "red"   # не играет — листает бота
+    game.seat_ctl.set_seat("blue", "bot:hard")                    # оба — боты
+    assert game.seat_ctl.pick_side("kb:blue") == "blue"
     pick_lineup(game, "blue", ["fire", "frost", "nature"])
     pick_lineup(game, "red", ["earth", "light", "dark"])
     assert game.state == "play" and game.test_bot and set(game.mates) == {"blue"} and game.human_pids() == []

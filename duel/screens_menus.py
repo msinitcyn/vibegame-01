@@ -118,7 +118,7 @@ class MenuScreensMixin:
 
         def top():
             self.ui.back_button()
-            self.draw_seats_row({side: HERO_COLOR[ses.current(side)] for side in ses.sides})
+            self.seat_ctl.draw_seats_row({side: HERO_COLOR[ses.current(side)] for side in ses.sides})
 
         screen_pick.draw(self.context, ctl, top)
         pygame.display.flip()

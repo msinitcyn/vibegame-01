@@ -123,7 +123,7 @@ def test_two_keyboards_without_gamepad(game):
     game.heroes = None
     game.settings["aim_mode"] = "stick"
     game.open_pick(100)
-    assert game.seat_who == {"blue": "kb:blue", "red": "kb:red"}
+    assert game.seat_ctl.who == {"blue": "kb:blue", "red": "kb:red"}
     pick_lineup(game, "blue", ["frost", "water", "earth"])
     pick_lineup(game, "red", ["fire", "dark", "light"])
     assert game.state == "play" and game.aim_by_move("red") and not game.aim_by_move("blue")

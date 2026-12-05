@@ -265,7 +265,7 @@ class InputMixin:
         pid = self.pad_side(i)        # чей это геймпад (в меню — неважно)
         B = pygame
         if self.state == "pick":          # геймпад игрока — его сторона выбора (или сторона ботов)
-            side = self.pick_side(f"pad:{i}")
+            side = self.seat_ctl.pick_side(f"pad:{i}")
             if side is None:
                 return
             self.pick_pad(self.pick_ctl, side, btn)

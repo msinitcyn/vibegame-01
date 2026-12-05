@@ -26,8 +26,8 @@ from .commands import Command
 from .client_addons import AddonsMixin
 from .client_admin import AdminMixin
 from .client_recent import RecentMixin
-from .client_seats import SeatsMixin
-from .client_away import AwayMixin
+from .client_seats import Seats
+from .client_away import Away
 from .screen_table import ScreenFrames
 from .client_chat import ChatMixin
 from .demos import has_demo
@@ -129,7 +129,7 @@ def _facade(owner, field):
 
 
 class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, ChatMixin, AddonsMixin, RecentMixin,
-           AdminMixin, SeatsMixin, AwayMixin, ScreenFrames):
+           AdminMixin, ScreenFrames):
     """Приложение поверх матча: хотсит — оба игрока за одним компьютером."""
 
     # Явный фасад для тестов и аддонов: внутри `duel/` не использовать (A11-1).
@@ -247,6 +247,12 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
         self.play_view.countdown = 0.0          # отсчёт перед партией за этим компьютером (хотсит, разминка), сек
         self.play_view.go_flash = 0.0           # сколько ещё показывать «В бой!»
         self.ui = ScreenUI(self)      # кликабельные места кадра и мелкие UI-хелперы (duel/ui/screen.py)
+        self.seat_ctl = Seats(self.pads, self.bot_level, self.ui, self.app, changed=self.seats_changed)
+        self.away = Away(self.net_session, self.app, self.ui, self.screen_stack,
+                         net_frame=self.net_frame, leave_net=self.leave_net,
+                         lobby_frame=self.lobby_frame, poll_connecting=self.poll_connecting,
+                         answer_challenge=self.answer_challenge,
+                         connecting=lambda: getattr(self, "connecting", None))
         self.hits = []                # [(Rect, по щелчку, при наведении)] — отмечает экран при отрисовке
         self.layout = None            # геометрия текущего кадра (duel/ui/layout.py)
         self.ui_mouse = None          # где курсор (в меню)
@@ -259,7 +265,7 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
         self.admin_list, self.admin_index = [], 0       # экран «Боты сервера»
         self.admin_uploading, self.admin_notice = None, None
         self.menu_index = 0
-        pygame.display.flip = self.show_frame     # кадр меню — с уведомлением, если подключён к серверу
+        pygame.display.flip = self.away.show_frame     # кадр меню — с уведомлением, если подключён к серверу
         self.walk_to = None           # кнопка мыши «идти»: куда идёт маг; walk_hold — кнопка зажата
         self.walk_hold, self.walk_pid, self.walk_code = False, None, None
         self.help_page = self.help_index = 0      # справка: вкладка и артефакт в ней
@@ -304,6 +310,13 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
         """Бот из настроек: easy / normal / hard или «ai:имя» (обученная сеть, если она есть)."""
         level = self.app.settings.get("bot_level", "normal")
         return level if level in LEVEL_NAMES or (level.startswith("ai:") and level in bot_levels()) else "normal"
+
+    def seats_changed(self):
+        """Сменились игроки за компьютером — стороны выбирают героев заново (колбэк `Seats`)."""
+        ctl = self.__dict__.get("pick_ctl")
+        if ctl is not None:
+            for side in ("blue", "red"):
+                ctl.session.reset(side)
 
     def first_start_intro(self):
         """Запуск игры: ролик (если в «Об игре» стоит галка «Показывать при старте»), потом — туда, куда шли
