@@ -10,6 +10,7 @@ from ..config import (
     MOB_BEHAVIORS,
     MOB_CHASE_SLACK,
     MOB_FIGHT_PAD,
+    MOB_FIGHT_PAD_RANGED,
     MOB_DAMAGE,
     MOB_HIT_COOLDOWN,
     MOB_HP,
@@ -40,7 +41,7 @@ __all__ = [
 def mob_behavior(name):
     """Профиль поведения моба: общие числа агра с поправками config.MOB_BEHAVIORS[name]."""
     b = {"sight": MOB_AGGRO_R, "sight_ranged": MOB_AGGRO_R_RANGED, "patience": MOB_AGGRO_TIME,
-         "fight_pad": MOB_FIGHT_PAD, "chase_slack": MOB_CHASE_SLACK, "leash": 0}
+         "fight_pad": MOB_FIGHT_PAD, "fight_pad_ranged": MOB_FIGHT_PAD_RANGED, "chase_slack": MOB_CHASE_SLACK, "leash": 0}
     b.update(MOB_BEHAVIORS.get(name) or {})
     return b
 
@@ -58,7 +59,7 @@ def hit_aggro_time(m, attacker):
 def mob_fight_range(ranged, radius, target_radius, behavior):
     """Радиус боя: от центра моба до центра цели, пока она в нём — моб не отстаёт."""
     reach = MOB_RANGE if ranged else radius + target_radius + MOB_REACH_EXTRA
-    return reach + behavior["fight_pad"]
+    return reach + behavior["fight_pad_ranged" if ranged else "fight_pad"]
 
 class Mob:
     """Моб в середине поля. Стоит на своём месте, пока к нему не подойдут или в него не попадут; потом идёт на того,
