@@ -57,7 +57,7 @@ from .screens import ScreensMixin
 from .snapshot import player as snap_player
 from .client_common import MAX_STEPS_PER_FRAME, GO_FLASH, PLAYER_IDS, MENU_STATES
 from .client_input import InputMixin
-from .client_lobby import LobbyMixin
+from .client_lobby import Lobby, LobbyContext
 from .client_menus import MenusMixin
 from .client_net import NetClient, NetContext
 from .session import Session
@@ -128,7 +128,18 @@ def _facade(owner, field):
     return property(get, set_value, doc=f"Фасад {owner}.{field} для тестов и аддонов (A11-1).")
 
 
-class Game(ScreensMixin, LobbyMixin, MenusMixin, InputMixin, ScreenFrames):
+def _lobby_field(field):
+    """Свойство-делегат состояния Lobby (A11-2e, часть 2): один владелец — объект."""
+    def get(self):
+        return getattr(self.lobby, field)
+
+    def set_value(self, value):
+        setattr(self.lobby, field, value)
+
+    return property(get, set_value, doc=f"Состояние Lobby.{field} (A11-2e).")
+
+
+class Game(ScreensMixin, MenusMixin, InputMixin, ScreenFrames):
     """Приложение поверх матча: хотсит — оба игрока за одним компьютером."""
 
     # Явный фасад для тестов и аддонов: внутри `duel/` не использовать (A11-1).
@@ -157,6 +168,19 @@ class Game(ScreensMixin, LobbyMixin, MenusMixin, InputMixin, ScreenFrames):
     @state.setter
     def state(self, name):
         self.screen_stack.replace(name)
+
+    @property
+    def held(self):
+        """Зажатые физические клавиши — один и тот же set: объекты держат ссылку, тесты — присваивают."""
+        return self._held
+
+    @held.setter
+    def held(self, value):
+        if "_held" not in self.__dict__:
+            self._held = set()
+        value = set(value)            # |=/ -= приходят тем же set: копия до clear
+        self._held.clear()
+        self._held.update(value)
 
     @property
     def watching(self):
@@ -189,6 +213,25 @@ class Game(ScreensMixin, LobbyMixin, MenusMixin, InputMixin, ScreenFrames):
     @net_stats.setter
     def net_stats(self, value):
         self.net_client.stats = value
+
+    lobby_chat = _lobby_field("lobby_chat")
+    lobby_typing = _lobby_field("lobby_typing")
+    lobby_text = _lobby_field("lobby_text")
+    lobby_swallow = _lobby_field("lobby_swallow")
+    entry_name = _lobby_field("entry_name")
+    entry_row = _lobby_field("entry_row")
+    acc_name = _lobby_field("acc_name")
+    acc_password = _lobby_field("acc_password")
+    acc_row = _lobby_field("acc_row")
+    acc_error = _lobby_field("acc_error")
+    acc_register = _lobby_field("acc_register")
+    server_db = _lobby_field("server_db")
+    server_info = _lobby_field("server_info")
+    warm_acc = _lobby_field("warm_acc")
+    warm_bot = _lobby_field("warm_bot")
+    connecting = _lobby_field("connecting")
+    account_user = _lobby_field("account_user")
+    account_admin = _lobby_field("account_admin")
 
     @property
     def context(self):
@@ -334,15 +377,35 @@ class Game(ScreensMixin, LobbyMixin, MenusMixin, InputMixin, ScreenFrames):
                              server_can=self.server_can,
                              account_user=lambda: getattr(self, "account_user", None),
                              player_name=self.player_name, context=lambda: self.context)
+        self.lobby = Lobby(LobbyContext(
+            self.app, self.net_session, self.session, self.play_view, self.away,
+            self.chat, self.recent, self.admin, self.screen_stack, self.held,
+            player_name=lambda *a, **k: self.player_name(*a, **k),
+            bot_level=lambda *a, **k: self.bot_level(*a, **k),
+            set_name=lambda *a, **k: self.set_name(*a, **k),
+            restart=lambda *a, **k: self.restart(*a, **k),
+            count_down=lambda *a, **k: self.count_down(*a, **k),
+            rec=lambda *a, **k: self.rec(*a, **k),
+            record_local=lambda *a, **k: self.record_local(*a, **k),
+            handle_events=lambda *a, **k: self.handle_events(*a, **k),
+            pad_held=lambda *a, **k: self.pad_held(*a, **k),
+            axis=lambda *a, **k: self.axis(*a, **k),
+            walk_move=lambda *a, **k: self.walk_move(*a, **k),
+            aim_for=lambda *a, **k: self.aim_for(*a, **k),
+            reach_for=lambda *a, **k: self.reach_for(*a, **k),
+            enter_net=lambda *a, **k: self.enter_net(*a, **k),
+            leave_net=lambda *a, **k: self.leave_net(*a, **k),
+            open_lobby=lambda *a, **k: self.open_lobby(*a, **k),
+            stop_own_server=lambda *a, **k: self.stop_own_server(*a, **k),
+            sync_menu=lambda *a, **k: self.sync_menu(*a, **k),
+            set_menu_index=lambda i: setattr(self, "menu_index", i),
+            set_menu_message=lambda text: setattr(self, "menu_message", text),
+            heroes=lambda: getattr(self, "heroes", None),
+            forget_addresses=lambda: self.__dict__.pop("_addresses", None),
+        ))
         self.hits = []                # [(Rect, по щелчку, при наведении)] — отмечает экран при отрисовке
         self.layout = None            # геометрия текущего кадра (duel/ui/layout.py)
         self.ui_mouse = None          # где курсор (в меню)
-        self.server_db = None         # база аккаунтов своего сервера (None — рядом с настройками)
-        self.account_user = None      # вошли в аккаунт на этом сервере — имя, иначе гость
-        self.account_admin = False    # аккаунт papanja — видно админ-меню
-        self.acc_name, self.acc_password, self.acc_row, self.acc_error = "", "", 0, None
-        self.acc_register = False
-        self.entry_name, self.entry_row = "", 1
         self.menu_index = 0
         pygame.display.flip = self.away.show_frame     # кадр меню — с уведомлением, если подключён к серверу
         self.walk_to = None           # кнопка мыши «идти»: куда идёт маг; walk_hold — кнопка зажата
@@ -457,6 +520,161 @@ class Game(ScreensMixin, LobbyMixin, MenusMixin, InputMixin, ScreenFrames):
 
     def leave_net(self, message=None, voluntary=True):
         return self.net_client.leave(message, voluntary)
+
+
+    def create_own_server(self, *args, **kwargs):
+        return self.lobby.create_own_server(*args, **kwargs)
+
+    def own_address(self, *args, **kwargs):
+        return self.lobby.own_address(*args, **kwargs)
+
+    def stop_own_server(self, *args, **kwargs):
+        return self.lobby.stop_own_server(*args, **kwargs)
+
+    def open_join(self, *args, **kwargs):
+        return self.lobby.open_join(*args, **kwargs)
+
+    def connect_web(self, *args, **kwargs):
+        return self.lobby.connect_web(*args, **kwargs)
+
+    def close_finder(self, *args, **kwargs):
+        return self.lobby.close_finder(*args, **kwargs)
+
+    def join_games(self, *args, **kwargs):
+        return self.lobby.join_games(*args, **kwargs)
+
+    def join_rows(self, *args, **kwargs):
+        return self.lobby.join_rows(*args, **kwargs)
+
+    def join_autopick(self, *args, **kwargs):
+        return self.lobby.join_autopick(*args, **kwargs)
+
+    def join_move(self, *args, **kwargs):
+        return self.lobby.join_move(*args, **kwargs)
+
+    def join_game(self, *args, **kwargs):
+        return self.lobby.join_game(*args, **kwargs)
+
+    def open_lobby(self, *args, **kwargs):
+        return self.lobby.open_lobby(*args, **kwargs)
+
+    def poll_connecting(self, *args, **kwargs):
+        return self.lobby.poll_connecting(*args, **kwargs)
+
+    def lobby_ready(self, *args, **kwargs):
+        return self.lobby.lobby_ready(*args, **kwargs)
+
+    def send_crash_reports(self, *args, **kwargs):
+        return self.lobby.send_crash_reports(*args, **kwargs)
+
+    def server_compat(self, *args, **kwargs):
+        return self.lobby.server_compat(*args, **kwargs)
+
+    def server_can(self, *args, **kwargs):
+        return self.lobby.server_can(*args, **kwargs)
+
+    def remember_server(self, *args, **kwargs):
+        return self.lobby.remember_server(*args, **kwargs)
+
+    def net_error(self, *args, **kwargs):
+        return self.lobby.net_error(*args, **kwargs)
+
+    def join_key(self, *args, **kwargs):
+        return self.lobby.join_key(*args, **kwargs)
+
+    def join_mouse(self, *args, **kwargs):
+        return self.lobby.join_mouse(*args, **kwargs)
+
+    def show_lobby(self, *args, **kwargs):
+        return self.lobby.show_lobby(*args, **kwargs)
+
+    def enter_lobby(self, *args, **kwargs):
+        return self.lobby.enter_lobby(*args, **kwargs)
+
+    def entering_key(self, *args, **kwargs):
+        return self.lobby.entering_key(*args, **kwargs)
+
+    def open_entry(self, *args, **kwargs):
+        return self.lobby.open_entry(*args, **kwargs)
+
+    def play_guest(self, *args, **kwargs):
+        return self.lobby.play_guest(*args, **kwargs)
+
+    def entry_key(self, *args, **kwargs):
+        return self.lobby.entry_key(*args, **kwargs)
+
+    def entry_pick(self, *args, **kwargs):
+        return self.lobby.entry_pick(*args, **kwargs)
+
+    def lobby_rows(self, *args, **kwargs):
+        return self.lobby.lobby_rows(*args, **kwargs)
+
+    def lobby_frame(self, *args, **kwargs):
+        return self.lobby.lobby_frame(*args, **kwargs)
+
+    def notify(self, *args, **kwargs):
+        return self.lobby.notify(*args, **kwargs)
+
+    def lobby_key(self, *args, **kwargs):
+        return self.lobby.lobby_key(*args, **kwargs)
+
+    def open_lobby_chat(self, *args, **kwargs):
+        return self.lobby.open_lobby_chat(*args, **kwargs)
+
+    def lobby_chat_type(self, *args, **kwargs):
+        return self.lobby.lobby_chat_type(*args, **kwargs)
+
+    def lobby_pick(self, *args, **kwargs):
+        return self.lobby.lobby_pick(*args, **kwargs)
+
+    def lobby_mouse(self, *args, **kwargs):
+        return self.lobby.lobby_mouse(*args, **kwargs)
+
+    def challenge(self, *args, **kwargs):
+        return self.lobby.challenge(*args, **kwargs)
+
+    def answer_challenge(self, *args, **kwargs):
+        return self.lobby.answer_challenge(*args, **kwargs)
+
+    def toggle_seek(self, *args, **kwargs):
+        return self.lobby.toggle_seek(*args, **kwargs)
+
+    def saved_account(self, *args, **kwargs):
+        return self.lobby.saved_account(*args, **kwargs)
+
+    def save_account(self, *args, **kwargs):
+        return self.lobby.save_account(*args, **kwargs)
+
+    def on_auth(self, *args, **kwargs):
+        return self.lobby.on_auth(*args, **kwargs)
+
+    def account_click(self, *args, **kwargs):
+        return self.lobby.account_click(*args, **kwargs)
+
+    def open_account(self, *args, **kwargs):
+        return self.lobby.open_account(*args, **kwargs)
+
+    def account_key(self, *args, **kwargs):
+        return self.lobby.account_key(*args, **kwargs)
+
+    def send_auth(self, *args, **kwargs):
+        return self.lobby.send_auth(*args, **kwargs)
+
+    def account_text(self, *args, **kwargs):
+        return self.lobby.account_text(*args, **kwargs)
+
+    def start_warmup(self, *args, **kwargs):
+        return self.lobby.start_warmup(*args, **kwargs)
+
+    def stop_warmup(self, *args, **kwargs):
+        return self.lobby.stop_warmup(*args, **kwargs)
+
+    def warm_frame(self, *args, **kwargs):
+        return self.lobby.warm_frame(*args, **kwargs)
+
+    @staticmethod
+    def can_join_team(game):
+        return Lobby.can_join_team(game)
 
     def first_start_intro(self):
         """Запуск игры: ролик (если в «Об игре» стоит галка «Показывать при старте»), потом — туда, куда шли

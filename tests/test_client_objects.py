@@ -157,3 +157,36 @@ def test_net_client_entry_points_delegate(game):
     assert game.net_client.mode == "2v2"
     assert game.net_client.captains == {"blue": "blue"}
     assert game.net_client.stats == {"red": {"ping": 41}}
+
+
+def test_lobby_is_object(game):
+    from duel.client_lobby import Lobby
+    names = {base.__name__ for base in Game.__mro__}
+    assert "LobbyMixin" not in names
+    assert isinstance(game.lobby, Lobby)
+    assert not any(value is game for value in vars(game.lobby).values())
+    for name in ("lobby_chat", "lobby_typing", "lobby_text", "lobby_swallow",
+                 "entry_name", "entry_row", "acc_name", "acc_password", "acc_row",
+                 "acc_error", "acc_register", "server_db", "server_info",
+                 "warm_acc", "warm_bot", "connecting", "account_user", "account_admin"):
+        assert name not in game.__dict__, name
+
+
+def test_lobby_state_and_entry_points_delegate(game):
+    game.entry_name = "Тест"
+    assert game.lobby.entry_name == "Тест"
+    game.account_user, game.account_admin = "Маша", True
+    assert game.lobby.account_user == "Маша" and game.lobby.account_admin is True
+    assert game.join_rows()[0] == "public"
+    assert game.server_can("chat")           # без сведений о сервере — умеет
+
+
+def test_held_keeps_identity_for_contexts(game):
+    import pygame
+    held = game.held
+    game.held = set()
+    assert game.held is held                   # объекты держат ссылку на тот же set
+    game.held |= {pygame.KSCAN_W}
+    assert pygame.KSCAN_W in game.lobby.ctx.held
+    assert pygame.KSCAN_W in game.chat.ctx.held
+    assert pygame.KSCAN_W in game.net_client.ctx.held
