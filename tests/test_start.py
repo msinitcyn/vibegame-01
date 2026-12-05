@@ -67,3 +67,8 @@ def test_heal_is_instant_and_cannot_be_interrupted():
     b.hp = 1
     m.apply_item(b, "heal")
     assert "heal" not in CAST_TIME and b.hp > 1 and ITEM_COOLDOWN["heal"] == 3
+
+
+def test_neutral_shop_sells_only_level_one():
+    from duel.items import item_level, shop_items
+    assert all(item_level(k) == 1 for k in shop_items("frost")["neutral"])

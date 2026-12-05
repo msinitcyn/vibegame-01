@@ -6,7 +6,7 @@ import zlib
 import pygame
 
 from .config import AMMO_COLOR, ICON_ART_DIR, ICON_BG, MOB_IDLE_COLOR, MONEY_COLOR, RED, WHITE
-from .items import ITEMS, item_level, ring_color
+from .items import ITEMS, ring_color
 
 
 _CHARGES = {}
@@ -40,7 +40,6 @@ def draw_ammo_icon(surf, center, r):
         pygame.draw.line(surf, AMMO_COLOR, (x, box.top + 3), (x, box.bottom - 3), 2)
 
 
-LEVEL_DOT = (255, 215, 80)
 
 
 def draw_coin(surf, center, r):
@@ -51,18 +50,10 @@ def draw_coin(surf, center, r):
     pygame.draw.circle(surf, (255, 245, 190), (cx - r * 0.3, cy - r * 0.3), max(1, r // 4))
 
 
-def draw_icon(surf, kind, center, r, level=True):
-    """Значок артефакта — одинаковый на поле, в инвентаре и в справке; снизу — точки уровня."""
+def draw_icon(surf, kind, center, r, level=False):
+    """Значок артефакта — одинаковый на поле, в инвентаре и в справке. Точек уровня больше нет (уровень и прочее
+    о герое и его артефактах покажем потом в другом месте); level оставлен для старых вызовов."""
     _draw_icon(surf, kind, center, r)
-    if level and r >= 10:
-        n = item_level(kind)
-        dot = max(2, round(r * 0.13))
-        step = dot * 2.6 / r                     # угол между точками
-        for i in range(n):
-            a = math.pi / 2 + (i - (n - 1) / 2) * step
-            p = (round(center[0] + math.cos(a) * r), round(center[1] + math.sin(a) * r))
-            pygame.draw.circle(surf, (16, 12, 20), p, dot + 1)
-            pygame.draw.circle(surf, LEVEL_DOT, p, dot)
 
 
 USE_ASSETS = True                    # False — рисовать процедурно (экспорт PNG)

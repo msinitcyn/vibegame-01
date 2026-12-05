@@ -40,6 +40,7 @@ def test_bot_dodges_incoming_bullet():
         m.mobs.clear()
         m.next_wave = 1e9
         me, foe = m.blue, m.red
+        me.money = foe.money = 0                  # без стартовых денег — не в магазин
         foe.x, foe.y = me.x + 480, me.y
         bot = SmartBot(m, "blue", "normal", 1)
         bot.walk, bot.shoot = walk, False

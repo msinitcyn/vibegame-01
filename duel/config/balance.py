@@ -271,7 +271,7 @@ CHARGE_ITEMS = {"watertrio": WATER_SHOTS, "sentries": SENTRY_COUNT, "walls": WAL
 ITEM_LEVEL = {
     "bear": 4, "firering": 4,
     "lasso": 4, "zombies": 3, "icewalk": 3, "sentries": 3, "trees": 3, "immune": 3, "clones": 3,
-    "cleanse": 2, "foe_nofire": 2, "foe_noitems": 2, "foe_freeze": 2, "shield": 2, "slowfoe": 2,
+    "foe_freeze": 2, "shield": 2, "slowfoe": 2,
     "rapid": 2, "mobswap": 2, "wall": 2, "beam": 2, "invisible": 2,
     "landswap": 4, "quake": 3, "speedsteal": 2, "firmground": 2,
     "watertrio": 3, "acidrain": 4, "evasion": 2, "foe_slow": 2,
@@ -336,7 +336,6 @@ ITEM_LEVEL = {
     "hawk": 3,
     "pelts": 2,
     "alpha": 4,
-    "walls": 2,
 }                                # остальные — уровень 1
 ITEM_HERO_LEVEL = {1: 1, 2: 3, 3: 5, 4: 7}           # купить артефакт уровня N может герой не ниже этого уровня
 LEVEL_WEIGHT = {1: 1.0, 2: 0.7, 3: 0.4, 4: 0.2}      # относительная частота выпадения
@@ -392,7 +391,7 @@ ARTIFACT_LIFETIME = 20.0         # сколько лежит на земле, п
 # ARTIFACT_LIFETIME остаётся для артефактов, поставленных сценками и тестами.
 
 START_AMMO = 20                  # зарядов посоха («патронов») у героя на старте партии, верхнего лимита нет
-START_MONEY = 20                 # денег у мага в начале партии (до старта — купить и расставиться)
+START_MONEY = 40                 # денег у мага в начале партии (до старта — купить и расставиться)
 CHARGE_FX = 1.2                  # сколько светится посох, когда пришли заряды (только картинка)
 AMMO_PACK = 20                   # патронов в пачке
 AMMO_SPAWN = (10.0, 16.7)        # пачка раз в 10–16,7 с (в среднем 13,3 с ≈ 90 патронов в минуту)
