@@ -1,6 +1,6 @@
 """Экран «Последние игры»: последние сетевые партии сервера, список и просмотр повтора.
 
-Экран получает `ScreenContext`; список и загрузка кусками — в `Game` (делегаты контекста).
+Экран получает `ScreenContext`; список и загрузка кусками — в объекте `Recent` (делегаты контекста).
 Строку рисует общий `screen_replays.draw_row`.
 """
 import pygame
@@ -14,9 +14,14 @@ VISIBLE = 9
 
 def rows(ctx):
     """Строки списка с учётом вкладки «все» / «мои»."""
-    items = ctx.recent_list or []
-    if ctx.recent_mine:
-        me = {x for x in (ctx.account_user, ctx.player_name()) if x}
+    return rows_for(ctx.recent_list, ctx.recent_mine, {ctx.account_user, ctx.player_name()})
+
+
+def rows_for(items, mine, names):
+    """Общее правило вкладок: mine — «мои», names — мои имена (аккаунт и своё)."""
+    items = items or []
+    if mine:
+        me = {x for x in names if x}
         items = [r for r in items if me & set((r.get("players") or {}).values())]
     return items
 

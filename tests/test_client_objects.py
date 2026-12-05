@@ -47,3 +47,32 @@ def test_away_disconnect_leaves_net(game):
     game.net_session.toast = {"text": "x"}
     game.away.disconnect()
     assert game.net_session.net is None and game.net_session.toast is None
+
+
+def test_admin_and_recent_are_objects(game):
+    from duel.client_admin import Admin
+    from duel.client_recent import Recent
+    names = {base.__name__ for base in Game.__mro__}
+    assert "AdminMixin" not in names and "RecentMixin" not in names
+    assert isinstance(game.admin, Admin) and isinstance(game.recent, Recent)
+    assert not any(value is game for value in vars(game.admin).values())
+    assert not any(value is game for value in vars(game.recent).values())
+    for name in ("admin_build", "admin_upload", "admin_message", "admin_row", "log_admin",
+                 "open_admin", "open_recent", "recent_message", "recent_watch", "recent_rows",
+                 "recent_wheel"):
+        assert name not in vars(Game), name
+
+
+def test_admin_and_recent_state_lives_in_objects(game):
+    game.admin.list, game.admin.index = [], 0
+    game.recent.list, game.recent.index = None, 0
+    assert game.admin.list == [] and game.admin.index == 0
+    assert game.recent.list is None and game.recent.index == 0
+    for name in ("admin_list", "admin_index", "admin_back", "admin_uploading", "admin_notice",
+                 "recent_list", "recent_index", "recent_mine", "recent_loading", "recent_parts"):
+        assert name not in game.__dict__, name
+
+
+def test_context_exposes_admin_and_recent(game):
+    ctx = game.context
+    assert ctx.admin is game.admin and ctx.recent is game.recent

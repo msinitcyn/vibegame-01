@@ -40,16 +40,16 @@ def test_admin_upload_sends_chunks_and_updates_list(game, tmp_path, monkeypatch)
     (tmp_path / "net.json").write_bytes(raw)
     game.net_session.lobby_conn, game.account_admin = FakeConn(), True
     game.net_session.lobby_bots = [{"name": "net", "size": 0}]
-    game.admin_build()
-    assert game.admin_list[0] == {"name": "net", "local": True, "server": True, "size": 0}
-    game.admin_upload()
+    game.admin.build()
+    assert game.admin.list[0] == {"name": "net", "local": True, "server": True, "size": 0}
+    game.admin.upload()
     sent = game.net_session.lobby_conn.sent
     assert sent and all(m["type"] == "bot_upload" for m in sent)
     body = base64.b64decode("".join(m["data"] for m in sent))
     assert body == raw
     assert sent[0]["n"] == len(sent)
-    game.admin_message({"type": "bot_uploaded", "name": "net"})
-    assert "net" in game.admin_notice
-    game.admin_message({"type": "bots", "list": [{"name": "server-net", "size": 10}],
+    game.admin.message({"type": "bot_uploaded", "name": "net"})
+    assert "net" in game.admin.notice
+    game.admin.message({"type": "bots", "list": [{"name": "server-net", "size": 10}],
                         "levels": ["easy", "normal", "hard", "ai:server-net"]})
-    assert any(r["name"] == "server-net" and r["server"] and not r["local"] for r in game.admin_list)
+    assert any(r["name"] == "server-net" and r["server"] and not r["local"] for r in game.admin.list)

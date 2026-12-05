@@ -52,10 +52,10 @@ def test_recent_games_list_watch_and_back(game):
         assert game.server_can("recent")
         game.on_key(pygame.KSCAN_G)
         assert game.state == "recent"
-        run(game, lambda: game.recent_list is not None)
-        ids = [r["id"] for r in game.recent_list]
+        run(game, lambda: game.recent.list is not None)
+        ids = [r["id"] for r in game.recent.list]
         assert big.name in ids and old.name in ids and all("-test-" not in i for i in ids)
-        game.recent_index = ids.index(big.name)
+        game.recent.index = ids.index(big.name)
         game.draw_recent()
         game.on_key(pygame.KSCAN_RETURN)
         run(game, lambda: game.session.replay is not None)
@@ -63,7 +63,7 @@ def test_recent_games_list_watch_and_back(game):
         game.on_key(pygame.KSCAN_ESCAPE)                                  # из повтора — в список
         assert game.state == "recent" and game.session.replay is None
         game.on_key(pygame.KSCAN_RIGHT)                                   # «мои»
-        assert game.recent_mine and game.recent_rows()                    # «Тест» — это я
+        assert game.recent.mine and game.recent.rows()                    # «Тест» — это я
         game.on_key(pygame.KSCAN_ESCAPE)                                  # в лобби
         assert game.state == "lobby"
     finally:

@@ -411,9 +411,9 @@ class LobbyMixin:
             elif kind == "auth":
                 self.on_auth(msg)
             elif kind in ("recent", "recent_part"):
-                self.recent_message(msg)
+                self.recent.message(msg)
             elif kind in ("bots", "bot_uploaded", "bot_deleted", "bot_error"):
-                self.admin_message(msg)
+                self.admin.message(msg)
             elif kind == "bye":
                 self.leave_net(t("net.host_left"), voluntary=False)
                 return
@@ -475,7 +475,7 @@ class LobbyMixin:
         elif sc == K.KSCAN_B:
             self.net_session.lobby_conn.send({"type": "bot_game"})
         elif sc == K.KSCAN_G:
-            self.open_recent()
+            self.recent.open()
 
     def open_lobby_chat(self, swallow=False):
         """Написать в чат лобби (C или щелчок по полю). swallow — первая буква — сама C, её не печатаем."""

@@ -31,7 +31,7 @@ def _forward(name):
     return property(get, set_value, doc=f"Поле экрана {name} (B3c).")
 
 
-_SCREEN_METHODS = frozenset("""_bot_level_name _net_seat_row account_click account_key addon_build addon_click addon_copy addon_current addon_fire addon_key addon_label addon_selectable addon_selection_text addon_text addon_text_click addon_text_drag addon_wheel addons_key addons_list_rows admin_build admin_click admin_delete admin_key admin_message admin_row admin_upload draw_account draw_addon draw_addons draw_admin draw_challenge_popup draw_crash_ask draw_demo draw_entering draw_entry draw_help draw_help_about draw_help_focus draw_help_full draw_help_list draw_help_rules draw_help_tabs draw_join draw_keys draw_lands draw_lang_pick draw_lobby draw_lobby_chat draw_lobby_screen draw_menu draw_net_notice draw_pick draw_replay_row draw_replays draw_settings draw_team_lobby draw_update draw_watch_banner entering_key entry_key game_line help_color help_demo_box help_icon help_key help_name help_tab_label help_text join_key land_color land_picture list_row lobby_key log_admin menu_key net_send open_addon_screen open_admin own_addresses pick_key settings_click side_row small_button""".split())
+_SCREEN_METHODS = frozenset("""_bot_level_name _net_seat_row account_click account_key addon_build addon_click addon_copy addon_current addon_fire addon_key addon_label addon_selectable addon_selection_text addon_text addon_text_click addon_text_drag addon_wheel addons_key addons_list_rows admin_key draw_account draw_addon draw_addons draw_admin draw_challenge_popup draw_crash_ask draw_demo draw_entering draw_entry draw_help draw_help_about draw_help_focus draw_help_full draw_help_list draw_help_rules draw_help_tabs draw_join draw_keys draw_lands draw_lang_pick draw_lobby draw_lobby_chat draw_lobby_screen draw_menu draw_net_notice draw_pick draw_replay_row draw_replays draw_settings draw_team_lobby draw_update draw_watch_banner entering_key entry_key game_line help_color help_demo_box help_icon help_key help_name help_tab_label help_text join_key land_color land_picture list_row lobby_key menu_key net_send open_addon_screen own_addresses pick_key settings_click side_row small_button""".split())
 _SCREEN_STATIC_METHODS = frozenset(['_bot_level_name', 'land_color'])
 
 
@@ -65,6 +65,16 @@ class ScreenContext:
     def seat_ctl(self):
         """Списки «кто играет» на экране выбора (duel/client_seats.py)."""
         return self._game.seat_ctl
+
+    @property
+    def admin(self):
+        """Админ-меню сервера (duel/client_admin.py)."""
+        return self._game.admin
+
+    @property
+    def recent(self):
+        """«Последние игры» лобби (duel/client_recent.py)."""
+        return self._game.recent
 
     # ------------------------------------------------------------------ UI-делегаты
 
@@ -148,7 +158,7 @@ class ScreenContext:
 
     def recent_watch(self, i):
         """Запросить повтор «Последних игр» с сервера."""
-        self._game.recent_watch(i)
+        self._game.recent.watch(i)
 
     def player_name(self):
         """Своё имя в лобби/сети."""
@@ -195,27 +205,27 @@ class ScreenContext:
 
     @property
     def recent_list(self):
-        return getattr(self._game, "recent_list", None)
+        return self._game.recent.list
 
     @property
     def recent_index(self):
-        return getattr(self._game, "recent_index", 0)
+        return self._game.recent.index
 
     @recent_index.setter
     def recent_index(self, i):
-        self._game.recent_index = i
+        self._game.recent.index = i
 
     @property
     def recent_mine(self):
-        return getattr(self._game, "recent_mine", False)
+        return self._game.recent.mine
 
     @recent_mine.setter
     def recent_mine(self, on):
-        self._game.recent_mine = on
+        self._game.recent.mine = on
 
     @property
     def recent_loading(self):
-        return getattr(self._game, "recent_loading", None)
+        return self._game.recent.loading
 
     @property
     def lobby_notice(self):
@@ -293,11 +303,6 @@ class ScreenContext:
     addon_sel_anchor = _forward("addon_sel_anchor")
     addon_text_box = _forward("addon_text_box")
     addons_index = _forward("addons_index")
-    admin_back = _forward("admin_back")
-    admin_index = _forward("admin_index")
-    admin_list = _forward("admin_list")
-    admin_notice = _forward("admin_notice")
-    admin_uploading = _forward("admin_uploading")
     answer_challenge = _forward("answer_challenge")
     can_join_team = _forward("can_join_team")
     close_finder = _forward("close_finder")
@@ -349,7 +354,6 @@ class ScreenContext:
     open_entry = _forward("open_entry")
     open_land = _forward("open_land")
     open_lobby_chat = _forward("open_lobby_chat")
-    open_recent = _forward("open_recent")
     pads = _forward("pads")
     pick_ctl = _forward("pick_ctl")
     net_pick_control = _forward("net_pick_control")

@@ -419,9 +419,9 @@ class NetScreensMixin:
         if self.server_can("team"):                     # 2×2: открыть партию на четверых
             buttons.insert(2, (tr("lobby.team"), lambda: self.net_session.lobby_conn.send({"type": "team_game"}), None))
         if self.server_can("recent"):                   # «Последние игры» сервера — у новых серверов
-            buttons.append((tr("lobby.recent"), self.open_recent, None))
+            buttons.append((tr("lobby.recent"), self.recent.open, None))
         if getattr(self, "account_admin", False):       # админ: загрузка сетей ботов
-            buttons.append((tr("menu.admin"), self.open_admin, None))
+            buttons.append((tr("menu.admin"), self.admin.open, None))
         bw, gap = {5: (178, 8), 4: (200, 20)}.get(len(buttons), (220, 10))
         x0 = WIDTH // 2 - (len(buttons) - 1) * (bw + gap) // 2
         for k, (label, action, color) in enumerate(buttons):

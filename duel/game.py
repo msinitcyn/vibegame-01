@@ -24,8 +24,8 @@ from . import logs
 from .logs import log
 from .commands import Command
 from .client_addons import AddonsMixin
-from .client_admin import AdminMixin
-from .client_recent import RecentMixin
+from .client_admin import Admin
+from .client_recent import Recent
 from .client_seats import Seats
 from .client_away import Away
 from .screen_table import ScreenFrames
@@ -128,8 +128,7 @@ def _facade(owner, field):
     return property(get, set_value, doc=f"Фасад {owner}.{field} для тестов и аддонов (A11-1).")
 
 
-class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, ChatMixin, AddonsMixin, RecentMixin,
-           AdminMixin, ScreenFrames):
+class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, ChatMixin, AddonsMixin, ScreenFrames):
     """Приложение поверх матча: хотсит — оба игрока за одним компьютером."""
 
     # Явный фасад для тестов и аддонов: внутри `duel/` не использовать (A11-1).
@@ -253,6 +252,14 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
                          lobby_frame=self.lobby_frame, poll_connecting=self.poll_connecting,
                          answer_challenge=self.answer_challenge,
                          connecting=lambda: getattr(self, "connecting", None))
+        self.admin = Admin(self.net_session, self.app, self.ui, self.screen_stack, self.away,
+                           account_admin=lambda: getattr(self, "account_admin", False),
+                           notify=self.notify, sync_menu=self.sync_menu)
+        self.recent = Recent(self.net_session, self.screen_stack, self.session,
+                             start_replay=self.start_replay, notify=self.notify,
+                             server_can=self.server_can,
+                             account_user=lambda: getattr(self, "account_user", None),
+                             player_name=self.player_name, context=lambda: self.context)
         self.hits = []                # [(Rect, по щелчку, при наведении)] — отмечает экран при отрисовке
         self.layout = None            # геометрия текущего кадра (duel/ui/layout.py)
         self.ui_mouse = None          # где курсор (в меню)
@@ -262,8 +269,6 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
         self.acc_name, self.acc_password, self.acc_row, self.acc_error = "", "", 0, None
         self.acc_register = False
         self.entry_name, self.entry_row = "", 1
-        self.admin_list, self.admin_index = [], 0       # экран «Боты сервера»
-        self.admin_uploading, self.admin_notice = None, None
         self.menu_index = 0
         pygame.display.flip = self.away.show_frame     # кадр меню — с уведомлением, если подключён к серверу
         self.walk_to = None           # кнопка мыши «идти»: куда идёт маг; walk_hold — кнопка зажата
@@ -317,6 +322,19 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
         if ctl is not None:
             for side in ("blue", "red"):
                 ctl.session.reset(side)
+
+    # --- экраны, которые таблица зовёт по имени: тонкие делегаты объектам (A11-2b)
+    def draw_admin(self):
+        self.admin.draw()
+
+    def admin_key(self, sc):
+        self.admin.key(sc)
+
+    def draw_recent(self):
+        self.recent.draw(self.context)
+
+    def recent_key(self, sc):
+        self.recent.key(self.context, sc)
 
     def first_start_intro(self):
         """Запуск игры: ролик (если в «Об игре» стоит галка «Показывать при старте»), потом — туда, куда шли
@@ -638,7 +656,7 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
         elif e.type == pygame.MOUSEWHEEL and self.console_wheel(e.y):
             pass                                  # открытая консоль — листает свою историю
         elif e.type == pygame.MOUSEWHEEL and self.state == "recent":
-            self.recent_wheel(e.y)
+            self.recent.wheel(e.y)
         elif e.type == pygame.MOUSEWHEEL and self.state == "addon":
             self.addon_wheel(e.y)
         elif e.type == pygame.MOUSEWHEEL and self.state == "replays" and self.replay_list:

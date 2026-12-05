@@ -4,6 +4,11 @@
 {"type": "recent_get", "id"} -> куски {"type": "recent_part", "id", "i", "n", "data"} (gzip в base64 — сообщение
 не длиннее 64 КБ). Повтор играется у себя (duel/replay.py), Esc — обратно в список, ещё Esc — в лобби.
 Вкладки «все» / «мои» (по имени аккаунта или своему имени). Работает и в браузере.
+
+A11-2b: это объект, а не примесь `Game`. Состояние — поля `Recent`; зависимости — конструктором:
+сеть, стек экранов, `session` (куда вернуться из повтора), `start_replay()`, `notify()`,
+`server_can()`, `account_user()`/`player_name()` (вкладка «мои») и `context()` — контекст экрана
+для общих функций `duel/screen_recent.py`.
 """
 import base64
 import gzip
@@ -14,78 +19,100 @@ from .i18n import t
 VISIBLE = 9
 
 
-class RecentMixin:
-    def open_recent(self):
+class Recent:
+    """Последние сетевые партии сервера: список, загрузка повтора кусками, вкладки «все/мои»."""
+
+    def __init__(self, net_session, screen_stack, session, start_replay, notify, server_can,
+                 account_user, player_name, context):
+        self.net_session = net_session
+        self.screen_stack = screen_stack
+        self.session = session
+        self.start_replay = start_replay
+        self.notify = notify
+        self.server_can = server_can
+        self.account_user = account_user
+        self.player_name = player_name
+        self.context = context
+        self.list = None                  # строки списка (None — ещё не пришёл)
+        self.index = 0                    # выбранная строка
+        self.mine = False                 # вкладка «мои»
+        self.loading = None               # id партии, которую качаем
+        self.parts = {}                   # куски повтора: номер -> base64
+
+    def open(self):
         """Кнопка «Последние игры» (или G) в лобби."""
         if not self.net_session.lobby_conn or not self.server_can("recent"):
             self.notify(t("recent.unsupported"))
             return
-        self.state = "recent"
-        self.recent_list, self.recent_index, self.recent_mine = None, 0, False
-        self.recent_loading = None                 # id партии, которую качаем
-        self.recent_parts = {}
+        self.screen_stack.replace("recent")
+        self.list, self.index, self.mine = None, 0, False
+        self.loading = None                 # id партии, которую качаем
+        self.parts = {}
         self.net_session.lobby_conn.send({"type": "recent"})
 
-    def recent_rows(self):
-        """Делегат: строки «Последних игр» — в duel/screen_recent.py."""
-        from .screen_recent import rows
-        return rows(self.context)
+    def rows(self):
+        """Строки списка с учётом вкладки «все» / «мои»."""
+        from .screen_recent import rows_for
+        return rows_for(self.list, self.mine, {self.account_user(), self.player_name()})
 
-    def recent_message(self, msg):
+    def message(self, msg):
         """Ответы сервера: список и куски повтора (из lobby_frame)."""
         kind = msg.get("type")
         if kind == "recent":
-            self.recent_list = [r for r in msg.get("list") or [] if isinstance(r, dict)]
-        elif kind == "recent_part" and msg.get("id") == getattr(self, "recent_loading", None):
+            self.list = [r for r in msg.get("list") or [] if isinstance(r, dict)]
+        elif kind == "recent_part" and msg.get("id") == self.loading:
             if msg.get("error"):
-                self.recent_loading = None
+                self.loading = None
                 self.notify(t("recent.gone"))
                 return
-            self.recent_parts[int(msg.get("i", 0))] = str(msg.get("data") or "")
+            self.parts[int(msg.get("i", 0))] = str(msg.get("data") or "")
             n = int(msg.get("n", 1))
-            if len(self.recent_parts) >= n:
-                b64 = "".join(self.recent_parts[i] for i in range(n))
-                self.recent_loading, self.recent_parts = None, {}
+            if len(self.parts) >= n:
+                b64 = "".join(self.parts[i] for i in range(n))
+                self.loading, self.parts = None, {}
                 try:
                     data = json.loads(gzip.decompress(base64.b64decode(b64)).decode("utf-8"))
                 except (ValueError, OSError):
                     self.notify(t("recent.gone"))
                     return
-                if self.state == "recent":
+                if self.screen_stack.name == "recent":
                     self.session.replay_back = "recent"
                     self.start_replay(data)
 
-    def recent_watch(self, i):
-        rows = self.recent_rows()
-        if not rows or self.recent_loading:
+    def watch(self, i):
+        rows = self.rows()
+        if not rows or self.loading:
             return
-        self.recent_index = i
-        self.recent_loading = rows[i]["id"]
-        self.recent_parts = {}
+        self.index = i
+        self.loading = rows[i]["id"]
+        self.parts = {}
         self.net_session.lobby_conn.send({"type": "recent_get", "id": rows[i]["id"]})
 
-    def recent_key(self, sc):
-        """Делегат: клавиши «Последних игр» — в duel/screen_recent.py."""
+    def key(self, ctx, sc):
+        """Клавиши «Последних игр» — в duel/screen_recent.py (экран один на все платформы)."""
         from .screen_recent import key
-        key(self.context, sc)
+        key(ctx, sc)
 
-    def recent_wheel(self, dy):
-        """Делегат: колесо «Последних игр» — в duel/screen_recent.py."""
-        from .screen_recent import wheel
-        wheel(self.context, dy)
+    def wheel(self, dy):
+        """Колесо: та же прокрутка, что у экрана (duel/screen_recent.py)."""
+        n = len(self.rows())
+        if n:
+            self.index = max(0, min(n - 1, self.index - 3 * dy))
 
-    def recent_click(self, i):
-        """Делегат: щелчок по строке — в duel/screen_recent.py."""
-        from .screen_recent import click
-        click(self.context, i)
+    def click(self, i):
+        """Щелчок: невыбранная — выбрать, выбранная — смотреть."""
+        if i != self.index:
+            self.index = i
+        else:
+            self.watch(i)
 
-    def draw_recent(self):
-        """Делегат: экран «Последние игры» — в duel/screen_recent.py."""
+    def draw(self, ctx):
+        """Экран «Последние игры» — в duel/screen_recent.py."""
         from .screen_recent import draw
-        draw(self.context)
+        draw(ctx)
 
     @staticmethod
-    def recent_players(r):
-        """Делегат: имена сторон строки — в duel/screen_recent.py."""
+    def players(r):
+        """Имена сторон строки — в duel/screen_recent.py."""
         from .screen_recent import players
         return players(r)

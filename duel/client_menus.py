@@ -200,7 +200,7 @@ class MenusMixin:
             self.settings_view.page = "main"
             self.settings_view.index = 0
         elif action == "admin":
-            self.open_admin()
+            self.admin.open()
         elif action == "team":
             self.open_pick(None, mode="2v2")     # обычная партия; больше жизней — /hp в консоли
         elif action == "net":
