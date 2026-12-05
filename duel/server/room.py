@@ -1,6 +1,6 @@
 """Комната сервера: одна партия — два места, матч, фазы, зрители, снимки.
 
-Фазы: lobby (ждём, пока оба места заняты и все люди «готов»), play (матч идёт; пауза, пока
+Фазы: lobby (ждём, пока все места заняты и выбор героев (duel/pick, PickSession) завершён: «Забил» и «Готов»), play (матч идёт; пауза, пока
 кто-то потерял связь), over (есть победитель; новая партия, когда все люди «готов»).
 Потерявшему связь место держится HOLD секунд; «leave» освобождает сразу, и соединение
 возвращается в лобби сервера. Снимки — раз в SEND_EVERY тактов (30 в секунду) со всеми
@@ -19,7 +19,7 @@ from .. import config, testcmd
 from ..brain import LEVELS
 from ..commands import Command
 from ..config import DEFAULT_HERO
-from ..heroes import PLAYABLE_HEROES
+from ..pick import ADVANCE, BACK, PREVIEW, make_session
 from ..wire import NETWORK_FIELDS, decode_buy, decode_command
 from . import protocol
 from .runner import RECENT_TICKS, RunnerMixin
@@ -87,7 +87,8 @@ class Room(RunnerMixin):
         self.mode = mode if mode in MODES else "1v1"
         self.pids = TEAM_PIDS if self.mode == "2v2" else PIDS
         self.captain = {"blue": None, "red": None}
-        self.team_hero = {"blue": "frost", "red": "fire"}
+        self.pool = "main"            # пул героев комнаты: main (6) / all (24) — задаёт игрок сообщением draft/pool
+        self.pick = make_session("net", self.pool, preview=dict(DEFAULT_HERO))
         self.name = clean_name(name)  # имя создателя комнаты
         self.clock = clock
         self.log = lambda text: log(f"[комната {room_id}] {text}")
@@ -108,7 +109,6 @@ class Room(RunnerMixin):
             self.bot_levels = lambda: list(LEVELS)
         self.bots_dir = Path(bots_dir) if bots_dir else None
         self.bots = {pid: self.bot_for(pid) for pid in self.pids}   # бот на правилах или загруженная сеть
-        self.bot_heroes = {}          # герой бота на месте: случайный; человек взял его же — бот берёт другого
         self.tick_no = 0              # номер такта комнаты (для плавной анимации у клиентов)
         self.phase = "lobby"
         self.events = []              # события с прошлого снимка
@@ -185,6 +185,8 @@ class Room(RunnerMixin):
         self.rebuild_bots()
         for s in self.seats.values():
             s.ready = False
+        for side in self.pick.sides:
+            self.pick.reset(side)
         self.log(f"бот: {level}")
 
     def set_seat_bot(self, pid, on):
@@ -195,6 +197,8 @@ class Room(RunnerMixin):
         s.bot = bool(on)
         for x in self.seats.values():
             x.ready = False
+        for side in self.pick.sides:
+            self.pick.reset(side)
         self.log(f"{pid}: {'бот' if on else 'место открыто'}")
 
     def switch_seat(self, pid, to):
@@ -208,44 +212,101 @@ class Room(RunnerMixin):
         mine.ready = False
         self.pending[to] = Command()
         self.update_captains()
+        self.pick.reset(team_of(to))
+        self.pick.reset(team_of(pid))
         mine.conn.send(protocol.seat(self.id, to, mine.token))
         self.log(f"{pid} пересел на {to}")
         return to
 
     def all_ready(self):
+        """Можно начинать: все места заняты и выбор героев завершён (лобби); после партии — все люди «готов»
+        к реваншу."""
+        if self.phase == "lobby":
+            self.sync_pick()
+            return self.full() and self.pick.done()
         humans = [s for s in self.seats.values() if not s.free]
         return self.full() and all(s.ready for s in humans)
 
-    def taken_heroes(self, pid):
-        """Герои, занятые другими людьми (и отошедшими). Героя бота взять можно — бот возьмёт другого."""
-        return {s.hero for p, s in self.seats.items() if p != pid and not s.free and s.hero}
+    # ------------------------------------------------------------------ выбор героев (duel/pick)
+
+    def sync_pick(self):
+        """Кто действует за стороны выбора: человек — за свою (в 2×2 — капитан за команду); за бота — люди
+        другой стороны (1×1) или капитан своей/чужой команды (2×2). Стороны без людей и без бота — ничьи."""
+        bots = set(self.bot_seats())
+        humans = {pid for pid, s in self.seats.items() if not s.free}
+        owners, bot_sides = {}, []
+        for side in ("blue", "red"):
+            pids = [p for p in self.pids if team_of(p) == side]
+            people = [p for p in pids if p in humans]
+            if self.mode == "2v2":
+                cap = self.captain.get(side)
+                if cap:
+                    owners[side] = {cap}
+                elif pids and all(p in bots for p in pids):
+                    bot_sides.append(side)
+            elif people:
+                owners[side] = set(people)
+            elif pids and all(p in bots for p in pids):
+                bot_sides.append(side)
+        for side in bot_sides:                # за бота выбирает тот, кто ведёт другую сторону
+            other = "red" if side == "blue" else "blue"
+            owners[side] = set(owners.get(other, ()))
+        self.pick.set_roles(owners, bot_sides)
+
+    def new_pick(self):
+        """Новый выбор (новая партия, реванш, смена пула): просмотр — с прошлых героев."""
+        old = {side: self.pick.current(side) for side in self.pick.sides}
+        self.pick = make_session("net", self.pool, preview=old)
+        self.sync_pick()
+
+    def pick_action(self, pid, msg):
+        """draft: {side, action: preview/advance/back/pool, hero, pool} — действие выбора (правила — в модели)."""
+        if self.phase != "lobby":
+            return
+        self.sync_pick()
+        action = msg.get("action")
+        if action == "pool":
+            if msg.get("pool") in ("main", "all") and msg.get("pool") != self.pool:
+                self.pool = msg["pool"]
+                self.new_pick()
+                self.log(f"{pid}: пул героев {self.pool}")
+            return
+        side = msg.get("side")
+        hero = msg.get("hero")
+        if side in self.pick.sides and action in (PREVIEW, ADVANCE, BACK) and (hero is None or isinstance(hero, str)):
+            if action == ADVANCE and hero:    # просмотр и «забил» одним сообщением
+                self.pick.act(pid, side, PREVIEW, hero)
+            self.pick.act(pid, side, action, hero)
+
+    def pick_ready(self, pid, ready):
+        """Старое «готов»: пройти все этапы своей стороны (False — снять их)."""
+        self.sync_pick()
+        side = team_of(pid)
+        if side not in self.pick.sides:
+            return
+        for _ in range(len(self.pick.stages) + 1):
+            acts = [a for a, _ in self.pick.actions(pid, side)]
+            want = ADVANCE if ready else BACK
+            if want not in acts:
+                break
+            self.pick.act(pid, side, want)
+
+    def seat_ready(self, pid, s):
+        """«Готов» места для показа: в лобби — сторона прошла все этапы выбора, после партии — реванш."""
+        if self.phase == "lobby":
+            side = self.pick.sides.get(team_of(pid))
+            return bool(side and side.stage == len(self.pick.stages))
+        return s.ready
 
     def seat_heroes(self):
-        """Герой каждого места: у людей — свой, у бота — случайный (выбран заранее, игрок видит его и может
-        выбрать в ответ; взял того же — бот берёт другого случайного), у пустого — None."""
-        if self.mode == "2v2":                # герой команды — у всех мест команды
-            return {pid: self.team_hero[team_of(pid)] for pid in self.pids}
-        out = {pid: s.hero for pid, s in self.seats.items() if not s.free}
-        from ..heroes import HERO_FACTION
-        for pid in self.bot_seats():
-            used = {HERO_FACTION.get(h) for h in out.values()}
-            h = self.bot_heroes.get(pid)
-            if h is None or h in out.values() or HERO_FACTION.get(h) in used:
-                free = [x for x in PLAYABLE_HEROES if x not in out.values() and HERO_FACTION.get(x) not in used]
-                h = self.bot_heroes[pid] = self.rng.choice(free or [x for x in PLAYABLE_HEROES if x not in out.values()])
-            out[pid] = h
-        return out
-
-    def free_hero(self, pid):
-        taken = self.taken_heroes(pid)
-        bots = {h for p, h in self.bot_heroes.items() if p != pid}
-        return next((h for h in [DEFAULT_HERO[pid], *PLAYABLE_HEROES] if h not in taken and h not in bots),
-                    next(h for h in [DEFAULT_HERO[pid], *PLAYABLE_HEROES] if h not in taken))
+        """Герой каждого места для показа: забитый (или выбранный за бота), иначе — на кого смотрит сторона."""
+        return {pid: self.pick.current(team_of(pid)) for pid in self.pids}
 
     def to_lobby(self, why):
         self.log(why + " — снова лобби")
         self.phase = "lobby"
         self.new_match()
+        self.new_pick()
 
     def free_seat(self, pid, why, close=True):
         """Место освободилось окончательно (ушёл сам или не вернулся). Возвращает соединение,
@@ -319,13 +380,13 @@ class Room(RunnerMixin):
         if not back:
             s.token = secrets.token_hex(8)
             s.ready = False
-            s.hero = self.free_hero(pid) if self.mode == "1v1" else None
             s.bot = False
             self.pending[pid] = Command()
         s.name = clean_name(join.get("name")) or s.name
         if not self.name and pid == "blue":
             self.name = s.name
         self.update_captains()
+        self.sync_pick()
         conn.send(protocol.seat(self.id, pid, s.token))
         self.log(f"{conn.addr[0]}:{conn.addr[1]} {'вернулся' if back else 'вошёл'} — {pid}")
         return True
@@ -393,29 +454,19 @@ class Room(RunnerMixin):
                     s.name = clean_name(msg.get("name"))
             elif kind == "ready":
                 s.ready = bool(msg.get("ready", True))
-            elif kind == "hero" and self.mode == "2v2":       # героя команды выбирает капитан
-                hero, team = msg.get("hero"), team_of(pid)
-                foe = self.team_hero["red" if team == "blue" else "blue"]
-                if isinstance(hero, str) and self.phase == "lobby" and hero in PLAYABLE_HEROES and hero != foe \
-                        and self.captain.get(team) == pid and hero != self.team_hero[team]:
-                    self.team_hero[team] = hero
-                    for p, x in self.seats.items():
-                        if team_of(p) == team:
-                            x.ready = False
+                if self.phase == "lobby":     # старое «готов» — все этапы своей стороны
+                    self.pick_ready(pid, s.ready)
+            elif kind == "draft":             # выбор героев: действие за сторону (duel/pick)
+                self.pick_action(pid, msg)
             elif kind == "seat_bot":          # 2×2: бот на свободное место (или убрать)
                 self.set_seat_bot(msg.get("seat"), msg.get("on", True))
             elif kind == "switch":            # 2×2: пересесть на свободное место
                 if self.switch_seat(pid, msg.get("seat")) != pid:
                     return None               # места поменялись — остальное — в следующем такте
-            elif kind == "hero":
-                if self.mode == "1v1" and self.phase == "lobby":
-                    from ..heroes import HERO_FACTION
-                    hero = msg.get("hero")
-                    other = "red" if pid == "blue" else "blue"
-                    oh = self.seat_heroes().get(other)
-                    if isinstance(hero, str) and hero in PLAYABLE_HEROES and hero not in self.taken_heroes(pid) \
-                            and (not oh or HERO_FACTION.get(oh) != HERO_FACTION.get(hero)):
-                        s.hero, s.ready = hero, False
+            elif kind == "hero":              # старое «герой»: снять выбор своей стороны и смотреть этого
+                if self.phase == "lobby" and isinstance(msg.get("hero"), str):
+                    self.pick_ready(pid, False)
+                    self.pick.act(pid, team_of(pid), PREVIEW, msg["hero"])
             elif kind == "pick":
                 if self.phase == "play" and isinstance(msg.get("hero"), str):
                     self.pending[pid].pick = msg.get("hero")[:32]
@@ -423,6 +474,7 @@ class Room(RunnerMixin):
                 if self.phase == "lobby" and not self.bot and self.mode == "1v1":
                     self.bot = True
                     s.ready = True
+                    self.pick_ready(pid, True)
                     self.log(f"{pid} позвал бота")
             elif kind == "bot_level":         # сложность/сеть бота — до готовности
                 self.set_bot_level(msg.get("level"))
@@ -505,7 +557,7 @@ class Room(RunnerMixin):
             else:
                 who = None
             out[pid] = {"who": who, "name": s.name if who in ("human", "away") else "",
-                        "ready": s.ready or who == "bot", "hero": heroes.get(pid),
+                        "ready": self.seat_ready(pid, s) or who == "bot", "hero": heroes.get(pid),
                         "away_left": max(0, round(s.away_until - now)) if who == "away" else 0,
                         "level": self.bot_level if who == "bot" else None}
         return out

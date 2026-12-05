@@ -24,7 +24,7 @@ CLIENT_TO_SERVER = frozenset({
     "rooms", "compress", "crash", "lobby", "recent", "recent_get", "admin_bots", "bot_upload",
     "bot_delete", "lobby_chat", "challenge", "cancel", "answer", "seek", "unseek", "team_game",
     "bot_game", "wait", "register", "login", "resume", "logout", "create", "join", "leave",
-    "cmd", "buy", "ready", "name", "hero", "seat_bot", "switch", "pick", "bot", "bot_level",
+    "cmd", "buy", "ready", "name", "hero", "draft", "seat_bot", "switch", "pick", "bot", "bot_level",
     "net_report", "ping", "chat", "test_mode", "test", "menu", "pause", "resume",
 })
 
@@ -92,14 +92,15 @@ def noroom():
 
 
 def state(room, tick, game, phase, waiting, paused, countdown, hold, menus, pauses, can_hold,
-          stats, seats, spectators, mode, captains, bot_level, bots, test_mode, snap, events):
-    """Снимок комнаты. Поля — как в duel/net.py; None-поля не выкидываются: клиент ждёт их явно."""
+          stats, seats, spectators, mode, captains, bot_level, bots, test_mode, snap, events, pick=None):
+    """Снимок комнаты. Поля — как в duel/net.py; None-поля не выкидываются: клиент ждёт их явно.
+    pick — выбор героев (PickSession.to_dict) в лобби комнаты, иначе None."""
     return {"type": "state", "room": room, "tick": tick, "game": game, "phase": phase,
             "waiting": waiting, "paused": paused, "countdown": countdown, "hold": hold,
             "menus": menus, "pauses": pauses, "can_hold": can_hold, "stats": stats,
             "seats": seats, "spectators": spectators, "mode": mode, "captains": captains,
             "bot_level": bot_level, "bots": bots, "test_mode": test_mode, "snap": snap,
-            "events": events}
+            "events": events, "pick": pick}
 
 
 def room_closed(why):

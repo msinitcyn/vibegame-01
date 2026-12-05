@@ -58,7 +58,8 @@ class RunnerMixin:
 
     def start_countdown(self):
         """Все готовы: герои по местам, отсчёт перед партией (0 — сразу в бой)."""
-        self.match.set_heroes(self.seat_heroes())
+        sides = self.pick.finish(choose=self.rng.choice)     # бот без выбора берёт свободного героя сам
+        self.match.set_heroes({pid: sides["blue" if pid.startswith("blue") else "red"] for pid in self.pids})
         self.countdown = float(config.COUNTDOWN)
         self.phase = "countdown" if self.countdown > 0 else "play"
 
@@ -71,8 +72,8 @@ class RunnerMixin:
             self.log("все готовы — отсчёт")
         elif self.phase == "over" and self.all_ready():
             self.new_match()                  # реванш — снова выбор героя, потом отсчёт
-            self.bot_heroes = {}              # бот выбирает заново
             self.phase = "lobby"
+            self.new_pick()
             self.log("реванш — выбор героя")
         paused = any(s.away_until is not None for s in self.seats.values())
         if self.phase != "play":
@@ -110,7 +111,8 @@ class RunnerMixin:
                 stats={pid: s.stats for pid, s in self.seats.items() if s.conn and s.stats},
                 seats=self.seats_info(), spectators=len(self.spectators), mode=self.mode,
                 captains=dict(self.captain), bot_level=self.bot_level, bots=self.bot_levels(),
-                test_mode=self.test_mode, snap=snapshot(self.match), events=self.events)
+                test_mode=self.test_mode, snap=snapshot(self.match), events=self.events,
+                pick=self.pick.to_dict() if self.phase == "lobby" else None)
             self.events = []
             broadcast(list(self.conns.values()) + self.spectators, msg)
 

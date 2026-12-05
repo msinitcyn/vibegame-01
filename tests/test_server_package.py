@@ -62,7 +62,7 @@ def test_state_has_all_wire_fields():
     assert list(msg) == ["type", "room", "tick", "game", "phase", "waiting", "paused",
                          "countdown", "hold", "menus", "pauses", "can_hold", "stats", "seats",
                          "spectators", "mode", "captains", "bot_level", "bots", "test_mode",
-                         "snap", "events"]
+                         "snap", "events", "pick"]
 
 
 def test_protocol_builders_keep_old_shape():

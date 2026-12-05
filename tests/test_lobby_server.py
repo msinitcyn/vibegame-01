@@ -190,13 +190,46 @@ def test_lobby_chat_to_everyone_and_history_for_newcomer(server):
 
 
 def test_bot_hero_is_random_not_always_fire():
-    from duel.room import Room
+    """Бот без выбора берёт героя при старте: случайного из незаблокированных (не фракцию человека)."""
+    from duel.pick import ADVANCE, PREVIEW
+    from duel.server.room import Room
     seen = set()
     for _ in range(30):
         room = Room(1, bot=True, clock=lambda: 0.0, log=lambda t: None)
-        room.seats["blue"].conn, room.seats["blue"].hero = object(), "frost"   # человек есть — бот на свободном
-        seen.add(room.seat_heroes()["red"])
+        room.seats["blue"].conn = object()                    # человек есть — бот на свободном
+        room.sync_pick()
+        room.pick.act("blue", "blue", PREVIEW, "frost")
+        room.pick.act("blue", "blue", ADVANCE)
+        seen.add(room.pick.finish(choose=room.rng.choice)["red"])
     assert len(seen) >= 3 and "frost" not in seen
+
+
+def test_human_picks_hero_for_bot_and_can_unlock():
+    """По сети с ботом: за бота выбирает соперник-человек; «Забил» снимается — герой снова свободен."""
+    from duel.server.room import Room
+    room = Room(1, bot=True, clock=lambda: 0.0, log=lambda t: None)
+    room.seats["blue"].conn = object()
+    room.pick_action("blue", {"side": "red", "action": "advance", "hero": "wind"})
+    assert room.pick.held("red") == "wind" and "wind" in room.pick.blocked("blue")
+    room.pick_action("blue", {"side": "blue", "action": "advance", "hero": "dark"})      # забил
+    assert room.pick.held("blue") == "dark" and not room.pick.done()
+    room.pick_action("blue", {"side": "blue", "action": "back"})                         # снял
+    assert room.pick.held("blue") is None
+    room.pick_action("blue", {"side": "blue", "action": "advance", "hero": "fire"})
+    room.pick_action("blue", {"side": "blue", "action": "advance"})                      # готов
+    assert room.pick.done() and room.pick.finish() == {"blue": "fire", "red": "wind"}
+
+
+def test_room_pool_all_heroes():
+    from duel.config import HEROES
+    from duel.server.room import Room
+    room = Room(1, bot=True, clock=lambda: 0.0, log=lambda t: None)
+    room.seats["blue"].conn = object()
+    room.pick_action("blue", {"action": "pool", "pool": "all"})
+    hero = next(h for h in HEROES if h not in room.pick.pool[:6] or True)
+    assert len(room.pick.pool) == len(HEROES)
+    room.pick_action("blue", {"side": "blue", "action": "advance", "hero": HEROES[-1]})
+    assert room.pick.held("blue") == HEROES[-1] and hero
 
 
 def test_aborted_match_saved_as_replay(tmp_path):

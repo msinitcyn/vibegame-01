@@ -56,13 +56,17 @@ class PickSession:
     # ------------------------------------------------------------------ кто где
 
     def set_roles(self, owners, bots=()):
-        """owners — {сторона: актёры}; bots — стороны ботов. Сменились люди/боты на стороне — она выбирает заново."""
+        """owners — {сторона: актёры}; bots — стороны ботов. Сменились хозяева стороны или бот/человек — сторона
+        выбирает заново (просмотр остаётся)."""
         for name, side in self.sides.items():
             bot = name in bots
-            if bot != side.bot:
+            who = frozenset(owners.get(name, ()))
+            if bot != side.bot or (who != side.owners and side.owners):    # за сторону теперь другие
+                if side.hero and not side.bot:
+                    side.preview = side.hero
                 side.bot, side.hero = bot, None
                 side.stage = len(self.stages) if bot else 0
-            side.owners = frozenset(owners.get(name, ()))
+            side.owners = who
 
     def can_act(self, actor, side):
         return actor in self.sides[side].owners
@@ -133,6 +137,16 @@ class PickSession:
                 if s.stage == 0:
                     s.preview, s.hero = s.hero, None
         return True
+
+    def reset(self, side):
+        """Снять все этапы стороны (ушёл игрок, сменили бота…)."""
+        s = self.sides[side]
+        if s.bot:
+            s.hero = None
+        else:
+            if s.hero:
+                s.preview = s.hero
+            s.hero, s.stage = None, 0
 
     def done(self):
         """Все люди прошли все этапы (боты готовы всегда)."""

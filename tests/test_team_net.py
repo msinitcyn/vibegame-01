@@ -28,11 +28,13 @@ def test_team_game_from_lobby_join_bots_captain_and_play(server):
     for pid in ("blue2", "red2"):
         papa.send({"type": "seat_bot", "seat": pid, "on": True})
     wait(server, lambda: set(room.bot_seats()) == {"blue2", "red2"})
-    papa.send({"type": "hero", "hero": "dark"})                 # капитан синих
-    masha.send({"type": "hero", "hero": "dark"})               # занят синими — нельзя
-    wait(server, lambda: room.team_hero["blue"] == "dark")
+    papa.send({"type": "draft", "side": "blue", "action": "advance", "hero": "dark"})   # капитан синих забил
+    wait(server, lambda: room.pick.held("blue") == "dark")
+    masha.send({"type": "draft", "side": "red", "action": "advance", "hero": "dark"})   # фракция занята — нельзя
+    masha.send({"type": "draft", "side": "blue", "action": "back"})                      # чужая сторона — нельзя
     masha.send({"type": "hero", "hero": "light"})
-    wait(server, lambda: room.team_hero["red"] == "light")
+    wait(server, lambda: room.pick.current("red") == "light")
+    assert room.pick.held("blue") == "dark" and room.pick.held("red") is None
     for m in (papa, masha):
         m.send({"type": "ready", "ready": True})
     wait(server, lambda: room.phase == "play" and room.match.match_time > 0.5,
@@ -54,7 +56,7 @@ def test_non_captain_cannot_pick_and_open_seat_blocks_start(server):
     for m in (papa, masha):
         m.send({"type": "ready", "ready": True})
     wait(server, lambda: all(room.seats[p].ready for p in ("blue", "blue2")))
-    assert room.team_hero["blue"] != "earth" and room.phase == "lobby"   # места красных открыты — ждём
+    assert room.pick.current("blue") != "earth" and room.phase == "lobby"   # места красных открыты — ждём
     papa.send({"type": "seat_bot", "seat": "red", "on": True})
     papa.send({"type": "seat_bot", "seat": "red2", "on": True})
     for m in (papa, masha):
