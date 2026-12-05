@@ -229,8 +229,8 @@ def frame_names(name):
 
 @lru_cache(maxsize=None)
 def _overlay(file):
-    """Пиксели поверх кадров после перекраски ({file}_eyes.json, tools/mage_eyes.py): {кадр: [(x, y, rgb)]}.
-    Так глаза мага одинаковые у всех героев — палитра их не трогает."""
+    """Правка пикселей кадров ({file}_eyes.json, tools/mage_eyes.py): {кадр: [(x, y, rgb)]}. Ставится до перекраски:
+    глаза чёрные (палитры чёрный не трогают), пиксели под ними — кожа модели, у героя становятся его кожей."""
     path = SPRITES_DIR / f"{file}_eyes.json"
     meta_path = SPRITES_DIR / f"{file}.json"
     if not path.exists() or not meta_path.exists():
@@ -245,15 +245,18 @@ def _overlay(file):
 
 @lru_cache(maxsize=None)
 def _base(name, frame="idle"):
-    """Кадр спрайта в цветах героя; нет такого кадра — idle (или первый). Поверх — глаза (_overlay)."""
+    """Кадр спрайта в цветах героя; нет такого кадра — idle (или первый). Глаза (_overlay) — до перекраски."""
     file, palette = VARIANTS.get(name, (name, {}))
     frames = _frames(file)
     key = frame if frame in frames else "idle" if "idle" in frames else next(iter(frames))
-    img = recolor(frames[key], palette)
-    for x, y, rgb in _overlay(file).get(key, ()):
-        if img.get_at((x, y)).a:
-            img.set_at((x, y), (*rgb, img.get_at((x, y)).a))
-    return img
+    img = frames[key]
+    over = _overlay(file).get(key, ())
+    if over:                                  # до перекраски: кожа модели станет кожей героя, чёрный — останется
+        img = img.copy()
+        for x, y, rgb in over:
+            if img.get_at((x, y)).a:
+                img.set_at((x, y), (*rgb, img.get_at((x, y)).a))
+    return recolor(img, palette)
 
 
 @lru_cache(maxsize=512)

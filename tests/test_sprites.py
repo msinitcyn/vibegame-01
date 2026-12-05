@@ -164,14 +164,17 @@ def test_heroes_differ_by_skin_beard_and_gun():
 
 
 def test_mage_eyes_are_drawn_over_every_hero_palette():
-    """Глаза (assets/sprites/mage3d_eyes.json) — поверх перекраски: у каждого героя те же чёрные пиксели."""
+    """Глаза (assets/sprites/mage3d_eyes.json) — до перекраски: чёрные у всех, кожа под ними — кожа героя."""
     from duel import sprites
     from duel.config import HERO_COLOR
     over = sprites._overlay(sprites.MAGE_MODEL)
     assert over.get("dir0"), "нет глаз для кадра dir0"
     for hero in HERO_COLOR:
-        img = sprites._base(f"mage_{hero}", "dir0")
+        name = f"mage_{hero}"
+        palette = {sprites.hex_rgb(k): sprites.hex_rgb(v) for k, v in sprites.VARIANTS[name][1].items()}
+        img = sprites._base(name, "dir0")
         for x, y, rgb in over["dir0"]:
-            assert tuple(img.get_at((x, y)))[:3] == rgb, hero
+            assert tuple(img.get_at((x, y)))[:3] == palette.get(rgb, rgb), hero
+    assert {rgb for x, y, rgb in over["dir0"]} >= {(0, 0, 0)}
     raw = sprites._frames(sprites.MAGE_MODEL)["dir0"]          # сам лист модели не меняется
     assert any(tuple(raw.get_at((x, y)))[:3] != rgb for x, y, rgb in over["dir0"])
