@@ -103,3 +103,33 @@ def test_addon_screen_state_lives_in_object(game):
 
 def test_context_exposes_addon_screens(game):
     assert game.context.addon_screens is game.addon_screens
+
+
+def test_chat_is_object(game):
+    from duel.client_chat import Chat
+    names = {base.__name__ for base in Game.__mro__}
+    assert "ChatMixin" not in names
+    assert isinstance(game.chat, Chat)
+    assert not any(value is game for value in vars(game.chat).values())
+    for name in ("chat_key_code", "chat_reset", "chat_shown", "menu_console_key", "chat_key",
+                 "console_wheel", "chat_send", "chat_type", "chat_command", "chat_system",
+                 "chat_received", "draw_chat", "chat_line_images", "can_chat", "can_console",
+                 "local_test", "has_bots", "test_context", "test_pids", "test_bot_pids",
+                 "test_targets", "test_target_label", "test_mode_on", "test_mode_cmd",
+                 "local_bots", "test_give", "test_ammo", "test_hp", "test_money",
+                 "test_bot_cmd", "test_send", "console_get", "console_set", "settings_applied",
+                 "console_scroll_by", "draw_console", "draw_netstats", "draw_bubbles",
+                 "hint_keys"):
+        assert name not in vars(Game), name
+
+
+def test_chat_state_lives_in_object(game):
+    for name in ("chat_typing", "chat_text", "chat_swallow", "chat_lines", "console",
+                 "console_scroll", "console_hist", "console_hist_i", "show_netstats"):
+        assert name not in game.__dict__, name
+    game.chat.typing, game.chat.text = True, "привет"
+    assert game.chat.typing and game.chat.text == "привет"
+
+
+def test_context_exposes_chat(game):
+    assert game.context.chat is game.chat

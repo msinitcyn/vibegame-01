@@ -609,11 +609,11 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
             self.ui.button((WIDTH // 2, HEIGHT // 2 - 60 + i * 54), labels[row],
                         lambda row=row: self.pause_select(row), w=300, sel=i == self.pause_index,
                         **({"color": GREY} if row in dim else {}))
-        notes = [tr("pause.hint", **self.hint_keys())]
+        notes = [tr("pause.hint", **self.chat.hint_keys())]
         if net:
-            notes[0:0] = [tr("pause.net_note"), tr("chat.hint", **self.hint_keys())]
-        elif self.can_chat():                  # тестовый режим, разминка: чат — для команд
-            notes[0:0] = [tr("chat.hint", **self.hint_keys())]
+            notes[0:0] = [tr("pause.net_note"), tr("chat.hint", **self.chat.hint_keys())]
+        elif self.chat.can_chat():                  # тестовый режим, разминка: чат — для команд
+            notes[0:0] = [tr("chat.hint", **self.chat.hint_keys())]
         for i, note in enumerate(notes):
             img = self.app.small.render(note, True, GREY)
             s.blit(img, img.get_rect(center=(WIDTH // 2, HEIGHT // 2 + 170 + i * 22)))
@@ -1049,7 +1049,7 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
             self.draw_hold()
         if self.session.paused and not self.session.snap["winner"]:
             self.draw_pause()
-        self.draw_chat()
+        self.chat.draw()
         if self.net_session.net:
             self.draw_net_notice()
             self.draw_watch_banner()

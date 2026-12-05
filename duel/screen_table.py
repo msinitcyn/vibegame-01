@@ -82,8 +82,8 @@ class ScreenFrames:
                 return True
         draw = getattr(self, screen.draw)
         draw(dt) if screen.draw_dt else draw()
-        if getattr(self, "console", False) and getattr(self, "chat_typing", False):
-            self.draw_console(time.monotonic())        # консоль (~) открыта и вне партии
+        if self.chat.console and self.chat.typing:
+            self.chat.draw_console(time.monotonic())    # консоль (~) открыта и вне партии
         return True
 
     def prep_lobby(self, dt):

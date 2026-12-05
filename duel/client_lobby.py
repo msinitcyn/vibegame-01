@@ -641,7 +641,7 @@ class LobbyMixin:
         self.session.match = Match()
         self.session.match.set_heroes({me: mine, other: next(h for h in HEROES if h != mine)})
         self.warm_bot = make_game_bot(self.session.match, other, self.bot_level(), 7)
-        self.chat_system(t("cmd.test_hello", **self.hint_keys()))
+        self.chat.system(t("cmd.test_hello", **self.chat.hint_keys()))
         self.net_session.warmup = True
         self.net_session.lobby_notice = None
         self.play_view.pending = {pid: Command() for pid in PLAYER_IDS}

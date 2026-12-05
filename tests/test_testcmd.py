@@ -109,7 +109,7 @@ def test_local_test_mode_bot_and_commands(game):
         game.on_key(pygame.KSCAN_T)
         game.on_text("tпривет")
         game.on_key(pygame.KSCAN_RETURN)                             # обычный текст — только себе
-        assert game.chat_lines[-1][:3] == ("blue", game.player_label("blue"), "привет")
+        assert game.chat.lines[-1][:3] == ("blue", game.player_label("blue"), "привет")
         game.draw()
     finally:
         game.held = set()
@@ -119,10 +119,10 @@ def test_local_test_mode_bot_and_commands(game):
 def test_local_test_commands_always_on(game):
     """За одним компьютером тестовые команды работают всегда (чекбокса больше нет); чат по T — нет."""
     set_lang("en")
-    game.chat_reset()
+    game.chat.reset()
     game.on_key(pygame.KSCAN_T)                                      # два человека за одним компьютером: чата нет
-    assert not game.chat_typing
-    game.chat_command("give lasso")
+    assert not game.chat.typing
+    game.chat.command("give lasso")
     assert "lasso" in game.match.blue.items
 
 
@@ -169,22 +169,22 @@ def test_console_stays_open(game):
     try:
         game.on_key(pygame.KSCAN_GRAVE)
         game.on_text("ё")                                    # знак самой клавиши — не печатается
-        assert game.chat_typing and game.console and game.chat_text == ""
+        assert game.chat.typing and game.chat.console and game.chat.text == ""
         game.on_text("/drops off")
         game.on_key(pygame.KSCAN_RETURN)
-        assert game.chat_typing and not game.match.drops     # выполнено, консоль открыта
+        assert game.chat.typing and not game.match.drops     # выполнено, консоль открыта
         game.on_text("/bot noshoot")
         game.on_key(pygame.KSCAN_RETURN)
         assert not game.test_bot.shoot
-        assert [x[0] for x in game.chat_lines[-4:]] == ["cmd", "sys", "cmd", "sys"]
+        assert [x[0] for x in game.chat.lines[-4:]] == ["cmd", "sys", "cmd", "sys"]
         game.on_key(pygame.KSCAN_PAGEUP)
         game.draw()
         game.on_key(pygame.KSCAN_GRAVE)
-        assert not game.chat_typing and not game.console
+        assert not game.chat.typing and not game.chat.console
         game.on_key(pygame.KSCAN_T)                         # T — одна строка: после Enter закрыта
         game.on_text("t/bot shoot")
         game.on_key(pygame.KSCAN_RETURN)
-        assert not game.chat_typing and game.test_bot.shoot
+        assert not game.chat.typing and game.test_bot.shoot
     finally:
         game.start()
 
@@ -204,11 +204,11 @@ def test_ammo_command(game):
     game.start(config.TEST_HP, {"blue": "fire", "red": "frost"}, bot=True)
     try:
         a, b = game.match.blue.ammo, game.match.red.ammo
-        game.chat_command("ammo")
-        game.chat_command("ammo 5 bot")
-        game.chat_command("ammo много")
+        game.chat.command("ammo")
+        game.chat.command("ammo 5 bot")
+        game.chat.command("ammo много")
         assert game.match.blue.ammo == a + config.AMMO_PACK and game.match.red.ammo == b + 5
-        assert "/ammo" in game.chat_lines[-1][2]
+        assert "/ammo" in game.chat.lines[-1][2]
     finally:
         game.start()
 
@@ -224,7 +224,7 @@ def test_commands_work_while_paused(game):
         game.on_key(pygame.KSCAN_RETURN)
         assert game.test_bot.mode == "stop" and game.paused          # выполнено, пауза стоит
         game.on_key(pygame.KSCAN_ESCAPE)                              # Esc закрывает консоль, не паузу
-        assert not game.chat_typing and game.paused
+        assert not game.chat.typing and game.paused
     finally:
         game.paused = False
         game.start()
@@ -245,7 +245,7 @@ def test_pause_and_chat_keys_are_reassignable(game):
         assert game.paused
         game.on_key(pygame.KSCAN_O)
         game.on_key(pygame.KSCAN_1)                                   # чат теперь на «1»
-        assert game.chat_typing and not game.console
+        assert game.chat.typing and not game.chat.console
         game.on_key(pygame.KSCAN_ESCAPE)
         game.on_key(pygame.KSCAN_P)                                   # P больше не пауза
         assert not game.paused
@@ -271,8 +271,8 @@ def test_hp_chat_command_in_test_game(game):
     game.start(15, {"blue": "fire", "red": "frost"}, bot=True)
     game.restart()
     game.state = "play"
-    game.chat_command("hp 1000")
-    game.chat_command("hp 300 bot")
+    game.chat.command("hp 1000")
+    game.chat.command("hp 300 bot")
     assert game.match.blue.hp == 1000 and game.match.red.hp == 300
 
 
@@ -290,11 +290,11 @@ def test_console_opens_without_bots_and_test_commands_work(game):
     game.countdown = 0
     try:
         game.on_key(pygame.KSCAN_GRAVE)
-        assert game.chat_typing and game.console
-        game.chat_command("give lasso")
+        assert game.chat.typing and game.chat.console
+        game.chat.command("give lasso")
         assert "lasso" in game.match.blue.items
         game.on_key(pygame.KSCAN_GRAVE)
-        assert not game.chat_typing and not game.console
+        assert not game.chat.typing and not game.chat.console
     finally:
         game.start()
 
@@ -304,9 +304,9 @@ def test_console_test_commands_work_when_local_2v2_has_bots(game):
     game.start(config.TEST_HP, mode="2v2")
     game.countdown = 0
     try:
-        assert game.has_bots()
+        assert game.chat.has_bots()
         game.on_key(pygame.KSCAN_GRAVE)
-        game.chat_command("give lasso")
+        game.chat.command("give lasso")
         assert "lasso" in game.match.blue.items
     finally:
         game.on_key(pygame.KSCAN_ESCAPE)
@@ -337,14 +337,14 @@ def test_test_mode_allows_commands_without_bots(game):
     game.start(config.TEST_HP, {"blue": "fire", "red": "frost"}, bot=False)
     game.countdown = 0
     try:
-        game.chat_command("give right lasso")
+        game.chat.command("give right lasso")
         assert "lasso" in game.match.red.items
-        game.chat_command("hp left 55")
+        game.chat.command("hp left 55")
         assert game.match.blue.hp == 55
-        game.chat_command("ammo right 33")
+        game.chat.command("ammo right 33")
         assert game.match.red.ammo >= 33
-        game.chat_command("bot stop")                        # ботов нет
-        assert game.chat_lines[-1][2] == i18n.t("cmd.bot_none")
+        game.chat.command("bot stop")                        # ботов нет
+        assert game.chat.lines[-1][2] == i18n.t("cmd.bot_none")
     finally:
         game.start()
 
@@ -355,10 +355,10 @@ def test_test_mode_only_on_bots_for_bot_commands(game):
     game.countdown = 0
     try:
         game.test_mode = True
-        game.chat_command("bot right stop")                  # right здесь человек? нет — красный бот
+        game.chat.command("bot right stop")                  # right здесь человек? нет — красный бот
         assert game.test_bot.mode == "stop"
-        game.chat_command("bot left stop")                   # человек
-        assert game.chat_lines[-1][2] == i18n.t("cmd.bot_only")
+        game.chat.command("bot left stop")                   # человек
+        assert game.chat.lines[-1][2] == i18n.t("cmd.bot_only")
     finally:
         game.start()
 
@@ -369,13 +369,13 @@ def test_console_history_up_and_down(game):
     game.countdown = 0
     try:
         game.test_mode = True
-        game.chat_send("/give blue lasso")
+        game.chat.send("/give blue lasso")
         game.on_key(pygame.KSCAN_GRAVE)                      # открыть консоль
-        assert game.console
+        assert game.chat.console
         game.on_key(pygame.KSCAN_UP)
-        assert game.chat_text == "/give blue lasso"
+        assert game.chat.text == "/give blue lasso"
         game.on_key(pygame.KSCAN_DOWN)
-        assert game.chat_text == ""
+        assert game.chat.text == ""
         game.on_key(pygame.KSCAN_ESCAPE)
     finally:
         game.start()
@@ -406,7 +406,7 @@ def test_local_pick_has_no_test_mode_checkbox(game):
     game.hits = []
     game.draw_pick()
     assert not [h for h in game.hits if h[0].h == 14 and h[0].w >= 130]
-    assert game.test_mode_on()
+    assert game.chat.test_mode_on()
 
 
 def test_console_gives_new_water_items_and_money(game):
@@ -416,11 +416,11 @@ def test_console_gives_new_water_items_and_money(game):
     try:
         game.test_mode = True
         for kind in ("watertrio", "acidrain", "evasion", "foe_slow"):
-            game.chat_command(f"give {kind}")
+            game.chat.command(f"give {kind}")
             assert kind in game.match.blue.items or kind in game.match.blue.queue
-        game.chat_command("money 250")
+        game.chat.command("money 250")
         assert game.match.blue.money == 250
-        game.chat_command("money right first 100")
+        game.chat.command("money right first 100")
         assert game.match.red.money == 100
     finally:
         game.start()
@@ -432,20 +432,20 @@ def test_console_scrolls_by_wheel_and_home_end(game):
     game.countdown = 0
     try:
         for i in range(30):
-            game.chat_system(f"line {i}")
-        assert not game.console_wheel(1)                      # консоль закрыта — колесо не её
+            game.chat.system(f"line {i}")
+        assert not game.chat.wheel(1)                      # консоль закрыта — колесо не её
         game.on_key(pygame.KSCAN_GRAVE)
         game.on_event(pygame.event.Event(pygame.MOUSEWHEEL, x=0, y=1))
-        assert game.console_scroll == 3
-        game.console_wheel(-1)
-        assert game.console_scroll == 0
-        game.console_wheel(-5)
-        assert game.console_scroll == 0                        # дальше последней строки — некуда
+        assert game.chat.console_scroll == 3
+        game.chat.wheel(-1)
+        assert game.chat.console_scroll == 0
+        game.chat.wheel(-5)
+        assert game.chat.console_scroll == 0                        # дальше последней строки — некуда
         game.on_key(pygame.KSCAN_HOME)
-        assert game.console_scroll == len(game.chat_lines) - 1
+        assert game.chat.console_scroll == len(game.chat.lines) - 1
         game.draw()
         game.on_key(pygame.KSCAN_END)
-        assert game.console_scroll == 0
+        assert game.chat.console_scroll == 0
         game.on_key(pygame.KSCAN_ESCAPE)
     finally:
         game.start()

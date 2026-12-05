@@ -740,7 +740,7 @@ def test_net_test_mode_from_console(game):
     game.hits = []
     game.draw_lobby()
     assert not [h for h in game.hits if h[0].h == 14 and h[0].w >= 130]
-    game.chat_command("test on")
+    game.chat.command("test on")
     assert game.net_session.net_test_mode is True
     frames(game, lambda: srv.room.test_mode)
 

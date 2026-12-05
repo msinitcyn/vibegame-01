@@ -60,12 +60,12 @@ class InputMixin:
             self.replay_key(sc)
             return
         screen = self.screen_stack.current()      # экраны вне партии — по таблице (duel/screen_table.py)
-        if screen is not None and screen.key and self.menu_console_key(sc):   # ~ — консоль и вне партии
+        if screen is not None and screen.key and self.chat.menu_key(sc):   # ~ — консоль и вне партии
             return
         if screen is not None and screen.key:
             getattr(self, screen.key)(sc)
             return
-        if self.chat_key(sc):                 # чат по сети: T — написать; пока пишешь, клавиши — в чат
+        if self.chat.key(sc):                 # чат по сети: T — написать; пока пишешь, клавиши — в чат
             return
         if sc in self.common_keys["pause"]:   # P (переназначается) — пауза: по сети — для всех (снова — снять), иначе — своя
             self.pause_key_p()
@@ -199,8 +199,8 @@ class InputMixin:
         if self.state == "account":
             self.account_text(text)
             return
-        if self.chat_typing:
-            self.chat_type(text)
+        if self.chat.typing:
+            self.chat.typed(text)
             return
         if self.state == "lobby" and getattr(self, "lobby_typing", False):
             self.lobby_chat_type(text)

@@ -71,7 +71,7 @@ class NetClientMixin:
             if not self.net_session.warmup and in_menu != self.net_session.menu_sent:    # открыл/закрыл меню — серверу (сопернику видно)
                 self.net_session.menu_sent = in_menu
                 self.net_session.net.send({"type": "menu", "open": in_menu})
-            if self.net_session.warmup or in_menu or self.chat_typing:   # разминка, меню, чат: пустые команды (связь жива)
+            if self.net_session.warmup or in_menu or self.chat.typing:   # разминка, меню, чат: пустые команды (связь жива)
                 if in_menu:
                     self.play_view.pending = self.net_pending()
                 self.net_session.net.send({"type": "cmd", **encode_command(Command(move=(0, 0)), ("move",))})
@@ -118,7 +118,7 @@ class NetClientMixin:
         elif kind == "state":
             self.on_state(msg, now)
         elif kind == "chat":
-            self.chat_received(msg)
+            self.chat.received(msg)
         elif kind == "seat" and isinstance(msg.get("you"), str):   # 2×2: пересел на другое место
             self.net_session.me, self.net_session.net_token = msg["you"], msg.get("token") or self.net_session.net_token
         elif kind == "bye":
@@ -343,7 +343,7 @@ class NetClientMixin:
         self.net_session.net_bot_level, self.net_session.net_bot_levels = "normal", ["easy", "normal", "hard"]
         self.net_session.net_hold, self.net_session.net_menus, self.net_session.net_pauses, self.net_session.net_can_hold = None, {}, {}, {}
         self.net_session.menu_sent = False
-        self.chat_reset()
+        self.chat.reset()
         self.net_stats_reset()
         self.net_session.net_spectators = 0
         self.net_session.reconnect_until = None

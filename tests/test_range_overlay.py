@@ -49,29 +49,29 @@ def test_overlay_draws_every_layer(match):
 @pytest.fixture
 def con(game):
     set_lang("en")
-    game.chat_reset()
+    game.chat.reset()
     yield game
     for k in range_overlay.SETTINGS:
         game.settings[k] = False
 
 
 def test_set_and_get_settings_from_console(con):
-    con.chat_command("set show_aggro_range on")
+    con.chat.command("set show_aggro_range on")
     assert con.settings["show_aggro_range"] is True and cfg.load()["show_aggro_range"] is True   # и сохранено
-    con.chat_command("set aim_mouse 7")
+    con.chat.command("set aim_mouse 7")
     assert con.settings["aim_mouse"] == 7
-    con.chat_command("get show_")
-    shown = [line[2] for line in con.chat_lines[-3:]]
+    con.chat.command("get show_")
+    shown = [line[2] for line in con.chat.lines[-3:]]
     assert "show_aggro_range = true" in shown and "show_cast_range = false" in shown
-    con.chat_command("set Name Bob Smith")                              # строка — как набрана, с пробелами
+    con.chat.command("set Name Bob Smith")                              # строка — как набрана, с пробелами
     assert con.settings["name"] == "Bob Smith"
 
 
 def test_set_rejects_unknown_key_and_bad_value(con):
-    con.chat_command("set no_such_thing 1")
-    assert "No such setting" in con.chat_lines[-1][2]
-    con.chat_command("set aim_mouse many")
-    assert con.settings.get("aim_mouse") != "many" and "Bad value" in con.chat_lines[-1][2]
+    con.chat.command("set no_such_thing 1")
+    assert "No such setting" in con.chat.lines[-1][2]
+    con.chat.command("set aim_mouse many")
+    assert con.settings.get("aim_mouse") != "many" and "Bad value" in con.chat.lines[-1][2]
 
 
 def test_parse_value_types():
@@ -86,23 +86,23 @@ def test_console_opens_in_menu_and_sets_settings(con):
     from duel.client_chat import CONSOLE_KEY
     con.state = "menu"
     con.on_key(CONSOLE_KEY)
-    assert con.chat_typing and con.console
+    assert con.chat.typing and con.chat.console
     con.on_text("~")                                          # сама ~ — в ввод не попадает
     con.on_text("/set show_cast_range on")
     con.on_key(pg.KSCAN_RETURN)
     assert con.settings["show_cast_range"] is True
-    assert con.state == "menu" and con.console                # консоль открыта, меню на месте
+    assert con.state == "menu" and con.chat.console                # консоль открыта, меню на месте
     con.on_key(pg.KSCAN_ESCAPE)
-    assert not con.chat_typing and con.state == "menu"        # Esc закрыл консоль, а не меню
+    assert not con.chat.typing and con.state == "menu"        # Esc закрыл консоль, а не меню
 
 
 def test_help_in_local_game_lists_settings_commands(con):
-    con.chat_command("help")
-    lines = " ".join(line[2] for line in con.chat_lines[-3:])
+    con.chat.command("help")
+    lines = " ".join(line[2] for line in con.chat.lines[-3:])
     assert "/set" in lines and "/get" in lines
 
 
 @pytest.mark.parametrize("line", ["set show_cast_range = true", "set show_cast_range=true", "set show_cast_range =1"])
 def test_set_accepts_equals_sign(con, line):
-    con.chat_command(line)
+    con.chat.command(line)
     assert con.settings["show_cast_range"] is True

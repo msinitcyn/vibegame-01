@@ -29,7 +29,7 @@ from .client_recent import Recent
 from .client_seats import Seats
 from .client_away import Away
 from .screen_table import ScreenFrames
-from .client_chat import ChatMixin
+from .client_chat import Chat, ChatContext
 from .demos import has_demo
 from .config import (
     AMMO_COLOR,
@@ -128,7 +128,7 @@ def _facade(owner, field):
     return property(get, set_value, doc=f"Фасад {owner}.{field} для тестов и аддонов (A11-1).")
 
 
-class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, ChatMixin, ScreenFrames):
+class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, ScreenFrames):
     """Приложение поверх матча: хотсит — оба игрока за одним компьютером."""
 
     # Явный фасад для тестов и аддонов: внутри `duel/` не использовать (A11-1).
@@ -242,7 +242,6 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
         self.menu_message = None      # ошибка или «связь потеряна» — показывается в меню
         self.test_bot = None          # тестовый режим: бот за красного (за одним компьютером)
         self.test_mode = False        # чекбокс «Тестовый режим»: команды консоли в любой партии
-        self.console_hist, self.console_hist_i = [], 0   # история команд консоли (↑/↓)
         self.play_view.countdown = 0.0          # отсчёт перед партией за этим компьютером (хотсит, разминка), сек
         self.play_view.go_flash = 0.0           # сколько ещё показывать «В бой!»
         self.ui = ScreenUI(self)      # кликабельные места кадра и мелкие UI-хелперы (duel/ui/screen.py)
@@ -256,6 +255,25 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
                          lobby_frame=self.lobby_frame, poll_connecting=self.poll_connecting,
                          answer_challenge=self.answer_challenge,
                          connecting=lambda: getattr(self, "connecting", None))
+        self.chat = Chat(ChatContext(
+            self.app, self.net_session, self.session, self.away, self.screen_stack,
+            self.settings_view, self.held,
+            common_keys=lambda: self.common_keys,
+            net_stats=lambda: self.net_stats,
+            test_bot=lambda: getattr(self, "test_bot", None),
+            mates=lambda: getattr(self, "mates", {}),
+            warm_bot=lambda: getattr(self, "warm_bot", None),
+            rec=self.rec,
+            apply_keys=lambda: self.apply_keys(),
+            pause_key_p=lambda: self.pause_key_p(),
+            server_can=self.server_can,
+            set_language=self.set_language,
+            my_net_stats=self.my_net_stats,
+            net_match=self.net_match,
+            watching=lambda: self.watching,
+            player_label=self.player_label,
+            side_color=self.side_color,
+        ))
         self.admin = Admin(self.net_session, self.app, self.ui, self.screen_stack, self.away,
                            account_admin=lambda: getattr(self, "account_admin", False),
                            notify=self.notify, sync_menu=self.sync_menu)
@@ -282,9 +300,8 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
         self.state = "menu"
         self.start_hp = None              # None — жизни героев (/hp в консоли — свои)
         self.pad_index = pad
-        self.chat_reset()
+        self.chat.reset()
         self.net_stats_reset()
-        self.show_netstats = False    # /net в чате — панель статистики связи
         self.sound_demo = None        # чья сценка звучит в справке (сменилась — звуки обрываем)
         self.demo_snap = None         # снимок идущей сценки — для звуков-циклов
         self.mouse_pos = None         # перекрестие мыши на поле (логические координаты окна)
@@ -410,7 +427,7 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
         self.seat_bots = dict(seat_bots or {})
         self.test_bot = make_game_bot(None, "red", self.level_of("red"), 7) if bot else None   # на правилах или ИИ
         if bot:
-            self.chat_system(t("cmd.test_hello", **self.hint_keys()))
+            self.chat.system(t("cmd.test_hello", **self.chat.hint_keys()))
         self.heroes = dict(heroes or DEFAULT_HERO)
         log.info("партия за одним компьютером%s: %s, жизней %s", " (тест с ботом)" if bot else "", self.heroes, hp)
         self.state = "play"
@@ -669,7 +686,7 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
             self.on_mouse_up(e.button)
         elif e.type == pygame.TEXTINPUT:
             self.on_text(e.text)
-        elif e.type == pygame.MOUSEWHEEL and self.console_wheel(e.y):
+        elif e.type == pygame.MOUSEWHEEL and self.chat.wheel(e.y):
             pass                                  # открытая консоль — листает свою историю
         elif e.type == pygame.MOUSEWHEEL and self.state == "recent":
             self.recent.wheel(e.y)

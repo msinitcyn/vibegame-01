@@ -107,9 +107,9 @@ def test_local_game_records(game):
         game.held = {game.controls["blue"].right}
         for i in range(150):
             if i == 30:
-                game.chat_command("give lasso")
+                game.chat.command("give lasso")
             if i == 40:
-                game.chat_command("drops off")
+                game.chat.command("drops off")
             if i % 10 == 0:
                 game.play_view.pending["blue"].fire = True
             game.update()

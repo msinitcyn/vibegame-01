@@ -81,6 +81,11 @@ class ScreenContext:
         """Экраны аддонов (duel/client_addons.py)."""
         return self._game.addon_screens
 
+    @property
+    def chat(self):
+        """Чат, консоль и тестовые команды (duel/client_chat.py)."""
+        return self._game.chat
+
     # ------------------------------------------------------------------ UI-делегаты
 
     @property
@@ -302,7 +307,6 @@ class ScreenContext:
     connect_web = _forward("connect_web")
     controls = _forward("controls")
     demo_snap = _forward("demo_snap")
-    draw_chat = _forward("draw_chat")
     enter_lobby = _forward("enter_lobby")
     entry_name = _forward("entry_name")
     entry_pick = _forward("entry_pick")
@@ -316,7 +320,6 @@ class ScreenContext:
     help_land = _forward("help_land")
     help_page = _forward("help_page")
     help_tab = _forward("help_tab")
-    hint_keys = _forward("hint_keys")
     is_dev_mode = _forward("is_dev_mode")
     join_game = _forward("join_game")
     join_games = _forward("join_games")

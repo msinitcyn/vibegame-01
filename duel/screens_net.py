@@ -291,7 +291,7 @@ class NetScreensMixin:
         can_bot = any(x.bot and ses.can_act(ctl.actor, n) for n, x in ses.sides.items())
         screen_pick.draw(self.context, ctl, top, footer, focus=self.net_pick_side() if can_bot else None)
         self.draw_watch_banner()
-        self.draw_chat()
+        self.chat.draw()
         self.draw_net_notice()
         pygame.display.flip()
 

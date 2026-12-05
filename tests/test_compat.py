@@ -54,12 +54,12 @@ def test_test_command_on_old_server(game):
     game.net, game.net_session.me, game.state, game.net_session.warmup = Fake(), "blue", "play", False
     game.net_session.net_seats = {"red": {"who": "bot"}}
     game.server_info = {"version": None, "features": set(BASELINE_FEATURES)}
-    game.chat_reset()
+    game.chat.reset()
     try:
-        game.chat_command("give lasso")
-        assert not sent and "update the server" in game.chat_lines[-1][2]
+        game.chat.command("give lasso")
+        assert not sent and "update the server" in game.chat.lines[-1][2]
         game.server_info = {"version": "0.7.5", "features": set(FEATURES)}
-        game.chat_command("give lasso")
+        game.chat.command("give lasso")
         assert sent and sent[-1]["type"] == "test"
     finally:
         game.net, game.server_info, game.net_session.net_seats = None, None, {}

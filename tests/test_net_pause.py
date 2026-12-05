@@ -170,9 +170,9 @@ def test_test_mode_from_console_in_net_game(game):
     game.net_session.warmup = False
     game.net_session.net_test_mode = False
     try:
-        game.test_mode_cmd(["on"])
+        game.chat.test_mode_cmd(["on"])
         assert game.net_session.net_test_mode is True and sent[-1] == {"type": "test_mode", "on": True}
-        game.test_mode_cmd(["off"])
+        game.chat.test_mode_cmd(["off"])
         assert game.net_session.net_test_mode is False and sent[-1] == {"type": "test_mode", "on": False}
     finally:
         game.net, game.net_session.me = None, None
