@@ -213,3 +213,22 @@ def test_menus_reads_and_writes_game_state(game):
     finally:
         game.menu = old
         game.menu_index = 0
+
+
+def test_input_is_object(game):
+    from duel.client_input import Input
+    names = {base.__name__ for base in Game.__mro__}
+    assert "InputMixin" not in names
+    assert isinstance(game.input, Input)
+    assert not any(value is game for value in vars(game.input).values())
+    assert game.WALK_ARRIVE == Input.WALK_ARRIVE
+    assert game.PAUSE_ROWS == Input.PAUSE_ROWS
+
+
+def test_input_reads_game_state(game):
+    game.ui_mouse = (10, 20)
+    assert game.input.ctx.ui_mouse == (10, 20)
+    game.input.ctx.mouse_quiet = True
+    assert game.mouse_quiet is True
+    game.mouse_quiet = False
+    game.input.ctx.mouse_quiet = False

@@ -56,7 +56,7 @@ from .scene import Shake
 from .screens import ScreensMixin
 from .snapshot import player as snap_player
 from .client_common import MAX_STEPS_PER_FRAME, GO_FLASH, PLAYER_IDS, MENU_STATES
-from .client_input import InputMixin
+from .client_input import Input, InputContext
 from .client_lobby import Lobby, LobbyContext
 from .client_menus import Menus, MenusContext
 from .client_net import NetClient, NetContext
@@ -139,11 +139,14 @@ def _lobby_field(field):
     return property(get, set_value, doc=f"Состояние Lobby.{field} (A11-2e).")
 
 
-class Game(ScreensMixin, InputMixin, ScreenFrames):
+class Game(ScreensMixin, ScreenFrames):
     """Приложение поверх матча: хотсит — оба игрока за одним компьютером."""
 
     KEY_ROWS = Menus.KEY_ROWS          # строки экрана «Клавиши» (A11-2f)
     LAND_COLS = Menus.LAND_COLS        # квадратиков земель в ряду справки
+    WALK_ARRIVE = Input.WALK_ARRIVE    # ближе стольких пикселей к цели — пришёл (A11-2g)
+    PAUSE_ROWS = Input.PAUSE_ROWS
+    NET_PAUSE_ROWS = Input.NET_PAUSE_ROWS
 
     # Явный фасад для тестов и аддонов: внутри `duel/` не использовать (A11-1).
     # Код приложения читает и пишет владельцев: `self.session.match`, `self.app.settings`,
@@ -423,6 +426,41 @@ class Game(ScreensMixin, InputMixin, ScreenFrames):
         ))
         self.menu = self.base_menu()
         self.apply_keys()
+        self.input = Input(InputContext(
+            self.app, self.session, self.net_session, self.play_view, self.screen_stack,
+            self.chat, self.settings_view, self.keys_view, self.pads, self.seat_ctl,
+            self.addon_screens, self.context,
+            account_text=lambda *a, **k: self.account_text(*a, **k),
+            leave_room=lambda *a, **k: self.leave_room(*a, **k),
+            end_movie=lambda *a, **k: self.end_movie(*a, **k),
+            net_pick_control=lambda *a, **k: self.net_pick_control(*a, **k),
+            net_pick_side=lambda *a, **k: self.net_pick_side(*a, **k),
+            net_pick_switch=lambda *a, **k: self.net_pick_switch(*a, **k),
+            send_ready=lambda *a, **k: self.send_ready(*a, **k),
+            set_name=lambda *a, **k: self.set_name(*a, **k),
+            set_replay_dir=lambda *a, **k: self.set_replay_dir(*a, **k),
+            start_movie=lambda *a, **k: self.start_movie(*a, **k),
+            start_warmup=lambda *a, **k: self.start_warmup(*a, **k),
+            stop_warmup=lambda *a, **k: self.stop_warmup(*a, **k),
+            sync_menu=lambda *a, **k: self.sync_menu(*a, **k),
+            restart=lambda *a, **k: self.restart(*a, **k),
+            replay_key=lambda *a, **k: self.replay_key(*a, **k),
+            pick_field_click=lambda *a, **k: self.pick_field_click(*a, **k),
+            pick_field_key=lambda *a, **k: self.pick_field_key(*a, **k),
+            popup=lambda *a, **k: self.popup(*a, **k),
+            item_at=lambda *a, **k: self.item_at(*a, **k),
+            shop_at=lambda *a, **k: self.shop_at(*a, **k),
+            shop_cursor=lambda *a, **k: self.shop_cursor(*a, **k),
+            shops_visible=lambda *a, **k: self.shops_visible(*a, **k),
+            human_pids=lambda *a, **k: self.human_pids(*a, **k),
+            keys_key=lambda *a, **k: self.keys_key(*a, **k),
+            lobby_chat_type=lambda *a, **k: self.lobby_chat_type(*a, **k),
+            pop_memo=lambda name: self.__dict__.pop(name, None),
+            net_keys_mode=lambda *a, **k: self.net_keys_mode(*a, **k),
+            screen_key=lambda name, sc: getattr(self, name)(sc),
+            get_state=lambda name: getattr(self, name),
+            set_state=lambda name, value: setattr(self, name, value),
+        ))
         self.hits = []                # [(Rect, по щелчку, при наведении)] — отмечает экран при отрисовке
         self.layout = None            # геометрия текущего кадра (duel/ui/layout.py)
         self.ui_mouse = None          # где курсор (в меню)
@@ -695,6 +733,135 @@ class Game(ScreensMixin, InputMixin, ScreenFrames):
     @staticmethod
     def can_join_team(game):
         return Lobby.can_join_team(game)
+
+    def on_key(self, *args, **kwargs):
+        return self.input.on_key(*args, **kwargs)
+
+    def quit_match(self, *args, **kwargs):
+        return self.input.quit_match(*args, **kwargs)
+
+    def net_match(self, *args, **kwargs):
+        return self.input.net_match(*args, **kwargs)
+
+    def pause_rows(self, *args, **kwargs):
+        return self.input.pause_rows(*args, **kwargs)
+
+    def pause_key(self, *args, **kwargs):
+        return self.input.pause_key(*args, **kwargs)
+
+    def pause_key_p(self, *args, **kwargs):
+        return self.input.pause_key_p(*args, **kwargs)
+
+    def pause_select(self, *args, **kwargs):
+        return self.input.pause_select(*args, **kwargs)
+
+    def on_text(self, *args, **kwargs):
+        return self.input.on_text(*args, **kwargs)
+
+    def pad_keys(self, *args, **kwargs):
+        return self.input.pad_keys(*args, **kwargs)
+
+    def pick_pad(self, *args, **kwargs):
+        return self.input.pick_pad(*args, **kwargs)
+
+    def on_pad(self, *args, **kwargs):
+        return self.input.on_pad(*args, **kwargs)
+
+    def pad_side(self, *args, **kwargs):
+        return self.input.pad_side(*args, **kwargs)
+
+    def pad_of(self, *args, **kwargs):
+        return self.input.pad_of(*args, **kwargs)
+
+    def pad_held(self, *args, **kwargs):
+        return self.input.pad_held(*args, **kwargs)
+
+    def local_seats(self, *args, **kwargs):
+        return self.input.local_seats(*args, **kwargs)
+
+    def layout_pid(self, *args, **kwargs):
+        return self.input.layout_pid(*args, **kwargs)
+
+    def pid_layout(self, *args, **kwargs):
+        return self.input.pid_layout(*args, **kwargs)
+
+    def axis(self, *args, **kwargs):
+        return self.input.axis(*args, **kwargs)
+
+    def press(self, *args, **kwargs):
+        return self.input.press(*args, **kwargs)
+
+    def own_pid(self, *args, **kwargs):
+        return self.input.own_pid(*args, **kwargs)
+
+    def slot_press(self, *args, **kwargs):
+        return self.input.slot_press(*args, **kwargs)
+
+    def armed_slot(self, *args, **kwargs):
+        return self.input.armed_slot(*args, **kwargs)
+
+    def pointer(self, *args, **kwargs):
+        return self.input.pointer(*args, **kwargs)
+
+    def field_scale(self, *args, **kwargs):
+        return self.input.field_scale(*args, **kwargs)
+
+    def my_pids(self, *args, **kwargs):
+        return self.input.my_pids(*args, **kwargs)
+
+    def aim_by_move(self, *args, **kwargs):
+        return self.input.aim_by_move(*args, **kwargs)
+
+    def mouse_side(self, *args, **kwargs):
+        return self.input.mouse_side(*args, **kwargs)
+
+    def mouse_factor(self, *args, **kwargs):
+        return self.input.mouse_factor(*args, **kwargs)
+
+    def mouse_button_side(self, *args, **kwargs):
+        return self.input.mouse_button_side(*args, **kwargs)
+
+    def in_ui(self, *args, **kwargs):
+        return self.input.in_ui(*args, **kwargs)
+
+    def ui_hit(self, *args, **kwargs):
+        return self.input.ui_hit(*args, **kwargs)
+
+    def on_mouse_move(self, *args, **kwargs):
+        return self.input.on_mouse_move(*args, **kwargs)
+
+    def want_mouse_capture(self, *args, **kwargs):
+        return self.input.want_mouse_capture(*args, **kwargs)
+
+    def sync_mouse_capture(self, *args, **kwargs):
+        return self.input.sync_mouse_capture(*args, **kwargs)
+
+    def start_walk(self, *args, **kwargs):
+        return self.input.start_walk(*args, **kwargs)
+
+    def walk_move(self, *args, **kwargs):
+        return self.input.walk_move(*args, **kwargs)
+
+    def buy_item(self, *args, **kwargs):
+        return self.input.buy_item(*args, **kwargs)
+
+    def on_mouse_up(self, *args, **kwargs):
+        return self.input.on_mouse_up(*args, **kwargs)
+
+    def on_mouse_button(self, *args, **kwargs):
+        return self.input.on_mouse_button(*args, **kwargs)
+
+    def stick_turn_rate(self, *args, **kwargs):
+        return self.input.stick_turn_rate(*args, **kwargs)
+
+    def reset_aim(self, *args, **kwargs):
+        return self.input.reset_aim(*args, **kwargs)
+
+    def reach_for(self, *args, **kwargs):
+        return self.input.reach_for(*args, **kwargs)
+
+    def aim_for(self, *args, **kwargs):
+        return self.input.aim_for(*args, **kwargs)
 
     def start_update_check(self, *args, **kwargs):
         return self.menus.start_update_check(*args, **kwargs)
