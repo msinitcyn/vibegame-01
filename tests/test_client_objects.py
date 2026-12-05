@@ -133,3 +133,27 @@ def test_chat_state_lives_in_object(game):
 
 def test_context_exposes_chat(game):
     assert game.context.chat is game.chat
+
+
+def test_net_client_is_object(game):
+    from duel.client_net import NetClient
+    names = {base.__name__ for base in Game.__mro__}
+    assert "NetClientMixin" not in names
+    assert isinstance(game.net_client, NetClient)
+    assert not any(value is game for value in vars(game.net_client).values())
+    for name in ("net_ping", "net_arrivals", "net_stats", "net_captains", "net_mode",
+                 "net_heard", "net_log", "net_log_t0", "net_log_next", "net_lost_why",
+                 "net_page_hidden", "net_frame_at", "net_pick_focus", "_net_pick_ctl",
+                 "_net_pool_sent", "reconnect_tries", "reconnecting", "next_try",
+                 "lost_at", "playback"):
+        assert name not in game.__dict__, name
+
+
+def test_net_client_entry_points_delegate(game):
+    assert game.watching == game.net_client.watching
+    game.net_mode = "2v2"
+    game.net_captains = {"blue": "blue"}
+    game.net_stats = {"red": {"ping": 41}}
+    assert game.net_client.mode == "2v2"
+    assert game.net_client.captains == {"blue": "blue"}
+    assert game.net_client.stats == {"red": {"ping": 41}}

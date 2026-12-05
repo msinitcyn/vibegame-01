@@ -59,7 +59,7 @@ from .client_common import MAX_STEPS_PER_FRAME, GO_FLASH, PLAYER_IDS, MENU_STATE
 from .client_input import InputMixin
 from .client_lobby import LobbyMixin
 from .client_menus import MenusMixin
-from .client_net import NetClientMixin
+from .client_net import NetClient, NetContext
 from .session import Session
 from .app import App
 from .net_session import NetSession
@@ -128,7 +128,7 @@ def _facade(owner, field):
     return property(get, set_value, doc=f"Фасад {owner}.{field} для тестов и аддонов (A11-1).")
 
 
-class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, ScreenFrames):
+class Game(ScreensMixin, LobbyMixin, MenusMixin, InputMixin, ScreenFrames):
     """Приложение поверх матча: хотсит — оба игрока за одним компьютером."""
 
     # Явный фасад для тестов и аддонов: внутри `duel/` не использовать (A11-1).
@@ -157,6 +157,38 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Scr
     @state.setter
     def state(self, name):
         self.screen_stack.replace(name)
+
+    @property
+    def watching(self):
+        """Сетевая игра без своего места — зритель (владелец — `net_client`)."""
+        return self.net_client.watching
+
+    @property
+    def net_mode(self):
+        """Режим сетевой комнаты (1v1/2v2) — владелец `net_client`."""
+        return self.net_client.mode
+
+    @net_mode.setter
+    def net_mode(self, value):
+        self.net_client.mode = value
+
+    @property
+    def net_captains(self):
+        """Капитаны сетевой комнаты — владелец `net_client`."""
+        return self.net_client.captains
+
+    @net_captains.setter
+    def net_captains(self, value):
+        self.net_client.captains = value
+
+    @property
+    def net_stats(self):
+        """Статистика связи игроков — владелец `net_client`."""
+        return self.net_client.stats
+
+    @net_stats.setter
+    def net_stats(self, value):
+        self.net_client.stats = value
 
     @property
     def context(self):
@@ -274,6 +306,26 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Scr
             player_label=self.player_label,
             side_color=self.side_color,
         ))
+        self.net_client = NetClient(NetContext(
+            self.app, self.session, self.net_session, self.play_view, self.chat, self.held,
+            self.screen_stack,
+            aim_for=self.aim_for,
+            axis=self.axis,
+            pad_held=self.pad_held,
+            walk_move=self.walk_move,
+            reach_for=self.reach_for,
+            player_name=self.player_name,
+            restart=self.restart,
+            tick_popups=self.tick_popups,
+            handle_events=self.handle_events,
+            show_lobby=self.show_lobby,
+            open_join=self.open_join,
+            saved_account=self.saved_account,
+            sync_menu=self.sync_menu,
+            pick_pool=self.pick_pool,
+            account_user=lambda: getattr(self, "account_user", None),
+            reset_pick_spell=lambda: setattr(self, "pick_spell", {}),
+        ))
         self.admin = Admin(self.net_session, self.app, self.ui, self.screen_stack, self.away,
                            account_admin=lambda: getattr(self, "account_admin", False),
                            notify=self.notify, sync_menu=self.sync_menu)
@@ -368,6 +420,43 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Scr
 
     def addon_key(self, sc):
         self.addon_screens.key_item(sc)
+
+    # --- сетевые точки входа: тонкие делегаты объекту NetClient (A11-2e, часть 1)
+    def net_frame(self, dt):
+        return self.net_client.frame(dt)
+
+    def net_stats_reset(self):
+        return self.net_client.stats_reset()
+
+    def my_net_stats(self, now=None):
+        return self.net_client.my_stats(now)
+
+    def on_net_message(self, msg, now):
+        return self.net_client.on_message(msg, now)
+
+    def net_pick_control(self):
+        return self.net_client.pick_control()
+
+    def net_pick_side(self):
+        return self.net_client.pick_side()
+
+    def net_pick_switch(self):
+        return self.net_client.pick_switch()
+
+    def my_ready(self):
+        return self.net_client.ready()
+
+    def send_ready(self, ready):
+        return self.net_client.send_ready(ready)
+
+    def enter_net(self, conn, seat, address=None):
+        return self.net_client.enter(conn, seat, address)
+
+    def leave_room(self):
+        return self.net_client.leave_room()
+
+    def leave_net(self, message=None, voluntary=True):
+        return self.net_client.leave(message, voluntary)
 
     def first_start_intro(self):
         """Запуск игры: ролик (если в «Об игре» стоит галка «Показывать при старте»), потом — туда, куда шли
