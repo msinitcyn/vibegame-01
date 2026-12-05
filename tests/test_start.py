@@ -57,3 +57,13 @@ def test_charges_sold_in_neutral_shop_only_after_start():
     assert b.ammo == ammo + AMMO_PACK and b.money == 0 and not any(b.inventory.kinds())     # сразу, мимо инвентаря
     side = next(s for s in m.shops if s.kind == "blue")
     assert "charges" not in m.shop_stock(side)               # у героя в магазине зарядов нет
+
+
+def test_heal_is_instant_and_cannot_be_interrupted():
+    from duel.config import CAST_TIME, ITEM_COOLDOWN
+    from tests.conftest import new_match, quiet
+    m = quiet(new_match())
+    b = m.blue
+    b.hp = 1
+    m.apply_item(b, "heal")
+    assert "heal" not in CAST_TIME and b.hp > 1 and ITEM_COOLDOWN["heal"] == 3

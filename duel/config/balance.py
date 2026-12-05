@@ -601,13 +601,13 @@ ASH_TIME = 10
 CAST_TIME = {                    # вид -> время каста, с (маг всё это время ничего не делает)
     "foe_freeze": 0.5, "lasso": 0.4, "quake": 0.6, "foe_nofire": 0.4, "foe_noitems": 0.4, "foe_invert": 0.4,
     "foe_grow": 0.3, "firering": 0.6, "beam": 0.5, "landswap": 1.0, "clones": 0.5, "zombies": 0.6,
-    "heal": 0.8, "teleport": 0.3, "gust": 0.2, "shopsteal": 1.0, "speedsteal": 0.4,
+    "teleport": 0.3, "gust": 0.2, "shopsteal": 1.0, "speedsteal": 0.4,
 }
 CAST_RELEASE = {}                # вид -> момент срабатывания от начала каста, с (нет — в конце каста)
 ITEM_COOLDOWN = {                # вид -> кулдаун у мага, с (с начала каста; и между зарядами пачки)
     "foe_freeze": 8, "lasso": 8, "quake": 8, "foe_nofire": 8, "foe_noitems": 8, "foe_invert": 8,
     "foe_grow": 6, "firering": 8, "beam": 8, "landswap": 15, "clones": 10, "zombies": 10,
-    "heal": 6, "teleport": 5, "gust": 4, "shopsteal": 10, "speedsteal": 8,
+    "heal": 3, "teleport": 5, "gust": 4, "shopsteal": 10, "speedsteal": 8,
     "triple": 2, "shrink": 2, "speed": 2, "wall": 3, "rapid": 2, "slowfoe": 2, "fastshots": 2, "shield": 3,
     "wavy": 2, "clearfoe": 3, "cleanse": 3, "mobpeace": 4, "invisible": 4, "mobswap": 4, "icewalk": 3,
     "firmground": 3, "overclock": 3, "walls": 0.5,
