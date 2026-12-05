@@ -231,7 +231,7 @@ class Movie:
         self.draw_subtitles(game, surf)
         if self.t < SKIP_HINT:
             from .i18n import t as tr
-            hint = game.tiny_text.render(tr("movie.skip"), True, (150, 150, 160))
+            hint = game.app.tiny_text.render(tr("movie.skip"), True, (150, 150, 160))
             hint.set_alpha(int(255 * min(1.0, (SKIP_HINT - self.t) / 1.0)))
             surf.blit(hint, hint.get_rect(topright=(WIDTH - 14, 10)))
 

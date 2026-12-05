@@ -70,7 +70,7 @@ def test_settings_by_gamepad(game, lang_restore):
     from tests.conftest import FakePad
     game.pads.pads = [(100, FakePad())]
     game.state = "settings"
-    game.settings_index = 0
+    game.settings_view.index = 0
     game.on_pad(100, pygame.CONTROLLER_BUTTON_DPAD_RIGHT)
     assert i18n.get_lang() == "en"
     game.on_pad(100, pygame.CONTROLLER_BUTTON_B)
@@ -93,7 +93,7 @@ def test_title_same_in_every_language(lang_restore):
 
 def name_row(game):
     game.state = "settings"
-    game.settings_index = game.settings_rows.index("name")
+    game.settings_view.index = game.settings_view.rows.index("name")
 
 
 def test_player_name_typed_in_any_language(game):
@@ -109,7 +109,7 @@ def test_player_name_typed_in_any_language(game):
     assert game.player_name() == "Маша"
     game.draw_settings()
     game.on_key(pygame.KSCAN_UP)
-    assert game.settings_rows[game.settings_index] == "lang"
+    assert game.settings_view.rows[game.settings_view.index] == "lang"
 
 
 def test_player_name_limited_and_printable(game):
@@ -125,8 +125,8 @@ def test_player_name_limited_and_printable(game):
 
 def test_name_row_shows_typing_hint(game, monkeypatch):
     shown = []
-    real = game.small.render
-    monkeypatch.setattr(game, "small", type("F", (), {"render": lambda self, text, *a: shown.append(text) or real(text, *a)})())
+    real = game.app.small.render
+    monkeypatch.setattr(game.app, "small", type("F", (), {"render": lambda self, text, *a: shown.append(text) or real(text, *a)})())
     name_row(game)
     game.draw_settings()
     assert i18n.t("settings.name_hint") in shown

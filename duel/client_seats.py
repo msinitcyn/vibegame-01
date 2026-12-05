@@ -174,38 +174,38 @@ class SeatsMixin:
 
     def draw_seats_row(self, colors):
         """Ряд списков; colors — цвет стороны (по выбранному герою)."""
-        s = self.screen
+        s = self.app.screen
         rects = self.seat_rects()
         for pid, rect in rects.items():
             team = team_of(pid)
             who = self.seat_who[pid]
             bot = who.startswith("bot:")
-            on = self.seat_focus == pid or self.hovered(rect)
+            on = self.seat_focus == pid or self.ui.hovered(rect)
             pygame.draw.rect(s, (30, 33, 45), rect, border_radius=8)
             pygame.draw.rect(s, WHITE if on else (GREY if bot else colors[team]), rect, 2, border_radius=8)
             label = self.who_name(who)
             if self.seat_mode == "2v2" and not bot and self.captain.get(team) == who:
                 label = "★ " + label
-            img = self.small.render(label, True, GREY if bot else WHITE)
+            img = self.app.small.render(label, True, GREY if bot else WHITE)
             if img.get_width() > rect.w - 36:
                 img = pygame.transform.smoothscale(img, (rect.w - 36, img.get_height()))
             s.blit(img, img.get_rect(midleft=(rect.x + 10, rect.centery)))
-            arrow = self.small.render("▼", True, GREY)
+            arrow = self.app.small.render("▼", True, GREY)
             s.blit(arrow, arrow.get_rect(midright=(rect.right - 10, rect.centery)))
-            self.hit(rect, lambda pid=pid: self.open_seat(pid))
+            self.ui.hit(rect, lambda pid=pid: self.open_seat(pid))
         if self.seat_open:
             self.draw_seat_dropdown(rects[self.seat_open])
 
     def draw_seat_dropdown(self, under):
         """Открытый список: под местом; щелчок — выбрать, мимо — закрыть."""
-        s = self.screen
+        s = self.app.screen
         opts = self.seat_options()
         h = 32
         box = pygame.Rect(under.x, under.bottom + 2, max(under.w, 260), h * len(opts) + 8)
         box.right = min(box.right, WIDTH - 4)
         box.bottom = min(box.bottom, HEIGHT - 4)
         self.hits = []                                    # пока открыт — щелчки только по нему
-        self.hit(pygame.Rect(0, 0, WIDTH, HEIGHT), lambda: setattr(self, "seat_open", None))
+        self.ui.hit(pygame.Rect(0, 0, WIDTH, HEIGHT), lambda: setattr(self, "seat_open", None))
         pygame.draw.rect(s, (24, 26, 36), box, border_radius=8)
         pygame.draw.rect(s, WHITE, box, 2, border_radius=8)
         taken = {w: p for p, w in self.seat_who.items() if not w.startswith("bot:")}
@@ -216,10 +216,10 @@ class SeatsMixin:
             label = self.who_name(who)
             if who in taken and taken[who] != self.seat_open:
                 label += "  ·  " + t("seats.taken")
-            img = self.small.render(label, True, WHITE)
+            img = self.app.small.render(label, True, WHITE)
             s.blit(img, img.get_rect(midleft=(r.x + 10, r.centery)))
 
             def choose(who=who):
                 self.set_seat(self.seat_open, who)
                 self.seat_open = None
-            self.hit(r, choose, hover=lambda k=k: setattr(self, "seat_opt", k))
+            self.ui.hit(r, choose, hover=lambda k=k: setattr(self, "seat_opt", k))

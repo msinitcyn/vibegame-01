@@ -19,9 +19,9 @@ def write_replay(folder, tuning=None):
 
 def open_advanced(game):
     game.state = "settings"
-    game.settings_index = game.settings_rows.index("advanced")
+    game.settings_view.index = game.settings_view.rows.index("advanced")
     game.on_key(pygame.KSCAN_RETURN)
-    assert game.settings_page == "advanced" and game.settings_rows == game.advanced_rows
+    assert game.settings_view.page == "advanced" and game.settings_view.rows == game.settings_view.advanced_rows
 
 
 def test_replays_not_in_main_menu(game):
@@ -30,34 +30,34 @@ def test_replays_not_in_main_menu(game):
 
 def test_advanced_settings_folder_list_and_watch(game, tmp_path):
     open_advanced(game)
-    game.settings_index = game.settings_rows.index("replay_dir")
+    game.settings_view.index = game.settings_view.rows.index("replay_dir")
     game.on_text(str(tmp_path))                        # путь набирается в строке
     assert game.settings["replay_dir"] == str(tmp_path)
     assert settings.load()["replay_dir"] == str(tmp_path)
     game.draw_settings()
     path = write_replay(game.replay_folder(), ["BASE_SPEED=170"])
-    game.settings_index = game.settings_rows.index("replays")
+    game.settings_view.index = game.settings_view.rows.index("replays")
     game.on_key(pygame.KSCAN_RETURN)
     assert game.state == "replays" and game.replay_list[0]["path"] == path
     game.draw_replays()
     game.on_key(pygame.KSCAN_RETURN)                   # то же нажатие / двойной щелчок — повтор не запускает
-    assert game.state == "replays" and game.replay is None
+    assert game.state == "replays" and game.session.replay is None
     game.replays_opened -= 1000
     game.on_key(pygame.KSCAN_RETURN)
-    assert game.replay is not None and game.match.blue.speed == 170
+    assert game.session.replay is not None and game.match.blue.speed == 170
     game.on_key(pygame.KSCAN_ESCAPE)                   # из повтора — в список
-    assert game.replay is None and game.state == "replays"
+    assert game.session.replay is None and game.state == "replays"
     assert Match(seed=1).blue.speed == config.BASE_SPEED
     game.on_key(pygame.KSCAN_ESCAPE)                   # из списка — в «Дополнительно»
-    assert game.state == "settings" and game.settings_page == "advanced"
+    assert game.state == "settings" and game.settings_view.page == "advanced"
     game.on_key(pygame.KSCAN_ESCAPE)                   # из «Дополнительно» — на главную страницу настроек
-    assert game.settings_page == "main" and game.settings_rows[game.settings_index] == "advanced"
+    assert game.settings_view.page == "main" and game.settings_view.rows[game.settings_view.index] == "advanced"
     game.settings["replay_dir"] = ""
 
 
 def test_save_replays_switch(game):
     open_advanced(game)
-    game.settings_index = game.settings_rows.index("save_replays")
+    game.settings_view.index = game.settings_view.rows.index("save_replays")
     game.on_key(pygame.KSCAN_RETURN)
     assert game.settings["save_replays"] is False
     game.on_key(pygame.KSCAN_RETURN)
@@ -67,7 +67,7 @@ def test_save_replays_switch(game):
 
 def test_replay_dir_backspace(game):
     open_advanced(game)
-    game.settings_index = game.settings_rows.index("replay_dir")
+    game.settings_view.index = game.settings_view.rows.index("replay_dir")
     game.settings["replay_dir"] = "/tmp/ab"
     game.on_key(pygame.KSCAN_BACKSPACE)
     assert game.settings["replay_dir"] == "/tmp/a"
@@ -83,9 +83,9 @@ def test_click_selects_then_second_click_watches(game, tmp_path):
     game.replays_opened -= 1000
     assert len(game.replay_list) == 2 and game.replay_index == 0
     game.replay_click(1)                                # первый щелчок — выбрать
-    assert game.replay_index == 1 and game.replay is None
+    assert game.replay_index == 1 and game.session.replay is None
     game.replay_click(1)                                # второй — смотреть
-    assert game.replay is not None
+    assert game.session.replay is not None
     game.close_replay()
     game.settings["replay_dir"] = ""
 
@@ -143,7 +143,7 @@ def test_folder_without_index_is_read_lazily(game, tmp_path, monkeypatch):
 def test_quick_items_setting_lives_in_advanced(game):
     from duel import settings
     open_advanced(game)
-    game.settings_index = game.settings_rows.index("quick_items")
+    game.settings_view.index = game.settings_view.rows.index("quick_items")
     assert game.settings.get("quick_items", True) is True
     game.on_key(pygame.KSCAN_RETURN)
     assert game.settings["quick_items"] is False and settings.load()["quick_items"] is False
@@ -154,14 +154,14 @@ def test_quick_items_setting_lives_in_advanced(game):
 
 def test_settings_index_cannot_go_out_of_range(game):
     game.state = "settings"
-    game.settings_page, game.settings_rows = "advanced", game.advanced_rows
-    game.settings_index = 99
+    game.settings_view.page = "advanced"
+    game.settings_view.index = 99
     game.draw_settings()                                      # раньше: IndexError при открытии
-    assert game.settings_index == len(game.advanced_rows) - 1
-    game.settings_index = 99
+    assert game.settings_view.index == len(game.settings_view.advanced_rows) - 1
+    game.settings_view.index = 99
     game.on_key(pygame.KSCAN_DOWN)
-    assert 0 <= game.settings_index < len(game.settings_rows)
-    game.settings_page, game.settings_rows, game.settings_index = "main", game.main_rows, 0
+    assert 0 <= game.settings_view.index < len(game.settings_view.rows)
+    game.settings_view.page, game.settings_view.index = "main", 0
 
 
 def test_old_replay_with_draft_heroes_does_not_crash(game, tmp_path, monkeypatch):

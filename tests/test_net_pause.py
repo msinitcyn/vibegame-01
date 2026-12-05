@@ -91,15 +91,15 @@ def test_client_menu_rows_and_hold(game):
         def send(self, msg):
             sent.append(msg)
 
-    game.net, game.me, game.state = Fake(), "blue", "play"
-    game.warmup = False
-    game.net_can_hold = {"blue": True}
-    game.net_pauses = {"blue": 3}
+    game.net, game.net_session.me, game.state = Fake(), "blue", "play"
+    game.net_session.warmup = False
+    game.net_session.net_can_hold = {"blue": True}
+    game.net_session.net_pauses = {"blue": 3}
     try:
         assert game.pause_rows() == ("resume", "hold", "test", "settings", "quit")
         game.pause_select("hold")
         assert sent[-1] == {"type": "pause"}
-        game.net_hold = "red"
+        game.net_session.net_hold = "red"
         game.pause_select("hold")
         assert sent[-1] == {"type": "resume"}
         game.paused = True
@@ -107,7 +107,7 @@ def test_client_menu_rows_and_hold(game):
         game.paused = False
         game.draw_hold()
     finally:
-        game.net, game.me, game.net_hold = None, None, None
+        game.net, game.net_session.me, game.net_session.net_hold = None, None, None
         game.state = "menu"
     assert pygame.get_init()
 
@@ -125,16 +125,16 @@ def test_p_key_pauses(game):
         def send(self, msg):
             sent.append(msg)
 
-    game.net, game.me, game.warmup = Fake(), "blue", False
-    game.net_can_hold = {"blue": True}
+    game.net, game.net_session.me, game.net_session.warmup = Fake(), "blue", False
+    game.net_session.net_can_hold = {"blue": True}
     try:
         game.on_key(pygame.KSCAN_P)
         assert sent[-1] == {"type": "pause"} and not game.paused
-        game.net_hold = "red"
+        game.net_session.net_hold = "red"
         game.on_key(pygame.KSCAN_P)
         assert sent[-1] == {"type": "resume"}
     finally:
-        game.net, game.me, game.net_hold = None, None, None
+        game.net, game.net_session.me, game.net_session.net_hold = None, None, None
         game.state = "menu"
 
 
@@ -144,7 +144,7 @@ def test_warmup_pause_is_drawn(game, monkeypatch):
     monkeypatch.setattr(game, "lobby_frame", lambda: None)
     monkeypatch.setattr(game, "draw", lambda: drawn.append(1))
     monkeypatch.setattr(game, "warm_frame", lambda dt: stepped.append(1))
-    game.state, game.warmup, game.lobby_conn, game.paused = "play", True, object(), True
+    game.state, game.net_session.warmup, game.net_session.lobby_conn, game.paused = "play", True, object(), True
     try:
         game.play_frame(1 / 60)
         assert drawn and not stepped
@@ -152,7 +152,7 @@ def test_warmup_pause_is_drawn(game, monkeypatch):
         game.play_frame(1 / 60)
         assert stepped
     finally:
-        game.warmup, game.lobby_conn, game.paused = False, None, False
+        game.net_session.warmup, game.net_session.lobby_conn, game.paused = False, None, False
         game.state = "menu"
 
 
@@ -163,11 +163,11 @@ def test_test_mode_checkbox_in_net_pause(game):
         def send(self, msg):
             sent.append(msg)
 
-    game.net, game.me, game.state = Fake(), "blue", "play"
-    game.warmup = False
-    game.net_test_mode = False
+    game.net, game.net_session.me, game.state = Fake(), "blue", "play"
+    game.net_session.warmup = False
+    game.net_session.net_test_mode = False
     game.pause_select("test")
-    assert game.net_test_mode is True and sent[-1] == {"type": "test_mode", "on": True}
+    assert game.net_session.net_test_mode is True and sent[-1] == {"type": "test_mode", "on": True}
     game.pause_select("test")
-    assert game.net_test_mode is False and sent[-1] == {"type": "test_mode", "on": False}
+    assert game.net_session.net_test_mode is False and sent[-1] == {"type": "test_mode", "on": False}
     game.net = None

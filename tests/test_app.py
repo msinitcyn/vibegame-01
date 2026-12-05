@@ -1,19 +1,18 @@
-"""App — окно, звук, настройки, шрифты и цикл; Game отдаёт их через адаптеры."""
+"""App — окно, звук, настройки, шрифты и цикл; Game оставляет только фасад settings."""
 import asyncio
 
 from duel.app import App
 
 
-def test_game_app_adapters_read_and_write_app(game, monkeypatch):
-    """Поля окна/звука/настроек — свойства, а не вторая копия в __dict__ Game."""
-    for name in ("settings", "audio", "screen", "fullscreen", "clock", "font", "measure_font",
+def test_app_owns_window_state_and_game_has_settings_facade(game, monkeypatch):
+    for name in ("audio", "screen", "fullscreen", "updater", "clock", "font", "measure_font",
                  "small", "tiny", "tiny_text", "big"):
-        assert getattr(game, name) is getattr(game.app, name), name
-        assert name not in game.__dict__, f"{name} завёл вторую копию на Game"
-    monkeypatch.setattr(game, "fullscreen", False)
+        assert not hasattr(game, name), f"Game.{name} всё ещё адаптер"
+    assert game.settings is game.app.settings
+    monkeypatch.setattr(game.app, "fullscreen", False)
     assert game.app.fullscreen is False
-    monkeypatch.setattr(game, "settings", {"lang": "en"})
-    assert game.app.settings == {"lang": "en"}
+    monkeypatch.setattr(game.app, "settings", {"lang": "en"})
+    assert game.settings == {"lang": "en"}
 
 
 def test_app_run_calls_frame_until_false(game):

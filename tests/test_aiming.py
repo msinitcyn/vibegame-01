@@ -236,7 +236,7 @@ def test_settings_rows_change_and_save(sens):
     from duel import settings
     game = sens
     game.state = "settings"
-    game.settings_index = game.settings_rows.index("aim_stick")
+    game.settings_view.index = game.settings_view.rows.index("aim_stick")
     for _ in range(12):
         game.on_key(pygame.KSCAN_RIGHT)
     assert game.settings["aim_stick"] == 10 and settings.load()["aim_stick"] == 10
@@ -318,7 +318,7 @@ def test_aim_mode_setting_toggles(sens):
     from duel import settings
     game = sens
     game.state = "settings"
-    game.settings_index = game.settings_rows.index("aim_mode")
+    game.settings_view.index = game.settings_view.rows.index("aim_mode")
     game.on_key(pygame.KSCAN_D)
     assert game.settings["aim_mode"] == "move" and settings.load()["aim_mode"] == "move"
     game.draw_settings()

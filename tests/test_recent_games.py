@@ -31,7 +31,7 @@ def enter_own_lobby(game):
     redraw(game, game.draw_entry)
     guest = next(h for h in game.hits if h[0].w == 460 and h[0].h == 40)
     click(game, guest[0].center)
-    frames(game, lambda: game.lobby_you)
+    frames(game, lambda: game.net_session.lobby_you)
 
 
 def run(game, until, timeout=5.0):
@@ -58,10 +58,10 @@ def test_recent_games_list_watch_and_back(game):
         game.recent_index = ids.index(big.name)
         game.draw_recent()
         game.on_key(pygame.KSCAN_RETURN)
-        run(game, lambda: game.replay is not None)
-        assert game.replay.length >= 6000 and game.replay_back == "recent"
+        run(game, lambda: game.session.replay is not None)
+        assert game.session.replay.length >= 6000 and game.session.replay_back == "recent"
         game.on_key(pygame.KSCAN_ESCAPE)                                  # из повтора — в список
-        assert game.state == "recent" and game.replay is None
+        assert game.state == "recent" and game.session.replay is None
         game.on_key(pygame.KSCAN_RIGHT)                                   # «мои»
         assert game.recent_mine and game.recent_rows()                    # «Тест» — это я
         game.on_key(pygame.KSCAN_ESCAPE)                                  # в лобби

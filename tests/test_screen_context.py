@@ -11,7 +11,8 @@ def test_context_points_to_state_objects(game):
     assert ctx.session is game.session and ctx.app is game.app
     assert ctx.net_session is game.net_session and ctx.play_view is game.play_view
     assert ctx.screen_stack is game.screen_stack
-    assert ctx.game is game
+    assert not hasattr(ctx, "game")          # экран не получает весь Game (B3c)
+    assert ctx._game is game                 # ссылка только для делегатов внутри контекста
 
 
 def test_context_button_and_wrap_delegate(game):
@@ -40,3 +41,13 @@ def test_crash_ask_answer_uses_app_and_stack(game, monkeypatch):
     game.on_key(pygame.KSCAN_N)
     assert game.app.settings["crash_reports"] == "no"
     assert game.state == "menu"
+
+
+def test_ui_helpers_live_in_screen_ui(game):
+    """hit/hovered/button/wrap вынесены из Game в duel/ui/screen.py (B3c)."""
+    from duel.game import Game
+    from duel.ui.screen import ScreenUI
+    for name in ("hit", "hovered", "button", "wrap"):
+        assert not hasattr(Game, name), name
+    assert isinstance(game.ui, ScreenUI)
+    assert game.hits is game.ui.hits

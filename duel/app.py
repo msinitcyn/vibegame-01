@@ -18,6 +18,7 @@ from .config import HEIGHT, WIDTH
 from .i18n import set_lang, t
 from .logs import log
 from .platform import WEB
+from .update import Updater, restart
 
 
 class App:
@@ -46,6 +47,7 @@ class App:
         self.tiny = load_font(11, bold=True)
         self.tiny_text = load_font(12)
         self.big = load_font(56, bold=True)
+        self.updater = Updater()               # новая версия: проверка — в run(), по настройке
 
     # ------------------------------------------------------------------ цикл
 
@@ -59,6 +61,21 @@ class App:
         import asyncio
         while frame():
             await asyncio.sleep(0)
+
+    def update_frame(self, draw):
+        """Экран обновления: скачали и проверили — ставим. True — игре пора выйти."""
+        u = self.updater
+        if u.state != "ready":
+            return False
+        u.state = "installing"
+        draw()
+        target = u.install()
+        if target is False:
+            return False                  # ошибка — видна на экране, Esc — в меню
+        pygame.quit()
+        if target is not None:            # Linux: файл заменён — запускаемся заново
+            restart(target)
+        return True                       # Windows: установщик запущен — выходим
 
     # ------------------------------------------------------------------ окно
 

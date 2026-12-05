@@ -176,7 +176,7 @@ def test_landswap_background_crossfades(game):
     game.start(heroes={"blue": "earth", "red": "fire"})
     m = game.match
     from duel.snapshot import snapshot
-    surf = pygame.Surface(game.screen.get_size())
+    surf = pygame.Surface(game.app.screen.get_size())
     game.blit_field(surf, snapshot(m))
     left_before = surf.get_at((200, 400))
     m.apply_item(m.blue, "landswap")

@@ -87,14 +87,14 @@ class ChatMixin:
     def test_mode_on(self):
         """Включён ли чекбокс «Тестовый режим» в этой партии."""
         if self.net_match():
-            return bool(getattr(self, "net_test_mode", False))
+            return bool(getattr(self.net_session, "net_test_mode", False))
         return bool(getattr(self, "test_mode", False))
 
     def toggle_test_mode(self):
         """Чекбокс в выборе героев/паузе: локально — в партии, по сети — на всю комнату."""
-        if self.net_match() and self.me:
-            self.net_test_mode = not self.net_test_mode
-            self.net.send({"type": "test_mode", "on": self.net_test_mode})
+        if self.net_match() and self.net_session.me:
+            self.net_session.net_test_mode = not self.net_session.net_test_mode
+            self.net_session.net.send({"type": "test_mode", "on": self.net_session.net_test_mode})
         else:
             self.test_mode = not self.test_mode
 
@@ -103,25 +103,25 @@ class ChatMixin:
         bots = dict(getattr(self, "mates", {}) or {})
         if getattr(self, "test_bot", None):
             bots["red"] = self.test_bot
-        if self.warmup and getattr(self, "warm_bot", None):
-            bots["red" if self.me == "blue" else "blue"] = self.warm_bot
+        if self.net_session.warmup and getattr(self, "warm_bot", None):
+            bots["red" if self.net_session.me == "blue" else "blue"] = self.warm_bot
         return bots
 
     def test_pids(self):
-        if self.net:
-            return [p["id"] for p in self.snap.get("players", []) if p.get("id")]
-        return [p.id for p in getattr(self.match, "players", ())]
+        if self.net_session.net:
+            return [p["id"] for p in self.session.snap.get("players", []) if p.get("id")]
+        return [p.id for p in getattr(self.session.match, "players", ())]
 
     def test_bot_pids(self):
-        if self.net:
-            return {pid for pid, seat in (self.net_seats or {}).items() if (seat or {}).get("who") == "bot"}
-        if self.warmup:
-            return {"red" if self.me == "blue" else "blue"}
+        if self.net_session.net:
+            return {pid for pid, seat in (self.net_session.net_seats or {}).items() if (seat or {}).get("who") == "bot"}
+        if self.net_session.warmup:
+            return {"red" if self.net_session.me == "blue" else "blue"}
         return set(self.local_bots())
 
     def test_targets(self, args):
         """(цели, остаток слов) — цели ищутся только в начале команды."""
-        return testcmd.parse_targets(args, self.test_pids(), self.test_bot_pids(), self.me or "blue")
+        return testcmd.parse_targets(args, self.test_pids(), self.test_bot_pids(), self.net_session.me or "blue")
 
     def test_target_label(self, targets):
         return ", ".join(targets) if targets else "—"
@@ -131,21 +131,21 @@ class ChatMixin:
         в разминке и тестовом режиме — для себя (тестовые команды)."""
         if self.state != "play":
             return False
-        if self.warmup or self.local_test():
+        if self.net_session.warmup or self.local_test():
             return True
-        return bool(self.net) and not self.watching
+        return bool(self.net_session.net) and not self.watching
 
     def local_test(self):
         """Тестовый режим за одним компьютером (бот за красного)."""
-        return bool(self.test_bot) and not self.net and not self.warmup
+        return bool(self.test_bot) and not self.net_session.net and not self.net_session.warmup
 
     def chat_shown(self):
-        return bool(self.net) or self.warmup or self.local_test()
+        return bool(self.net_session.net) or self.net_session.warmup or self.local_test()
 
     def can_console(self):
         """Консоль (~) — в любом игровом режиме, кроме просмотра и повтора, и на экранах меню (настройки /set
         нужны всегда), кроме тех, где ~ — это ввод (имя, путь, пароль, переназначение клавиш)."""
-        if getattr(self, "replay", None):
+        if getattr(self.session, "replay", None):
             return False
         if self.state == "play":
             return not getattr(self, "watching", False)
@@ -164,21 +164,21 @@ class ChatMixin:
 
     def has_bots(self):
         """Есть ли в текущей партии бот (тогда доступны тестовые команды)."""
-        if self.warmup:
+        if self.net_session.warmup:
             return bool(getattr(self, "warm_bot", None))
         if self.local_test():
             return bool(self.test_bot)
-        if self.net:
-            return any((seat or {}).get("who") == "bot" for seat in (self.net_seats or {}).values())
+        if self.net_session.net:
+            return any((seat or {}).get("who") == "bot" for seat in (self.net_session.net_seats or {}).values())
         return bool(getattr(self, "mates", {}) or getattr(self, "test_bot", None))
 
     def test_context(self):
         """Где выполнять тестовую команду: ("local", None, мой цвет) — свой матч, ("net", None, мой цвет) —
         сервер; None — не в партии."""
-        if self.net and not self.watching and self.me in ("blue", "red", "blue2", "red2"):
-            return "net", None, self.me
-        if self.state == "play" and not self.replay and not self.watching:
-            return "local", None, self.me or "blue"
+        if self.net_session.net and not self.watching and self.net_session.me in ("blue", "red", "blue2", "red2"):
+            return "net", None, self.net_session.me
+        if self.state == "play" and not self.session.replay and not self.watching:
+            return "local", None, self.net_session.me or "blue"
         return None
 
     def chat_key(self, sc):
@@ -249,10 +249,10 @@ class ChatMixin:
                 self.console_hist = (hist + [text])[-50:]
             self.console_hist_i = len(self.console_hist)
             self.chat_command(text[1:])
-        elif text and self.net and not self.warmup:
-            self.net.send({"type": "chat", "text": text[:CHAT_MAX]})
+        elif text and self.net_session.net and not self.net_session.warmup:
+            self.net_session.net.send({"type": "chat", "text": text[:CHAT_MAX]})
         elif text:                                # разминка, тестовый режим: только себе
-            pid = self.me or "blue"
+            pid = self.net_session.me or "blue"
             self.chat_received({"from": pid, "name": self.player_label(pid), "text": text})
 
     def chat_type(self, text):
@@ -277,10 +277,10 @@ class ChatMixin:
             self.pause_key_p()
         elif cmd == "disconnect":
             self.chat_system(tr("cmd.disconnect"))
-            if self.net:
-                self.net.close()                  # как пропала сеть: дальше — переподключение
+            if self.net_session.net:
+                self.net_session.net.close()                  # как пропала сеть: дальше — переподключение
         elif cmd == "help":
-            self.chat_system(tr("cmd.help" if self.net else "cmd.help_local"))
+            self.chat_system(tr("cmd.help" if self.net_session.net else "cmd.help_local"))
             if self.test_context() and (self.test_mode_on() or self.has_bots()):
                 self.chat_system(tr("cmd.help_test"))
                 self.chat_system(tr("cmd.target_help"))
@@ -324,7 +324,7 @@ class ChatMixin:
         if not keys_:
             self.chat_system(tr("cmd.set_unknown", name=part))
         for k in keys_:
-            self.chat_system(f"{k} = {cfg.show_value(self.settings.get(k, cfg.DEFAULTS[k]))}")
+            self.chat_system(f"{k} = {cfg.show_value(self.app.settings.get(k, cfg.DEFAULTS[k]))}")
 
     def console_set(self, args):
         """/set ключ значение (или ключ=значение, ключ = значение) — выставить настройку и сохранить;
@@ -352,15 +352,15 @@ class ChatMixin:
                 return
             self.set_language(value)
         else:
-            self.settings[key] = value
-            cfg.save(self.settings)
+            self.app.settings[key] = value
+            cfg.save(self.app.settings)
         self.settings_applied(key)
-        self.chat_system(f"{key} = {cfg.show_value(self.settings[key])}")
+        self.chat_system(f"{key} = {cfg.show_value(self.app.settings[key])}")
 
     def settings_applied(self, key):
         """Настройка поменялась из консоли — то, что зависит от неё, применить сразу."""
         if key in ("music_volume", "sfx_volume"):
-            self.app.audio.set_volumes(self.settings.get("music_volume", 5), self.settings.get("sfx_volume", 5))
+            self.app.audio.set_volumes(self.app.settings.get("music_volume", 5), self.app.settings.get("sfx_volume", 5))
         elif key == "keys":
             self.apply_keys()
 
@@ -371,7 +371,7 @@ class ChatMixin:
             if rest and rest[-1] in testcmd.FOE_WORDS:
                 targets, rest = sorted(self.test_bot_pids()), rest[:-1]
             elif rest and rest[-1] in testcmd.ME_WORDS:
-                targets, rest = [self.me or "blue"], rest[:-1]
+                targets, rest = [self.net_session.me or "blue"], rest[:-1]
         if not targets:
             self.chat_system(tr("cmd.no_target"))
             return
@@ -392,7 +392,7 @@ class ChatMixin:
             if rest and rest[-1] in testcmd.FOE_WORDS:
                 targets, rest = sorted(self.test_bot_pids()), rest[:-1]
             elif rest and rest[-1] in testcmd.ME_WORDS:
-                targets, rest = [self.me or "blue"], rest[:-1]
+                targets, rest = [self.net_session.me or "blue"], rest[:-1]
         if not targets:
             self.chat_system(tr("cmd.no_target"))
             return
@@ -410,7 +410,7 @@ class ChatMixin:
             if rest and rest[-1] in testcmd.FOE_WORDS:
                 targets, rest = sorted(self.test_bot_pids()), rest[:-1]
             elif rest and rest[-1] in testcmd.ME_WORDS:
-                targets, rest = [self.me or "blue"], rest[:-1]
+                targets, rest = [self.net_session.me or "blue"], rest[:-1]
         if not targets:
             self.chat_system(tr("cmd.no_target"))
             return
@@ -427,7 +427,7 @@ class ChatMixin:
             if rest and rest[-1] in testcmd.FOE_WORDS:
                 targets, rest = sorted(self.test_bot_pids()), rest[:-1]
             elif rest and rest[-1] in testcmd.ME_WORDS:
-                targets, rest = [self.me or "blue"], rest[:-1]
+                targets, rest = [self.net_session.me or "blue"], rest[:-1]
         if not targets:
             self.chat_system(tr("cmd.no_target"))
             return
@@ -479,9 +479,9 @@ class ChatMixin:
             if not self.server_can("test"):           # старый сервер команду молча проигнорирует
                 self.chat_system(tr("cmd.server_old"))
                 return False
-            self.net.send({"type": "test", **msg})
+            self.net_session.net.send({"type": "test", **msg})
         else:
-            ok = testcmd.run(self.match, self.local_bots(), pid, msg)
+            ok = testcmd.run(self.session.match, self.local_bots(), pid, msg)
             if not ok:
                 self.chat_system(tr("cmd.test_fail"))
                 return False
@@ -499,7 +499,7 @@ class ChatMixin:
         if pid in ("blue", "red", "blue2", "red2") and text:      # 2×2 — и напарники
             self.chat_lines.append((pid, str(msg.get("name") or ""), text, time.monotonic()))
             self.chat_lines = self.chat_lines[-KEEP_LINES:]
-            if pid != getattr(self, "me", None):
+            if pid != getattr(self.net_session, "me", None):
                 self.chat_toast(str(msg.get("name") or self.player_label(pid)), text)
 
     # ------------------------------------------------------------------ рисование
@@ -508,14 +508,14 @@ class ChatMixin:
         """Последние сообщения внизу слева (гаснут), пузыри над магами, поле ввода."""
         now = time.monotonic()
         if self.console and self.chat_typing:
-            if not self.net_waiting:
+            if not self.net_session.net_waiting:
                 self.draw_bubbles(now)
             self.draw_console(now)
             return
         if not self.chat_shown():
             return
         self.draw_netstats()
-        s = self.screen
+        s = self.app.screen
         y = BOTTOM - 40 if self.chat_typing else BOTTOM - 12
         for pid, name, text, at in reversed(self.chat_lines[-5:]):
             age = now - at
@@ -533,30 +533,30 @@ class ChatMixin:
             s.blit(who, (box.x + 6, box.y + 2))
             s.blit(body, (box.x + 6 + who.get_width(), box.y + 2))
             y = box.y - 2
-        if not self.net_waiting:                  # пузыри — над магами на поле, не на выборе героя
+        if not self.net_session.net_waiting:                  # пузыри — над магами на поле, не на выборе героя
             self.draw_bubbles(now)
         if self.chat_typing:
             line = tr("chat.prompt") + ": " + self.chat_text + ("▌" if int(now * 2) % 2 else " ")
-            img = self.font.render(line, True, (255, 255, 255))
+            img = self.app.font.render(line, True, (255, 255, 255))
             box = pygame.Rect(8, BOTTOM - 36, max(420, img.get_width() + 20), 30)
             pygame.draw.rect(s, (16, 12, 20), box, border_radius=8)
             pygame.draw.rect(s, (110, 160, 255), box, 2, border_radius=8)
             s.blit(img, img.get_rect(midleft=(box.x + 10, box.centery)))
-            hint = self.tiny_text.render(tr("chat.send_hint"), True, (190, 190, 200))
+            hint = self.app.tiny_text.render(tr("chat.send_hint"), True, (190, 190, 200))
             s.blit(hint, (box.right + 10, box.centery - hint.get_height() // 2))
 
     def chat_line_images(self, pid, name, text):
         """Строка истории: (кто, текст) картинками. sys — ответ команды, cmd — введённая команда."""
         if pid == "sys":                          # ответ команды — серым, без имени
-            return self.small.render("• ", True, (170, 170, 180)), self.small.render(text, True, (190, 190, 200))
+            return self.app.small.render("• ", True, (170, 170, 180)), self.app.small.render(text, True, (190, 190, 200))
         if pid == "cmd":
-            return self.small.render("> ", True, (120, 200, 140)), self.small.render(text, True, (150, 220, 160))
-        who = self.small.render((name or self.player_label(pid)) + ": ", True, self.side_color(pid))
-        return who, self.small.render(text, True, (240, 240, 240))
+            return self.app.small.render("> ", True, (120, 200, 140)), self.app.small.render(text, True, (150, 220, 160))
+        who = self.app.small.render((name or self.player_label(pid)) + ": ", True, self.side_color(pid))
+        return who, self.app.small.render(text, True, (240, 240, 240))
 
     def draw_console(self, now):
         """Консоль (~): внизу на CONSOLE_PART поля — история (чат, команды, ответы), под ней — ввод."""
-        s = self.screen
+        s = self.app.screen
         h = int((BOTTOM - TOP) * CONSOLE_PART)
         panel = pygame.Rect(0, BOTTOM - h, WIDTH, h)
         back = pygame.Surface(panel.size, pygame.SRCALPHA)
@@ -564,15 +564,15 @@ class ChatMixin:
         s.blit(back, panel)
         pygame.draw.line(s, (110, 160, 255), panel.topleft, panel.topright, 2)
         line = "> " + self.chat_text + ("▌" if int(now * 2) % 2 else " ")
-        img = self.font.render(line, True, (255, 255, 255))
+        img = self.app.font.render(line, True, (255, 255, 255))
         s.blit(img, (12, panel.bottom - img.get_height() - 8))
-        hint = self.tiny_text.render(tr("console.hint"), True, (150, 150, 165))
+        hint = self.app.tiny_text.render(tr("console.hint"), True, (150, 150, 165))
         s.blit(hint, hint.get_rect(bottomright=(WIDTH - 10, panel.bottom - 10)))
         y = panel.bottom - img.get_height() - 14
         end = len(self.chat_lines) - self.console_scroll
         for pid, name, text, _ in reversed(self.chat_lines[:max(0, end)]):
             who, _ = self.chat_line_images(pid, name, "")
-            rows = wrap_text(self.small, text, WIDTH - 24 - who.get_width())    # длинная строка — переносом
+            rows = wrap_text(self.app.small, text, WIDTH - 24 - who.get_width())    # длинная строка — переносом
             _, body = self.chat_line_images(pid, name, rows[0])
             imgs = [(who, body)] + [(None, self.chat_line_images(pid, name, r)[1]) for r in rows[1:]]
             step = who.get_height() + 2
@@ -584,17 +584,17 @@ class ChatMixin:
                     s.blit(w, (12, y + i * step))
                 s.blit(b, (12 + who.get_width(), y + i * step))
         if self.console_scroll:
-            more = self.tiny_text.render(tr("console.scrolled", n=self.console_scroll), True, CONSOLE_SCROLLED)
+            more = self.app.tiny_text.render(tr("console.scrolled", n=self.console_scroll), True, CONSOLE_SCROLLED)
             s.blit(more, more.get_rect(topright=(WIDTH - 10, panel.top + 6)))
 
     def draw_netstats(self):
         """/net: панель статистики связи под верхней панелью — своя и соперника."""
-        if not self.show_netstats or not self.net or self.warmup:
+        if not self.show_netstats or not self.net_session.net or self.net_session.warmup:
             return
         mine = self.my_net_stats()
         rows = []
         for pid in ("blue", "red"):
-            st = mine if pid == self.me else (self.net_stats.get(pid) or {})
+            st = mine if pid == self.net_session.me else (self.net_stats.get(pid) or {})
             name = self.player_label(pid)
             if not st:
                 rows.append((pid, tr("stats.none", name=name)))
@@ -603,27 +603,27 @@ class ChatMixin:
             rows.append((pid, tr("stats.line", name=name, ping="—" if ping is None else f"{ping:.0f}",
                                  rate=f"{st.get('rate', 0):.0f}", jitter=f"{st.get('jitter', 0):.0f}",
                                  buf=f"{st.get('buf', 0):.0f}", fps=f"{st.get('fps', 0):.0f}")))
-        imgs = [(pid, self.tiny_text.render(text, True, self.side_color(pid))) for pid, text in rows]
+        imgs = [(pid, self.app.tiny_text.render(text, True, self.side_color(pid))) for pid, text in rows]
         w = max(i.get_width() for _, i in imgs) + 16
         h = sum(i.get_height() + 2 for _, i in imgs) + 8
         back = pygame.Surface((w, h), pygame.SRCALPHA)
         back.fill((16, 12, 20, 200))
-        self.screen.blit(back, (8, TOP + 6))
+        self.app.screen.blit(back, (8, TOP + 6))
         y = TOP + 10
         for _, img in imgs:
-            self.screen.blit(img, (16, y))
+            self.app.screen.blit(img, (16, y))
             y += img.get_height() + 2
 
     def draw_bubbles(self, now):
         """Пузырь над магом, который недавно написал (у невидимки — только себе)."""
-        players = {p["id"]: p for p in self.snap.get("players", [])}
+        players = {p["id"]: p for p in self.session.snap.get("players", [])}
         last = {}
         for pid, _, text, at in self.chat_lines:
             if now - at < CHAT_BUBBLE:
                 last[pid] = text
         for pid, text in last.items():
             p = players.get(pid)
-            if not p or ("invisible" in p.get("effects", {}) and pid != self.me):
+            if not p or ("invisible" in p.get("effects", {}) and pid != self.net_session.me):
                 continue
             words, lines, cur = text.split(), [], ""
             for w in words:                       # перенос по ~22 знака, не больше двух строк
@@ -636,17 +636,17 @@ class ChatMixin:
             if len(lines) > 2:
                 lines = lines[:2]
                 lines[1] = lines[1][:20] + "…"
-            imgs = [self.tiny_text.render(line, True, (20, 16, 28)) for line in lines]
+            imgs = [self.app.tiny_text.render(line, True, (20, 16, 28)) for line in lines]
             w = max(i.get_width() for i in imgs) + 14
             h = sum(i.get_height() for i in imgs) + 8
             box = pygame.Rect(0, 0, w, h)
             box.midbottom = (int(p["x"]), int(p["y"] - p["r"] * 1.2 - 22))
             box.clamp_ip(pygame.Rect(0, TOP, WIDTH, BOTTOM - TOP))
-            pygame.draw.rect(self.screen, (16, 12, 20), box.inflate(4, 4), border_radius=9)
-            pygame.draw.rect(self.screen, (250, 250, 245), box, border_radius=8)
+            pygame.draw.rect(self.app.screen, (16, 12, 20), box.inflate(4, 4), border_radius=9)
+            pygame.draw.rect(self.app.screen, (250, 250, 245), box, border_radius=8)
             tail = [(box.centerx - 5, box.bottom - 1), (box.centerx + 5, box.bottom - 1), (box.centerx, box.bottom + 6)]
-            pygame.draw.polygon(self.screen, (250, 250, 245), tail)
+            pygame.draw.polygon(self.app.screen, (250, 250, 245), tail)
             yy = box.y + 4
             for i in imgs:
-                self.screen.blit(i, (box.x + 7, yy))
+                self.app.screen.blit(i, (box.x + 7, yy))
                 yy += i.get_height()

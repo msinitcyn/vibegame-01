@@ -60,7 +60,7 @@ def test_all_screens_draw(game):
 
 
 def test_music_follows_screen(game):
-    a = game.audio
+    a = game.app.audio
     if not a.enabled:
         pytest.skip("нет аудио")
     game.state = "menu"

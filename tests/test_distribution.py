@@ -21,7 +21,7 @@ def test_font_files_inside_game():
 
 
 def test_font_has_all_letters_and_symbols(game):
-    for font in (game.font, game.small, game.tiny, game.big):
+    for font in (game.app.font, game.app.small, game.app.tiny, game.app.big):
         missing = [ch for ch, m in zip(GLYPHS, font.metrics(GLYPHS)) if m is None and not ch.isspace()]
         assert not missing
 

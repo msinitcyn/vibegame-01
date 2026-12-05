@@ -487,10 +487,10 @@ def test_name_in_discovery_answer():
 def frames(game, cond, timeout=3.0):
     deadline = time.monotonic() + timeout
     while not cond():
-        assert game.net_frame(1 / 60), f"сетевая игра закончилась: {game.net_end}"
+        assert game.net_frame(1 / 60), f"сетевая игра закончилась: {game.net_session.net_end}"
         assert time.monotonic() < deadline, (
-            f"не дождались: state={game.state}, phase={game.net_phase}, waiting={game.net_waiting}, "
-            f"winner={game.snap.get('winner')}, menus={game.net_menus}, "
+            f"не дождались: state={game.state}, phase={game.net_session.net_phase}, waiting={game.net_session.net_waiting}, "
+            f"winner={game.snap.get('winner')}, menus={game.net_session.net_menus}, "
             f"bullets={len(game.snap.get('bullets', []))}")
         time.sleep(1 / 120)
 
@@ -502,20 +502,20 @@ def test_client_game_plays_over_network(game):
     try:
         address = f"127.0.0.1:{srv.port}"
         game.enter_net(*connect(address, timeout=3, name=game.player_name()), address)
-        frames(game, lambda: game.net_seats)
-        assert game.net_waiting
+        frames(game, lambda: game.net_session.net_seats)
+        assert game.net_session.net_waiting
         game.draw_lobby()
         game.on_key(pygame.KSCAN_RETURN)            # готов
-        frames(game, lambda: not game.net_waiting and game.net_phase == "play")  # не отсчёт
+        frames(game, lambda: not game.net_session.net_waiting and game.net_session.net_phase == "play")  # не отсчёт
         assert game.player_label("blue") == "Папа" and game.player_label("red") == i18n.t("name.bot")
         # любая раскладка управляет своим магом. Жмём каждый кадр: сервер за такт склеивает несколько
         # команд, и одиночное нажатие может потеряться, если следующий кадр пришлёт fire=False.
         deadline = time.monotonic() + 8            # под нагрузкой (и в -n auto) первый выстрел не сразу
         while not any(b["owner"] == "blue" for b in game.snap["bullets"]):
             game.on_key(pygame.KSCAN_RETURN)
-            assert game.net_frame(1 / 60), f"сетевая игра закончилась: {game.net_end}"
+            assert game.net_frame(1 / 60), f"сетевая игра закончилась: {game.net_session.net_end}"
             assert time.monotonic() < deadline, (
-                f"не дождались выстрела: state={game.state}, phase={game.net_phase}, "
+                f"не дождались выстрела: state={game.state}, phase={game.net_session.net_phase}, "
                 f"bullets={len(game.snap.get('bullets', []))}")
             time.sleep(1 / 120)
         game.draw()
@@ -536,15 +536,15 @@ def test_client_reconnects_to_own_seat(game):
         game.on_key(pygame.KSCAN_RETURN)
         other.send({"type": "ready", "ready": True})
         wait(srv, lambda: srv.room.phase in ("countdown", "play"))
-        frames(game, lambda: (other.send({"type": "cmd", "move": [0, 0]}) or True) and not game.net_waiting)
-        token = game.net_token
+        frames(game, lambda: (other.send({"type": "cmd", "move": [0, 0]}) or True) and not game.net_session.net_waiting)
+        token = game.net_session.net_token
         game.net.sock.close()                       # «Wi-Fi пропал»: без leave
-        frames(game, lambda: game.reconnect_until is not None or game.net.closed)
+        frames(game, lambda: game.net_session.reconnect_until is not None or game.net.closed)
         game.draw()                                 # надпись «переподключаемся»
         frames(game, lambda: (other.send({"type": "cmd", "move": [0, 0]}) or True)
-               and game.reconnect_until is None and game.net_seats.get("blue", {}).get("who") == "human",
+               and game.net_session.reconnect_until is None and game.net_session.net_seats.get("blue", {}).get("who") == "human",
                timeout=5)
-        assert game.me == "blue" and game.net_token == token and game.state == "play"
+        assert game.net_session.me == "blue" and game.net_session.net_token == token and game.state == "play"
         other.close()
     finally:
         game.leave_net()
@@ -561,10 +561,10 @@ def test_client_pause_notice(game):
         game.on_key(pygame.KSCAN_RETURN)
         other.send({"type": "ready", "ready": True})
         wait(srv, lambda: srv.room.phase in ("countdown", "play"))
-        frames(game, lambda: (other.send({"type": "cmd", "move": [0, 0]}) or True) and not game.net_waiting)
+        frames(game, lambda: (other.send({"type": "cmd", "move": [0, 0]}) or True) and not game.net_session.net_waiting)
         other.sock.close()
-        frames(game, lambda: game.net_paused and game.net_seats["red"]["who"] == "away")
-        assert i18n.t("net.paused", name="Маша", s=game.net_seats["red"]["away_left"])
+        frames(game, lambda: game.net_session.net_paused and game.net_session.net_seats["red"]["who"] == "away")
+        assert i18n.t("net.paused", name="Маша", s=game.net_session.net_seats["red"]["away_left"])
         game.draw()
     finally:
         game.leave_net()
@@ -602,8 +602,8 @@ def test_client_reaches_play_with_bot(game):
         address = f"127.0.0.1:{srv.port}"
         game.enter_net(*connect(address, timeout=3), address)
         game.on_key(pygame.KSCAN_RETURN)
-        frames(game, lambda: not game.net_waiting, timeout=5)
-        assert game.state == "play" and game.net_phase == "play"
+        frames(game, lambda: not game.net_session.net_waiting, timeout=5)
+        assert game.state == "play" and game.net_session.net_phase == "play"
     finally:
         game.leave_net()
         srv.stop()
@@ -629,7 +629,7 @@ def test_hero_artifacts_travel_and_draw(server, game):
     kinds = {k for s in states for k, v in s["snap"].items() if isinstance(v, list) and v}
     assert {"ice", "trees", "rings", "sentries", "clones", "walls", "beams"} <= kinds
     played = []
-    game.audio.item = played.append
+    game.app.audio.item = played.append
     for s in states:
         snap = json.loads(json.dumps(s["snap"]))
         game.snap = snap
@@ -811,10 +811,10 @@ def test_reconnect_sends_net_report_and_server_logs_reason(game):
         game.on_key(pygame.KSCAN_RETURN)
         other.send({"type": "ready", "ready": True})
         wait(srv, lambda: srv.room.phase in ("countdown", "play"))
-        frames(game, lambda: (other.send({"type": "cmd", "move": [0, 0]}) or True) and not game.net_waiting)
+        frames(game, lambda: (other.send({"type": "cmd", "move": [0, 0]}) or True) and not game.net_session.net_waiting)
         game.net.sock.close()
         frames(game, lambda: (other.send({"type": "cmd", "move": [0, 0]}) or True)
-               and game.reconnect_until is None and game.net_seats.get("blue", {}).get("who") == "human",
+               and game.net_session.reconnect_until is None and game.net_session.net_seats.get("blue", {}).get("who") == "human",
                timeout=10)
         frames(game, lambda: (other.send({"type": "cmd", "move": [0, 0]}) or True)
                and any("отчёт о разрыве" in x for x in lines), timeout=8)

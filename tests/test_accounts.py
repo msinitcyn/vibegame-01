@@ -180,9 +180,9 @@ def type_text(game, text):
 def test_register_in_game_and_auto_login_next_time(game):
     from tests.test_net_menu import frames, open_net
     open_net(game)
-    game.join_touched, game.join_pick = True, "create"
+    game.net_session.join_touched, game.net_session.join_pick = True, "create"
     game.on_key(pygame.KSCAN_RETURN)              # свой сервер — «Как войти?»
-    srv = game.host_server
+    srv = game.net_session.host_server
     assert game.state == "entry"
     game.entry_pick(3)                            # «Создать аккаунт»
     assert game.state == "account" and game.acc_register
@@ -196,15 +196,15 @@ def test_register_in_game_and_auto_login_next_time(game):
     assert game.settings["accounts"][srv.id]["user"] == "Папа"
     game.draw_lobby_screen()
     game.on_key(pygame.KSCAN_ESCAPE)              # в меню, не отключаясь
-    assert game.state == "menu" and game.lobby_conn and game.menu[0] == "back"
+    assert game.state == "menu" and game.net_session.lobby_conn and game.menu[0] == "back"
     game.disconnect()                             # отключиться — к серверам, и снова на свой сервер
-    game.join_touched, game.join_pick = True, "own"
+    game.net_session.join_touched, game.net_session.join_pick = True, "own"
     game.on_key(pygame.KSCAN_RETURN)
     assert game.state == "entering"               # входим по ключу — без пароля и без «Как войти?»
     game.draw_entering()
     frames(game, lambda: game.state == "lobby" and game.account_user == "Папа")
     game.on_key(pygame.KSCAN_B)                   # партия с ботом
-    frames(game, lambda: game.net and game.net_seats)
+    frames(game, lambda: game.net and game.net_session.net_seats)
     assert game.player_label("blue") == "Папа"
 
 
@@ -212,7 +212,7 @@ def test_wrong_password_shown_and_logout(game):
     from tests.test_net_menu import frames, own_server_lobby
     srv = own_server_lobby(game)                  # гостем
     srv.accounts.register("Маша", "1234")
-    game.lobby_index = 0
+    game.net_session.lobby_index = 0
     game.on_key(pygame.KSCAN_RETURN)              # «Гость · войти» — «Как войти?»
     game.entry_pick(2)                            # «Войти в аккаунт»
     game.acc_name, game.acc_row = "Маша", 1
@@ -224,7 +224,7 @@ def test_wrong_password_shown_and_logout(game):
     type_text(game, "1234")
     game.on_key(pygame.KSCAN_RETURN)
     frames(game, lambda: game.account_user == "Маша" and game.state == "lobby")
-    game.lobby_index = 0
+    game.net_session.lobby_index = 0
     game.on_key(pygame.KSCAN_RETURN)              # «выйти из аккаунта» — снова «Как войти?»
     assert game.account_user is None and srv.id not in game.settings["accounts"] and game.state == "entry"
 
@@ -232,12 +232,12 @@ def test_wrong_password_shown_and_logout(game):
 def test_expired_key_asks_again(game):
     from tests.test_net_menu import frames, open_net
     open_net(game)
-    game.join_touched, game.join_pick = True, "create"
+    game.net_session.join_touched, game.net_session.join_pick = True, "create"
     game.on_key(pygame.KSCAN_RETURN)
-    srv = game.host_server
+    srv = game.net_session.host_server
     game.settings["accounts"] = {srv.id: {"user": "Папа", "token": "x" * 64}}   # ключ, которого нет
     game.on_key(pygame.KSCAN_ESCAPE)
-    game.join_touched, game.join_pick = True, "own"
+    game.net_session.join_touched, game.net_session.join_pick = True, "own"
     game.on_key(pygame.KSCAN_RETURN)
     assert game.state == "entering"
     frames(game, lambda: game.state == "entry")

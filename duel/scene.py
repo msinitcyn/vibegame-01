@@ -295,7 +295,7 @@ class Scene:
                 pygame.draw.rect(img, (245, 210, 120), row, 1)
             draw_icon(img, kind, (x0 + 11, cy), 8, level=False)
             price = ITEM_PRICES.get(kind, 0)
-            txt = game.tiny.render(str(price), True, MONEY_COLOR)
+            txt = game.app.tiny.render(str(price), True, MONEY_COLOR)
             img.blit(txt, txt.get_rect(midleft=(x0 + 22, cy)))
 
     def camera(self, view, time=0.0):

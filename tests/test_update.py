@@ -126,8 +126,8 @@ def test_unwritable_target_reports(tmp_path):
 # ------------------------------------------------------------------ в игре
 
 def test_menu_shows_update_and_screen(game, tmp_path):
-    game.updater = fake_release(tmp_path)
-    game.updater.check(wait=True)
+    game.app.updater = fake_release(tmp_path)
+    game.app.updater.check(wait=True)
     game.refresh_menu()
     assert game.menu[-1] == "update" and "9.9.0" in game.menu_label(len(game.menu) - 1)
     game.draw_menu()
@@ -136,33 +136,33 @@ def test_menu_shows_update_and_screen(game, tmp_path):
     assert game.state == "update"
     import time
     for _ in range(200):
-        if game.updater.state in ("ready", "error"):
+        if game.app.updater.state in ("ready", "error"):
             break
         time.sleep(0.01)
-    assert game.updater.state == "ready"
-    game.updater.state = "downloading"
-    game.updater.progress = 0.4
+    assert game.app.updater.state == "ready"
+    game.app.updater.state = "downloading"
+    game.app.updater.progress = 0.4
     game.draw_update()
     game.on_key(pygame.KSCAN_ESCAPE)
     assert game.state == "menu"
 
 
 def test_error_screen_and_retry(game, tmp_path):
-    game.updater = fake_release(tmp_path, corrupt=True)
-    game.updater.check(wait=True)
+    game.app.updater = fake_release(tmp_path, corrupt=True)
+    game.app.updater.check(wait=True)
     game.refresh_menu()
     game.state = "update"
-    game.updater.start(wait=True)
+    game.app.updater.start(wait=True)
     game.draw_update()
-    assert game.updater.state == "error"
+    assert game.app.updater.state == "error"
     game.on_key(pygame.KSCAN_ESCAPE)
-    assert game.state == "menu" and game.updater.state == "available"
+    assert game.state == "menu" and game.app.updater.state == "available"
 
 
 def test_from_source_only_tells(game, tmp_path):
-    game.updater = fake_release(tmp_path)
-    game.updater.can_install = False
-    game.updater.check(wait=True)
+    game.app.updater = fake_release(tmp_path)
+    game.app.updater.can_install = False
+    game.app.updater.check(wait=True)
     game.refresh_menu()
     assert "update" not in game.menu
     game.draw_menu()
@@ -170,15 +170,15 @@ def test_from_source_only_tells(game, tmp_path):
 
 def test_proto_error_hints_update(game, tmp_path):
     from duel.net import NetError
-    game.updater = fake_release(tmp_path)
-    game.updater.check(wait=True)
+    game.app.updater = fake_release(tmp_path)
+    game.app.updater.check(wait=True)
     assert "9.9.0" in game.net_error(NetError("proto", "x"))
 
 
 def test_settings_toggle_saves(game):
     from duel import settings
     game.state = "settings"
-    game.settings_index = game.settings_rows.index("updates")
+    game.settings_view.index = game.settings_view.rows.index("updates")
     game.on_key(pygame.KSCAN_RETURN)
     assert settings.load()["check_updates"] is False
     game.draw_settings()
@@ -201,13 +201,13 @@ def test_check_now_finds_release_published_later(game, tmp_path):
     u = fake_release(tmp_path)
     fetch = u.fetch
     u.fetch = lambda url: dict(fetch(url), tag_name="v" + releases["v"])
-    game.updater = u
+    game.app.updater = u
     u.check(wait=True)
     game.refresh_menu()
     assert "update" not in game.menu and game.update_status()[0] == "update.st_latest"
     releases["v"] = "9.9.0"                            # выпуск собрался
     game.state = "settings"
-    game.settings_index = game.settings_rows.index("check_now")
+    game.settings_view.index = game.settings_view.rows.index("check_now")
     game.on_key(pygame.KSCAN_RETURN)
     import time
     for _ in range(200):
@@ -224,12 +224,12 @@ def test_offline_status_and_saved_between_runs(game):
     from duel import settings
     def offline(url):
         raise OSError("нет сети")
-    game.updater = Updater(version="0.4.0", fetch=offline)
-    game.updater.recheck(wait=True)
+    game.app.updater = Updater(version="0.4.0", fetch=offline)
+    game.app.updater.recheck(wait=True)
     assert game.update_status()[0] == "update.st_offline"
     saved = settings.load()["last_update_check"]
     assert saved["result"] == "offline" and saved["at"] > 0
-    game.updater = Updater(version="0.4.0")            # «новый запуск» — итог берётся из настроек
+    game.app.updater = Updater(version="0.4.0")            # «новый запуск» — итог берётся из настроек
     assert game.update_status()[0] == "update.st_offline"
     assert game.update_status_text(short=True).startswith(__import__("duel.i18n", fromlist=["t"]).t(
         "update.checked_at", t="")[:5])
@@ -237,12 +237,12 @@ def test_offline_status_and_saved_between_runs(game):
 
 def test_menu_corner_click_rechecks(game):
     calls = []
-    game.updater.recheck = lambda wait=False: calls.append(1)
+    game.app.updater.recheck = lambda wait=False: calls.append(1)
     game.state = "menu"
     game.hits = []
     game.draw_menu()
-    corner = next(h for h in game.hits if h[0].bottom >= game.screen.get_height() - 10 and h[0].right
-                  >= game.screen.get_width() - 10)
+    corner = next(h for h in game.hits if h[0].bottom >= game.app.screen.get_height() - 10 and h[0].right
+                  >= game.app.screen.get_width() - 10)
     game.on_mouse_move(corner[0].center)
     game.on_mouse_button(1)
     assert calls

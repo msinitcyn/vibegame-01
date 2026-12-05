@@ -25,7 +25,7 @@ def run(seconds=None):
 
     g = Game(windowed=True)
     g.pads.pads = []
-    missing = [ch for ch, m in zip(GLYPHS, g.font.metrics(GLYPHS)) if m is None and not ch.isspace()]
+    missing = [ch for ch, m in zip(GLYPHS, g.app.font.metrics(GLYPHS)) if m is None and not ch.isspace()]
     assert not missing, f"в шрифте нет символов: {missing}"
 
     for state, draw in (("menu", g.draw_menu), ("help", g.draw_help), ("settings", g.draw_settings)):
@@ -53,7 +53,7 @@ def run(seconds=None):
                     g.on_key(keys_[0])
         g.update(STEP)
         g.draw()
-        if g.snap["winner"]:
+        if g.session.snap["winner"]:
             games += 1
             g.restart()
 
@@ -67,7 +67,7 @@ def run(seconds=None):
         while frames < 60:
             assert time.monotonic() < deadline, "сетевая партия не началась"
             assert g.net_frame(STEP), "связь с сервером пропала"
-            if not g.net_waiting:
+            if not g.net_session.net_waiting:
                 g.draw()
                 frames += 1
             time.sleep(STEP / 2)

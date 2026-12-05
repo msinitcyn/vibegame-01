@@ -6,6 +6,7 @@ import pygame
 from .addons import SELECTABLE, Button, Choice, Label, Number, Progress, TextInput, TextView
 from .config import BAD_TEXT, BG, BLUE, GREY, HEIGHT, WHITE, WIDTH
 from .i18n import t
+from .screen_context import screen_method
 
 ROW_H = 38
 TEXT_LINE = 19
@@ -14,12 +15,14 @@ TEXT_LINE = 19
 class AddonsMixin:
     # ------------------------------------------------------------------ список аддонов
 
+    @screen_method
     def open_addons(self):
         self.state = "addons"
         self.addons.discover()
         self.addons_index = 0
         self.addon_rows = []
 
+    @screen_method
     def addons_list_rows(self):
         """Строки списка: на каждый аддон — вкл/выкл и его экраны; в конце «Назад»."""
         rows = []
@@ -31,6 +34,7 @@ class AddonsMixin:
         rows.append(("back", None, None))
         return rows
 
+    @screen_method
     def addons_key(self, sc):
         K = pygame
         rows = self.addons_list_rows()
@@ -50,10 +54,11 @@ class AddonsMixin:
         elif kind == "back" and sc in (K.KSCAN_RETURN, K.KSCAN_KP_ENTER, K.KSCAN_SPACE):
             self.state = "settings"
 
+    @screen_method
     def draw_addons(self):
-        s = self.screen
+        s = self.app.screen
         s.fill(BG)
-        img = self.big.render(t("addons.title"), True, WHITE)
+        img = self.app.big.render(t("addons.title"), True, WHITE)
         s.blit(img, img.get_rect(center=(WIDTH // 2, 60)))
         rows = self.addons_list_rows()
         self.addons_index = max(0, min(self.addons_index, len(rows) - 1))
@@ -74,9 +79,9 @@ class AddonsMixin:
             rect.center = (WIDTH // 2 + (30 if kind == "screen" else 0), y)
             pygame.draw.rect(s, (40, 46, 66) if sel else (26, 29, 40), rect, border_radius=10)
             pygame.draw.rect(s, BLUE if sel else GREY, rect, 2, border_radius=10)
-            img = self.font.render(label, True, WHITE if sel else GREY)
+            img = self.app.font.render(label, True, WHITE if sel else GREY)
             s.blit(img, img.get_rect(center=rect.center))
-            self.hit(rect, lambda i=i: (setattr(self, "addons_index", i), self.on_key(pygame.KSCAN_RETURN)),
+            self.ui.hit(rect, lambda i=i: (setattr(self, "addons_index", i), self.on_key(pygame.KSCAN_RETURN)),
                      lambda i=i: setattr(self, "addons_index", i))
             y += ROW_H
         kind, a, _ = rows[self.addons_index]
@@ -91,15 +96,16 @@ class AddonsMixin:
         notes.append((t("addons.warning"), GREY))
         y = max(y + 10, HEIGHT - 30 - 24 * len(notes))
         for text, color in notes:
-            for line in self.wrap(text, WIDTH - 120, self.small):
-                img = self.small.render(line, True, color)
+            for line in self.ui.wrap(text, WIDTH - 120, self.app.small):
+                img = self.app.small.render(line, True, color)
                 s.blit(img, img.get_rect(center=(WIDTH // 2, y)))
                 y += 22
-        self.back_button()
+        self.ui.back_button()
         pygame.display.flip()
 
     # ------------------------------------------------------------------ экран аддона
 
+    @screen_method
     def open_addon_screen(self, a, title, build):
         self.state = "addon"
         self.addon_screen = (a, title, build)
@@ -113,6 +119,7 @@ class AddonsMixin:
         self.addon_notice_until = 0
         self.addon_notice_text = ""
 
+    @screen_method
     def addon_build(self):
         """Строки экрана аддона на этот кадр; ошибка — аддон выключен, назад в список."""
         a, title, build = self.addon_screen
@@ -123,9 +130,11 @@ class AddonsMixin:
         self.addon_rows = [r for r in rows if r is not None]
         return self.addon_rows
 
+    @screen_method
     def addon_selectable(self):
         return [i for i, r in enumerate(self.addon_rows) if isinstance(r, SELECTABLE)]
 
+    @screen_method
     def addon_current(self):
         sel = self.addon_selectable()
         if not sel:
@@ -134,11 +143,13 @@ class AddonsMixin:
             self.addon_index = sel[0]
         return self.addon_rows[self.addon_index]
 
+    @screen_method
     def addon_fire(self, fn, *args):
         a = self.addon_screen[0]
         if fn:
             self.addons.call(a, fn, *args)
 
+    @screen_method
     def addon_text_click(self, i, box, pos, shift=False):
         """Щелчок по тексту: поставить якорь или (Shift) выделить строки; тянем мышь — диапазон."""
         w = self.addon_rows[i]
@@ -156,6 +167,7 @@ class AddonsMixin:
         self.addon_drag = True
         self.addon_index = i
 
+    @screen_method
     def addon_text_drag(self, pos):
         """Продолжить выделение за мышью (кнопка зажата)."""
         if not self.addon_sel or self.addon_text_box is None:
@@ -169,6 +181,7 @@ class AddonsMixin:
         a = self.addon_sel_anchor if self.addon_sel_anchor is not None else self.addon_sel[0]
         self.addon_sel = (min(a, line), max(a, line))
 
+    @screen_method
     def addon_selection_text(self):
         w = self.addon_current()
         if not isinstance(w, TextView):
@@ -180,12 +193,14 @@ class AddonsMixin:
             return "\n".join(lines[a:b + 1])
         return "\n".join(lines)
 
+    @screen_method
     def addon_copy(self):
         from .client_menus import clipboard_set
         ok = clipboard_set(self.addon_selection_text())
         self.addon_notice_text = t("addons.copied" if ok else "addons.copy_failed")
         self.addon_notice_until = pygame.time.get_ticks() + 1600
 
+    @screen_method
     def addon_key(self, sc):
         K = pygame
         self.addon_build()                            # свежие значения: за кадр может прийти несколько нажатий
@@ -253,6 +268,7 @@ class AddonsMixin:
         elif isinstance(w, Button) and sc in (K.KSCAN_RETURN, K.KSCAN_KP_ENTER, K.KSCAN_SPACE):
             self.addon_fire(w.on_press)
 
+    @screen_method
     def addon_text(self, text):
         self.addon_build()
         if self.state != "addon":
@@ -261,9 +277,11 @@ class AddonsMixin:
         if isinstance(w, TextInput):
             self.addon_fire(w.on_change, w.value + "".join(ch for ch in text if ch.isprintable()))
 
+    @screen_method
     def addon_wheel(self, dy):
         self.addon_scroll = max(0, self.addon_scroll - 3 * dy)
 
+    @screen_method
     def addon_click(self, i, rect):
         self.addon_index = i
         w = self.addon_rows[i]
@@ -275,6 +293,7 @@ class AddonsMixin:
         elif isinstance(w, Button):
             self.on_key(pygame.KSCAN_RETURN)
 
+    @screen_method
     def addon_label(self, w, sel):
         if isinstance(w, Choice):
             name = (w.names or {}).get(w.value, w.value)
@@ -290,15 +309,16 @@ class AddonsMixin:
             return w.label
         return str(getattr(w, "text", ""))
 
+    @screen_method
     def draw_addon(self):
-        s = self.screen
+        s = self.app.screen
         s.fill(BG)
         rows = self.addon_build()
         if self.state != "addon":
             pygame.display.flip()
             return
         a, title, _ = self.addon_screen
-        img = self.big.render(title, True, WHITE)
+        img = self.app.big.render(title, True, WHITE)
         s.blit(img, img.get_rect(center=(WIDTH // 2, 44)))
         self.addon_current()
         y = 96
@@ -310,9 +330,9 @@ class AddonsMixin:
                 break
             if isinstance(w, Label):
                 text = str(w.text)
-                while len(text) > 8 and self.small.size(text)[0] > WIDTH - 60:
+                while len(text) > 8 and self.app.small.size(text)[0] > WIDTH - 60:
                     text = "…" + text[2:]                 # длинное (путь) — без начала
-                img = self.small.render(text, True, tuple(w.color) if w.color else GREY)
+                img = self.app.small.render(text, True, tuple(w.color) if w.color else GREY)
                 s.blit(img, img.get_rect(center=(WIDTH // 2, y)))
                 y += 26
                 continue
@@ -325,7 +345,7 @@ class AddonsMixin:
                 if fill.width:
                     pygame.draw.rect(s, (90, 150, 230), fill, border_radius=8)
                 pygame.draw.rect(s, GREY, rect, 1, border_radius=8)
-                img = self.small.render(w.text, True, WHITE)
+                img = self.app.small.render(w.text, True, WHITE)
                 s.blit(img, img.get_rect(center=rect.center))
                 y += 32
                 continue
@@ -333,9 +353,9 @@ class AddonsMixin:
             rect.center = (WIDTH // 2, y)
             pygame.draw.rect(s, (40, 46, 66) if sel else (26, 29, 40), rect, border_radius=10)
             pygame.draw.rect(s, BLUE if sel else GREY, rect, 2, border_radius=10)
-            img = self.small.render(self.addon_label(w, sel), True, WHITE if sel else GREY)
+            img = self.app.small.render(self.addon_label(w, sel), True, WHITE if sel else GREY)
             s.blit(img, img.get_rect(center=rect.center))
-            self.hit(rect, lambda i=i, rect=rect: self.addon_click(i, rect), lambda i=i: setattr(self, "addon_index", i))
+            self.ui.hit(rect, lambda i=i, rect=rect: self.addon_click(i, rect), lambda i=i: setattr(self, "addon_index", i))
             y += ROW_H - 2
         if view:
             i, w, y = view
@@ -343,7 +363,7 @@ class AddonsMixin:
             sel = i == self.addon_index
             pygame.draw.rect(s, (20, 22, 30), box, border_radius=8)
             pygame.draw.rect(s, BLUE if sel else (50, 54, 70), box, 1, border_radius=8)
-            self.hit(box, lambda i=i, box=box: self.addon_text_click(
+            self.ui.hit(box, lambda i=i, box=box: self.addon_text_click(
                 i, box, self.ui_mouse or pygame.mouse.get_pos(),
                 bool(pygame.key.get_mods() & pygame.KMOD_SHIFT)))
             lines = [str(x) for x in w.lines]
@@ -361,21 +381,21 @@ class AddonsMixin:
                 s.blit(img, (box.x + 10, box.y + 6 + k * TEXT_LINE))
             s.set_clip(clip)
             if len(lines) > fit:
-                img = self.tiny_text.render(f"{self.addon_scroll + 1}–{min(len(lines), self.addon_scroll + fit)} / "
+                img = self.app.tiny_text.render(f"{self.addon_scroll + 1}–{min(len(lines), self.addon_scroll + fit)} / "
                                             f"{len(lines)}", True, GREY)
                 s.blit(img, img.get_rect(bottomright=(box.right - 6, box.bottom - 4)))
         hint = (self.addon_notice_text or t("addons.copied")) \
             if pygame.time.get_ticks() < self.addon_notice_until else t("addons.screen_hint")
-        img = self.tiny_text.render(hint, True, GREY)
+        img = self.app.tiny_text.render(hint, True, GREY)
         s.blit(img, img.get_rect(center=(WIDTH // 2, HEIGHT - 16)))
-        self.back_button()
+        self.ui.back_button()
         pygame.display.flip()
 
     @property
     def mono(self):
         """Моноширинный шрифт для текста аддона (таблицы отчёта лаборатории ровные)."""
-        font = self.__dict__.get("_addon_mono")
+        font = self.memo.get("_addon_mono")
         if font is None:
             font = pygame.font.SysFont("dejavusansmono,liberationmono,couriernew,monospace", 14)
-            self.__dict__["_addon_mono"] = font
+            self.memo["_addon_mono"] = font
         return font

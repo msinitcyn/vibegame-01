@@ -325,14 +325,14 @@ def test_hero_items_have_sounds(game, instant):
     for kind, (fname, _) in ITEM_SOUNDS.items():
         assert (SOUNDS_DIR / fname).is_file(), fname
     played = []
-    game.audio.item = played.append
+    game.app.audio.item = played.append
     m = game.match
     for kind in ITEM_SOUNDS:
         m.blue.items[0] = kind
         game.handle_events(m.step(DT, {"blue": Command(use_slot=0)}))
     assert played == list(ITEM_SOUNDS)
-    if game.audio.enabled:
-        assert set(game.audio.items) == set(ITEM_SOUNDS)
+    if game.app.audio.enabled:
+        assert set(game.app.audio.items) == set(ITEM_SOUNDS)
 
 
 def test_zombie_stays_near_owner():

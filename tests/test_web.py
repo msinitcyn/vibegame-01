@@ -38,7 +38,7 @@ def test_web_menu_only_online_and_connects_to_own_server(game, monkeypatch):
     game.open_join("нет связи")                           # экрана серверов нет — меню с причиной
     assert game.state == "menu" and game.menu_message == "нет связи"
     called = []
-    monkeypatch.setattr(game.updater, "check", lambda: called.append(1))
+    monkeypatch.setattr(game.app.updater, "check", lambda: called.append(1))
     game.start_update_check()
     assert not called                                     # в браузере не проверяем обновления
     game.menu_message = None
@@ -67,7 +67,7 @@ def test_web_connect_does_not_block(game, monkeypatch):
         while game.connecting and time.monotonic() < end:
             game.poll_connecting()
             time.sleep(0.01)
-        assert game.state in ("entry", "lobby", "entering") and game.lobby_conn is not None
+        assert game.state in ("entry", "lobby", "entering") and game.net_session.lobby_conn is not None
     finally:
         game.leave_net()
         stop.set()
@@ -93,9 +93,9 @@ def test_aim_by_move_only_for_two_on_one_computer(game, monkeypatch):
     game.start(1000, None, bot=True)
     assert not game.aim_by_move()                         # тест с ботом — мышью
     game.start()
-    game.warmup = True
+    game.net_session.warmup = True
     assert not game.aim_by_move()                         # разминка (и сеть) — мышью
-    game.warmup = False
+    game.net_session.warmup = False
     monkeypatch.setattr(client_input, "WEB", True)
     assert not game.aim_by_move()                         # браузер — мышью
     game.settings["aim_mode"] = "stick"

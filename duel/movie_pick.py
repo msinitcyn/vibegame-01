@@ -57,14 +57,14 @@ class PickStage:
         canvas = game.__dict__.get("_movie_pick_canvas")
         if canvas is None:
             canvas = game._movie_pick_canvas = pygame.Surface((WIDTH, HEIGHT))
-        saved = (game.screen, getattr(game, "pick", None), getattr(game, "pick_spell", None),
-                 getattr(game, "pick_bot", False), list(getattr(game, "hits", [])), game.hovered)
+        saved = (game.app.screen, getattr(game, "pick", None), getattr(game, "pick_spell", None),
+                 getattr(game, "pick_bot", False), list(game.ui.hits), game.ui.hovered)
         try:
-            game.screen = canvas
+            game.app.screen = canvas
             game.pick = self.state()
             game.pick_spell = {"blue": None, "red": None}
             game.pick_bot = False
-            game.hovered = lambda rect: False             # мышь игрока не трогает ролик
+            game.ui.hovered = lambda rect: False             # мышь игрока не трогает ролик
             game.pick_in_movie = True
             canvas.fill(BG)
             half = WIDTH // 2
@@ -72,12 +72,12 @@ class PickStage:
             for side, pid in enumerate(("blue", "red")):
                 game.draw_pick_half(pid, pygame.Rect(side * half, 0, half, HEIGHT - 58))
         finally:
-            game.screen, game.pick, game.pick_spell, game.pick_bot, game.hits, game.hovered = saved
+            game.app.screen, game.pick, game.pick_spell, game.pick_bot, game.ui.hits, game.ui.hovered = saved
             if saved[1] is None:
                 del game.pick
             if saved[2] is None:
                 del game.pick_spell
-            game.__dict__.pop("hovered", None)
+            game.ui.__dict__.pop("hovered", None)
             game.pick_in_movie = False
         part = canvas.subsurface(pygame.Rect(0, CROP[0], WIDTH, CROP[1] - CROP[0]))
         w, h = size

@@ -1,4 +1,4 @@
-"""SettingsView/KeysView — состояние настроек и клавиш; Game.state-поля остаются адаптерами."""
+"""SettingsView/KeysView — единственное место состояния настроек и клавиш (A11-1)."""
 from duel.settings_view import KeysView, SettingsView
 
 
@@ -17,28 +17,22 @@ def test_keys_view_defaults():
     assert v.wait is None and v.msg is None
 
 
-def test_game_settings_adapters(game, monkeypatch):
-    for name, attr in (("settings_page", "page"), ("settings_back", "back"),
-                       ("settings_index", "index"), ("main_rows", "main_rows"),
-                       ("advanced_rows", "advanced_rows")):
-        value = getattr(game.settings_view, attr)
-        monkeypatch.setattr(game, name, value)
-        assert getattr(game.settings_view, attr) is value, name
-        assert name not in game.__dict__, f"{name} завёл вторую копию"
+def test_game_has_no_settings_adapters(game):
+    for name in ("settings_page", "settings_back", "settings_index", "main_rows", "advanced_rows",
+                 "settings_rows"):
+        assert not hasattr(game, name), f"Game.{name} всё ещё адаптер"
+    assert game.settings_view.page == "main"
 
 
 def test_settings_rows_follow_page(game):
-    game.settings_page, game.settings_rows = "advanced", game.advanced_rows
-    assert game.settings_rows is game.advanced_rows
-    game.settings_index = 99
-    game.settings_page, game.settings_rows, game.settings_index = "main", game.main_rows, 0
-    assert game.settings_rows is game.main_rows and game.settings_index == 0
+    game.settings_view.page = "advanced"
+    assert game.settings_view.rows is game.settings_view.advanced_rows
+    game.settings_view.index = 99
+    game.settings_view.page, game.settings_view.index = "main", 0
+    assert game.settings_view.rows is game.settings_view.main_rows and game.settings_view.index == 0
 
 
-def test_game_keys_adapters(game, monkeypatch):
-    for name, attr in (("keys_tab", "tab"), ("keys_col", "col"), ("keys_row", "row"),
-                       ("keys_wait", "wait"), ("keys_msg", "msg")):
-        value = getattr(game.keys_view, attr)
-        monkeypatch.setattr(game, name, value)
-        assert getattr(game.keys_view, attr) is value
-        assert name not in game.__dict__, f"{name} завёл вторую копию"
+def test_game_has_no_keys_adapters(game):
+    for name in ("keys_tab", "keys_col", "keys_row", "keys_wait", "keys_msg"):
+        assert not hasattr(game, name), f"Game.{name} всё ещё адаптер"
+    assert game.keys_view.tab == "hotseat"

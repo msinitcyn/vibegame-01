@@ -38,7 +38,7 @@ def test_menu_hover_and_click(game):
     assert game.state == "menu"
     redraw(game, game.draw_menu)
     pygame.event.clear(pygame.QUIT)
-    click(game, (70, game.screen.get_height() - 30))  # «Выход»
+    click(game, (70, game.app.screen.get_height() - 30))  # «Выход»
     assert pygame.event.get(pygame.QUIT)
 
 
@@ -63,16 +63,16 @@ def test_help_tabs_list_and_back_button(game):
 
 
 def test_settings_arrows_by_half(game):
-    game.state, game.settings_index = "settings", 0
+    game.state, game.settings_view.index = "settings", 0
     redraw(game, game.draw_settings)
-    lang = game.hits[game.settings_rows.index("lang")][0]
+    lang = game.hits[game.settings_view.rows.index("lang")][0]
     click(game, (lang.right - 20, lang.centery))      # правая половина — «▶» (язык пока один)
     assert i18n.get_lang() == "en"
     redraw(game, game.draw_settings)
     click(game, (lang.left + 20, lang.centery))       # левая — «◀»
     assert i18n.get_lang() == "en"
     redraw(game, game.draw_settings)
-    back = game.hits[game.settings_rows.index("back")][0]
+    back = game.hits[game.settings_view.rows.index("back")][0]
     click(game, back.center)
     assert game.state == "menu"
 
@@ -102,18 +102,18 @@ def test_own_server_lobby_buttons_and_pick(game):
     redraw(game, game.draw_join)
     create = next(h[0] for h in game.hits if h[0].w == 640 and h[0].y > 500)
     click(game, create.center)                        # «Создать свой сервер»
-    assert game.host_server and game.state == "entry"
+    assert game.net_session.host_server and game.state == "entry"
     game.entry_name = "Тест"
     redraw(game, game.draw_entry)
     guest = next(h for h in game.hits if h[0].w == 460 and h[0].h == 40)
     click(game, guest[0].center)                      # «Играть как гость»
     assert game.state == "lobby"
-    frames(game, lambda: game.lobby_you)
+    frames(game, lambda: game.net_session.lobby_you)
     redraw(game, game.draw_lobby_screen)
     buttons = [h for h in game.hits if h[0].h == 40 and h[0].w == 200]   # Ищу, С ботом, 2×2, Последние игры
     assert len(buttons) == 4
     click(game, buttons[1][0].center)                 # Играть с ботом
-    frames(game, lambda: game.net and game.net_seats.get("blue", {}).get("hero"))
+    frames(game, lambda: game.net and game.net_session.net_seats.get("blue", {}).get("hero"))
     redraw(game, game.draw_lobby)
     heroes = [h for h in game.hits if h[0].w == 66 and h[0].h == 66 and h[0].x < WIDTH // 2]
     assert heroes
@@ -122,19 +122,19 @@ def test_own_server_lobby_buttons_and_pick(game):
     spells = [h for h in game.hits if h[0].w == 60 and h[0].h == 60 and h[0].x < WIDTH // 2]
     click(game, spells[0][0].center)                   # Select
     game.choose_hero("light")
-    frames(game, lambda: game.net_seats["blue"]["hero"] == "light")
+    frames(game, lambda: game.net_session.net_seats["blue"]["hero"] == "light")
     redraw(game, game.draw_lobby)
     ready = next(h for h in game.hits if h[0].h == 40 and h[0].w == 200)
     click(game, ready[0].center)                      # Готов
-    frames(game, lambda: not game.net_waiting)
-    assert game.host_server.room.started
+    frames(game, lambda: not game.net_session.net_waiting)
+    assert game.net_session.host_server.room.started
 
 
 def test_win_screen_click_restarts(game):
     game.start()
     game.match.red.hp = 0
     game.update(1 / 60)
-    game.win_time = pygame.time.get_ticks() - 2000
+    game.play_view.win_time = pygame.time.get_ticks() - 2000
     redraw(game, game.draw)
     click(game, (500, 400))
     assert not game.snap["winner"]
@@ -142,7 +142,7 @@ def test_win_screen_click_restarts(game):
 
 def test_hover_draws_highlight_without_crash(game):
     game.state = "update"
-    game.updater.state, game.updater.error = "error", "download"
+    game.app.updater.state, game.app.updater.error = "error", "download"
     redraw(game, game.draw_update)
     retry = game.hits[0][0]
     game.on_mouse_move(retry.center)

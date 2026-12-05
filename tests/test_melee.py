@@ -144,9 +144,9 @@ def test_l2_and_r2_independent(game):
 
 
 def test_melee_sound_loaded(game):
-    if not game.audio.enabled:
+    if not game.app.audio.enabled:
         pytest.skip("нет аудио")
-    assert "melee" in game.audio.shots
+    assert "melee" in game.app.audio.shots
 
 
 def test_sword_adds_damage_from_first_stack(match):

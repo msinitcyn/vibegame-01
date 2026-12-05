@@ -115,11 +115,11 @@ def test_money_is_not_dropped_on_enemy_land():
 def test_water_field_draws(game):
     g = game
     g.start(heroes={"blue": "water", "red": "fire"})
-    g.match.water.append(WaterPuddle(g.match.blue.x + 80, g.match.blue.y, g.match.blue))
+    g.session.match.water.append(WaterPuddle(g.session.match.blue.x + 80, g.session.match.blue.y, g.session.match.blue))
     from duel.entities import AcidRain
-    g.match.acid.append(AcidRain(g.match.blue, g.match.red.x, g.match.red.y))
-    g.match.blue.effects["evasion"] = 6
-    g.match.blue.evade_flash = 0.2
+    g.session.match.acid.append(AcidRain(g.session.match.blue, g.session.match.red.x, g.session.match.red.y))
+    g.session.match.blue.effects["evasion"] = 6
+    g.session.match.blue.evade_flash = 0.2
     g.refresh_snap()
     g.draw()
     g.start()
@@ -176,13 +176,13 @@ def test_evasion_blocks_mob_shot():
 def test_water_volley_is_armed_and_item_stays(game):
     g = game
     g.start(heroes={"blue": "water", "red": "fire"})
-    b = g.match.blue
+    b = g.session.match.blue
     b.add_item("watertrio")
     slot = b.items.index("watertrio")
     g.refresh_snap()
     g.press("blue", "slot", slot)
     assert g.armed.get("blue") == (slot, "watertrio")
     g.press("blue", "fire")
-    assert g.pending["blue"].use_slot == slot
+    assert g.play_view.pending["blue"].use_slot == slot
     assert b.items[slot] == "watertrio"          # заряд ещё не истрачен
     g.start()

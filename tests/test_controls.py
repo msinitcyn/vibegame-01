@@ -280,14 +280,14 @@ def test_fullscreen_falls_back_and_never_crashes(game, monkeypatch):
     monkeypatch.setattr(pygame.version, "vernum", (2, 6, 1))   # порядок попыток — как у pygame 2.6
     switched = []
     monkeypatch.setattr(game.app, "window_fullscreen", lambda on: switched.append(on) or pygame.display.get_surface())
-    was = game.fullscreen
+    was = game.app.fullscreen
     game.app.toggle_fullscreen()                       # из исходников set_mode первым, но он упал
-    assert game.fullscreen != was and calls[0] is None and calls[-1] == "software" and not switched
+    assert game.app.fullscreen != was and calls[0] is None and calls[-1] == "software" and not switched
     monkeypatch.setattr(pygame.display, "set_mode", lambda *a, **k: (_ for _ in ()).throw(pygame.error("нет")))
     monkeypatch.setattr(pygame.display, "toggle_fullscreen", lambda: (_ for _ in ()).throw(pygame.error("нет")))
-    state = game.fullscreen
+    state = game.app.fullscreen
     game.app.toggle_fullscreen()                       # ничего не вышло — остаёмся как есть, без падения
-    assert game.fullscreen == state and game.screen is not None
+    assert game.app.fullscreen == state and game.app.screen is not None
 
 
 def test_garbage_collected_only_from_main_thread(game):
@@ -320,9 +320,9 @@ def test_fullscreen_on_pygame_25_recreates_window_first(game, monkeypatch):
     monkeypatch.setattr(pygame.version, "vernum", (2, 5, 2))
     monkeypatch.setattr(pygame.display, "set_mode", lambda size, flags=0, **kw: calls.append(flags) or pygame.Surface(size))
     monkeypatch.setattr(game.app, "window_fullscreen", lambda on: switched.append(on))
-    was = game.fullscreen
+    was = game.app.fullscreen
     game.app.toggle_fullscreen()
-    assert game.fullscreen != was and len(calls) == 1 and not switched
+    assert game.app.fullscreen != was and len(calls) == 1 and not switched
 
 
 def test_quick_item_use_is_default(game):
@@ -346,7 +346,7 @@ def test_slow_item_use_applies_on_attack(game, monkeypatch):
     game.press("blue", "slot", 0)                 # первое нажатие — выбрать
     assert game.armed.get("blue") == (0, "speed")
     game.press("blue", "fire")                    # атака применяет выбранное
-    assert game.pending["blue"].use_slot == 0 and not game.pending["blue"].fire
+    assert game.play_view.pending["blue"].use_slot == 0 and not game.play_view.pending["blue"].fire
     assert "blue" not in game.armed
 
 
@@ -360,9 +360,9 @@ def test_fullscreen_source_tries_set_mode_first(game, monkeypatch):
                         lambda size, flags=0, **kw: calls.append(flags) or pygame.Surface(size))
     monkeypatch.setattr(game.app, "window_fullscreen",
                         lambda on: (_ for _ in ()).throw(AssertionError("set_mode должен быть первым")))
-    was = game.fullscreen
+    was = game.app.fullscreen
     game.app.toggle_fullscreen()
-    assert game.fullscreen != was and len(calls) == 1
+    assert game.app.fullscreen != was and len(calls) == 1
 
 
 def test_fullscreen_frozen_2_6_switches_window_first(game, monkeypatch):
@@ -374,16 +374,16 @@ def test_fullscreen_frozen_2_6_switches_window_first(game, monkeypatch):
                         lambda on: switched.append(on) or pygame.display.get_surface())
     monkeypatch.setattr(pygame.display, "set_mode",
                         lambda *a, **k: (_ for _ in ()).throw(AssertionError("set_mode не первым")))
-    was = game.fullscreen
+    was = game.app.fullscreen
     game.app.toggle_fullscreen()
-    assert game.fullscreen != was and switched == [not was]
+    assert game.app.fullscreen != was and switched == [not was]
 
 
 def test_failed_fullscreen_keeps_old_screen(game, monkeypatch):
     """Неудачная попытка set_mode могла оставить поверхность размером с окно — её не подставляем."""
-    old = game.screen
+    old = game.app.screen
     monkeypatch.setattr(pygame.display, "set_mode",
                         lambda *a, **k: (_ for _ in ()).throw(pygame.error("failed to create renderer")))
     monkeypatch.setattr(pygame.display, "get_surface", lambda: pygame.Surface((1024, 768)))
     game.app.toggle_fullscreen()
-    assert game.screen is old
+    assert game.app.screen is old

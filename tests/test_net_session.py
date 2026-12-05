@@ -1,4 +1,4 @@
-"""NetSession — сеть и лобби в одном объекте; Game отдаёт их через адаптеры."""
+"""NetSession — сеть и лобби в одном объекте; Game оставляет только фасад net."""
 import time
 
 from duel.net_session import NetSession
@@ -34,9 +34,9 @@ def test_net_session_defaults():
     assert s.warmup is False and s.seeking is False
 
 
-def test_game_adapters_read_and_write_net_session(game, monkeypatch):
+def test_net_session_owns_fields_and_game_has_net_facade(game, monkeypatch):
     names = (
-        "net", "me", "net_seats", "net_waiting", "net_phase", "net_paused", "net_hold", "net_menus",
+        "me", "net_seats", "net_waiting", "net_phase", "net_paused", "net_hold", "net_menus",
         "net_pauses", "net_can_hold", "net_countdown", "net_room", "net_spectators", "net_test_mode",
         "net_bot_level", "net_bot_levels", "net_addr", "net_token", "net_end", "reconnect_until",
         "menu_sent", "lobby_conn", "lobby_addr", "lobby_server", "lobby_players", "lobby_games",
@@ -45,12 +45,11 @@ def test_game_adapters_read_and_write_net_session(game, monkeypatch):
         "join_error", "join_pick", "join_touched", "host_server", "net_port", "discovery_port",
         "warmup", "toast",
     )
-    values = {name: (getattr(game.net_session, name) or object()) for name in names}
-    for name, value in values.items():
-        monkeypatch.setattr(game, name, value)
-        assert getattr(game.net_session, name) is value, name
-        assert getattr(game, name) is value, name
-        assert name not in game.__dict__, f"{name} завёл вторую копию на Game"
+    assert game.net is game.net_session.net
+    for name in names:
+        assert not hasattr(game, name), f"Game.{name} всё ещё адаптер"
+    monkeypatch.setattr(game.net_session, "warmup", True)
+    assert game.net_session.warmup is True
 
 
 def test_enter_net_fills_net_session(game):
@@ -69,15 +68,15 @@ def test_state_message_updates_net_session(game):
     msg = {"type": "state", "seats": {"blue": {"name": "A"}}, "spectators": 2, "phase": "play",
            "countdown": 0, "tick": 1, "snap": game.snap, "events": []}
     assert game.on_net_message(msg, time.monotonic()) is None
-    assert game.net_seats == {"blue": {"name": "A"}}
-    assert game.net_phase == "play" and game.net_spectators == 2
+    assert game.net_session.net_seats == {"blue": {"name": "A"}}
+    assert game.net_session.net_phase == "play" and game.net_session.net_spectators == 2
 
 
 def test_lobby_message_updates_net_session(game):
     conn = FakeConn([{"type": "lobby", "players": [{"id": "blue", "status": "seeking"}],
                       "games": [], "you": "blue", "server": "Srv", "bots": [{"level": "hard"}],
                       "levels": ["hard"], "admin": False}])
-    game.lobby_conn = conn
+    game.net_session.lobby_conn = conn
     game.state = "lobby"
     game.lobby_frame()
     s = game.net_session
@@ -90,8 +89,8 @@ def test_lobby_message_updates_net_session(game):
 def test_leave_net_resets_net_session(game):
     conn = FakeConn()
     game.enter_net(conn, {"you": "blue", "room": "r1", "token": "tok"})
-    game.incoming = {"from": "blue"}
-    game.warmup = True
+    game.net_session.incoming = {"from": "blue"}
+    game.net_session.warmup = True
     game.leave_net("тест", voluntary=False)
     s = game.net_session
     assert s.net is None and s.lobby_conn is None and s.me is None

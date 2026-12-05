@@ -107,7 +107,7 @@ def test_addon_screen_widgets_keys(game, addon_dir):
     st, calls = a.module.state, a.module.calls
     game.state = "settings"
     game.open_advanced()
-    game.settings_index = game.settings_rows.index("addons")
+    game.settings_view.index = game.settings_view.rows.index("addons")
     game.on_key(pygame.KSCAN_RETURN)
     assert game.state == "addons"
     rows = game.addons_list_rows()

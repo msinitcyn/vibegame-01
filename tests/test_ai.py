@@ -93,7 +93,7 @@ def test_ai_bot_in_settings_and_test_game(game, tmp_path, monkeypatch):
                                                       "name": "probe"}))
     assert "ai:probe" in ai_env.bot_levels()
     game.state = "settings"
-    game.settings_index = game.settings_rows.index("bot_level")
+    game.settings_view.index = game.settings_view.rows.index("bot_level")
     game.settings["bot_level"] = "hard"
     game.on_key(pygame.KSCAN_D)                               # после «сложный» — сеть
     assert game.bot_level() == "ai:probe"

@@ -17,6 +17,7 @@ from .items import HELP_SECTIONS
 from .i18n import get_lang, set_lang, t
 from .replay import (folder as replay_dir, folders as replay_folders, load as replay_load, read_index,
                      summary as replay_summary)
+from .screen_context import screen_method
 
 PATH_MAX = 400
 REPLAYS_GUARD_MS = 400            # столько после открытия «Повторов» список не запускает повтор
@@ -71,7 +72,6 @@ def clipboard_set(text):
     except Exception:                                    # SDL не умеет этот буфер
         pass
     return False
-from .update import restart as restart_updated
 from .client_common import Controls, PLAYER_IDS
 
 
@@ -80,26 +80,26 @@ class MenusMixin:
         """Спросить GitHub о новой версии (в фоне), если не выключено в настройках и не в тестах."""
         if WEB:
             return                            # в браузере обновлять нечего: страница всегда свежая
-        if self.settings.get("check_updates", True) and not os.environ.get("DUEL_NO_UPDATE_CHECK"):
-            self.updater.check()
+        if self.app.settings.get("check_updates", True) and not os.environ.get("DUEL_NO_UPDATE_CHECK"):
+            self.app.updater.check()
 
     def check_updates_now(self):
         """«Проверить обновления»: спросить GitHub сейчас (и при выключенной автоматической проверке)."""
-        self.updater.recheck()
+        self.app.updater.recheck()
 
     def update_status(self):
         """Итог последней проверки для надписей: (ключ текста, версия, время) — из этой проверки или
         сохранённой в настройках с прошлого запуска."""
-        u = self.updater
+        u = self.app.updater
         if u.state == "checking":
             return "update.st_checking", None, None
         if u.checked_at is not None:
             result = "offline" if u.offline else ("new" if u.available else "latest")
             saved = {"at": u.checked_at, "result": result, "v": u.latest}
-            if self.settings.get("last_update_check") != saved:
-                self.settings["last_update_check"] = saved
-                settings.save(self.settings)
-        last = self.settings.get("last_update_check")
+            if self.app.settings.get("last_update_check") != saved:
+                self.app.settings["last_update_check"] = saved
+                settings.save(self.app.settings)
+        last = self.app.settings.get("last_update_check")
         if not isinstance(last, dict) or not isinstance(last.get("at"), (int, float)):
             return "update.st_never", None, None
         return "update.st_" + str(last.get("result")), last.get("v"), last["at"]
@@ -130,7 +130,7 @@ class MenusMixin:
         base = self.base_menu()
         if self.connected():
             base = ["back", "help", "settings", "disconnect"]     # своя игра — после отключения
-            if getattr(self, "account_admin", False) and getattr(self, "lobby_conn", None):
+            if getattr(self, "account_admin", False) and getattr(self.net_session, "lobby_conn", None):
                 base.insert(1, "admin")
 
         extra = [x for x in self.menu if x == "update"]
@@ -142,7 +142,7 @@ class MenusMixin:
     def refresh_menu(self):
         """Пункт «Обновить» появляется, когда нашлась новая версия и её можно поставить."""
         self.sync_menu()
-        can = self.updater.available and self.updater.can_install
+        can = self.app.updater.available and self.app.updater.can_install
         if can and "update" not in self.menu:
             self.menu.append("update")
         elif not can and "update" in self.menu and self.state != "update":
@@ -150,25 +150,15 @@ class MenusMixin:
             self.menu_index = min(self.menu_index, len(self.menu) - 1)
 
     def update_frame(self):
-        """Экран обновления: скачали и проверили — ставим. True — игре пора выйти."""
-        u = self.updater
-        if u.state != "ready":
-            return False
-        u.state = "installing"
-        self.draw_update()
-        target = u.install()
-        if target is False:
-            return False                  # ошибка — видна на экране, Esc — в меню
-        pygame.quit()
-        if target is not None:            # Linux: файл заменён — запускаемся заново
-            restart_updated(target)
-        return True                       # Windows: установщик запущен — выходим
+        """Делегат: кадр обновления — в App (duel/app.py)."""
+        return self.app.update_frame(self.draw_update)
 
     def update_key(self, sc):
         """Делегат: клавиши экрана обновления — в duel/screen_update.py."""
         from .screen_update import key
-        key(self.context, self.updater, sc)
+        key(self.context, self.app.updater, sc)
 
+    @screen_method
     def menu_key(self, sc):
         up = (pygame.KSCAN_W, pygame.KSCAN_UP)
         down = (pygame.KSCAN_S, pygame.KSCAN_DOWN)
@@ -189,11 +179,11 @@ class MenusMixin:
 
     def menu_label(self, i):
         return {"play": t("menu.two"), "team": t("menu.team"), "net": t("menu.net"),
-                "back": t("menu.back_game") if getattr(self, "net", None) else t("menu.back_lobby"),
+                "back": t("menu.back_game") if getattr(self.net_session, "net", None) else t("menu.back_lobby"),
                 "disconnect": t("menu.disconnect"),
                 "admin": t("menu.admin"), "help": t("menu.help"),
                 "settings": t("menu.settings"),
-                "update": t("menu.update", v=self.updater.latest or "")}[self.menu[i]]
+                "update": t("menu.update", v=self.app.updater.latest or "")}[self.menu[i]]
 
     def menu_select(self):
         action = self.menu[self.menu_index]
@@ -204,9 +194,9 @@ class MenusMixin:
             self.help_full = False
         elif action == "settings":
             self.state = "settings"
-            self.settings_back = "menu"
-            self.settings_page, self.settings_rows = "main", self.main_rows
-            self.settings_index = 0
+            self.settings_view.back = "menu"
+            self.settings_view.page = "main"
+            self.settings_view.index = 0
         elif action == "admin":
             self.open_admin()
         elif action == "team":
@@ -222,27 +212,27 @@ class MenusMixin:
             self.disconnect()
         elif action == "update":
             self.state = "update"
-            self.updater.start()
+            self.app.updater.start()
         else:
             self.open_pick(None)
 
     # ------------------------------------------------------------------ «Повторы»
 
     def replay_folder(self):
-        return replay_dir(self.settings)
+        return replay_dir(self.app.settings)
 
     def set_replay_dir(self, path):
-        self.settings["replay_dir"] = path[:PATH_MAX]
-        settings.save(self.settings)
+        self.app.settings["replay_dir"] = path[:PATH_MAX]
+        settings.save(self.app.settings)
 
     def open_advanced(self):
         """«Настройки → Дополнительно»: та же страница настроек, другие строки."""
-        self.settings_page, self.settings_rows, self.settings_index = "advanced", self.advanced_rows, 0
+        self.settings_view.page, self.settings_view.index = "advanced", 0
         self.hits = []                        # старые строки главной страницы не должны выбирать новые
 
     def close_advanced(self):
-        self.settings_page, self.settings_rows = "main", self.main_rows
-        self.settings_index = self.settings_rows.index("advanced")
+        self.settings_view.page = "main"
+        self.settings_view.index = self.settings_view.rows.index("advanced")
         self.hits = []
 
     def open_replays(self, i=0):
@@ -251,7 +241,7 @@ class MenusMixin:
         self.state = "replays"
         self.replays_back = "settings"
         self.replays_opened = pygame.time.get_ticks()    # первые мгновения нажатия не считаются (двойной щелчок)
-        self.replay_folders = replay_folders(self.settings)
+        self.replay_folders = replay_folders(self.app.settings)
         self.replay_folder_i = i % len(self.replay_folders)
         self.load_replay_list()
 
@@ -299,33 +289,18 @@ class MenusMixin:
         return folders[self.replay_folder_i] if folders else self.replay_folder()
 
     def replays_key(self, sc):
-        K = pygame
-        n = len(self.replay_list)
-        if sc in (K.KSCAN_ESCAPE, K.KSCAN_BACKSPACE):
-            self.state = getattr(self, "replays_back", "settings")   # откуда открыли: «Дополнительно» или аддон
-        elif n and sc in (K.KSCAN_UP, K.KSCAN_W):
-            self.replay_index = (self.replay_index - 1) % n
-        elif n and sc in (K.KSCAN_DOWN, K.KSCAN_S):
-            self.replay_index = (self.replay_index + 1) % n
-        elif sc in (K.KSCAN_LEFT, K.KSCAN_RIGHT, K.KSCAN_A, K.KSCAN_D) and len(self.replay_folders) > 1:
-            step = -1 if sc in (K.KSCAN_LEFT, K.KSCAN_A) else 1
-            self.replay_folder_i = (self.replay_folder_i + step) % len(self.replay_folders)
-            self.load_replay_list()
-        elif n and sc in (K.KSCAN_PAGEUP, K.KSCAN_PAGEDOWN):
-            self.replay_index = max(0, min(n - 1, self.replay_index + (10 if sc == K.KSCAN_PAGEDOWN else -10)))
-        elif n and sc in (K.KSCAN_RETURN, K.KSCAN_KP_ENTER, K.KSCAN_SPACE) and self.replays_ready():
-            self.watch_replay(self.replay_index)
+        """Делегат: клавиши списка повторов — в duel/screen_replays.py."""
+        from .screen_replays import key
+        key(self.context, sc)
 
     def replays_ready(self):
         """Список только что открыт (тем же нажатием или двойным щелчком) — повтор не запускать."""
         return pygame.time.get_ticks() - getattr(self, "replays_opened", -10 ** 9) >= REPLAYS_GUARD_MS
 
     def replay_click(self, i):
-        """Щелчок по строке списка: невыбранная — выбрать, выбранная — смотреть."""
-        if i != self.replay_index:
-            self.replay_index = i
-        elif self.replays_ready():
-            self.watch_replay(i)
+        """Делегат: щелчок по строке повтора — в duel/screen_replays.py."""
+        from .screen_replays import click
+        click(self.context, i)
 
     def watch_replay(self, i):
         """Открыть повтор из списка; Esc в нём — обратно в список."""
@@ -335,26 +310,26 @@ class MenusMixin:
         except (OSError, ValueError, EOFError, KeyError) as e:
             self.menu_message = str(e)
             return
-        self.replay_back = "replays"
+        self.session.replay_back = "replays"
         self.start_replay(data)
 
     def close_replay(self):
         """Из повтора — в список повторов (подменённые лабораторией числа — вернуть)."""
-        if self.replay:
-            self.replay.close()
-        back = self.replay_back or "replays"     # откуда открыли: «Повторы» или «Последние игры» сервера
-        self.replay, self.replay_back = None, None
-        self.popups, self.win_time = [], 0
+        if self.session.replay:
+            self.session.replay.close()
+        back = self.session.replay_back or "replays"     # откуда открыли: «Повторы» или «Последние игры» сервера
+        self.session.replay, self.session.replay_back = None, None
+        self.play_view.popups, self.play_view.win_time = [], 0
         self.state = back
 
     def close_settings(self):
         """Из настроек — туда, откуда пришли: в меню или обратно в партию (на паузу); из «Дополнительно» —
         на главную страницу настроек."""
-        if self.settings_page == "advanced":
+        if self.settings_view.page == "advanced":
             self.close_advanced()
             return
-        self.state = self.settings_back if self.settings_back == "play" else "menu"
-        self.settings_back = "menu"
+        self.state = self.settings_view.back if self.settings_view.back == "play" else "menu"
+        self.settings_view.back = "menu"
 
     # ------------------------------------------------------------------ справка
 
@@ -418,6 +393,7 @@ class MenusMixin:
         self.about_row = 0
         self.help_land = None                 # «Артефакты» — с квадратиков земель
 
+    @screen_method
     def help_key(self, sc):
         """Справка: W/S — артефакт, A/D — вкладка, Enter — подробнее (сценка во весь экран), Esc — назад."""
         K = pygame
@@ -498,18 +474,18 @@ class MenusMixin:
     def set_language(self, code):
         """Сменить язык сразу и запомнить его между запусками."""
         set_lang(code)
-        self.settings["lang"], self.settings["lang_chosen"] = get_lang(), True
-        settings.save(self.settings)
+        self.app.settings["lang"], self.app.settings["lang_chosen"] = get_lang(), True
+        settings.save(self.app.settings)
         pygame.display.set_caption(t("title"))
 
     def set_name(self, name):
-        self.settings["name"] = name
-        settings.save(self.settings)
+        self.app.settings["name"] = name
+        settings.save(self.app.settings)
 
     def net_keys_mode(self):
         """Какой набор клавиш действует: «один игрок» (сеть, лобби сервера, разминка, тест с ботом) или
         «вдвоём за одним компьютером» (только игра двух людей)."""
-        return bool(getattr(self, "net", None) or getattr(self, "warmup", False) or getattr(self, "lobby_conn", None)
+        return bool(getattr(self.net_session, "net", None) or getattr(self.net_session, "warmup", False) or getattr(self.net_session, "lobby_conn", None)
                     or (getattr(self, "test_bot", None) and self.state == "play"))
 
     def sync_keys_mode(self):
@@ -520,7 +496,7 @@ class MenusMixin:
     def apply_keys(self):
         """Управление и подписи ячеек — по назначенным клавишам (настройки), остальное — по умолчанию.
         По сети — свой набор (keys «net»), за одним компьютером — левый и правый игрок."""
-        custom = self.settings.get("keys") or {}
+        custom = self.app.settings.get("keys") or {}
         self.keys_net = self.net_keys_mode()
         self.controls = keys.build(custom, Controls, net=self.keys_net)
         self.common_keys = keys.common(custom)                # пауза и чат: кортежи клавиш
@@ -563,7 +539,7 @@ class MenusMixin:
         self.state = "pick"
 
     def is_dev_mode(self):
-        return bool(self.settings.get("dev_mode", False))
+        return bool(self.app.settings.get("dev_mode", False))
 
     def pick_roster(self):
         return HEROES if self.is_dev_mode() else PLAYABLE_HEROES
@@ -695,6 +671,7 @@ class MenusMixin:
             self.start(self.pick_hp, heroes, bot="red" in bots and self.seat_mode == "1v1",
                        mode=self.seat_mode, seats=seats, seat_bots=bots)
 
+    @screen_method
     def pick_keys(self, pid):
         """Клавиши выбора героя игрока — его же клавиши из настроек: влево/вправо — листать,
         выстрел или ближний удар — выбрать (ещё раз — передумать)."""
@@ -704,6 +681,7 @@ class MenusMixin:
         c = self.controls[dev[3:]]
         return tuple(c.left), tuple(c.right), tuple(c.fire) + tuple(c.melee)
 
+    @screen_method
     def pick_key(self, sc):
         """Каждый игрок — своими клавишами (по умолчанию левый A/D и Пробел, правый ←/→ и Enter);
         Esc — меню (если открыт список «кто играет» — закрыть его)."""
@@ -751,7 +729,7 @@ class MenusMixin:
 
     # --- выбор героя следующей фракции после гибели (сцена партии) ---
     def pick_field_candidates(self, pid):
-        p = next((q for q in self.snap.get("players", []) if q["id"] == pid), None)
+        p = next((q for q in self.session.snap.get("players", []) if q["id"] == pid), None)
         if not p or not p.get("picking"):
             return []
         return list(p.get("pick_options") or [])
@@ -764,15 +742,15 @@ class MenusMixin:
             c = self.controls.get(pid)
             if c is None:
                 continue
-            idx = self.pick_field.get(pid, 0)
+            idx = self.play_view.pick_field.get(pid, 0)
             if sc in c.left:
-                self.pick_field[pid] = (idx - 1) % len(candidates)
+                self.play_view.pick_field[pid] = (idx - 1) % len(candidates)
                 return True
             if sc in c.right:
-                self.pick_field[pid] = (idx + 1) % len(candidates)
+                self.play_view.pick_field[pid] = (idx + 1) % len(candidates)
                 return True
             if sc in c.fire or sc in c.melee:
-                self.pending[pid].pick = candidates[idx % len(candidates)]
+                self.play_view.pending[pid].pick = candidates[idx % len(candidates)]
                 return True
         return False
 
@@ -784,6 +762,6 @@ class MenusMixin:
                 continue
             for rect, hero in cards:
                 if rect.collidepoint(pos):
-                    self.pending[pid].pick = hero
+                    self.play_view.pending[pid].pick = hero
                     return True
         return False

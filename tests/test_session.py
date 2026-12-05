@@ -1,4 +1,4 @@
-"""Session — партия без окна: матч, снимок, пауза, повтор; адаптеры Game на месте."""
+"""Session — партия без окна: матч, снимок, пауза, повтор; Game — короткий фасад."""
 from duel.commands import Command
 from duel.match import Match, STEP
 from duel.replay import Player as ReplayPlayer, Recorder
@@ -52,33 +52,25 @@ def test_pause_and_replay_live_in_session(game):
         m.step(STEP, {})
     try:
         game.start_replay(rec.data(m))
-        assert isinstance(game.replay, ReplayPlayer)
-        assert game.session.replay is game.replay
-        assert game.session.match is game.replay.match
+        assert isinstance(game.session.replay, ReplayPlayer)
+        assert game.session.match is game.session.replay.match
     finally:
-        game.replay = None
+        game.session.replay = None
         game.start()
 
 
-def test_game_adapters_read_and_write_session(game, monkeypatch):
-    """Каждое поле партии на Game — свойство, а не вторая копия в __dict__."""
-    values = {
-        "match": fresh_match(),
-        "snap": {"winner": None},
-        "paused": True,
-        "replay": None,
-        "replay_speed": 2.0,
-        "replay_paused": True,
-        "replay_acc": 0.5,
-        "replay_back": "replays",
-        "recorder": object(),
-        "rec_match": object(),
-    }
-    for name, value in values.items():
+def test_session_owns_state_and_game_facade(game, monkeypatch):
+    """match/snap/paused — фасад в Session; остальные поля живут только там."""
+    for name in ("match", "snap", "paused"):
+        value = fresh_match() if name == "match" else ({"winner": None} if name == "snap" else True)
         monkeypatch.setattr(game, name, value)
         assert getattr(game.session, name) is value, name
-        assert getattr(game, name) is value, name
         assert name not in game.__dict__, f"{name} завёл вторую копию на Game"
+    for name in ("replay", "replay_speed", "replay_paused", "replay_acc", "replay_back",
+                 "recorder", "rec_match"):
+        assert not hasattr(game, name), f"Game.{name} всё ещё адаптер"
+    game.session.replay_speed = 2.0
+    assert game.session.replay_speed == 2.0
 
 
 def test_game_refresh_snap_goes_through_session(game):

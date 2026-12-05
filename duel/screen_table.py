@@ -90,11 +90,11 @@ class ScreenFrames:
         self.lobby_frame()                    # лобби, вход, аккаунт, «Последние игры», админ — слушают лобби
 
     def prep_settings(self, dt):
-        if self.settings_back == "play" and self.warmup:
+        if self.settings_view.back == "play" and self.net_session.warmup:
             self.background_play(dt)          # настройки с паузы разминки: лобби слушаем дальше
 
     def prep_join(self, dt):
         self.poll_connecting()                # браузер: подключение идёт без ожидания
-        if self.finder:
-            self.finder.poll()
+        if self.net_session.finder:
+            self.net_session.finder.poll()
         self.join_autopick()

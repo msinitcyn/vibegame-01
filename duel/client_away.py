@@ -25,7 +25,7 @@ class AwayMixin:
 
     def connected(self):
         """Подключён к серверу (лобби или комната), не разминка."""
-        return bool(getattr(self, "lobby_conn", None) or getattr(self, "net", None)) and not getattr(self, "warmup", False)
+        return bool(getattr(self.net_session, "lobby_conn", None) or getattr(self.net_session, "net", None)) and not getattr(self.net_session, "warmup", False)
 
     def away(self):
         """Подключён, а на экране — меню (не лобби и не партия)."""
@@ -33,14 +33,14 @@ class AwayMixin:
 
     def back_to_server(self):
         """Из меню — туда, где ждут: в комнату (партия, выбор героя) или в лобби."""
-        self.toast = None
-        if getattr(self, "net", None):
+        self.net_session.toast = None
+        if getattr(self.net_session, "net", None):
             self.state = "play"
-        elif getattr(self, "lobby_conn", None):
+        elif getattr(self.net_session, "lobby_conn", None):
             self.state = "lobby"
 
     def disconnect(self):
-        self.toast = None
+        self.net_session.toast = None
         self.leave_net()
 
     # ------------------------------------------------------------------ фон
@@ -53,33 +53,33 @@ class AwayMixin:
                 self.poll_connecting()
             return
         state = self.state
-        hold, phase = getattr(self, "net_hold", None), getattr(self, "net_phase", None)
-        lobby_before = getattr(self, "lobby_conn", None)
-        if getattr(self, "net", None):
+        hold, phase = getattr(self.net_session, "net_hold", None), getattr(self.net_session, "net_phase", None)
+        lobby_before = getattr(self.net_session, "lobby_conn", None)
+        if getattr(self.net_session, "net", None):
             if not self.net_frame(dt):
-                self.leave_net(t(self.net_end), voluntary=False)
+                self.leave_net(t(self.net_session.net_end), voluntary=False)
                 self.state = state if state not in ("join",) else "menu"
-                self.show_toast(t(self.net_end))
+                self.show_toast(t(self.net_session.net_end))
                 return
-            if hold and not getattr(self, "net_hold", None):
+            if hold and not getattr(self.net_session, "net_hold", None):
                 self.show_toast(t("away.unhold"), go=True)
-            if phase != "countdown" and getattr(self, "net_phase", None) == "countdown":
+            if phase != "countdown" and getattr(self.net_session, "net_phase", None) == "countdown":
                 self.show_toast(t("away.starting"), go=True)
-            if getattr(self, "lobby_conn", None) and not lobby_before:     # комнату закрыли — снова лобби
+            if getattr(self.net_session, "lobby_conn", None) and not lobby_before:     # комнату закрыли — снова лобби
                 self.show_toast(t("away.room_closed"), go=True)
-        elif getattr(self, "lobby_conn", None):
+        elif getattr(self.net_session, "lobby_conn", None):
             self.lobby_frame()
-            if getattr(self, "net", None):              # нашёлся соперник / вошли в партию
+            if getattr(self.net_session, "net", None):              # нашёлся соперник / вошли в партию
                 self.show_toast(t("away.found"), go=True)
-            elif getattr(self, "incoming", None) and not (self.toast or {}).get("challenge"):
-                self.show_toast(t("lobby.challenged", name=self.incoming["name"]), challenge=True,
-                                until=self.incoming["until"])
+            elif getattr(self.net_session, "incoming", None) and not (self.net_session.toast or {}).get("challenge"):
+                self.show_toast(t("lobby.challenged", name=self.net_session.incoming["name"]), challenge=True,
+                                until=self.net_session.incoming["until"])
         if self.state != state:                           # переход случился в фоне — экран прежний
             if self.state in LOBBY_STATES + ("play", "join"):
                 self.state = state
 
     def show_toast(self, text, go=False, challenge=False, until=None):
-        self.toast = {"text": text, "go": go, "challenge": challenge,
+        self.net_session.toast = {"text": text, "go": go, "challenge": challenge,
                       "until": until or time.monotonic() + TOAST_TIME}
 
     def chat_toast(self, name, text):
@@ -96,22 +96,22 @@ class AwayMixin:
         _real_flip()
 
     def draw_away_overlay(self):
-        s = self.screen
-        line = t("away.online", server=getattr(self, "lobby_server", None) or getattr(self, "net_addr", "") or "?")
-        img = self.tiny_text.render(line, True, (120, 220, 140))
+        s = self.app.screen
+        line = t("away.online", server=getattr(self.net_session, "lobby_server", None) or getattr(self.net_session, "net_addr", "") or "?")
+        img = self.app.tiny_text.render(line, True, (120, 220, 140))
         s.blit(img, img.get_rect(topright=(WIDTH - 10, 8)))
-        toast = getattr(self, "toast", None)
+        toast = getattr(self.net_session, "toast", None)
         if toast and time.monotonic() > toast["until"]:
-            self.toast = toast = None
-        if toast and toast.get("challenge") and not getattr(self, "incoming", None):
-            self.toast = toast = None                     # вызов отменили или он истёк
+            self.net_session.toast = toast = None
+        if toast and toast.get("challenge") and not getattr(self.net_session, "incoming", None):
+            self.net_session.toast = toast = None                     # вызов отменили или он истёк
         if not toast:
             return
         box = pygame.Rect(0, 0, 560, 74 if toast.get("challenge") else 48)
         box.midtop = (WIDTH // 2, 10)
         pygame.draw.rect(s, (30, 34, 48), box, border_radius=12)
         pygame.draw.rect(s, AMMO_COLOR, box, 2, border_radius=12)
-        img = self.font.render(toast["text"], True, WHITE)
+        img = self.app.font.render(toast["text"], True, WHITE)
         if img.get_width() > box.w - 24:
             img = pygame.transform.smoothscale(img, (box.w - 24, img.get_height()))
         s.blit(img, img.get_rect(center=(box.centerx, box.y + 24)))
@@ -119,22 +119,22 @@ class AwayMixin:
             for k, (label, accept) in enumerate(((t("lobby.accept"), True), (t("lobby.decline"), False))):
                 r = pygame.Rect(0, 0, 150, 26)
                 r.center = (box.centerx + (k * 2 - 1) * 90, box.bottom - 18)
-                pygame.draw.rect(s, (55, 60, 85) if self.hovered(r) else (40, 44, 62), r, border_radius=6)
+                pygame.draw.rect(s, (55, 60, 85) if self.ui.hovered(r) else (40, 44, 62), r, border_radius=6)
                 pygame.draw.rect(s, GREY, r, 1, border_radius=6)
-                lab = self.small.render(label, True, WHITE)
+                lab = self.app.small.render(label, True, WHITE)
                 s.blit(lab, lab.get_rect(center=r.center))
-                self.hit(r, lambda accept=accept: self.toast_answer(accept))
+                self.ui.hit(r, lambda accept=accept: self.toast_answer(accept))
         else:
-            self.hit(box, self.toast_click)
+            self.ui.hit(box, self.toast_click)
 
     def toast_click(self):
-        go = (self.toast or {}).get("go")
-        self.toast = None
+        go = (self.net_session.toast or {}).get("go")
+        self.net_session.toast = None
         if go:
             self.back_to_server()
 
     def toast_answer(self, accept):
-        self.toast = None
+        self.net_session.toast = None
         self.answer_challenge(accept)
         if accept:
             self.state = "lobby"            # соперник ждёт: сразу туда (партию откроет лобби)

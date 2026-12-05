@@ -14,12 +14,12 @@ def three(monkeypatch):
 
 def frame(game, dt=1 / 60):
     """Как главный цикл за одним компьютером: отсчёт или шаг матча."""
-    game.go_flash = max(0.0, game.go_flash - dt)
+    game.play_view.go_flash = max(0.0, game.play_view.go_flash - dt)
     if not game.count_down(dt):
-        game.time_acc += dt
-        while game.time_acc >= STEP:
+        game.play_view.time_acc += dt
+        while game.play_view.time_acc >= STEP:
             game.update(STEP)
-            game.time_acc -= STEP
+            game.play_view.time_acc -= STEP
 
 
 def test_hotseat_countdown_freezes_then_go(game, three):
@@ -35,7 +35,7 @@ def test_hotseat_countdown_freezes_then_go(game, three):
     game.draw()                                        # крупная цифра
     for _ in range(12):
         frame(game)
-    assert game.countdown == 0 and game.go_flash > 0
+    assert game.countdown == 0 and game.play_view.go_flash > 0
     game.draw()                                        # «В бой!»
     for _ in range(30):
         frame(game)
@@ -89,8 +89,8 @@ def test_server_countdown_off_starts_at_once():
 
 def test_client_shows_server_countdown_and_go(game):
     game.net = object.__new__(type("Fake", (), {}))   # «сеть» — нужно лишь, чтобы был self.net
-    game.warmup = False
-    game.net_countdown = 2.4
+    game.net_session.warmup = False
+    game.net_session.net_countdown = 2.4
     assert game.countdown_left() == 2.4
     game.draw_countdown()
     game.net = None

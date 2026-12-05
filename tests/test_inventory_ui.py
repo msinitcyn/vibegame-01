@@ -27,7 +27,7 @@ def test_drag_and_drop_builds_swap_command(game):
     assert game.drag_item["kind"] == "triple"
     game.ui_mouse = b["rect"].center
     game.on_mouse_up(1)
-    assert game.pending["blue"].swap == (0, 1)
+    assert game.play_view.pending["blue"].swap == (0, 1)
     assert game.drag_item is None
 
 

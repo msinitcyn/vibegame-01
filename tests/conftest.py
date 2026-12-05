@@ -95,16 +95,16 @@ def game(_game):
     _game.server_db = ":memory:"            # аккаунты своего сервера — только на время теста
     _game.menu_message = None
     _game.paused = False                    # пауза прошлого теста
-    _game.settings_back = "menu"
-    _game.net_port = 0                      # свой сервер — на любом свободном порту
-    _game.discovery_port = None             # и не отвечает на поиск в настоящей сети
+    _game.settings_view.back = "menu"
+    _game.net_session.net_port = 0                      # свой сервер — на любом свободном порту
+    _game.net_session.discovery_port = None             # и не отвечает на поиск в настоящей сети
     _game.pads.pads = []
     _game.settings["keys"] = {}             # клавиши и кнопки мыши — по умолчанию (прошлый тест мог поменять)
     _game.settings["dev_mode"] = False      # новый выбор героев — только в тесте dev-режима
     _game.mouse_captured = False            # курсор из прошлой партии не должен ломать меню
     _game.drag_item = None
     _game.item_hover = None
-    _game.warmup = False
+    _game.net_session.warmup = False
     _game.apply_keys()
     _game.walk_to, _game.walk_hold = None, False
     _game.settings["aim_mode"] = "stick"    # прицел стиком и мышью (режим «по движению» — в своих тестах)

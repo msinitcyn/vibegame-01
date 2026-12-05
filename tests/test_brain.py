@@ -105,7 +105,7 @@ def test_bot_level_setting_cycles_and_saves(game, tmp_path, monkeypatch):
     from duel import ai_policy
     monkeypatch.setattr(ai_policy, "AI_DIR", tmp_path)          # обученных сетей нет — только три уровня
     game.state = "settings"
-    game.settings_index = game.settings_rows.index("bot_level")
+    game.settings_view.index = game.settings_view.rows.index("bot_level")
     game.on_key(pygame.KSCAN_D)
     assert game.settings["bot_level"] == "hard" and game.bot_level() == "hard"
     game.on_key(pygame.KSCAN_D)

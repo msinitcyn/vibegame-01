@@ -19,14 +19,14 @@ def frames(game, until, timeout=3.0, keep=()):
         assert time.monotonic() < deadline, "не дождались"
         for c in keep:
             c.tick()
-        if game.warmup and game.lobby_conn:
+        if game.net_session.warmup and game.net_session.lobby_conn:
             game.lobby_frame()
-            if game.warmup:
+            if game.net_session.warmup:
                 game.warm_frame(1 / 60)
-        elif game.state in ("lobby", "account", "entry", "entering") and game.lobby_conn:
+        elif game.state in ("lobby", "account", "entry", "entering") and game.net_session.lobby_conn:
             game.lobby_frame()
         elif game.net and not game.net_frame(1 / 60):
-            game.leave_net(i18n.t(game.net_end), voluntary=False)
+            game.leave_net(i18n.t(game.net_session.net_end), voluntary=False)
         time.sleep(1 / 240)
 
 
@@ -74,19 +74,19 @@ def enter_guest(game, name="Тест"):
     game.on_key(pygame.KSCAN_RETURN)              # имя — дальше «Играть как гость»
     game.on_key(pygame.KSCAN_RETURN)
     assert game.state == "lobby"
-    frames(game, lambda: game.lobby_you)
+    frames(game, lambda: game.net_session.lobby_you)
 
 
 def own_server_lobby(game):
     """«Играть по сети» → «Создать свой сервер» → «Как войти?» → гостем → лобби своего сервера."""
     open_net(game)
-    game.join_touched = True
-    game.join_pick = "create"
+    game.net_session.join_touched = True
+    game.net_session.join_pick = "create"
     game.on_key(pygame.KSCAN_RETURN)
-    assert game.host_server and game.state == "entry", game.join_error
+    assert game.net_session.host_server and game.state == "entry", game.net_session.join_error
     game.draw_entry()
     enter_guest(game)
-    return game.host_server
+    return game.net_session.host_server
 
 
 own_server_rooms = own_server_lobby                 # старое имя (тесты аккаунтов)
@@ -101,19 +101,19 @@ def row_of(game, kind, pred=lambda d: True):
 def test_lobby_lists_and_challenge_accepted(game):
     srv = own_server_lobby(game)
     masha = Bob(srv.port, "Маша")
-    frames(game, lambda: any(p["name"] == "Маша" for p in game.lobby_players), keep=(masha,))
+    frames(game, lambda: any(p["name"] == "Маша" for p in game.net_session.lobby_players), keep=(masha,))
     game.draw_lobby_screen()
-    game.lobby_index = row_of(game, "player", lambda d: d["name"] == "Маша")
+    game.net_session.lobby_index = row_of(game, "player", lambda d: d["name"] == "Маша")
     game.on_key(pygame.KSCAN_RETURN)              # вызвать Машу
-    assert game.outgoing and game.outgoing["name"] == "Маша"
+    assert game.net_session.outgoing and game.net_session.outgoing["name"] == "Маша"
     game.draw_lobby_screen()                       # окно «Ждём ответа»
     frames(game, lambda: game.state == "play" and game.net, keep=(masha,))
-    assert game.me == "blue" and game.net_waiting and game.outgoing is None
-    frames(game, lambda: game.net_seats.get("red", {}).get("who") == "human", keep=(masha,))
+    assert game.net_session.me == "blue" and game.net_session.net_waiting and game.net_session.outgoing is None
+    frames(game, lambda: game.net_session.net_seats.get("red", {}).get("who") == "human", keep=(masha,))
     game.draw_lobby()                              # выбор героя по сети
     game.on_key(pygame.KSCAN_RIGHT)               # другой герой
     game.on_key(pygame.KSCAN_RETURN)              # готов
-    frames(game, lambda: not game.net_waiting, keep=(masha,))
+    frames(game, lambda: not game.net_session.net_waiting, keep=(masha,))
     assert srv.room.started and game.player_label("red") == "Маша"
     game.draw()
     masha.close()
@@ -122,29 +122,29 @@ def test_lobby_lists_and_challenge_accepted(game):
 def test_incoming_challenge_accept_and_decline(game):
     srv = own_server_lobby(game)
     masha = Bob(srv.port, "Маша")
-    frames(game, lambda: len(game.lobby_players) == 2, keep=(masha,))
-    masha.conn.send({"type": "challenge", "to": game.lobby_you})
-    frames(game, lambda: game.incoming, keep=(masha,))
-    assert game.incoming["name"] == "Маша"
+    frames(game, lambda: len(game.net_session.lobby_players) == 2, keep=(masha,))
+    masha.conn.send({"type": "challenge", "to": game.net_session.lobby_you})
+    frames(game, lambda: game.net_session.incoming, keep=(masha,))
+    assert game.net_session.incoming["name"] == "Маша"
     game.draw_lobby_screen()                       # окно вызова
     game.on_key(pygame.KSCAN_ESCAPE)              # отказаться
     frames(game, lambda: masha.got("declined"), keep=(masha,))
     assert masha.got("declined")["why"] == "no" and game.state == "lobby"
-    masha.conn.send({"type": "challenge", "to": game.lobby_you})
-    frames(game, lambda: game.incoming, keep=(masha,))
+    masha.conn.send({"type": "challenge", "to": game.net_session.lobby_you})
+    frames(game, lambda: game.net_session.incoming, keep=(masha,))
     game.on_key(pygame.KSCAN_RETURN)              # принять
     frames(game, lambda: game.state == "play" and game.net, keep=(masha,))
-    assert game.me == "red"                        # вызвала Маша — она синяя
+    assert game.net_session.me == "red"                        # вызвала Маша — она синяя
     masha.close()
 
 
 def test_declined_challenge_shows_notice(game):
     srv = own_server_lobby(game)
     masha = Bob(srv.port, "Маша", accept=False)
-    frames(game, lambda: len(game.lobby_players) == 2, keep=(masha,))
-    game.challenge(next(p for p in game.lobby_players if p["name"] == "Маша"))
-    frames(game, lambda: game.lobby_notice, keep=(masha,))
-    assert game.lobby_notice == i18n.t("lobby.declined.no", name="Маша") and game.outgoing is None
+    frames(game, lambda: len(game.net_session.lobby_players) == 2, keep=(masha,))
+    game.challenge(next(p for p in game.net_session.lobby_players if p["name"] == "Маша"))
+    frames(game, lambda: game.net_session.lobby_notice, keep=(masha,))
+    assert game.net_session.lobby_notice == i18n.t("lobby.declined.no", name="Маша") and game.net_session.outgoing is None
     masha.close()
 
 
@@ -152,35 +152,35 @@ def test_seek_pairs_with_other(game):
     srv = own_server_lobby(game)
     game.on_key(pygame.KSCAN_F)                   # ищу соперника
     frames(game, lambda: srv.seeking)
-    assert game.seeking
+    assert game.net_session.seeking
     masha = Bob(srv.port, "Маша")
     masha.conn.send({"type": "seek"})
     frames(game, lambda: game.state == "play" and game.net, keep=(masha,))
-    assert game.me == "blue"                       # искал раньше — синий
+    assert game.net_session.me == "blue"                       # искал раньше — синий
     masha.close()
 
 
 def test_bot_game_from_lobby(game):
     srv = own_server_lobby(game)
     game.on_key(pygame.KSCAN_B)                   # играть с ботом
-    frames(game, lambda: game.state == "play" and game.net and game.net_seats)
-    assert game.net_waiting and game.net_seats["red"]["who"] == "bot"
+    frames(game, lambda: game.state == "play" and game.net and game.net_session.net_seats)
+    assert game.net_session.net_waiting and game.net_session.net_seats["red"]["who"] == "bot"
     game.on_key(pygame.KSCAN_RETURN)              # готов
-    frames(game, lambda: not game.net_waiting)
+    frames(game, lambda: not game.net_session.net_waiting)
     assert srv.room.started
 
 
 def test_bot_level_changes_in_online_room(game):
     srv = own_server_lobby(game)
     game.on_key(pygame.KSCAN_B)
-    frames(game, lambda: game.state == "play" and game.net and game.net_seats)
-    assert game.net_seats["red"]["who"] == "bot" and game.net_seats["red"]["level"] == "normal"
-    assert "easy" in game.net_bot_levels and "hard" in game.net_bot_levels
+    frames(game, lambda: game.state == "play" and game.net and game.net_session.net_seats)
+    assert game.net_session.net_seats["red"]["who"] == "bot" and game.net_session.net_seats["red"]["level"] == "normal"
+    assert "easy" in game.net_session.net_bot_levels and "hard" in game.net_session.net_bot_levels
     game.net_send({"type": "bot_level", "level": "hard"})
-    frames(game, lambda: game.net_bot_level == "hard")
+    frames(game, lambda: game.net_session.net_bot_level == "hard")
     assert srv.room.bot_level == "hard"
     game.on_key(pygame.KSCAN_RETURN)
-    frames(game, lambda: not game.net_waiting)
+    frames(game, lambda: not game.net_session.net_waiting)
     assert srv.room.started and srv.room.bot_level == "hard"
 
 
@@ -200,15 +200,15 @@ def test_admin_button_in_lobby_opens_admin(game):
 def test_watch_game_and_back_to_lobby(game):
     srv = own_server_lobby(game)
     papa, masha = Bob(srv.port, "Папа"), Bob(srv.port, "Маша")
-    frames(game, lambda: len(game.lobby_players) == 3, keep=(papa, masha))
-    masha_id = next(p["id"] for p in game.lobby_players if p["name"] == "Маша")
+    frames(game, lambda: len(game.net_session.lobby_players) == 3, keep=(papa, masha))
+    masha_id = next(p["id"] for p in game.net_session.lobby_players if p["name"] == "Маша")
     papa.conn.send({"type": "challenge", "to": masha_id})
-    frames(game, lambda: game.lobby_games, keep=(papa, masha))
-    game.lobby_index = row_of(game, "game")
+    frames(game, lambda: game.net_session.lobby_games, keep=(papa, masha))
+    game.net_session.lobby_index = row_of(game, "game")
     game.on_key(pygame.KSCAN_RETURN)              # смотреть
     frames(game, lambda: game.state == "play" and game.net, keep=(papa, masha))
     assert game.watching
-    frames(game, lambda: game.net_seats, keep=(papa, masha))
+    frames(game, lambda: game.net_session.net_seats, keep=(papa, masha))
     game.draw_lobby()                              # выбор героя глазами зрителя
     game.on_key(pygame.KSCAN_ESCAPE)              # в лобби
     assert game.state == "lobby"
@@ -220,34 +220,34 @@ def test_watch_game_and_back_to_lobby(game):
 def test_opponent_leaves_back_to_lobby_with_notice(game):
     srv = own_server_lobby(game)
     masha = Bob(srv.port, "Маша")
-    frames(game, lambda: len(game.lobby_players) == 2, keep=(masha,))
-    game.challenge(next(p for p in game.lobby_players if p["name"] == "Маша"))
+    frames(game, lambda: len(game.net_session.lobby_players) == 2, keep=(masha,))
+    game.challenge(next(p for p in game.net_session.lobby_players if p["name"] == "Маша"))
     frames(game, lambda: game.state == "play" and game.net, keep=(masha,))
     masha.conn.send({"type": "leave"})
     frames(game, lambda: game.state == "lobby", keep=(masha,))
-    assert game.lobby_notice == i18n.t("lobby.closed.left") and game.net is None
+    assert game.net_session.lobby_notice == i18n.t("lobby.closed.left") and game.net is None
     masha.close()
 
 
 def test_rematch_and_to_lobby_buttons(game):
     srv = own_server_lobby(game)
     masha = Bob(srv.port, "Маша")
-    frames(game, lambda: len(game.lobby_players) == 2, keep=(masha,))
-    game.challenge(next(p for p in game.lobby_players if p["name"] == "Маша"))
-    frames(game, lambda: game.state == "play" and game.net and game.net_seats, keep=(masha,))
+    frames(game, lambda: len(game.net_session.lobby_players) == 2, keep=(masha,))
+    game.challenge(next(p for p in game.net_session.lobby_players if p["name"] == "Маша"))
+    frames(game, lambda: game.state == "play" and game.net and game.net_session.net_seats, keep=(masha,))
     game.on_key(pygame.KSCAN_RETURN)              # готов
-    frames(game, lambda: not game.net_waiting, keep=(masha,))
+    frames(game, lambda: not game.net_session.net_waiting, keep=(masha,))
     srv.room.match.red.hp = 0
     frames(game, lambda: game.snap["winner"], keep=(masha,))
     game.draw()
-    game.death_seen = {pid: t - 10_000 for pid, t in game.death_seen.items()}   # дух улетел (не ждём вживую)
+    game.play_view.death_seen = {pid: t - 10_000 for pid, t in game.play_view.death_seen.items()}   # дух улетел (не ждём вживую)
     game.hits = []
     game.draw()                                    # кнопки «Реванш» и «В лобби»
     labels = len([h for h in game.hits if h[0].h == 40])
     assert labels == 2
     game.on_key(pygame.KSCAN_R)                   # реванш (Маша тоже — она «готова» на выборе героя)
     masha.conn.send({"type": "ready", "ready": True})
-    frames(game, lambda: game.net_waiting and not game.snap["winner"], keep=(masha,))   # снова выбор героя
+    frames(game, lambda: game.net_session.net_waiting and not game.snap["winner"], keep=(masha,))   # снова выбор героя
     game.on_key(pygame.KSCAN_ESCAPE)              # в меню — место держится
     assert game.state == "menu" and game.net and game.menu[0] == "back"
     game.menu_select()                            # «Вернуться в партию»
@@ -263,33 +263,33 @@ def test_rematch_and_to_lobby_buttons(game):
 def test_warmup_interrupted_by_challenge(game):
     srv = own_server_lobby(game)
     masha = Bob(srv.port, "Маша")
-    frames(game, lambda: len(game.lobby_players) == 2, keep=(masha,))
+    frames(game, lambda: len(game.net_session.lobby_players) == 2, keep=(masha,))
     game.start_warmup()                           # разминка (прямой вызов: пункта в лобби больше нет)
-    assert game.warmup and game.state == "play"
+    assert game.net_session.warmup and game.state == "play"
     game.on_key(pygame.KSCAN_SPACE)
     frames(game, lambda: game.match.bullets, keep=(masha,))
     game.draw()
-    masha.conn.send({"type": "challenge", "to": game.lobby_you})
-    frames(game, lambda: game.incoming, keep=(masha,))
-    assert not game.warmup and game.state == "lobby"   # вызов прервал разминку
+    masha.conn.send({"type": "challenge", "to": game.net_session.lobby_you})
+    frames(game, lambda: game.net_session.incoming, keep=(masha,))
+    assert not game.net_session.warmup and game.state == "lobby"   # вызов прервал разминку
     masha.close()
 
 
 def test_warmup_esc_and_win_again(game):
     own_server_lobby(game)
     game.start_warmup()
-    assert game.warmup
+    assert game.net_session.warmup
     game.match.red.hp = 0
     from duel.config import DEATH_TIME
     for _ in range(round(DEATH_TIME * 30) + 3):       # дух улетает — потом итог
         game.warm_frame(1 / 30)
     assert game.snap["winner"] == "blue"
     game.on_key(pygame.KSCAN_R)                   # ещё разминка
-    assert game.warmup and not game.snap["winner"]
+    assert game.net_session.warmup and not game.snap["winner"]
     game.on_key(pygame.KSCAN_ESCAPE)              # пауза — разминка стоит
-    assert game.warmup and game.paused
+    assert game.net_session.warmup and game.paused
     game.pause_select("quit")                     # «Закончить разминку» — назад в лобби
-    assert not game.warmup and game.state == "lobby" and not game.paused
+    assert not game.net_session.warmup and game.state == "lobby" and not game.paused
 
 
 def test_mouse_buttons_in_warmup(game):
@@ -308,56 +308,56 @@ def test_mouse_buttons_in_warmup(game):
 def test_warmup_hotkey_removed_from_online_lobby(game):
     own_server_lobby(game)
     game.on_key(pygame.KSCAN_T)
-    assert game.state == "lobby" and not game.warmup
+    assert game.state == "lobby" and not game.net_session.warmup
 
 
 def test_esc_steps_back_and_own_server_keeps_running(game):
     srv = own_server_lobby(game)
     game.on_key(pygame.KSCAN_ESCAPE)              # из лобби — в меню, соединение живо
-    assert game.state == "menu" and game.lobby_conn
+    assert game.state == "menu" and game.net_session.lobby_conn
     game.menu_index = game.menu.index("disconnect")
     game.menu_select()                            # «Отключиться» — к серверам
-    assert game.state == "join" and game.lobby_conn is None
+    assert game.state == "join" and game.net_session.lobby_conn is None
     game.join_autopick()
-    assert game.join_pick == "own"
+    assert game.net_session.join_pick == "own"
     game.draw_join()
     game.on_key(pygame.KSCAN_ESCAPE)              # в меню
     assert game.state == "menu" and srv.thread.is_alive()
     open_net(game)
-    game.join_touched = True
-    game.join_pick = "stop"
+    game.net_session.join_touched = True
+    game.net_session.join_pick = "stop"
     game.on_key(pygame.KSCAN_RETURN)              # «Остановить свой сервер»
-    assert game.host_server is None and not srv.thread.is_alive()
+    assert game.net_session.host_server is None and not srv.thread.is_alive()
 
 
 def test_server_closed_back_to_servers(game):
     srv = start_in_thread(port=0, log=lambda text: None, discovery_port=None)
     open_net(game)
-    game.join_pick = None
-    game.join_touched = True
-    game.address = f"127.0.0.1:{srv.port}"
+    game.net_session.join_pick = None
+    game.net_session.join_touched = True
+    game.net_session.address = f"127.0.0.1:{srv.port}"
     game.on_key(pygame.KSCAN_RETURN)
     enter_guest(game)
     game.on_key(pygame.KSCAN_B)                   # партия с ботом
-    frames(game, lambda: game.state == "play" and game.net_seats)
+    frames(game, lambda: game.state == "play" and game.net_session.net_seats)
     game.on_key(pygame.KSCAN_RETURN)
-    frames(game, lambda: not game.net_waiting)
+    frames(game, lambda: not game.net_session.net_waiting)
     srv.stop()                                    # сервер закрылся
     frames(game, lambda: game.state == "join")
-    assert game.join_error == i18n.t("net.host_left") and game.net is None
+    assert game.net_session.join_error == i18n.t("net.host_left") and game.net is None
     game.draw_join()
 
 
 def test_port_busy_message(game):
     busy = socket.create_server(("0.0.0.0", 0))
     try:
-        game.net_port = busy.getsockname()[1]
+        game.net_session.net_port = busy.getsockname()[1]
         open_net(game)
-        game.join_touched = True
-        game.join_pick = "create"
+        game.net_session.join_touched = True
+        game.net_session.join_pick = "create"
         game.on_key(pygame.KSCAN_RETURN)
-        assert game.state == "join" and game.host_server is None
-        assert game.join_error == i18n.t("net.port_busy", port=game.net_port)
+        assert game.state == "join" and game.net_session.host_server is None
+        assert game.net_session.join_error == i18n.t("net.port_busy", port=game.net_session.net_port)
         game.draw_join()
     finally:
         busy.close()
@@ -385,16 +385,16 @@ def test_join_typed_address_and_remember(game):
         for _ in range(80):
             game.on_key(pygame.KSCAN_BACKSPACE)
         type_address(game, f"127.0.0.1:{srv.port}")
-        assert game.address == f"127.0.0.1:{srv.port}"
+        assert game.net_session.address == f"127.0.0.1:{srv.port}"
         game.draw_join()
         game.on_key(pygame.KSCAN_RETURN)
-        assert game.state == "entry" and game.join_error is None
-        assert game.lobby_server == "Дом"
+        assert game.state == "entry" and game.net_session.join_error is None
+        assert game.net_session.lobby_server == "Дом"
         assert settings.load()["last_address"] == f"127.0.0.1:{srv.port}"
     finally:
         game.leave_net()
         srv.stop()
-    assert game.state == "join" and game.address == f"127.0.0.1:{srv.port}"
+    assert game.state == "join" and game.net_session.address == f"127.0.0.1:{srv.port}"
 
 
 def test_join_error_shown(game):
@@ -402,20 +402,20 @@ def test_join_error_shown(game):
     port = s.getsockname()[1]
     s.close()                                     # на этом порту никого нет
     open_net(game)
-    game.join_pick = None
-    game.join_touched = True
-    game.address = f"127.0.0.1:{port}"
+    game.net_session.join_pick = None
+    game.net_session.join_touched = True
+    game.net_session.address = f"127.0.0.1:{port}"
     game.on_key(pygame.KSCAN_RETURN)
-    assert game.state == "join" and game.lobby_conn is None
-    assert game.join_error == i18n.t("net.fail", err=i18n.t("net.err.refused"))
+    assert game.state == "join" and game.net_session.lobby_conn is None
+    assert game.net_session.join_error == i18n.t("net.fail", err=i18n.t("net.err.refused"))
     game.draw_join()
 
 
 def test_address_letters_in_any_layout(game):
     game.state = "join"
-    game.address = ""
+    game.net_session.address = ""
     type_address(game, "pc-1.local")
-    assert game.address == "pc-1.local"
+    assert game.net_session.address == "pc-1.local"
 
 
 def test_join_gamepad_buttons(game):
@@ -433,23 +433,23 @@ def test_join_picks_found_server(game):
     port = free_udp_port()
     srv = start_in_thread(port=0, log=lambda text: None, discovery_port=port, name="Дом")
     try:
-        game.discovery_port = port
+        game.net_session.discovery_port = port
         open_net(game)
-        game.finder.targets = ["127.0.0.1"]           # спрашиваем свой компьютер напрямую
-        game.address = "nowhere.invalid"
+        game.net_session.finder.targets = ["127.0.0.1"]           # спрашиваем свой компьютер напрямую
+        game.net_session.address = "nowhere.invalid"
         deadline = time.monotonic() + 3
         while not game.join_games():
             assert time.monotonic() < deadline
-            game.finder.poll()
+            game.net_session.finder.poll()
             time.sleep(0.02)
         assert game.join_games()[0]["name"] == "Дом"
         game.draw_join()                              # экран со списком рисуется
         game.join_autopick()
-        assert game.join_pick == "public"             # сам выбран сервер в интернете…
+        assert game.net_session.join_pick == "public"             # сам выбран сервер в интернете…
         game.on_key(pygame.KSCAN_DOWN)                # …ниже — найденный в сети (в интернет тест не ходит)
-        assert game.join_pick == game.join_games()[0]["address"]
+        assert game.net_session.join_pick == game.join_games()[0]["address"]
         game.on_key(pygame.KSCAN_RETURN)
-        assert game.state == "entry" and game.finder is None
+        assert game.state == "entry" and game.net_session.finder is None
     finally:
         game.leave_net()
         srv.stop()
@@ -459,22 +459,22 @@ def fake_servers(game, rows):
     from duel.discovery import Finder
     from tests.test_discovery import free_udp_port
     from duel.net import PROTO
-    game.finder = Finder(port=free_udp_port(), targets=[])
+    game.net_session.finder = Finder(port=free_udp_port(), targets=[])
     now = time.monotonic()
     for i, (rooms, proto) in enumerate(rows):
-        game.finder.found[(f"10.0.0.{i + 2}", 5555)] = (
+        game.net_session.finder.found[(f"10.0.0.{i + 2}", 5555)] = (
             {"name": f"pc-{i}", "rooms": rooms, "players": rooms * 2, "proto": proto or PROTO, "port": 5555},
             now + 60)
 
 
 def test_typing_selects_manual_row(game):
     open_net(game)
-    game.join_pick = "10.0.0.5:5555"
+    game.net_session.join_pick = "10.0.0.5:5555"
     game.on_key(pygame.KSCAN_1)
-    assert game.join_pick is None and game.address.endswith("1")
+    assert game.net_session.join_pick is None and game.net_session.address.endswith("1")
     fake_servers(game, [(1, None)])
     game.join_autopick()
-    assert game.join_pick is None                       # игрок набирал — свою строку не перебиваем
+    assert game.net_session.join_pick is None                       # игрок набирал — свою строку не перебиваем
     game.close_finder()
 
 
@@ -482,18 +482,18 @@ def test_join_screen_with_many_servers(game):
     open_net(game)
     fake_servers(game, [(1, None), (0, None), (2, 1)])
     game.join_autopick()
-    assert game.join_pick == "public"                  # сам выбран сервер в интернете
+    assert game.net_session.join_pick == "public"                  # сам выбран сервер в интернете
     game.on_key(pygame.KSCAN_DOWN)
-    assert game.join_pick == "10.0.0.2:5555"           # ниже — найденные в сети
+    assert game.net_session.join_pick == "10.0.0.2:5555"           # ниже — найденные в сети
     game.on_key(pygame.KSCAN_DOWN)
-    assert game.join_pick == "10.0.0.3:5555"
+    assert game.net_session.join_pick == "10.0.0.3:5555"
     for _ in range(5):
         game.on_key(pygame.KSCAN_DOWN)
-    assert game.join_pick == "create"                  # последняя строка — «Создать свой сервер»
+    assert game.net_session.join_pick == "create"                  # последняя строка — «Создать свой сервер»
     game.draw_join()
     assert [g["name"] for g in game.join_games()] == ["pc-0", "pc-1", "pc-2"]
     game.on_key(pygame.KSCAN_ESCAPE)
-    assert game.finder is None and game.state == "menu"
+    assert game.net_session.finder is None and game.state == "menu"
 
 
 def test_recent_servers_remembered_and_asked_directly(game):
@@ -501,8 +501,8 @@ def test_recent_servers_remembered_and_asked_directly(game):
     try:
         game.settings["recent_servers"] = ["10.0.0.9:5555"]
         open_net(game)
-        game.join_pick, game.join_touched = None, True
-        game.address = f"localhost:{srv.port}"           # свой компьютер в «последние» не попадает
+        game.net_session.join_pick, game.net_session.join_touched = None, True
+        game.net_session.address = f"localhost:{srv.port}"           # свой компьютер в «последние» не попадает
         game.on_key(pygame.KSCAN_RETURN)
         assert game.state == "entry" and settings.load()["recent_servers"] == ["10.0.0.9:5555"]
         game.leave_net()
@@ -511,9 +511,9 @@ def test_recent_servers_remembered_and_asked_directly(game):
     for addr in ("10.92.212.171", "10.0.0.9:5555", "1.1.1.1", "2.2.2.2", "3.3.3.3", "4.4.4.4"):
         game.remember_server(addr)
     assert game.settings["recent_servers"] == ["4.4.4.4", "3.3.3.3", "2.2.2.2", "1.1.1.1", "10.0.0.9:5555"]
-    game.discovery_port = 59999
+    game.net_session.discovery_port = 59999
     game.open_join()
-    assert game.finder.known == ["4.4.4.4", "3.3.3.3", "2.2.2.2", "1.1.1.1", "10.0.0.9"]
+    assert game.net_session.finder.known == ["4.4.4.4", "3.3.3.3", "2.2.2.2", "1.1.1.1", "10.0.0.9"]
     game.close_finder()
 
 
@@ -523,14 +523,14 @@ def test_red_uses_1234_and_sees_1234(game, monkeypatch):
         masha = Bob(srv.port, "Маша")
         game.open_lobby(f"127.0.0.1:{srv.port}")
         enter_guest(game)
-        frames(game, lambda: len(game.lobby_players) == 2, keep=(masha,))
-        masha.conn.send({"type": "challenge", "to": game.lobby_you})
-        frames(game, lambda: game.incoming, keep=(masha,))
+        frames(game, lambda: len(game.net_session.lobby_players) == 2, keep=(masha,))
+        masha.conn.send({"type": "challenge", "to": game.net_session.lobby_you})
+        frames(game, lambda: game.net_session.incoming, keep=(masha,))
         game.answer_challenge(True)
-        frames(game, lambda: game.state == "play" and game.net and game.net_seats, keep=(masha,))
-        assert game.me == "red"
+        frames(game, lambda: game.state == "play" and game.net and game.net_session.net_seats, keep=(masha,))
+        assert game.net_session.me == "red"
         game.on_key(pygame.KSCAN_RETURN)
-        frames(game, lambda: not game.net_waiting, keep=(masha,))
+        frames(game, lambda: not game.net_session.net_waiting, keep=(masha,))
         assert [game.slot_key("red", i) for i in range(4)] == list("1234")
         assert [game.slot_key("blue", i) for i in range(4)] == [""] * 4
         monkeypatch.setitem(game.settings, "quick_items", False)   # проверяем выбор по сети, а не быстрое применение
@@ -554,10 +554,10 @@ def test_guest_choice_remembered_per_server(game):
     srv = own_server_lobby(game)
     assert game.settings["accounts"][srv.id] == {"guest": True} and game.player_name() == "Тест"
     game.disconnect()                             # к серверам — и снова на свой
-    game.join_touched, game.join_pick = True, "own"
+    game.net_session.join_touched, game.net_session.join_pick = True, "own"
     game.on_key(pygame.KSCAN_RETURN)
     assert game.state == "lobby"                  # без «Как войти?»
-    game.lobby_index = 0
+    game.net_session.lobby_index = 0
     game.on_key(pygame.KSCAN_RETURN)              # надпись «Гость · войти» — снова «Как войти?»
     assert game.state == "entry" and srv.id not in game.settings["accounts"]
 
@@ -570,7 +570,7 @@ def test_pause_stops_local_match_and_settings_return(game):
     game.on_key(pygame.KSCAN_ESCAPE)
     assert game.paused and game.in_ui() and not game.want_mouse_capture()
     game.on_key(game.controls["blue"].items[0])    # на паузе нажатия в партию не идут
-    assert game.pending["blue"].use_slot is None
+    assert game.play_view.pending["blue"].use_slot is None
     game.hits = []
     game.draw()                                    # пауза рисуется
     assert len([h for h in game.hits if h[0].w == 300]) == 4
@@ -587,15 +587,15 @@ def test_entry_screen_keeps_connection(game, monkeypatch):
     import duel.server as server
     monkeypatch.setattr(server, "JOIN_WAIT", 0.3)
     game.open_join()
-    game.join_touched = True
-    game.join_pick = "create"
+    game.net_session.join_touched = True
+    game.net_session.join_pick = "create"
     game.join_game()
     assert game.state == "entry"
     t = time.monotonic()
     while time.monotonic() - t < 1.0:
         game.lobby_frame()
         time.sleep(0.02)
-    assert game.state == "entry" and game.lobby_conn and not game.lobby_conn.closed
+    assert game.state == "entry" and game.net_session.lobby_conn and not game.net_session.lobby_conn.closed
 
 
 def test_public_server_first_and_picked(game, monkeypatch):
@@ -605,7 +605,7 @@ def test_public_server_first_and_picked(game, monkeypatch):
     open_net(game)
     assert game.join_rows()[0] == "public"
     game.join_autopick()
-    assert game.join_pick == "public"
+    assert game.net_session.join_pick == "public"
     game.on_key(pygame.KSCAN_RETURN)                    # один Enter — к серверу в интернете
     assert opened == [config.PUBLIC_SERVER[1]] and opened[0].startswith("wss://")
     game.draw_join()
@@ -614,13 +614,13 @@ def test_public_server_first_and_picked(game, monkeypatch):
 def test_lobby_chat_typed_sent_and_shown(game):
     srv = own_server_lobby(game)
     masha = Bob(srv.port, "Маша")
-    frames(game, lambda: len(game.lobby_players) == 2, keep=(masha,))
+    frames(game, lambda: len(game.net_session.lobby_players) == 2, keep=(masha,))
     game.on_key(pygame.KSCAN_C)                    # C — написать (сама «c» не печатается)
     assert game.lobby_typing
     game.on_text("c")
     game.on_text("привет")
     game.on_key(pygame.KSCAN_F)                    # пока пишем, F — не «ищу соперника»
-    assert not game.seeking and game.lobby_text == "привет"
+    assert not game.net_session.seeking and game.lobby_text == "привет"
     game.on_key(pygame.KSCAN_RETURN)
     assert not game.lobby_typing
     frames(game, lambda: game.lobby_chat, keep=(masha,))
@@ -640,21 +640,21 @@ def test_join_team_game_from_lobby_list(game):
     srv = own_server_lobby(game)
     papa = Bob(srv.port, "Папа")
     papa.conn.send({"type": "team_game"})
-    frames(game, lambda: any(g.get("mode") == "2v2" for g in game.lobby_games), keep=(papa,))
-    game.lobby_index = row_of(game, "game")
+    frames(game, lambda: any(g.get("mode") == "2v2" for g in game.net_session.lobby_games), keep=(papa,))
+    game.net_session.lobby_index = row_of(game, "game")
     game.draw_lobby_screen()
     game.on_key(pygame.KSCAN_RETURN)              # join
-    frames(game, lambda: game.state == "play" and game.net and game.net_seats, keep=(papa,))
-    assert game.me == "blue2" and game.net_mode == "2v2" and not game.watching
+    frames(game, lambda: game.state == "play" and game.net and game.net_session.net_seats, keep=(papa,))
+    assert game.net_session.me == "blue2" and game.net_mode == "2v2" and not game.watching
     game.draw_lobby()
     game.net_send({"type": "switch", "seat": "red"})
-    frames(game, lambda: game.me == "red", keep=(papa,))
+    frames(game, lambda: game.net_session.me == "red", keep=(papa,))
     for pid in ("blue2", "red2"):
         game.net_send({"type": "seat_bot", "seat": pid, "on": True})
-    frames(game, lambda: (game.net_seats.get("red2") or {}).get("who") == "bot", keep=(papa,))
+    frames(game, lambda: (game.net_session.net_seats.get("red2") or {}).get("who") == "bot", keep=(papa,))
     game.on_key(pygame.KSCAN_RETURN)              # готов
     papa.conn.send({"type": "ready", "ready": True})
-    frames(game, lambda: not game.net_waiting and len(game.snap["players"]) == 4, keep=(papa,), timeout=6)
+    frames(game, lambda: not game.net_session.net_waiting and len(game.snap["players"]) == 4, keep=(papa,), timeout=6)
     for _ in range(30):
         game.net_frame(1 / 60)
     game.draw()
@@ -676,25 +676,25 @@ def test_menu_while_connected_toast_challenge_and_back(game):
     """Из лобби — в меню, не отключаясь: настройки открываются, вызов приходит уведомлением, принять — из него."""
     srv = own_server_lobby(game)
     masha = Bob(srv.port, "Маша")
-    frames(game, lambda: len(game.lobby_players) == 2, keep=(masha,))
+    frames(game, lambda: len(game.net_session.lobby_players) == 2, keep=(masha,))
     game.on_key(pygame.KSCAN_ESCAPE)                       # в меню
-    assert game.state == "menu" and game.lobby_conn and game.menu[0] == "back" and "disconnect" in game.menu
+    assert game.state == "menu" and game.net_session.lobby_conn and game.menu[0] == "back" and "disconnect" in game.menu
     game.menu_index = game.menu.index("settings")
     game.menu_select()
-    assert game.state == "settings" and game.lobby_conn     # настройки — без отключения
-    masha_id = next(p["id"] for p in game.lobby_players if p["name"] == "Маша")
-    me = game.lobby_you
+    assert game.state == "settings" and game.net_session.lobby_conn     # настройки — без отключения
+    masha_id = next(p["id"] for p in game.net_session.lobby_players if p["name"] == "Маша")
+    me = game.net_session.lobby_you
     masha.conn.send({"type": "challenge", "to": me})
-    menu_frames(game, lambda: game.toast and game.toast.get("challenge"), keep=(masha,))
-    assert game.state == "settings" and game.incoming["from"] == masha_id
+    menu_frames(game, lambda: game.net_session.toast and game.net_session.toast.get("challenge"), keep=(masha,))
+    assert game.state == "settings" and game.net_session.incoming["from"] == masha_id
     game.hits = []
     game.draw_settings()                                    # уведомление поверх настроек — с кнопками
     accept = [h for h in game.hits if h[0].w == 150][0]
     accept[1]()                                             # «Принять»
-    frames(game, lambda: game.state == "play" and game.net and game.net_seats, keep=(masha,))
+    frames(game, lambda: game.state == "play" and game.net and game.net_session.net_seats, keep=(masha,))
     game.on_key(pygame.KSCAN_ESCAPE)                        # выбор героя — в меню, место держится
     assert game.state == "menu" and game.net and game.menu[0] == "back"
-    menu_frames(game, lambda: srv.room and srv.room.seats[game.me].in_menu, keep=(masha,))   # сопернику видно «в меню»
+    menu_frames(game, lambda: srv.room and srv.room.seats[game.net_session.me].in_menu, keep=(masha,))   # сопернику видно «в меню»
     game.menu_index = 0
     game.menu_select()                                      # «Вернуться в партию»
     assert game.state == "play" and game.net
@@ -705,26 +705,26 @@ def test_leave_button_on_pick_goes_to_lobby(game):
     """«Покинуть» на выборе героя по сети — в лобби (Esc — в меню, место держится)."""
     srv = own_server_lobby(game)
     masha = Bob(srv.port, "Маша")
-    frames(game, lambda: len(game.lobby_players) == 2, keep=(masha,))
-    game.challenge(next(p for p in game.lobby_players if p["name"] == "Маша"))
-    frames(game, lambda: game.state == "play" and game.net and game.net_seats, keep=(masha,))
+    frames(game, lambda: len(game.net_session.lobby_players) == 2, keep=(masha,))
+    game.challenge(next(p for p in game.net_session.lobby_players if p["name"] == "Маша"))
+    frames(game, lambda: game.state == "play" and game.net and game.net_session.net_seats, keep=(masha,))
     game.hits = []
     game.draw_lobby()
     leave = [h for h in game.hits if h[0].h == 40 and h[0].centerx > 500][-1]
     leave[1]()
-    assert game.state == "lobby" and game.net is None and game.lobby_conn
+    assert game.state == "lobby" and game.net is None and game.net_session.lobby_conn
     masha.close()
 
 
 def test_net_pick_has_test_mode_checkbox(game):
     srv = own_server_lobby(game)
     game.on_key(pygame.KSCAN_B)                   # комната с ботом — экран выбора героев
-    frames(game, lambda: game.net and game.net_seats)
+    frames(game, lambda: game.net and game.net_session.net_seats)
     game.draw_lobby()
     rect = next(h[0] for h in game.hits if h[0].h == 14 and h[0].w >= 130)
     game.on_mouse_move(rect.center)
     game.on_mouse_button(1, rect.center)
-    assert game.net_test_mode is True
+    assert game.net_session.net_test_mode is True
     frames(game, lambda: srv.room.test_mode)
 
 

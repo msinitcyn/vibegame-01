@@ -90,6 +90,7 @@ class Audio:
         self.kind = None              # какая музыка сейчас: menu / game
         self.loop_sounds = {}         # звук-цикл (шаги, чужая земля, ледяная тропа) -> Sound
         self.loops = {}               # (кто, звук) -> Channel: что сейчас звучит циклом
+        self.channels = []            # все каналы микшера: циклы занимают их явно
         self.hit_sound = None
         self.death_sound = None
         self.track = None
@@ -106,6 +107,7 @@ class Audio:
         pygame.mixer.music.set_volume(MUSIC_VOLUME)
         pygame.mixer.music.set_endevent(MUSIC_END)
         pygame.mixer.set_num_channels(32)         # шаги магов и двойников, огонь, выстрелы — одновременно
+        self.channels = [pygame.mixer.Channel(i) for i in range(pygame.mixer.get_num_channels())]
         try:
             self.edits = json.loads((SOUNDS_DIR / "edits.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -150,14 +152,18 @@ class Audio:
             return
         self.apply_music_volume()
         if self.sfx_level <= 0:                   # тишина: циклы не дожидаются fade-in
-            for channel in list(self.loops.values()):
-                channel.stop()
+            for key, channel in list(self.loops.items()):
+                snd = self.loop_sounds.get(key[-1])
+                if snd is not None and channel.get_sound() is snd:
+                    channel.stop()
             self.loops.clear()
         else:
-            for key, channel in self.loops.items():   # звучащие циклы — сразу с новой громкостью
+            for key, channel in list(self.loops.items()):   # звучащие циклы — сразу с новой громкостью
                 snd = self.loop_sounds.get(key[-1])
-                if snd is not None:
-                    channel.set_volume(self.volume_of(snd))
+                if snd is None or channel.get_sound() is not snd:
+                    self.loops.pop(key)                      # канал занял другой звук — заведём заново
+                else:
+                    self._set_channel_volume(channel, snd)
 
     def apply_music_volume(self):
         """Громкость музыки: уровень из настроек × MUSIC_VOLUME × громкость этого трека (MUSIC_GAIN)."""
@@ -231,6 +237,33 @@ class Audio:
         """Громкость звука сейчас: его громкость × SFX_VOLUME × уровень из настроек."""
         return min(1.0, self.base.get(snd, 1.0) * SFX_VOLUME * self.sfx_level / 5)
 
+    def _set_channel_volume(self, channel, snd):
+        """Громкость на канале: в браузере громкость самого звука не действует."""
+        try:
+            channel.set_volume(self.volume_of(snd))
+        except (pygame.error, AttributeError):
+            pass
+
+    def _free_channel(self):
+        """Свободный канал для цикла; None — все заняты, попробуем в следующем кадре."""
+        for channel in self.channels:
+            if not channel.get_busy():
+                return channel
+        return None
+
+    def _start_loop(self, snd):
+        """Начать цикл на свободном канале. Канал хранится только у этого цикла, поэтому
+        звук выстрела/артефакта его не займёт, пока цикл играет."""
+        channel = self._free_channel()
+        if channel is None:
+            return None
+        try:
+            channel.play(snd, loops=-1, fade_ms=0 if WEB else LOOP_FADE_MS)
+        except pygame.error:
+            return None
+        self._set_channel_volume(channel, snd)
+        return channel
+
     def play(self, snd, **kw):
         """Проиграть звук с нужной громкостью. Громкость ставится и на канал: в браузере громкость
         самого звука не действует — без этого всё звучало на полную. При нулевой громкости звук
@@ -239,10 +272,7 @@ class Audio:
             return None
         channel = snd.play(**kw)
         if channel is not None:
-            try:
-                channel.set_volume(self.volume_of(snd))
-            except (pygame.error, AttributeError):
-                pass
+            self._set_channel_volume(channel, snd)
         return channel
 
     def item(self, kind):
@@ -262,22 +292,35 @@ class Audio:
             self.play(self.death_sound)
 
     def set_loops(self, wanted):
-        """Звуки-циклы: wanted — {(откуда, кто, звук)}; новые — включить, пропавшие — плавно выключить."""
+        """Звуки-циклы: wanted — {(откуда, кто, звук)}; новые — включить, пропавшие — плавно выключить.
+
+        Цикл жив, только пока на его канале звучит его же Sound: канал могли остановить или занять
+        другим звуком, и одного `get_busy()` для этого мало. Поэтому каждый кадр сверяем пару
+        «канал — звук», а не только «канал занят»."""
         if not self.enabled:
             return
         if self.sfx_level <= 0:                  # тишина: новые циклы не начинаем, старые глушим
-            for channel in self.loops.values():
-                channel.stop()
+            for key, channel in list(self.loops.items()):
+                snd = self.loop_sounds.get(key[-1])
+                if snd is not None and channel.get_sound() is snd:
+                    channel.stop()
             self.loops.clear()
             return
-        for key in list(self.loops):
-            if key not in wanted or not self.loops[key].get_busy():
-                self.loops.pop(key).fadeout(LOOP_FADE_MS)
+        for key, channel in list(self.loops.items()):
+            snd = self.loop_sounds.get(key[-1])
+            if key not in wanted:
+                self.loops.pop(key)
+                if snd is not None and channel.get_sound() is snd:
+                    channel.fadeout(LOOP_FADE_MS)
+            elif snd is None or channel.get_sound() is not snd:
+                self.loops.pop(key)              # канал занял другой звук — не глушим его
+            elif not channel.get_busy():
+                self.loops.pop(key)              # звук кончился/остановлен — заведём заново
         for key in wanted:
             snd = self.loop_sounds.get(key[-1])
-            if snd and key not in self.loops:
-                channel = self.play(snd, loops=-1, fade_ms=0 if WEB else LOOP_FADE_MS)
-                if channel:
+            if snd is not None and key not in self.loops:
+                channel = self._start_loop(snd)
+                if channel is not None:
                     self.loops[key] = channel
 
     def stop_sounds(self):

@@ -126,7 +126,7 @@ def test_movie_plays_scenes_with_transitions_and_subtitles(game):
         if mv.subtitle():
             seen_sub = seen_sub or mv.subtitle() == ["Ammu!"]
         if round(mv.t * 30) % 10 == 0:
-            mv.render(game, game.screen)
+            mv.render(game, game.app.screen)
     assert scenes == set(range(len(mv.scenes))) and seen_sub
     assert {"fade", "flash", "wipe", "dissolve"} <= kinds
     assert mv.t == pytest.approx(mv.length, abs=0.1)
@@ -136,8 +136,8 @@ def test_subtitles_white_on_black_at_bottom(game):
     mv = Movie("intro", lang="ru")
     while mv.t < 7.0:                                  # первые секунды — надпись (вступление), потом субтитр
         mv.update(1 / 60)
-    mv.render(game, game.screen)
-    s = game.screen
+    mv.render(game, game.app.screen)
+    s = game.app.screen
     band = [s.get_at((x, y))[:3] for x in range(300, 700, 2) for y in range(FRAME.bottom, s.get_height())]
     assert (255, 255, 255) in band and (0, 0, 0) in band
     assert s.get_at((5, 5))[:3] == (0, 0, 0)                              # полоса кино сверху
@@ -194,7 +194,7 @@ def test_intro_at_start_unless_unchecked_and_from_about_tab(game, monkeypatch):
 
 def test_intro_plays_background_tracks_shuffled(game, monkeypatch):
     """Ролик intro: фоновые треки (те же, что в игре), вперемешку — кончился один, начинается другой."""
-    a = game.audio
+    a = game.app.audio
     if not a.enabled:
         pytest.skip("нет аудио")
     assert movie.load("intro")["music"] == "background-*.mp3"
@@ -251,10 +251,10 @@ def test_game_draws_dead_mage_spirit(game):
     for _ in range(round(DEATH_TIME * 60) + 2):
         game.update()
     game.frame()
-    assert game.snap["winner"] == "blue" and game.win_time                            # итог через полсекунды
+    assert game.snap["winner"] == "blue" and game.play_view.win_time                            # итог через полсекунды
     assert not game.death_shown()                                                     # а надпись — когда дух улетит
     game.draw()
-    game.death_seen = {pid: t - 10_000 for pid, t in game.death_seen.items()}
+    game.play_view.death_seen = {pid: t - 10_000 for pid, t in game.play_view.death_seen.items()}
     assert game.death_shown()
     game.draw()
     from duel.fx import mage as fx_mage
@@ -271,7 +271,7 @@ def test_death_event_and_sound_only_when_mage_really_dies(game, monkeypatch):
     from duel.config import DEATH_SOUND
     assert DEATH_SOUND[0] == "dying.mp3"
     played = []
-    monkeypatch.setattr(game.audio, "death", lambda: played.append(1))
+    monkeypatch.setattr(game.app.audio, "death", lambda: played.append(1))
     game.handle_events([("dead", "red")])
     assert played == [1]
     st = Stage({"length": 4, "mortal_players": True, "heroes": {"blue": "fire", "red": "frost"},
@@ -390,7 +390,7 @@ def test_title_zoom_keeps_battle_sounds_until_fly_through():
 
 def test_intro_title_does_not_start_battle_loops_before_zoom(game, monkeypatch):
     loops = []
-    monkeypatch.setattr(game.audio, "set_loops", loops.append)
+    monkeypatch.setattr(game.app.audio, "set_loops", loops.append)
     game.start_movie("intro")
     game.movie.last_snap = {"players": [{"id": "blue", "moving": True, "effects": {}}], "clones": []}
     game.update_sounds()

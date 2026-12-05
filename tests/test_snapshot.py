@@ -83,10 +83,10 @@ def test_same_picture_after_json(game):
     full_scene(game.match)
     game.refresh_snap()
     game.draw()
-    before = pygame.image.tobytes(game.screen, "RGB")
+    before = pygame.image.tobytes(game.app.screen, "RGB")
     game.snap = json.loads(json.dumps(game.snap))
     game.draw()
-    assert pygame.image.tobytes(game.screen, "RGB") == before
+    assert pygame.image.tobytes(game.app.screen, "RGB") == before
 
 
 class NoMatch:
@@ -102,7 +102,7 @@ def test_screen_draws_from_snapshot_only(game, winner):
     if winner:
         m.winner = m.red
     game.refresh_snap()
-    game.popups.append(["тест", 100, 200, 1.0, (255, 255, 255)])
+    game.play_view.popups.append(["тест", 100, 200, 1.0, (255, 255, 255)])
     game.match = NoMatch()
     try:
         game.draw()

@@ -55,20 +55,20 @@ from .render import DIR
 from .scene import Shake
 from .screens import ScreensMixin
 from .snapshot import player as snap_player
-from .update import Updater
 from .client_common import MAX_STEPS_PER_FRAME, GO_FLASH, PLAYER_IDS, MENU_STATES
 from .client_input import InputMixin
 from .client_lobby import LobbyMixin
 from .client_menus import MenusMixin
 from .client_net import NetClientMixin
-from .session import Session, session_property
-from .app import App, app_property
-from .net_session import NetSession, net_property
+from .session import Session
+from .app import App
+from .net_session import NetSession
 from .screen_stack import ScreenStack
-from .play_view import PlayView, play_view_property
+from .play_view import PlayView
 from .screen_context import screen_context
+from .ui.screen import ScreenUI
 from .screen_lang_pick import LangPick
-from .settings_view import KeysView, SettingsView, view_property
+from .settings_view import KeysView, SettingsView
 
 
 def collect_garbage():
@@ -81,95 +81,74 @@ def collect_garbage():
         gc.collect(2 if c2 >= t2 else 1 if c1 >= t1 else 0)
 
 
+_FACADE_NAMES = frozenset({"match", "snap", "paused", "settings", "net", "countdown"})
+
+# Владельцы полей, которые до A11-1 отдавались свойствами-адаптерами Game.
+_OWNER_FIELDS = {
+    "session": """match snap paused replay replay_speed replay_paused replay_acc replay_back
+                  recorder rec_match""".split(),
+    "app": """settings audio screen fullscreen updater clock font measure_font small tiny tiny_text
+              big""".split(),
+    "net_session": """net me net_seats net_waiting net_phase net_paused net_hold net_menus net_pauses
+                      net_can_hold net_countdown net_room net_spectators net_test_mode net_bot_level
+                      net_bot_levels net_addr net_token net_end reconnect_until menu_sent lobby_conn
+                      lobby_addr lobby_server lobby_players lobby_games lobby_you lobby_index
+                      lobby_error lobby_notice lobby_id lobby_bots lobby_levels finder notice_until
+                      incoming outgoing seeking address join_error join_pick join_touched
+                      host_server net_port discovery_port warmup toast""".split(),
+    "play_view": """pending countdown time_acc popups win_time go_flash pick_field death_seen""".split(),
+}
+_VIEW_FIELDS = {
+    "settings_page": "settings_view.page",
+    "settings_back": "settings_view.back",
+    "settings_index": "settings_view.index",
+    "main_rows": "settings_view.main_rows",
+    "advanced_rows": "settings_view.advanced_rows",
+    "keys_tab": "keys_view.tab",
+    "keys_col": "keys_view.col",
+    "keys_row": "keys_view.row",
+    "keys_wait": "keys_view.wait",
+    "keys_msg": "keys_view.msg",
+    "settings_rows": "settings_view.rows",
+}
+_REMOVED_ADAPTERS = {name: f"{owner}.{name}" for owner, names in _OWNER_FIELDS.items() for name in names}
+_REMOVED_ADAPTERS.update(_VIEW_FIELDS)
+for _name in _FACADE_NAMES:
+    _REMOVED_ADAPTERS.pop(_name, None)
+
+
+def _facade(owner, field):
+    """Свойство тестового фасада: читает и пишет того же владельца, второй копии не заводит."""
+    def get(self):
+        return getattr(getattr(self, owner), field)
+
+    def set_value(self, value):
+        setattr(getattr(self, owner), field, value)
+
+    return property(get, set_value, doc=f"Фасад {owner}.{field} для тестов и аддонов (A11-1).")
+
+
 class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, ChatMixin, AddonsMixin, RecentMixin,
            AdminMixin, SeatsMixin, AwayMixin, ScreenFrames):
     """Приложение поверх матча: хотсит — оба игрока за одним компьютером."""
 
-    # Партия живёт в Session (duel/session.py); старые имена — адаптеры для экранов и тестов (A5).
-    match = session_property("match")
-    snap = session_property("snap")
-    paused = session_property("paused")
-    replay = session_property("replay")
-    replay_speed = session_property("replay_speed")
-    replay_paused = session_property("replay_paused")
-    replay_acc = session_property("replay_acc")
-    replay_back = session_property("replay_back")
-    recorder = session_property("recorder")
-    rec_match = session_property("rec_match")
+    # Явный фасад для тестов и аддонов: внутри `duel/` не использовать (A11-1).
+    # Код приложения читает и пишет владельцев: `self.session.match`, `self.app.settings`,
+    # `self.net_session.net`, `self.play_view.pending`, `self.settings_view.page`.
+    match = _facade("session", "match")
+    snap = _facade("session", "snap")
+    paused = _facade("session", "paused")
+    settings = _facade("app", "settings")
+    net = _facade("net_session", "net")
+    countdown = _facade("play_view", "countdown")
 
-    # Окно, звук, настройки и шрифты живут в App (duel/app.py); старые имена — адаптеры (A5b/B1).
-    settings = app_property("settings")
-    audio = app_property("audio")
-    screen = app_property("screen")
-    fullscreen = app_property("fullscreen")
-    clock = app_property("clock")
-    font = app_property("font")
-    measure_font = app_property("measure_font")
-    small = app_property("small")
-    tiny = app_property("tiny")
-    tiny_text = app_property("tiny_text")
-    big = app_property("big")
-
-    # Состояние настроек/клавиш — в SettingsView/KeysView (duel/settings_view.py); старые имена — адаптеры.
-    settings_page = view_property("settings_view", "page")
-    settings_back = view_property("settings_view", "back")
-    settings_index = view_property("settings_view", "index")
-    main_rows = view_property("settings_view", "main_rows")
-    advanced_rows = view_property("settings_view", "advanced_rows")
-    keys_tab = view_property("keys_view", "tab")
-    keys_col = view_property("keys_view", "col")
-    keys_row = view_property("keys_view", "row")
-    keys_wait = view_property("keys_view", "wait")
-    keys_msg = view_property("keys_view", "msg")
-
-    # Сеть и лобби живут в NetSession (duel/net_session.py); старые имена — адаптеры (A5b/B2).
-    net = net_property("net")
-    me = net_property("me")
-    net_seats = net_property("net_seats")
-    net_waiting = net_property("net_waiting")
-    net_phase = net_property("net_phase")
-    net_paused = net_property("net_paused")
-    net_hold = net_property("net_hold")
-    net_menus = net_property("net_menus")
-    net_pauses = net_property("net_pauses")
-    net_can_hold = net_property("net_can_hold")
-    net_countdown = net_property("net_countdown")
-    net_room = net_property("net_room")
-    net_spectators = net_property("net_spectators")
-    net_test_mode = net_property("net_test_mode")
-    net_bot_level = net_property("net_bot_level")
-    net_bot_levels = net_property("net_bot_levels")
-    net_addr = net_property("net_addr")
-    net_token = net_property("net_token")
-    net_end = net_property("net_end")
-    reconnect_until = net_property("reconnect_until")
-    menu_sent = net_property("menu_sent")
-    lobby_conn = net_property("lobby_conn")
-    lobby_addr = net_property("lobby_addr")
-    lobby_server = net_property("lobby_server")
-    lobby_players = net_property("lobby_players")
-    lobby_games = net_property("lobby_games")
-    lobby_you = net_property("lobby_you")
-    lobby_index = net_property("lobby_index")
-    lobby_error = net_property("lobby_error")
-    lobby_notice = net_property("lobby_notice")
-    lobby_id = net_property("lobby_id")
-    lobby_bots = net_property("lobby_bots")
-    lobby_levels = net_property("lobby_levels")
-    finder = net_property("finder")
-    notice_until = net_property("notice_until")
-    incoming = net_property("incoming")
-    outgoing = net_property("outgoing")
-    seeking = net_property("seeking")
-    address = net_property("address")
-    join_error = net_property("join_error")
-    join_pick = net_property("join_pick")
-    join_touched = net_property("join_touched")
-    host_server = net_property("host_server")
-    net_port = net_property("net_port")
-    discovery_port = net_property("discovery_port")
-    warmup = net_property("warmup")
-    toast = net_property("toast")
+    def __setattr__(self, name, value):
+        """Сторож на время A11: удалённое имя адаптера не должно молча завести второй адрес."""
+        path = _REMOVED_ADAPTERS.get(name)
+        if path is not None:
+            raise AttributeError(
+                f"Game.{name} удалён (A11-1): пиши self.{path}, а не self.{name}")
+        super().__setattr__(name, value)
 
     # Текущий экран — в ScreenStack (duel/screen_stack.py); Game.state — адаптер (A5b/B3).
     @property
@@ -185,27 +164,19 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
         """Контекст экрана: session/app/net_session/play_view/screen_stack (A5b/B3c)."""
         return screen_context(self)
 
-    # Кадр партии — в PlayView (duel/play_view.py); старые имена — адаптеры (A5b/B3b).
-    pending = play_view_property("pending")
-    countdown = play_view_property("countdown")
-    time_acc = play_view_property("time_acc")
-    popups = play_view_property("popups")
-    win_time = play_view_property("win_time")
-    go_flash = play_view_property("go_flash")
-    pick_field = play_view_property("pick_field")
-    death_seen = play_view_property("death_seen")
+    @property
+    def memo(self):
+        """Словарь мелких кэшей экранов (раньше писали прямо в `self.__dict__`)."""
+        return self.__dict__
 
     @property
-    def settings_rows(self):
-        """Строки текущей страницы настроек (совместимость; источник — SettingsView.rows)."""
-        return self.settings_view.rows
+    def hits(self):
+        """Кликабельные места кадра (совместимость; владелец — `game.ui`)."""
+        return self.ui.hits
 
-    @settings_rows.setter
-    def settings_rows(self, rows):
-        if self.settings_view.page == "advanced":
-            self.settings_view.advanced_rows = rows
-        else:
-            self.settings_view.main_rows = rows
+    @hits.setter
+    def hits(self, value):
+        self.ui.hits = value
 
     @property
     def item_hits(self):
@@ -238,7 +209,7 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
         gc.disable()                  # мусор собирает только главный поток — collect_garbage() в каждом кадре
         self.session = Session()      # партия, снимок, пауза, повтор — одно место (duel/session.py)
         self.app = App(windowed)      # окно, звук, настройки, шрифты, цикл (duel/app.py)
-        self.net_session = NetSession(address=self.settings.get("last_address", "localhost"),
+        self.net_session = NetSession(address=self.app.settings.get("last_address", "localhost"),
                                       net_port=PORT, discovery_port=DISCOVERY_PORT)
         self.screen_stack = ScreenStack("menu")   # какой экран сейчас; Game.state — адаптер
         self.play_view = PlayView()               # очередь, отсчёт, попапы и часы гибели
@@ -250,7 +221,7 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
         # пункты меню; подписи — menu_label()
         self.menu = self.base_menu()
         self.replay_list, self.replay_index = [], 0       # экран «Повторы»: файлы и выбранный
-        self.replay_back = None       # повтор открыт из «Повторов» — Esc возвращает туда, а не закрывает игру
+        self.session.replay_back = None       # повтор открыт из «Повторов» — Esc возвращает туда, а не закрывает игру
         main_rows = ["lang", "name", "aim_mode", "aim_stick", "aim_mouse", "bot_level", "music", "sfx", "keys",
                      "updates", "check_now", "crash_reports", "advanced", "back"]
         if WEB:                           # в браузере: прицел «по движению» не бывает, обновлений, отчётов и файлов нет
@@ -264,17 +235,18 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
         if not WEB:
             try:
                 from .addons import Addons
-                self.addons = Addons(self.settings, self)
+                self.addons = Addons(self.app.settings, self)
             except Exception:         # noqa: BLE001 — аддоны не должны мешать игре запуститься
                 log.exception("аддоны не загрузились")
-        self.paused = False           # пауза в партии (Esc): за одним компьютером матч стоит
+        self.session.paused = False           # пауза в партии (Esc): за одним компьютером матч стоит
         self.pause_index = 0
         self.menu_message = None      # ошибка или «связь потеряна» — показывается в меню
         self.test_bot = None          # тестовый режим: бот за красного (за одним компьютером)
         self.test_mode = False        # чекбокс «Тестовый режим»: команды консоли в любой партии
         self.console_hist, self.console_hist_i = [], 0   # история команд консоли (↑/↓)
-        self.countdown = 0.0          # отсчёт перед партией за этим компьютером (хотсит, разминка), сек
-        self.go_flash = 0.0           # сколько ещё показывать «В бой!»
+        self.play_view.countdown = 0.0          # отсчёт перед партией за этим компьютером (хотсит, разминка), сек
+        self.play_view.go_flash = 0.0           # сколько ещё показывать «В бой!»
+        self.ui = ScreenUI(self)      # кликабельные места кадра и мелкие UI-хелперы (duel/ui/screen.py)
         self.hits = []                # [(Rect, по щелчку, при наведении)] — отмечает экран при отрисовке
         self.layout = None            # геометрия текущего кадра (duel/ui/layout.py)
         self.ui_mouse = None          # где курсор (в меню)
@@ -290,7 +262,6 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
         pygame.display.flip = self.show_frame     # кадр меню — с уведомлением, если подключён к серверу
         self.walk_to = None           # кнопка мыши «идти»: куда идёт маг; walk_hold — кнопка зажата
         self.walk_hold, self.walk_pid, self.walk_code = False, None, None
-        self.updater = Updater()          # новая версия: проверка — в run(), по настройке
         self.help_page = self.help_index = 0      # справка: вкладка и артефакт в ней
         self.help_full = False                    # «Подробнее»: сценка во весь экран
         self.state = "menu"
@@ -308,7 +279,7 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
         self.stick_aim = {}           # плавный прицел стиком: текущий угол игрока
         self.aim_reset = {}           # сброс прицела прямо: игрок -> угол на ближайший такт
         self.restart()
-        self.replay = None
+        self.session.replay = None
         if net:
             self.enter_net(*net)
         self.shaker = Shake()         # тряска поля на больших заклинаниях
@@ -322,28 +293,28 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
         elif movie:
             self.start_movie(movie)
         else:
-            if logs.ready() and logs.unsent_crashes() and self.settings.get("crash_reports", "ask") == "ask":
+            if logs.ready() and logs.unsent_crashes() and self.app.settings.get("crash_reports", "ask") == "ask":
                 self.state = "crash_ask"      # в прошлый раз игра упала — спросить, можно ли отправлять отчёты
-            if intro and not self.settings.get("lang_chosen"):
+            if intro and not self.app.settings.get("lang_chosen"):
                 self.open_lang_pick(then_intro=True)      # самый первый запуск: язык, потом ролик
             elif intro:
                 self.first_start_intro()
 
     def bot_level(self):
         """Бот из настроек: easy / normal / hard или «ai:имя» (обученная сеть, если она есть)."""
-        level = self.settings.get("bot_level", "normal")
+        level = self.app.settings.get("bot_level", "normal")
         return level if level in LEVEL_NAMES or (level.startswith("ai:") and level in bot_levels()) else "normal"
 
     def first_start_intro(self):
         """Запуск игры: ролик (если в «Об игре» стоит галка «Показывать при старте»), потом — туда, куда шли
         (меню или вопрос об отчётах о падениях)."""
-        if self.settings.get("intro_on_start", True) and not self.net:
+        if self.app.settings.get("intro_on_start", True) and not self.net_session.net:
             self.start_movie(config.INTRO_MOVIE, back=self.state)
 
     def toggle_intro_on_start(self):
         """Галка «Показывать при старте» на вкладке «Об игре»."""
-        self.settings["intro_on_start"] = not self.settings.get("intro_on_start", True)
-        settings.save(self.settings)
+        self.app.settings["intro_on_start"] = not self.app.settings.get("intro_on_start", True)
+        settings.save(self.app.settings)
 
     def start_shake(self, power, seconds):
         """Тряска поля (большое заклинание) — общий Shake (duel/scene.py), часы — настоящие."""
@@ -361,24 +332,24 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
 
     def end_movie(self):
         self.movie = None
-        self.audio.set_music_fade(1.0)
-        self.audio.stop_sounds()
+        self.app.audio.set_music_fade(1.0)
+        self.app.audio.stop_sounds()
         self.state = self.movie_back
 
     def movie_frame(self, dt):
         """Кадр ролика: сцены идут, звучат, рисуются; кончился — назад."""
         self.movie.update(dt)
-        self.audio.set_music_fade(self.movie.music_gain())   # надпись летит — музыка нарастает
+        self.app.audio.set_music_fade(self.movie.music_gain())   # надпись летит — музыка нарастает
         self.event_sounds(self.movie.take_events())
         if self.movie.done:
             self.end_movie()
             return
-        self.movie.render(self, self.screen)
+        self.movie.render(self, self.app.screen)
         pygame.display.flip()
 
     @property
     def players(self):
-        return self.match.players
+        return self.session.match.players
 
     def start(self, hp=None, heroes=None, bot=False, mode="1v1", seats=None, seat_bots=None, lives=None):
         """Новая партия (тест — бот за красного; /hp и тестовые команды) — после отсчёта.
@@ -398,46 +369,46 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
         self.state = "play"
         self.held.clear()
         self.restart()
-        self.countdown = float(config.COUNTDOWN)
+        self.play_view.countdown = float(config.COUNTDOWN)
 
     def count_down(self, dt):
         """Отсчёт перед партией за этим компьютером (хотсит, разминка). True — ещё идёт: матч стоит,
         нажатия не копятся. Кончился — полсекунды «В бой!»."""
-        if self.countdown <= 0:
+        if self.play_view.countdown <= 0:
             return False
-        self.countdown -= dt
-        self.pending = self.fresh_pending()
-        if self.countdown <= 0:
-            self.countdown = 0.0
-            self.go_flash = GO_FLASH
-            self.time_acc = 0.0
+        self.play_view.countdown -= dt
+        self.play_view.pending = self.fresh_pending()
+        if self.play_view.countdown <= 0:
+            self.play_view.countdown = 0.0
+            self.play_view.go_flash = GO_FLASH
+            self.play_view.time_acc = 0.0
             return False
         return True
 
     def countdown_left(self):
         """Сколько секунд отсчёта осталось на экране: по сети — с сервера, иначе — свой."""
-        if self.net and not self.warmup:
-            return self.net_countdown
-        return self.countdown
+        if self.net_session.net and not self.net_session.warmup:
+            return self.net_session.net_countdown
+        return self.play_view.countdown
 
     def restart(self, seed=None):
         # без зерна — каждый раз новая партия; герои — выбранные перед партией
         pool = config.HEROES if self.is_dev_mode() else PLAYABLE_HEROES
         lives = getattr(self, "lives", config.LIVES)
-        self.match = Match(self.start_hp, seed, getattr(self, "heroes", None), getattr(self, "mode", "1v1"),
+        self.session.match = Match(self.start_hp, seed, getattr(self, "heroes", None), getattr(self, "mode", "1v1"),
                            lives=lives, hero_pool=pool, life_provider=LifeProvider(pool, lives))
         if getattr(self, "test_bot", None):   # новая партия — бот снова играет (/bot stop — на одну партию)
-            self.test_bot = make_game_bot(self.match, "red", self.level_of("red"), 7)
+            self.test_bot = make_game_bot(self.session.match, "red", self.level_of("red"), 7)
         # остальные маги без людей — боты (уровень — с экрана выбора или из настроек)
         humans = self.human_pids()
-        self.mates = {p.id: make_game_bot(self.match, p.id, self.level_of(p.id), 11 + i)
-                      for i, p in enumerate(self.match.players)
+        self.mates = {p.id: make_game_bot(self.session.match, p.id, self.level_of(p.id), 11 + i)
+                      for i, p in enumerate(self.session.match.players)
                       if p.id not in humans and not (p.id == "red" and getattr(self, "test_bot", None))}
-        self.death_seen = {}          # часы анимации гибели — с новой партией заново
-        self.popups = []              # [текст, x, y, время, цвет]
-        self.pending = self.fresh_pending()   # нажатия до следующего такта
-        self.time_acc = 0.0           # накопленное время кадров для фиксированного такта
-        self.win_time = 0
+        self.play_view.death_seen = {}          # часы анимации гибели — с новой партией заново
+        self.play_view.popups = []              # [текст, x, y, время, цвет]
+        self.play_view.pending = self.fresh_pending()   # нажатия до следующего такта
+        self.play_view.time_acc = 0.0           # накопленное время кадров для фиксированного такта
+        self.play_view.win_time = 0
         self.stick_aim = {}           # плавный прицел стиком начинается заново с новой партией
         self.refresh_snap()
 
@@ -447,42 +418,42 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
 
     def start_replay(self, data):
         """Показать повтор: свой матч из записи, шагает сам; управление — только просмотр."""
-        self.replay = ReplayPlayer(data)
-        self.replay_speed, self.replay_paused, self.replay_acc = 1.0, False, 0.0
+        self.session.replay = ReplayPlayer(data)
+        self.session.replay_speed, self.session.replay_paused, self.session.replay_acc = 1.0, False, 0.0
         self.heroes = dict(data.get("heroes") or DEFAULT_HERO)
-        self.match = self.replay.match
-        self.state, self.countdown, self.popups, self.win_time = "play", 0.0, [], 0
+        self.session.match = self.session.replay.match
+        self.state, self.play_view.countdown, self.play_view.popups, self.play_view.win_time = "play", 0.0, [], 0
         self.refresh_snap()
 
     def replay_frame(self, dt):
         """Кадр повтора: такты по скорости; события — в звук и надписи, как в игре."""
-        r = self.replay
-        if self.replay_paused or r.done:
+        r = self.session.replay
+        if self.session.replay_paused or r.done:
             return
-        self.replay_acc += dt * self.replay_speed
+        self.session.replay_acc += dt * self.session.replay_speed
         steps = 0
-        while self.replay_acc >= STEP and not r.done and steps < 600:
-            self.replay_acc -= STEP
+        while self.session.replay_acc >= STEP and not r.done and steps < 600:
+            self.session.replay_acc -= STEP
             steps += 1
             self.handle_events(r.step())
-        self.match = r.match
+        self.session.match = r.match
         self.refresh_snap()
         self.tick_popups(dt)
 
     def replay_key(self, sc):
         """Пробел — пауза, ←/→ — скорость, ↑ — вперёд на 10 с, R — сначала, Esc — выход."""
         K = pygame
-        r = self.replay
+        r = self.session.replay
         if sc == K.KSCAN_ESCAPE:
-            if self.replay_back:
+            if self.session.replay_back:
                 self.close_replay()
                 return
             pygame.event.post(pygame.event.Event(pygame.QUIT))
         elif sc == K.KSCAN_SPACE:
-            self.replay_paused = not self.replay_paused
+            self.session.replay_paused = not self.session.replay_paused
         elif sc in (K.KSCAN_LEFT, K.KSCAN_RIGHT):
-            i = self.REPLAY_SPEEDS.index(self.replay_speed) + (1 if sc == K.KSCAN_RIGHT else -1)
-            self.replay_speed = self.REPLAY_SPEEDS[max(0, min(len(self.REPLAY_SPEEDS) - 1, i))]
+            i = self.REPLAY_SPEEDS.index(self.session.replay_speed) + (1 if sc == K.KSCAN_RIGHT else -1)
+            self.session.replay_speed = self.REPLAY_SPEEDS[max(0, min(len(self.REPLAY_SPEEDS) - 1, i))]
         elif sc == K.KSCAN_UP:
             for _ in range(int(10 / STEP)):           # перемотка: без звука и надписей
                 if r.done:
@@ -490,38 +461,38 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
                 r.step()
         elif sc == K.KSCAN_R:
             r.restart()
-            self.popups, self.win_time = [], 0
-        self.match = r.match
+            self.play_view.popups, self.play_view.win_time = [], 0
+        self.session.match = r.match
         self.refresh_snap()
 
     def replay_banner(self):
         """Строка повтора внизу: время, скорость, клавиши."""
-        r = self.replay
+        r = self.session.replay
         now, total = r.n * STEP, r.length * STEP
         return t("replay.banner", now=f"{int(now // 60)}:{int(now % 60):02d}",
-                 total=f"{int(total // 60)}:{int(total % 60):02d}", speed=f"{self.replay_speed:g}",
-                 state=t("replay.paused") if self.replay_paused else "")
+                 total=f"{int(total // 60)}:{int(total % 60):02d}", speed=f"{self.session.replay_speed:g}",
+                 state=t("replay.paused") if self.session.replay_paused else "")
 
     def local_mode(self):
-        return "warmup" if self.warmup else "test" if self.test_bot else "hotseat"
+        return "warmup" if self.net_session.warmup else "test" if self.test_bot else "hotseat"
 
     def rec(self):
         """Запись партии за этим компьютером (повтор): новая — для каждого нового матча."""
-        if getattr(self, "recorder", None) is None or self.rec_match is not self.match:
-            self.recorder, self.rec_match = Recorder(self.match, self.local_mode()), self.match
-        return self.recorder
+        if getattr(self.session, "recorder", None) is None or self.session.rec_match is not self.session.match:
+            self.session.recorder, self.session.rec_match = Recorder(self.session.match, self.local_mode()), self.session.match
+        return self.session.recorder
 
     def record_local(self):
         """Итог партии за этим компьютером (хотсит, тест с ботом, разминка) — статистика баланса и повтор."""
-        if self.replay:
+        if self.session.replay:
             return                            # смотрим повтор — это не новая партия
         mode = self.local_mode()
-        logs.record_match(self.match.summary(), mode)
-        if logs.ready() and getattr(self, "rec_match", None) is self.match and self.settings.get("save_replays", True):
-            path = self.recorder.save(self.replay_folder(), self.match, sub="")
+        logs.record_match(self.session.match.summary(), mode)
+        if logs.ready() and getattr(self.session, "rec_match", None) is self.session.match and self.app.settings.get("save_replays", True):
+            path = self.session.recorder.save(self.replay_folder(), self.session.match, sub="")
             if path:
                 log.info("повтор: %s", path)
-        log.info("партия окончена (%s): победил %s", mode, self.snap["winner"])
+        log.info("партия окончена (%s): победил %s", mode, self.session.snap["winner"])
 
     def level_of(self, pid):
         """Уровень бота за мага pid: выбранный на экране выбора или из настроек."""
@@ -536,7 +507,7 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
 
     def fresh_pending(self):
         """Пустые команды до следующего такта — для каждого мага партии (2×2 — четверо)."""
-        m = getattr(self, "match", None)
+        m = getattr(self.session, "match", None)
         return {pid: Command() for pid in ([p.id for p in m.players] if m else PLAYER_IDS)}
 
     def refresh_snap(self):
@@ -548,7 +519,7 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
         held = self.held | self.pad_held()
         commands = {}
         for pid in self.human_pids():
-            cmd = self.pending[pid]
+            cmd = self.play_view.pending[pid]
             cmd.move = self.walk_move(pid, self.axis(pid, held))
             cmd.aim = self.aim_for(pid, cmd.move)
             cmd.reach = self.reach_for(pid)
@@ -557,14 +528,14 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
             commands["red"] = Command(*self.test_bot.act())
         for pid, b in getattr(self, "mates", {}).items():     # 2×2: напарники-боты
             commands[pid] = Command(*b.act())
-        for pid in [p.id for p in self.match.players
-                    if self.match.flow.is_picking(p) and p.id not in self.human_pids()]:
-            p = self.match.player(pid)
-            candidates = self.match.pick_candidates(p)
+        for pid in [p.id for p in self.session.match.players
+                    if self.session.match.flow.is_picking(p) and p.id not in self.human_pids()]:
+            p = self.session.match.player(pid)
+            candidates = self.session.match.pick_candidates(p)
             cmds = commands.get(pid) or Command()
-            cmds.pick = pick_hero(p, self.match.other(p), candidates)
+            cmds.pick = pick_hero(p, self.session.match.other(p), candidates)
             commands[pid] = cmds
-        self.pending = self.fresh_pending()
+        self.play_view.pending = self.fresh_pending()
         self.rec().tick(commands)
         events = self.session.step(commands, dt)
         self.handle_events(events)
@@ -572,10 +543,10 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
 
     def background_play(self, dt):
         """Пока открыты настройки с паузы: сетевую партию и лобби слушаем дальше (маг стоит)."""
-        if self.warmup and self.lobby_conn:
+        if self.net_session.warmup and self.net_session.lobby_conn:
             self.lobby_frame()
-        elif self.net and not self.net_frame(dt):
-            self.leave_net(t(self.net_end), voluntary=False)
+        elif self.net_session.net and not self.net_frame(dt):
+            self.leave_net(t(self.net_session.net_end), voluntary=False)
 
     def run(self):
         """Главный цикл (крутит App); на выходе — закрыть сетевую игру и остановить свой сервер."""
@@ -583,7 +554,7 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
             self.start_update_check()
             self.app.run(self.frame)
         finally:
-            for conn in (self.net, self.lobby_conn):
+            for conn in (self.net_session.net, self.net_session.lobby_conn):
                 if conn and not conn.closed:
                     conn.send({"type": "leave"})
                     conn.flush()
@@ -599,8 +570,8 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
 
     def frame(self):
         """Один кадр игры: события, музыка и звуки, экран или партия. False — выйти из игры."""
-        dt = self.clock.tick(FPS) / 1000
-        self.go_flash = max(0.0, self.go_flash - dt)
+        dt = self.app.clock.tick(FPS) / 1000
+        self.play_view.go_flash = max(0.0, self.play_view.go_flash - dt)
         collect_garbage()
         # геометрия кадра — до событий: обработчики ввода видят то же, что нарисовано, а не layout
         # прошлого кадра (draw() пересоберёт его, если матч шагнул внутри этого кадра)
@@ -609,16 +580,16 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
             if e.type == pygame.QUIT:
                 return False
             self.on_event(e)
-        if self.snap["winner"] and not self.win_time:
-            self.win_time = pygame.time.get_ticks()
-            if not self.net:
+        if self.session.snap["winner"] and not self.play_view.win_time:
+            self.play_view.win_time = pygame.time.get_ticks()
+            if not self.net_session.net:
                 self.record_local()           # итог партии за этим компьютером — в matches.jsonl
         self.sync_keys_mode()                 # сеть или за одним компьютером — свой набор клавиш
         self.update_music()
         self.update_sounds()
         self.sync_mouse_capture()
         if self.state not in ("play", "settings", "keys"):
-            self.paused = False               # вышли из партии — паузы нет
+            self.session.paused = False               # вышли из партии — паузы нет
         self.hits = []                    # экран при отрисовке заново отмечает, что можно нажать мышью
         self.refresh_menu()
         if self.state == "update":
@@ -660,7 +631,7 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
         elif e.type == pygame.MOUSEWHEEL and self.state == "replays" and self.replay_list:
             self.replay_index = max(0, min(len(self.replay_list) - 1, self.replay_index - 3 * e.y))   # колесо — листать
         elif e.type == MUSIC_END:
-            self.audio.on_music_end()
+            self.app.audio.on_music_end()
         elif e.type == pygame.CONTROLLERDEVICEADDED:
             self.pads.add(e.device_index)
         elif e.type == pygame.CONTROLLERDEVICEREMOVED:
@@ -674,71 +645,71 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
 
     def play_frame(self, dt):
         """Кадр партии: разминка из лобби, сетевая партия или за одним компьютером (пауза, отсчёт, такты)."""
-        if self.replay:                       # повтор партии: матч шагает по записи
-            if self.replay_back == "recent" and self.lobby_conn:
+        if self.session.replay:                       # повтор партии: матч шагает по записи
+            if self.session.replay_back == "recent" and self.net_session.lobby_conn:
                 self.lobby_frame()            # повтор из «Последних игр»: лобби сервера слушаем дальше
             self.replay_frame(dt)
             self.draw()
             return
-        if self.warmup and self.lobby_conn:   # разминка из лобби: лобби слушаем, играем у себя
+        if self.net_session.warmup and self.net_session.lobby_conn:   # разминка из лобби: лобби слушаем, играем у себя
             self.lobby_frame()
-            if self.state == "play" and self.warmup:
-                if not self.paused:
+            if self.state == "play" and self.net_session.warmup:
+                if not self.session.paused:
                     self.warm_frame(dt)
                 self.draw()                   # и на паузе — чтобы было видно меню паузы
             return
-        if self.net:
+        if self.net_session.net:
             if not self.net_frame(dt):
-                self.leave_net(t(self.net_end), voluntary=False)
+                self.leave_net(t(self.net_session.net_end), voluntary=False)
                 return
             if self.state != "play":          # соперник ушёл — мы снова в лобби сервера
                 return
-            if self.net_waiting:
+            if self.net_session.net_waiting:
                 self.draw_lobby()
                 return
-        elif self.paused:
+        elif self.session.paused:
             pass                              # пауза — матч стоит
         elif self.count_down(dt):
             pass                              # отсчёт перед партией — матч стоит
-        elif not self.snap["winner"]:
+        elif not self.session.snap["winner"]:
             # фиксированный такт: копим время кадров, делаем целое число шагов
-            self.time_acc += dt
+            self.play_view.time_acc += dt
             steps = 0
-            while self.time_acc >= STEP and steps < MAX_STEPS_PER_FRAME:
+            while self.play_view.time_acc >= STEP and steps < MAX_STEPS_PER_FRAME:
                 self.update(STEP)
-                self.time_acc -= STEP
+                self.play_view.time_acc -= STEP
                 steps += 1
             if steps == MAX_STEPS_PER_FRAME:
-                self.time_acc = 0.0
+                self.play_view.time_acc = 0.0
         self.draw()
 
     def popup(self, text, pid, color):
         """Надпись рядом с магом pid (положение — из снимка), со стороны соперника."""
-        p = snap_player(self.snap, pid)
-        self.popups.append([text, p["x"] + DIR[pid] * 90, p["y"], POPUP_TIME, color])
+        p = snap_player(self.session.snap, pid)
+        self.play_view.popups.append([text, p["x"] + DIR[pid] * 90, p["y"], POPUP_TIME, color])
 
     def tick_popups(self, dt):
-        for pp in self.popups:
+        for pp in self.play_view.popups:
             pp[2] -= 30 * dt
             pp[3] -= dt
-        self.popups = [pp for pp in self.popups if pp[3] > 0]
+        self.play_view.popups = [pp for pp in self.play_view.popups if pp[3] > 0]
 
     def event_sounds(self, events):
         """Звуки событий матча (в партии и в сценках справки)."""
         for ev in events:
             kind = ev[0]
             if kind == "shot":
-                self.audio.shoot(ev[1])
+                self.app.audio.shoot(ev[1])
             elif kind in ("melee", "mob_swing"):  # удар мага или моба (попал или мимо) — слышно
-                self.audio.melee()
+                self.app.audio.melee()
             elif kind == "hit_mage":              # пуля попала в мага
-                self.audio.hit()
+                self.app.audio.hit()
             elif kind == "dead":                  # маг погиб
-                self.audio.death()
+                self.app.audio.death()
             elif kind in ("used", "buy"):
                 if kind == "used":
                     log.info("артефакт: %s → %s", ev[2], ev[1])
-                self.audio.item(ev[2])
+                self.app.audio.item(ev[2])
 
     def handle_events(self, events):
         """События матча → звук, тряска поля и надписи на языке этого игрока."""
@@ -755,7 +726,7 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
                 self.popup(t("popup.immune"), ev[1], ITEMS["immune"][1])
             elif kind == "pickup_at":             # двойник подобрал — надпись над ним
                 pid, x, y, kind = ev[1:]
-                self.popups.append([item_name(kind), x + DIR[pid] * 90, y, POPUP_TIME, ring_color(kind)])
+                self.play_view.popups.append([item_name(kind), x + DIR[pid] * 90, y, POPUP_TIME, ring_color(kind)])
             elif kind == "used":
                 log.info("артефакт: %s → %s", ev[2], ev[1])
                 self.popup(item_name(ev[2]) + "!", ev[1], ITEMS[ev[2]][1])
@@ -766,7 +737,7 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
             elif kind == "buy":
                 self.popup(t("popup.buy", item=item_name(ev[2])), ev[1], ITEMS[ev[2]][1])
             elif kind == "mob_dead":
-                self.popups.append([t("popup.mobdead"), ev[1], ev[2], POPUP_TIME, MOB_IDLE_COLOR])
+                self.play_view.popups.append([t("popup.mobdead"), ev[1], ev[2], POPUP_TIME, MOB_IDLE_COLOR])
             elif kind == "wave":
                 n, count = ev[1], ev[2]
                 hps = ev[3:]
@@ -776,15 +747,15 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
                     text = t("wave.popup", n=n, count=count, hp=hp)
                 else:
                     text = t("wave.full", n=n)
-                self.popups.append([text, WIDTH / 2, TOP + 60, POPUP_TIME * 2, MOB_IDLE_COLOR])
+                self.play_view.popups.append([text, WIDTH / 2, TOP + 60, POPUP_TIME * 2, MOB_IDLE_COLOR])
 
     def side_hero(self, pid):
         """Герой стороны: в лобби — с места на сервере, в партии — из снимка."""
-        if self.net and self.net_waiting:
-            hero = (self.net_seats.get(pid) or {}).get("hero")
+        if self.net_session.net and self.net_session.net_waiting:
+            hero = (self.net_session.net_seats.get(pid) or {}).get("hero")
             if hero:
                 return hero
-        for p in self.snap.get("players", []):
+        for p in self.session.snap.get("players", []):
             if p["id"] == pid and p.get("hero"):
                 return p["hero"]
         return DEFAULT_HERO.get(pid) or DEFAULT_HERO["blue" if pid.startswith("blue") else "red"]
@@ -794,16 +765,16 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
 
     def player_label(self, pid):
         """Подпись игрока: в сетевой игре — имя или «Бот», иначе (и без имени) — имя героя."""
-        if (self.warmup and pid != self.me) or (self.test_bot and not self.net and pid == "red"):
+        if (self.net_session.warmup and pid != self.net_session.me) or (self.test_bot and not self.net_session.net and pid == "red"):
             return t("name.bot")
-        if self.replay:                       # повтор: имена из записи (сервер пишет имена игроков)
-            name = (self.replay.data.get("players") or {}).get(pid)
+        if self.session.replay:                       # повтор: имена из записи (сервер пишет имена игроков)
+            name = (self.session.replay.data.get("players") or {}).get(pid)
             if name == "bot":
                 return t("name.bot")
             if name and name != "guest":
                 return name
-        if self.net:
-            seat = self.net_seats.get(pid) or {}
+        if self.net_session.net:
+            seat = self.net_session.net_seats.get(pid) or {}
             if seat.get("who") == "bot":
                 return t("name.bot")
             if seat.get("name"):
@@ -812,7 +783,7 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
 
     def player_name(self):
         """Своё имя для сетевой игры ('' — называть по цвету)."""
-        return self.settings.get("name", "").strip()[:settings.NAME_MAX]
+        return self.app.settings.get("name", "").strip()[:settings.NAME_MAX]
 
     def loop_keys(self, snap, scope):
         """Какие звуки-циклы нужны по снимку: шаги идущих магов и двойников, огонь чужой земли,
@@ -838,26 +809,26 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
         Сменилась сценка или ушли из справки — всё, что звучало, обрываем."""
         demo = self.help_kind() if self.state == "help" else None
         if demo != self.sound_demo:
-            self.audio.stop_sounds()
+            self.app.audio.stop_sounds()
             self.sound_demo, self.demo_snap = demo, None
         if self.state == "movie" and self.movie and self.movie.last_snap:
             want = self.loop_keys(self.movie.last_snap, "movie") if self.movie.sounds_on() else set()
-        elif self.state == "play" and not self.snap.get("winner") and not (self.paused and not self.net):
-            want = self.loop_keys(self.snap, "play")
+        elif self.state == "play" and not self.session.snap.get("winner") and not (self.session.paused and not self.net_session.net):
+            want = self.loop_keys(self.session.snap, "play")
         elif demo and has_demo(demo) and self.demo_snap is not None:
             want = self.loop_keys(self.demo_snap, "demo")
         else:
             want = set()
-        self.audio.set_loops(want)
+        self.app.audio.set_loops(want)
 
     def update_music(self):
         if self.state == "movie" and self.movie:
             # громкость ролика — до запуска трека: иначе первый кадр играет на старой громкости
-            self.audio.set_music_fade(self.movie.music_gain())
-            self.audio.movie_music(self.movie.music)
+            self.app.audio.set_music_fade(self.movie.music_gain())
+            self.app.audio.movie_music(self.movie.music)
             return
-        in_menu = self.state in MENU_STATES or self.net_waiting
+        in_menu = self.state in MENU_STATES or self.net_session.net_waiting
         if self.state == "help" and has_demo(self.help_kind() or ""):
-            self.audio.music("quiet")         # идёт сценка — музыки нет, слышны её звуки
+            self.app.audio.music("quiet")         # идёт сценка — музыки нет, слышны её звуки
             return
-        self.audio.music("menu" if in_menu else "game")
+        self.app.audio.music("menu" if in_menu else "game")

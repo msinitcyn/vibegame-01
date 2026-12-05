@@ -16,7 +16,7 @@ def test_defaults_left_fire_right_melee(game):
     game.countdown = 0
     game.on_mouse_button(1)
     game.on_mouse_button(3)
-    assert game.pending["blue"].fire and game.pending["blue"].melee and game.walk_to is None
+    assert game.play_view.pending["blue"].fire and game.play_view.pending["blue"].melee and game.walk_to is None
     assert keys.label(keys.M_LEFT) and keys.label(keys.M_LEFT) != keys.label(keys.M_RIGHT)
 
 
@@ -29,7 +29,7 @@ def test_walk_to_cursor_and_stop(game):
     game.mouse_pos = target
     game.on_mouse_button(3)
     game.on_mouse_up(3)
-    assert game.walk_to == target and not game.pending["blue"].melee
+    assert game.walk_to == target and not game.play_view.pending["blue"].melee
     for _ in range(240):
         game.update()
     assert math.hypot(b.x - target[0], b.y - target[1]) <= game.WALK_ARRIVE + 3
@@ -59,9 +59,9 @@ def test_swap_buttons(game):
     assert keys.current(game.settings["keys"])["blue"]["melee"][1] == keys.M_LEFT
     game.countdown = 0
     game.on_mouse_button(1)
-    assert game.pending["blue"].melee and not game.pending["blue"].fire
+    assert game.play_view.pending["blue"].melee and not game.play_view.pending["blue"].fire
     game.on_mouse_button(3)
-    assert game.pending["blue"].fire
+    assert game.play_view.pending["blue"].fire
 
 
 def test_unbound_movement_keys(game):
@@ -83,15 +83,15 @@ def test_keys_screen_catches_click_and_delete(game):
     game.open_keys()
     row = keys.ACTIONS.index("walk")
     game.keys_pick(0, row)                                     # «Идти к курсору» — ждём клавишу
-    assert game.keys_wait == ("blue", "walk", 0)
+    assert game.keys_view.wait == ("blue", "walk", 0)
     game.on_mouse_button(3)                                    # щелчок правой — назначен
-    assert keys.current(game.settings["keys"])["blue"]["walk"][0] == keys.M_RIGHT and game.keys_wait is None
-    game.keys_row, game.keys_col = 0, 0
+    assert keys.current(game.settings["keys"])["blue"]["walk"][0] == keys.M_RIGHT and game.keys_view.wait is None
+    game.keys_view.row, game.keys_view.col = 0, 0
     game.on_key(pygame.KSCAN_DELETE)                           # снять «вверх» у левого игрока
     assert keys.current(game.settings["keys"])["blue"]["up"][0] is None
     game.keys_pick(1, keys.ACTIONS.index("left"))              # вторая клавиша «влево» — Delete при ожидании
     game.on_key(pygame.KSCAN_DELETE)
-    assert keys.current(game.settings["keys"])["blue"]["left"][1] is None and game.keys_wait is None
+    assert keys.current(game.settings["keys"])["blue"]["left"][1] is None and game.keys_view.wait is None
     game.draw_keys()
     game.keys_pick(0, game.KEY_ROWS + 1)                       # сброс вкладки
     assert keys.current(game.settings["keys"])["blue"]["up"][0] == pygame.KSCAN_W

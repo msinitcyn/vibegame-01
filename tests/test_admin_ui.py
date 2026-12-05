@@ -22,7 +22,7 @@ class FakeConn:
 
 
 def test_admin_menu_only_for_admin(game):
-    game.lobby_conn, game.account_admin = FakeConn(), False
+    game.net_session.lobby_conn, game.account_admin = FakeConn(), False
     game.sync_menu()
     assert "admin" not in game.menu
     game.account_admin = True
@@ -30,7 +30,7 @@ def test_admin_menu_only_for_admin(game):
     assert "admin" in game.menu
     game.menu_index = game.menu.index("admin")
     game.menu_select()
-    assert game.state == "admin" and game.lobby_conn.sent[-1]["type"] == "admin_bots"
+    assert game.state == "admin" and game.net_session.lobby_conn.sent[-1]["type"] == "admin_bots"
 
 
 def test_admin_upload_sends_chunks_and_updates_list(game, tmp_path, monkeypatch):
@@ -38,12 +38,12 @@ def test_admin_upload_sends_chunks_and_updates_list(game, tmp_path, monkeypatch)
     data = random_weights(obs_size(), len(GOALS), hidden=(8, 8))
     raw = json.dumps(data).encode()
     (tmp_path / "net.json").write_bytes(raw)
-    game.lobby_conn, game.account_admin = FakeConn(), True
-    game.lobby_bots = [{"name": "net", "size": 0}]
+    game.net_session.lobby_conn, game.account_admin = FakeConn(), True
+    game.net_session.lobby_bots = [{"name": "net", "size": 0}]
     game.admin_build()
     assert game.admin_list[0] == {"name": "net", "local": True, "server": True, "size": 0}
     game.admin_upload()
-    sent = game.lobby_conn.sent
+    sent = game.net_session.lobby_conn.sent
     assert sent and all(m["type"] == "bot_upload" for m in sent)
     body = base64.b64decode("".join(m["data"] for m in sent))
     assert body == raw

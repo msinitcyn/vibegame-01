@@ -82,21 +82,21 @@ def test_viewer(game, tmp_path):
     game.start_replay(rec.data(m))
     try:
         game.replay_frame(1.0)
-        assert game.replay.n == int(1.0 / STEP) or game.replay.n in (59, 60, 61)
+        assert game.session.replay.n == int(1.0 / STEP) or game.session.replay.n in (59, 60, 61)
         game.on_key(pygame.KSCAN_RIGHT)
-        assert game.replay_speed == 2.0
+        assert game.session.replay_speed == 2.0
         game.on_key(pygame.KSCAN_SPACE)
-        n = game.replay.n
+        n = game.session.replay.n
         game.replay_frame(1.0)
-        assert game.replay.n == n                      # пауза
+        assert game.session.replay.n == n                      # пауза
         game.on_key(pygame.KSCAN_UP)
-        assert game.replay.n > n
+        assert game.session.replay.n > n
         game.on_key(pygame.KSCAN_R)
-        assert game.replay.n == 0
+        assert game.session.replay.n == 0
         game.draw()
         assert "×2" in game.replay_banner()
     finally:
-        game.replay = None
+        game.session.replay = None
         game.start()
 
 
@@ -111,9 +111,9 @@ def test_local_game_records(game):
             if i == 40:
                 game.chat_command("drops off")
             if i % 10 == 0:
-                game.pending["blue"].fire = True
+                game.play_view.pending["blue"].fire = True
             game.update()
-        rec = game.recorder
+        rec = game.session.recorder
         assert rec.actions and rec.head["mode"] == "test" and rec.head["hp"] == config.TEST_HP
         r = replay.Player(rec.data())
         while r.n < rec.n:

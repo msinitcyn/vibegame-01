@@ -26,7 +26,6 @@ from .config import (
     SPIRIT_TIME,
     AMMO_COLOR,
     GEAR_ITEMS,
-    BLUE,
     BOTTOM,
     GREY,
     HEIGHT,
@@ -68,49 +67,23 @@ from .screens_net import NetScreensMixin
 class ScreensMixin(MenuScreensMixin, NetScreensMixin):
     """Методы отрисовки игры; подмешиваются в Game."""
 
-    def hit(self, rect, click, hover=None):
-        """Отметить место, которое можно нажать мышью (действует до следующей отрисовки)."""
-        self.hits.append((pygame.Rect(rect), click, hover))
-
-    def hovered(self, rect):
-        pos = getattr(self, "ui_mouse", None)
-        return pos is not None and pygame.Rect(rect).collidepoint(pos) and not self.mouse_captured
-
-    def button(self, center, label, click, w=None, sel=False, color=None):
-        """Кнопка: подсвечивается под курсором, щелчок — click."""
-        img = self.font.render(label, True, WHITE)
-        rect = pygame.Rect(0, 0, w or img.get_width() + 36, 40)
-        rect.center = center
-        on = sel or self.hovered(rect)
-        pygame.draw.rect(self.screen, (40, 46, 66) if on else (26, 29, 40), rect, border_radius=10)
-        pygame.draw.rect(self.screen, color or (BLUE if on else GREY), rect, 2, border_radius=10)
-        if not on:
-            img = self.font.render(label, True, GREY)
-        self.screen.blit(img, img.get_rect(center=rect.center))
-        self.hit(rect, click)
-        return rect
-
-    def back_button(self):
-        """«←» в левом верхнем углу — назад (как Esc)."""
-        self.button((44, 30), "←", lambda: self.on_key(pygame.KSCAN_ESCAPE), w=56)
-
     def draw_test_toggle(self, y):
         """Чекбокс «Тестовый режим» в выборе героев: включён — команды консоли в любой партии."""
         label = tr("pause.test_on" if self.test_mode_on() else "pause.test_off")
-        img = self.tiny_text.render(label, True, WHITE)
+        img = self.app.tiny_text.render(label, True, WHITE)
         rect = pygame.Rect(0, 0, max(130, img.get_width() + 12), 14)
         rect.midtop = (WIDTH // 2, y)
         on = self.test_mode_on()
-        pygame.draw.rect(self.screen, (40, 46, 66) if on else (22, 25, 35), rect, border_radius=8)
-        pygame.draw.rect(self.screen, AMMO_COLOR if on else GREY, rect, 2 if on else 1, border_radius=8)
-        self.screen.blit(img, img.get_rect(center=rect.center))
-        self.hit(rect, self.toggle_test_mode)
+        pygame.draw.rect(self.app.screen, (40, 46, 66) if on else (22, 25, 35), rect, border_radius=8)
+        pygame.draw.rect(self.app.screen, AMMO_COLOR if on else GREY, rect, 2 if on else 1, border_radius=8)
+        self.app.screen.blit(img, img.get_rect(center=rect.center))
+        self.ui.hit(rect, self.toggle_test_mode)
 
     def slot_key(self, pid, i):
         """Подпись клавиши под ячейкой. В сети и в разминке своим магом управляют обе раскладки —
         подписываем 1–4 (рядом с WASD) у себя, у соперника и у зрителя — ничего."""
-        if self.net:
-            return self.key_names["blue"][i] if pid == self.me else ""
+        if self.net_session.net:
+            return self.key_names["blue"][i] if pid == self.net_session.me else ""
         layout = self.pid_layout(pid)
         return self.key_names[layout][i] if layout else ""
 
@@ -119,37 +92,22 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
         left = self.countdown_left()
         if left > 0:
             text, k = str(math.ceil(left - 1e-9)), left % 1 or 1.0
-        elif self.go_flash > 0:
+        elif self.play_view.go_flash > 0:
             text, k = tr("countdown.go"), 1.0
         else:
             return
-        s = self.screen
+        s = self.app.screen
         cy = (TOP + BOTTOM) // 2
         size = 1.0 + 0.35 * k                 # цифра «выпрыгивает» и уменьшается к следующей
-        img = self.big.render(text, True, WHITE)
+        img = self.app.big.render(text, True, WHITE)
         img = pygame.transform.smoothscale(img, (int(img.get_width() * size), int(img.get_height() * size)))
         back = pygame.Surface((img.get_width() + 60, img.get_height() + 24), pygame.SRCALPHA)
         pygame.draw.rect(back, (16, 12, 20, 170), back.get_rect(), border_radius=24)
         s.blit(back, back.get_rect(center=(WIDTH // 2, cy)))
-        shadow = self.big.render(text, True, (16, 12, 20))
+        shadow = self.app.big.render(text, True, (16, 12, 20))
         shadow = pygame.transform.smoothscale(shadow, img.get_size())
         s.blit(shadow, shadow.get_rect(center=(WIDTH // 2 + 3, cy + 3)))
         s.blit(img, img.get_rect(center=(WIDTH // 2, cy)))
-
-    def wrap(self, text, width, font=None):
-        """Разбивает текст на строки, чтобы влезали в width пикселей (по умолчанию — мелкий шрифт)."""
-        font = font or self.tiny_text
-        lines, cur = [], ""
-        for word in text.split():
-            test = f"{cur} {word}".strip()
-            if font.size(test)[0] <= width:
-                cur = test
-            else:
-                lines.append(cur)
-                cur = word
-        if cur:
-            lines.append(cur)
-        return lines
 
     def inventory_rects(self, left, pad):
         """Ячейки инвентаря: ромбом, как кнопки геймпада, или в ряд для клавиатуры.
@@ -161,51 +119,51 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
 
     def layout_metrics(self):
         """Измерение текста для layout — те же шрифты, что и у отрисовки."""
-        return LayoutMetrics(small=self.small.size, font=self.measure_font.size)
+        return LayoutMetrics(small=self.app.small.size, font=self.app.measure_font.size)
 
     def build_frame_layout(self):
         """Собрать геометрию кадра по снимку: до отрисовки, без изменения игры."""
-        players = self.snap.get("players", [])
+        players = self.session.snap.get("players", [])
         labels = {p["id"]: self.player_label(p["id"]) for p in players}
         pad_pids = [p["id"] for p in players if self.pad_of(p["id"]) is not None]
         shop_pids = self.my_pids() if self.shops_visible() else ()
         return build_layout(
-            self.snap, self.settings, (WIDTH, HEIGHT),
+            self.session.snap, self.app.settings, (WIDTH, HEIGHT),
             metrics=self.layout_metrics(), labels=labels, pad_pids=pad_pids,
-            shop_pids=shop_pids, picks=not getattr(self, "replay", None),
+            shop_pids=shop_pids, picks=not getattr(self.session, "replay", None),
         )
 
     def ensure_layout(self):
         """Последний построенный layout; если кадр ещё не строил его — построить сейчас."""
         layout = getattr(self, "layout", None)
-        if layout is None or layout.snap_id != id(self.snap):
+        if layout is None or layout.snap_id != id(self.session.snap):
             layout = self.layout = self.build_frame_layout()
         return layout
 
     def draw_wave_timer(self):
         """В центре статуса: номер волны мобов и сколько секунд до следующей."""
-        s = self.screen
+        s = self.app.screen
         box = pygame.Rect(0, 0, 2 * HUD_CENTER - 12, HUD_H - 16)
         box.center = (WIDTH // 2, HUD_H // 2)
         pygame.draw.rect(s, (20, 18, 30), box, border_radius=6)
         pygame.draw.rect(s, (90, 80, 120), box, 1, border_radius=6)
-        snap = self.snap
+        snap = self.session.snap
         left = max(0.0, snap["next_wave"] - snap["time"])
         title = tr("wave.title", n=max(1, snap["wave"]))
         draw_unit(s, "mob", (box.centerx, box.top + 16), 11, 1)
-        t1 = self.small.render(title, True, MOB_IDLE_COLOR)
+        t1 = self.app.small.render(title, True, MOB_IDLE_COLOR)
         when = tr("wave.in", s=f"{left:.0f}") if snap["wave"] == 0 else tr("wave.next", s=f"{left:.0f}")
-        t2 = self.small.render(when, True, WHITE)
+        t2 = self.app.small.render(when, True, WHITE)
         s.blit(t1, t1.get_rect(midtop=(box.centerx, box.top + 30)))
         s.blit(t2, t2.get_rect(midtop=(box.centerx, box.top + 47)))
 
     def shops_visible(self):
         """Магазины — в партии 1×1: локально, в разминке и по сети (если сервер умеет покупку)."""
-        players = self.snap.get("players", [])
-        if (self.state != "play" or getattr(self, "replay", None) or getattr(self, "watching", False)
-                or len(players) not in (2, 4) or self.snap.get("winner") or self.paused
-                or self.countdown_left() > 0 or (self.net and self.net_waiting)
-                or (self.net and not self.server_can("shop"))):
+        players = self.session.snap.get("players", [])
+        if (self.state != "play" or getattr(self.session, "replay", None) or getattr(self, "watching", False)
+                or len(players) not in (2, 4) or self.session.snap.get("winner") or self.session.paused
+                or self.countdown_left() > 0 or (self.net_session.net and self.net_session.net_waiting)
+                or (self.net_session.net and not self.server_can("shop"))):
             return False
         mine = [p for p in players if p.get("id") in self.my_pids()]
         return any(p.get("in_shop") for p in mine)
@@ -228,7 +186,7 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
         """Подсказки HUD: артефакт под курсором (с задержкой) и значок статуса."""
         if getattr(self, "drag_item", None):
             if self.hud_mouse():
-                draw_icon(self.screen, self.drag_item["kind"], self.hud_mouse(), 20)
+                draw_icon(self.app.screen, self.drag_item["kind"], self.hud_mouse(), 20)
             return
         pos = self.hud_mouse()
         now = pygame.time.get_ticks()
@@ -252,9 +210,9 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
         """Карточка подсказки, привязанная к значку в HUD (а не к центру поля)."""
         if pos is None or kind not in ITEMS:
             return
-        title = self.small.render(item_name(kind), True, ITEMS[kind][1])
-        lines = self.wrap(item_help(kind), 250, self.tiny_text)[:5]
-        body = [self.tiny_text.render(line, True, WHITE) for line in lines]
+        title = self.app.small.render(item_name(kind), True, ITEMS[kind][1])
+        lines = self.ui.wrap(item_help(kind), 250, self.app.tiny_text)[:5]
+        body = [self.app.tiny_text.render(line, True, WHITE) for line in lines]
         w = 270
         h = 12 + title.get_height() + 5 + len(body) * 15 + 8
         if anchor is not None:
@@ -272,12 +230,12 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
         box = pygame.Rect(x, y, w, h)
         back = pygame.Surface(box.size, pygame.SRCALPHA)
         back.fill((8, 10, 17, 245))
-        self.screen.blit(back, box)
-        pygame.draw.rect(self.screen, ITEMS[kind][1], box, 2, border_radius=6)
-        self.screen.blit(title, (box.x + 8, box.y + 7))
+        self.app.screen.blit(back, box)
+        pygame.draw.rect(self.app.screen, ITEMS[kind][1], box, 2, border_radius=6)
+        self.app.screen.blit(title, (box.x + 8, box.y + 7))
         yy = box.y + 8 + title.get_height()
         for img in body:
-            self.screen.blit(img, (box.x + 8, yy))
+            self.app.screen.blit(img, (box.x + 8, yy))
             yy += 15
 
     def shop_cursor(self):
@@ -296,10 +254,10 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
         Левому игроку — верхний левый угол, правому — верхний правый. Внутри только значок
         и цена, вертикальным списком, без заголовка и пустых полей. Доступность по деньгам
         не подсвечивается, при наведении на предмет видна стрелка курсора."""
-        s = self.screen
+        s = self.app.screen
         layout = self.ensure_layout()
         self.shop_hover = None
-        players = {p["id"]: p for p in self.snap.get("players", [])}
+        players = {p["id"]: p for p in self.session.snap.get("players", [])}
         cursor = self.shop_cursor() or (-1, -1)
         for panel_info in layout.panels:
             side = panel_info["side"]
@@ -331,9 +289,9 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
                 if p.get("level", 1) < need:      # герой ещё слаб: вместо цены — нужный уровень, значок притушен
                     pygame.draw.circle(s, (8, 9, 15), (panel_rect.x + 26, cy), 20)
                     draw_icon(s, kind, (panel_rect.x + 26, cy), 14, level=False)
-                    txt = self.small.render(f"Lv{need}", True, GREY)
+                    txt = self.app.small.render(f"Lv{need}", True, GREY)
                 else:
-                    txt = self.small.render(str(price), True, WHITE if hovered else MONEY_COLOR)
+                    txt = self.app.small.render(str(price), True, WHITE if hovered else MONEY_COLOR)
                 s.blit(txt, txt.get_rect(midleft=(panel_rect.x + 48, cy)))
         if self.shop_hover:
             self.draw_shop_tooltip(cursor, self.shop_hover["kind"])
@@ -342,11 +300,11 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
 
     def draw_shop_tooltip(self, cursor, kind):
         """Подсказка к товару: имя, описание каста и цена; следует за курсором."""
-        s = self.screen
-        title = self.small.render(item_name(kind), True, ITEMS[kind][1])
-        lines = self.wrap(item_help(kind), 260, self.tiny_text)[:5]
-        body = [self.tiny_text.render(line, True, WHITE) for line in lines]
-        price = self.tiny_text.render(f"{ITEM_PRICES[kind]}", True, MONEY_COLOR)
+        s = self.app.screen
+        title = self.app.small.render(item_name(kind), True, ITEMS[kind][1])
+        lines = self.ui.wrap(item_help(kind), 260, self.app.tiny_text)[:5]
+        body = [self.app.tiny_text.render(line, True, WHITE) for line in lines]
+        price = self.app.tiny_text.render(f"{ITEM_PRICES[kind]}", True, MONEY_COLOR)
         w = 280
         h = 12 + title.get_height() + 6 + len(body) * 15 + 8 + price.get_height() + 10
         x = min(WIDTH - w - 6, max(6, cursor[0] + 16))
@@ -369,22 +327,22 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
         x, y = int(pos[0]), int(pos[1])
         pts = [(x, y), (x, y + 17), (x + 5, y + 13), (x + 9, y + 21),
                (x + 12, y + 19), (x + 8, y + 12), (x + 14, y + 11)]
-        pygame.draw.polygon(self.screen, (16, 12, 20), pts)
-        pygame.draw.polygon(self.screen, (245, 245, 245), pts, 2)
+        pygame.draw.polygon(self.app.screen, (16, 12, 20), pts)
+        pygame.draw.polygon(self.app.screen, (245, 245, 245), pts, 2)
 
     def draw_hud(self):
-        s = self.screen
+        s = self.app.screen
         layout = self.ensure_layout()
         pygame.draw.rect(s, (30, 33, 45), (0, 0, WIDTH, HUD_H))
         pygame.draw.line(s, GREY, (0, HUD_H), (WIDTH, HUD_H), 2)
         self.draw_wave_timer()
-        if len(self.snap["players"]) > 2:
+        if len(self.session.snap["players"]) > 2:
             self.draw_team_hud()
             return
         cells = {}
         for hit in layout.items:
             cells[(hit["side"], hit["slot"])] = hit["rect"]
-        for p in self.snap["players"]:
+        for p in self.session.snap["players"]:
             pid = p["id"]
             color = self.side_color(pid)
             has_pad = self.pad_of(pid) is not None      # ромб кнопок — у того, у кого геймпад
@@ -401,11 +359,11 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
                     draw_icon(s, kind, rect.center, rect.w // 2 - 4)
                     charge = (p.get("charges") or [])[i] if i < len(p.get("charges") or []) else 0
                     if charge:
-                        num = self.tiny.render(str(charge), True, (255, 235, 140))
+                        num = self.app.tiny.render(str(charge), True, (255, 235, 140))
                         s.blit(num, (rect.left + 2, rect.top + 1))
                     count = (p.get("counts") or [])[i] if i < len(p.get("counts") or []) else 0
                     if count > 1:
-                        num = self.tiny.render(f"×{count}", True, (255, 235, 140))
+                        num = self.app.tiny.render(f"×{count}", True, (255, 235, 140))
                         s.blit(num, (rect.right - num.get_width() - 2, rect.top + 1))
                     cds = p.get("item_cd") or []
                     if i < len(cds) and cds[i]:            # кулдаун — тёмная шторка
@@ -415,16 +373,16 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
                 if has_pad:
                     pad_color = PAD_ITEM_COLORS[i]
                     if kind:              # значок кнопки в углу
-                        key = self.tiny.render(PAD_ITEM_LABELS[i], True, pad_color)
+                        key = self.app.tiny.render(PAD_ITEM_LABELS[i], True, pad_color)
                         s.blit(key, (rect.right - key.get_width() - 2, rect.bottom - key.get_height()))
                     else:                 # пустая ячейка — крупный значок кнопки по центру
-                        key = self.font.render(PAD_ITEM_LABELS[i], True, pad_color)
+                        key = self.app.font.render(PAD_ITEM_LABELS[i], True, pad_color)
                         key.set_alpha(140)
                         s.blit(key, key.get_rect(center=rect.center))
                 else:
                     label = self.slot_key(pid, i)
                     if label:
-                        key = self.tiny.render(label, True, WHITE)
+                        key = self.app.tiny.render(label, True, WHITE)
                         s.blit(key, (rect.right - key.get_width() - 3, rect.bottom - key.get_height() - 1))
             # имя и снаряжение; ниже — патроны, всё, что действует (с таймерами), и очередь артефактов.
             # Жизни — только полоской над магом.
@@ -432,7 +390,7 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
             if block is None:
                 continue
             for line, key in ((self.name_line(p, color), "name"),
-                              (self.status_chips(p, self.snap), "chips")):
+                              (self.status_chips(p, self.session.snap), "chips")):
                 part = block[key]
                 if part["scaled"]:
                     line = pygame.transform.smoothscale(line, (part["rect"].w, line.get_height()))
@@ -501,16 +459,16 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
     def draw_team_hud(self):
         """2×2: у каждой стороны две строки — сверху ведущий (★), ниже напарник: имя, патроны и действующие
         артефакты, у центра — его ячейки. Свои ячейки подписаны клавишами, выбранная — в золотой рамке."""
-        s = self.screen
+        s = self.app.screen
         layout = self.ensure_layout()
         cells = {(hit["side"], hit["slot"]): hit["rect"] for hit in layout.items}
         size, gap = 34, 3
         mine = set(self.my_pids())
-        lives = self.snap.get("team_lives") or {}
+        lives = self.session.snap.get("team_lives") or {}
         for team in ("blue", "red"):
             left = team == "blue"
             for row, pid in enumerate((team, team + "2")):
-                p = next((q for q in self.snap["players"] if q["id"] == pid), None)
+                p = next((q for q in self.session.snap["players"] if q["id"] == pid), None)
                 if p is None:
                     continue
                 color = self.side_color(pid)
@@ -528,11 +486,11 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
                         draw_icon(s, kind, rect.center, size // 2 - 4)
                         charge = (p.get("charges") or [])[i] if i < len(p.get("charges") or []) else 0
                         if charge:
-                            num = self.tiny.render(str(charge), True, (255, 235, 140))
+                            num = self.app.tiny.render(str(charge), True, (255, 235, 140))
                             s.blit(num, (rect.left + 2, rect.top + 1))
                         count = (p.get("counts") or [])[i] if i < len(p.get("counts") or []) else 0
                         if count > 1:
-                            num = self.tiny.render(f"×{count}", True, (255, 235, 140))
+                            num = self.app.tiny.render(f"×{count}", True, (255, 235, 140))
                             s.blit(num, (rect.right - num.get_width() - 2, rect.top + 1))
                         cds = p.get("item_cd") or []
                         if i < len(cds) and cds[i]:            # кулдаун — тёмная шторка
@@ -541,15 +499,15 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
                             pygame.draw.line(s, ITEMS["foe_noitems"][1], rect.bottomleft, rect.topright, 2)
                     label = self.slot_key(pid, i) if pid in mine else ""
                     if label:
-                        key = self.tiny.render(label, True, WHITE)
+                        key = self.app.tiny.render(label, True, WHITE)
                         s.blit(key, (rect.right - key.get_width() - 2, rect.bottom - key.get_height()))
                 name = ("★ " if row == 0 else "") + self.player_label(pid)
                 if row == 0 and team in lives:
                     name += f"  ♥{lives[team]}"
                 if p.get("out"):
                     name += "  ✕"
-                img = self.small.render(name, True, color)
-                chips = self.status_chips(p, self.snap)
+                img = self.app.small.render(name, True, color)
+                chips = self.status_chips(p, self.session.snap)
                 chips = pygame.transform.smoothscale(chips, (round(chips.get_width() * 0.75),
                                                              round(chips.get_height() * 0.75)))
                 room = (x0 - 16) if left else (WIDTH - (x0 + width) - 16)
@@ -565,18 +523,18 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
 
     def draw_leader_stars(self, s):
         """2×2: звезда над ведущим каждой команды."""
-        for p in self.snap["players"]:
+        for p in self.session.snap["players"]:
             if p["id"] in ("blue", "red") and p.get("dead") is None and not p.get("out"):
-                img = self.small.render("★", True, self.side_color(p["id"]))
+                img = self.app.small.render("★", True, self.side_color(p["id"]))
                 s.blit(img, img.get_rect(midbottom=(int(p["x"]), int(p["y"] - p["r"] - 22))))
 
     def name_line(self, p, color, hits=None):
         """Первая строка статуса: имя и снаряжение (4 значка: надетое — ярко в золотой рамке, нет — бледно)."""
         label = self.player_label(p["id"])
-        lives = self.snap.get("team_lives")
+        lives = self.session.snap.get("team_lives")
         if lives:                                     # 2×2: сколько возрождений осталось у команды
             label += f"  ♥{lives[p.get('team') or p['id']]}"
-        name = self.font.render(label, True, color)
+        name = self.app.font.render(label, True, color)
         r, gap = 10, 4
         have = p.get("gear", [])
         width = name.get_width() + 12 + len(GEAR_ITEMS) * (2 * r + gap)
@@ -593,8 +551,8 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
                 icon.set_alpha(50)                # пустое место — бледный силуэт: что сюда встанет
             surf.blit(icon, (x, cy - r - 1))
             if n > 1:                             # стаки: число в углу
-                num = self.tiny.render(str(n), True, (255, 230, 140))
-                shade = self.tiny.render(str(n), True, (16, 12, 20))
+                num = self.app.tiny.render(str(n), True, (255, 230, 140))
+                shade = self.app.tiny.render(str(n), True, (16, 12, 20))
                 at = (x + 2 * r - num.get_width() + 2, cy + r - num.get_height() + 3)
                 surf.blit(shade, (at[0] + 1, at[1] + 1))
                 surf.blit(num, at)
@@ -605,12 +563,12 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
         """Вторая строка статуса: патроны, значки всех действующих на игрока артефактов
         с таймерами (сначала оружие, потом остальное, стены, двойники) и очередь подобранных
         артефактов (после «│», до QUEUE_SHOWN и «+N»). p — маг из снимка snap."""
-        rows, width = chip_rects(chips_for(p, snap), self.small.size)
+        rows, width = chip_rects(chips_for(p, snap), self.app.small.size)
         r = CHIP_R
         surf = pygame.Surface((max(1, width), 2 * r + 2), pygame.SRCALPHA)
         for kind, label, color, rect in rows:
             x = rect.x
-            txt = self.small.render(label, True, color)
+            txt = self.app.small.render(label, True, color)
             if hits is not None:
                 hits.append((kind, txt, rect.copy()))
             if kind == "money":
@@ -632,37 +590,37 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
     def draw_pause(self):
         """Меню поверх поля: «Продолжить», (по сети — «Пауза для всех» / «Снять паузу»), «Настройки», «Выйти».
         По сети меню своё: игра идёт, пока паузу для всех не поставили."""
-        s = self.screen
+        s = self.app.screen
         net = self.net_match()
         shade = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
         shade.fill((0, 0, 0, 160))
         s.blit(shade, (0, 0))
         title, color = tr("pause.title"), WHITE
         if net:
-            if self.net_hold:
-                title = tr("pause.title_hold", name=self.player_label(self.net_hold))
-            elif self.net_countdown > 0:
-                title, color = tr("pause.title_resume", s=math.ceil(self.net_countdown - 1e-9)), (255, 200, 90)
+            if self.net_session.net_hold:
+                title = tr("pause.title_hold", name=self.player_label(self.net_session.net_hold))
+            elif self.net_session.net_countdown > 0:
+                title, color = tr("pause.title_resume", s=math.ceil(self.net_session.net_countdown - 1e-9)), (255, 200, 90)
             else:
                 title, color = tr("pause.title_running"), (255, 120, 100)
-        t = self.big.render(title, True, color)
+        t = self.app.big.render(title, True, color)
         s.blit(t, t.get_rect(center=(WIDTH // 2, HEIGHT // 2 - 140)))
-        quit_label = ("pause.quit_warm" if getattr(self, "warmup", False) else
-                      "pause.quit_net" if self.net else "pause.quit")
+        quit_label = ("pause.quit_warm" if getattr(self.net_session, "warmup", False) else
+                      "pause.quit_net" if self.net_session.net else "pause.quit")
         labels = {"resume": tr("pause.resume_net" if net else "pause.resume"), "settings": tr("pause.settings"),
                   "test": tr("pause.test_on" if self.test_mode_on() else "pause.test_off"),
                   "quit": tr(quit_label)}
         dim = set()
         if net:
-            left = self.net_pauses.get(self.me, 0)
-            if self.net_hold:
+            left = self.net_session.net_pauses.get(self.net_session.me, 0)
+            if self.net_session.net_hold:
                 labels["hold"] = tr("pause.unhold")
             else:
                 labels["hold"] = tr("pause.hold", n=left) if left else tr("pause.hold_none")
-                if not self.net_can_hold.get(self.me):
+                if not self.net_session.net_can_hold.get(self.net_session.me):
                     dim.add("hold")
         for i, row in enumerate(self.pause_rows()):
-            self.button((WIDTH // 2, HEIGHT // 2 - 60 + i * 54), labels[row],
+            self.ui.button((WIDTH // 2, HEIGHT // 2 - 60 + i * 54), labels[row],
                         lambda row=row: self.pause_select(row), w=300, sel=i == self.pause_index,
                         **({"color": GREY} if row in dim else {}))
         notes = [tr("pause.hint", **self.hint_keys())]
@@ -671,25 +629,25 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
         elif self.can_chat():                  # тестовый режим, разминка: чат — для команд
             notes[0:0] = [tr("chat.hint", **self.hint_keys())]
         for i, note in enumerate(notes):
-            img = self.small.render(note, True, GREY)
+            img = self.app.small.render(note, True, GREY)
             s.blit(img, img.get_rect(center=(WIDTH // 2, HEIGHT // 2 + 170 + i * 22)))
 
     def draw_hold(self):
         """По сети, не в меню: общая пауза — надпись, кто поставил; соперник в меню — подпись."""
         if not self.net_match():
             return
-        s = self.screen
-        if self.net_hold and not self.paused:
+        s = self.app.screen
+        if self.net_session.net_hold and not self.session.paused:
             shade = pygame.Surface((WIDTH, 120), pygame.SRCALPHA)
             shade.fill((0, 0, 0, 180))
             s.blit(shade, (0, HEIGHT // 2 - 60))
-            for i, (text, font) in enumerate(((tr("pause.title_hold", name=self.player_label(self.net_hold)), self.big),
-                                              (tr("net.hold_hint"), self.small))):
+            for i, (text, font) in enumerate(((tr("pause.title_hold", name=self.player_label(self.net_session.net_hold)), self.app.big),
+                                              (tr("net.hold_hint"), self.app.small))):
                 img = font.render(text, True, WHITE)
                 s.blit(img, img.get_rect(center=(WIDTH // 2, HEIGHT // 2 - 18 + i * 44)))
-        other = "red" if self.me == "blue" else "blue"
-        if self.net_menus.get(other):
-            img = self.small.render(tr("net.in_menu", name=self.player_label(other)), True, (255, 230, 140))
+        other = "red" if self.net_session.me == "blue" else "blue"
+        if self.net_session.net_menus.get(other):
+            img = self.app.small.render(tr("net.in_menu", name=self.player_label(other)), True, (255, 230, 140))
             box = img.get_rect(midtop=(WIDTH // 2, TOP + 6)).inflate(18, 6)
             pygame.draw.rect(s, (16, 12, 20), box, border_radius=8)
             s.blit(img, img.get_rect(center=box.center))
@@ -716,7 +674,7 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
         if field is None:
             field = self._scene_field = pygame.Surface((WIDTH, HEIGHT))
         self.blit_field(field, snap, lands)
-        draw_field(field, snap, self.tiny)
+        draw_field(field, snap, self.app.tiny)
         x, y, w, h = view
         rect = pygame.Rect(round(x), round(y), max(1, round(w)), max(1, round(h))).clip(field.get_rect())
         part = field.subsurface(rect)
@@ -730,8 +688,8 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
         if self.reach_for(pid) >= REACH_FAR or self.mouse_pos is None:
             return None
         mx, my = self.mouse_pos
-        allies = ([m for m in self.snap.get("mobs", []) if m.get("zombie") == pid] +
-                  [c for c in self.snap.get("clones", []) if c.get("owner") == pid])
+        allies = ([m for m in self.session.snap.get("mobs", []) if m.get("zombie") == pid] +
+                  [c for c in self.session.snap.get("clones", []) if c.get("owner") == pid])
         near = [u for u in allies if math.hypot(u["x"] - mx, u["y"] - my) <= u["r"] + ALLY_PICK]
         return min(near, key=lambda u: math.hypot(u["x"] - mx, u["y"] - my)) if near else None
 
@@ -777,17 +735,17 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
         flags = ITEM_TARGETS.get(kind, frozenset())
         team = p.get("team") or p["id"]
         out = []
-        for q in self.snap["players"]:
+        for q in self.session.snap["players"]:
             mine = (q.get("team") or q["id"]) == team
             if q.get("dead") is None and not q.get("out") and ((FOE in flags and not mine) or (ALLY in flags and mine)):
                 out.append(q)
-        for c in self.snap.get("clones", []):
-            owner = next((q for q in self.snap["players"] if q["id"] == c.get("owner")), None)
+        for c in self.session.snap.get("clones", []):
+            owner = next((q for q in self.session.snap["players"] if q["id"] == c.get("owner")), None)
             mine = owner is not None and (owner.get("team") or owner["id"]) == team
             if (FOE in flags and not mine) or (ALLY in flags and mine):
                 out.append(c)
         if MOB in flags or ALLY in flags:
-            for m in self.snap.get("mobs", []):
+            for m in self.session.snap.get("mobs", []):
                 zombie = m.get("zombie")              # чей зомби (место мага) или None
                 mine = bool(zombie) and (zombie.rstrip("2") == team.rstrip("2"))
                 if (MOB in flags and not mine) or (ALLY in flags and mine):
@@ -820,7 +778,7 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
         кольца (центр под курсором, не дальше дальности), луч и стена деревьев — пунктир по прицелу."""
         for pid in self.my_pids():
             slot = self.armed_slot(pid)
-            p = snap_player(self.snap, pid)
+            p = snap_player(self.session.snap, pid)
             if slot is None or not p:
                 continue
             kind = p["items"][slot]
@@ -880,7 +838,7 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
                     pts = [(cx + math.cos(a) * ACID_R, cy + math.sin(a) * ACID_R) for a in (a0, (a0 + a1) / 2, a1)]
                     pygame.draw.lines(s, (16, 12, 20), False, pts, 4)
                     pygame.draw.lines(s, (150, 240, 100), False, pts, 2)
-                for u in self.snap.get("players", []) + self.snap.get("clones", []) + self.snap.get("mobs", []):
+                for u in self.session.snap.get("players", []) + self.session.snap.get("clones", []) + self.session.snap.get("mobs", []):
                     if u.get("dead") is None and math.hypot(u["x"] - cx, u["y"] - cy) <= ACID_R + u.get("r", 12):
                         rr = u.get("r", 12) + 7
                         pygame.draw.circle(s, (16, 12, 20), (int(u["x"]), int(u["y"])), int(rr), 4)
@@ -896,10 +854,10 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
                     pygame.draw.lines(s, (16, 12, 20), False, pts, 4)
                     pygame.draw.lines(s, (255, 150, 60), False, pts, 2)
                 team = p.get("team") or pid
-                units = [u for u in self.snap.get("players", [])
+                units = [u for u in self.session.snap.get("players", [])
                          if (u.get("team") or u["id"]) != team and u.get("dead") is None and not u.get("out")]
-                for c in self.snap.get("clones", []):
-                    owner = next((q for q in self.snap.get("players", []) if q["id"] == c.get("owner")), None)
+                for c in self.session.snap.get("clones", []):
+                    owner = next((q for q in self.session.snap.get("players", []) if q["id"] == c.get("owner")), None)
                     if owner is not None and (owner.get("team") or owner["id"]) != team:
                         units.append(c)
                 for u in units:                    # кого накроет — кольцо вокруг
@@ -929,7 +887,7 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
     def death_clock(self, snap):
         """Сколько секунд назад погиб маг — по своим часам: партия встаёт через DEATH_TIME после гибели
         (итог), а дух улетает дольше (SPIRIT_TIME). Снимок с полем «dead» — для рисования."""
-        seen = self.death_seen
+        seen = self.play_view.death_seen
         now = pygame.time.get_ticks()
         out = []
         for p in snap.get("players", []):
@@ -943,25 +901,25 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
 
     def death_shown(self):
         """Анимации гибели доиграли — можно показывать, кто победил."""
-        seen = self.death_seen
+        seen = self.play_view.death_seen
         now = pygame.time.get_ticks()
         return all((now - t0) / 1000 >= SPIRIT_TIME for t0 in seen.values())
 
     def draw(self):
         self.layout = self.build_frame_layout()      # геометрия кадра — до отрисовки
-        fld = field.for_mode(self.snap.get("mode"))
-        if self.snap.get("mode") == "2v2":             # 2×2: поле больше окна — рисуем целиком и уменьшаем
-            real = self.screen
+        fld = field.for_mode(self.session.snap.get("mode"))
+        if self.session.snap.get("mode") == "2v2":             # 2×2: поле больше окна — рисуем целиком и уменьшаем
+            real = self.app.screen
             fw, fh = (round(v) for v in fld.size())
             big = getattr(self, "_big_field", None)
             if big is None or big.get_size() != (fw, TOP + fh):
                 big = self._big_field = pygame.Surface((fw, TOP + fh))
-            self.screen = big
+            self.app.screen = big
             try:
                 with field.use(fld):
                     self.draw_play_field()
             finally:
-                self.screen = real
+                self.app.screen = real
             area = big.subsurface((0, TOP, fw, fh))
             real.blit(pygame.transform.smoothscale(area, (WIDTH, HEIGHT - TOP)), (0, TOP))
         else:
@@ -971,18 +929,18 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
 
     def draw_pick_field(self):
         """Над погибшим — выбор героя следующей фракции на время возрождения."""
-        if self.replay if hasattr(self, "replay") else False:
+        if self.session.replay:
             return
-        s = self.screen
+        s = self.app.screen
         cards = self.ensure_layout().picks
-        for p in self.snap.get("players", []):
+        for p in self.session.snap.get("players", []):
             if not p.get("picking"):
                 continue
             cands = self.pick_field_candidates(p["id"])
             pairs = cards.get(p["id"])
             if not cands or not pairs:
                 continue
-            idx = self.pick_field.get(p["id"], 0) % len(cands)
+            idx = self.play_view.pick_field.get(p["id"], 0) % len(cands)
             for i, (r, hero) in enumerate(pairs):
                 pygame.draw.rect(s, (14, 14, 22), r, border_radius=7)
                 draw_unit(s, HERO_SPRITE[hero], r.center, 22, 1 if p["id"] == "blue" else -1)
@@ -990,22 +948,22 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
                                  3 if i == idx else 1, border_radius=7)
             x0, y = pairs[0][0].x, pairs[0][0].y
             total = pairs[-1][0].right - x0
-            label = self.small.render(tr("pick.after_death", hero=tr("hero." + cands[idx])), True, WHITE)
+            label = self.app.small.render(tr("pick.after_death", hero=tr("hero." + cands[idx])), True, WHITE)
             s.blit(label, label.get_rect(center=(x0 + total // 2, y - 12)))
 
     def draw_play_field(self):
         """Поле партии со всем, что на нём (в координатах поля): земли, маги, слои аддонов, прицел, надписи."""
-        s = self.screen
-        self.blit_field(s, self.snap)
+        s = self.app.screen
+        self.blit_field(s, self.session.snap)
         # кто смотрит: None — за одним компьютером (видно всё), "" — зритель по сети
-        viewer = (getattr(self, "me", None) or "") if (self.net or getattr(self, "warmup", False)) and not self.watching \
+        viewer = (getattr(self.net_session, "me", None) or "") if (self.net_session.net or getattr(self.net_session, "warmup", False)) and not self.watching \
             else ("" if self.watching else None)
-        draw_field(s, self.death_clock(self.snap), self.tiny, viewer)   # погибший — тело и вылетающий дух
-        range_overlay.draw(s, self.snap, self.settings, self.tiny, viewer or None)   # радиусы (настройки)
+        draw_field(s, self.death_clock(self.session.snap), self.app.tiny, viewer)   # погибший — тело и вылетающий дух
+        range_overlay.draw(s, self.session.snap, self.app.settings, self.app.tiny, viewer or None)   # радиусы (настройки)
         if getattr(self, "addons", None):                # слои аддонов — поверх поля, под интерфейсом
-            self.addons.draw_field(s, self.snap, viewer or None, self.tiny)
+            self.addons.draw_field(s, self.session.snap, viewer or None, self.app.tiny)
         self.draw_armed_previews(s)
-        if len(self.snap["players"]) > 2:
+        if len(self.session.snap["players"]) > 2:
             self.draw_leader_stars(s)
         target = getattr(self, "walk_to", None)
         if target:                                     # «идти к курсору»: куда идёт маг — ромбик на земле
@@ -1013,8 +971,8 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
             pts = [(x, y - 6), (x + 9, y), (x, y + 6), (x - 9, y)]
             pygame.draw.polygon(s, (16, 12, 20), pts, 4)
             pygame.draw.polygon(s, self.side_color(self.mouse_button_side() or "blue"), pts, 2)
-        for text, x, y, t, color in self.popups:
-            img = self.font.render(text, True, color)
+        for text, x, y, t, color in self.play_view.popups:
+            img = self.app.font.render(text, True, color)
             img.set_alpha(int(255 * min(1, t / 0.5)))
             rect = img.get_rect(center=(int(x), int(y)))
             rect.clamp_ip(pygame.Rect(0, TOP, F().width, F().bottom - TOP))
@@ -1041,27 +999,27 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
         if not (0 <= x < WIDTH and 0 <= y < HEIGHT):
             return
         for color, w in (((16, 12, 20), 4), ((255, 255, 255), 2)):
-            pygame.draw.circle(self.screen, color, (x, y), 9, w)
-            pygame.draw.line(self.screen, color, (x - 14, y), (x - 5, y), w)
-            pygame.draw.line(self.screen, color, (x + 5, y), (x + 14, y), w)
-            pygame.draw.line(self.screen, color, (x, y - 14), (x, y - 5), w)
-            pygame.draw.line(self.screen, color, (x, y + 5), (x, y + 14), w)
+            pygame.draw.circle(self.app.screen, color, (x, y), 9, w)
+            pygame.draw.line(self.app.screen, color, (x - 14, y), (x - 5, y), w)
+            pygame.draw.line(self.app.screen, color, (x + 5, y), (x + 14, y), w)
+            pygame.draw.line(self.app.screen, color, (x, y - 14), (x, y - 5), w)
+            pygame.draw.line(self.app.screen, color, (x, y + 5), (x, y + 14), w)
 
     def draw_hud_layer(self):
         """Единый слой HUD и попапов: статус и подсказка живут в одних координатах, затем кладутся поверх поля."""
-        real = self.screen
+        real = self.app.screen
         layer = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
-        self.screen = layer
+        self.app.screen = layer
         try:
             self.draw_hud()
             self.draw_hud_tooltips()
         finally:
-            self.screen = real
+            self.app.screen = real
         real.blit(layer, (0, 0))
 
     def draw_play_ui(self):
         """Поверх поля — в координатах окна: панель, отсчёт, итог, пауза, чат."""
-        s = self.screen
+        s = self.app.screen
         if self.shops_visible():
             self.draw_shops()
         else:
@@ -1069,50 +1027,50 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
         self.draw_hud_layer()
         self.draw_countdown()
 
-        if self.snap["winner"] and self.death_shown():   # сначала дух улетает, потом — кто победил
+        if self.session.snap["winner"] and self.death_shown():   # сначала дух улетает, потом — кто победил
             shade = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
             shade.fill((0, 0, 0, 150))
             s.blit(shade, (0, 0))
-            w = self.snap["winner"]
+            w = self.session.snap["winner"]
             if w == "draw":                            # погибли оба, пока улетал дух первого
-                t = self.big.render(tr("win.draw"), True, WHITE)
+                t = self.app.big.render(tr("win.draw"), True, WHITE)
             else:
-                t = self.big.render(tr("win", name=self.player_label(w)), True, self.side_color(w))
+                t = self.app.big.render(tr("win", name=self.player_label(w)), True, self.side_color(w))
             s.blit(t, t.get_rect(center=(WIDTH // 2, HEIGHT // 2 - 20)))
             hint = tr("win.hint")
-            if getattr(self, "warmup", False):
+            if getattr(self.net_session, "warmup", False):
                 hint = tr("net.warm_again")
             elif self.watching:
                 hint = tr("net.watch_over")
-            elif self.net:
-                other = "red" if self.me == "blue" else "blue"
+            elif self.net_session.net:
+                other = "red" if self.net_session.me == "blue" else "blue"
                 if self.my_ready():
                     hint = tr("net.rematch_wait")
-                elif (self.net_seats.get(other) or {}).get("ready"):
+                elif (self.net_session.net_seats.get(other) or {}).get("ready"):
                     hint = tr("net.rematch_other", name=self.player_label(other))
-            t = self.font.render(hint, True, WHITE)
+            t = self.app.font.render(hint, True, WHITE)
             s.blit(t, t.get_rect(center=(WIDTH // 2, HEIGHT // 2 + 40)))
-            if self.net and not self.watching:      # по сети — «Реванш» и «В лобби»
-                self.button((WIDTH // 2 - 120, HEIGHT // 2 + 100), tr("net.rematch"),
+            if self.net_session.net and not self.watching:      # по сети — «Реванш» и «В лобби»
+                self.ui.button((WIDTH // 2 - 120, HEIGHT // 2 + 100), tr("net.rematch"),
                             lambda: self.on_key(pygame.KSCAN_R), w=210, sel=self.my_ready())
-                self.button((WIDTH // 2 + 120, HEIGHT // 2 + 100), tr("net.to_lobby"),
+                self.ui.button((WIDTH // 2 + 120, HEIGHT // 2 + 100), tr("net.to_lobby"),
                             lambda: self.on_key(pygame.KSCAN_ESCAPE), w=210)
             else:
                 # щелчок по экрану победы — «ещё раз» (через секунду, чтобы случайный щелчок не перезапустил)
-                self.hit((0, 0, WIDTH, HEIGHT), lambda: self.win_time and
-                         pygame.time.get_ticks() - self.win_time > 1000 and self.on_key(pygame.KSCAN_R))
-        if not self.snap["winner"]:
+                self.ui.hit((0, 0, WIDTH, HEIGHT), lambda: self.play_view.win_time and
+                         pygame.time.get_ticks() - self.play_view.win_time > 1000 and self.on_key(pygame.KSCAN_R))
+        if not self.session.snap["winner"]:
             self.draw_hold()
-        if self.paused and not self.snap["winner"]:
+        if self.session.paused and not self.session.snap["winner"]:
             self.draw_pause()
         self.draw_chat()
-        if self.net:
+        if self.net_session.net:
             self.draw_net_notice()
             self.draw_watch_banner()
-        banner = (self.replay_banner() if getattr(self, "replay", None) else
-                  tr("net.warm_banner") if getattr(self, "warmup", False) else None)
+        banner = (self.replay_banner() if getattr(self.session, "replay", None) else
+                  tr("net.warm_banner") if getattr(self.net_session, "warmup", False) else None)
         if banner:                                 # повтор или разминка против бота — надпись внизу
-            img = self.small.render(banner, True, (255, 230, 140))
+            img = self.app.small.render(banner, True, (255, 230, 140))
             box = img.get_rect(midbottom=(WIDTH // 2, HEIGHT - 8)).inflate(20, 8)
             pygame.draw.rect(s, (16, 12, 20), box, border_radius=8)
             s.blit(img, img.get_rect(center=box.center))

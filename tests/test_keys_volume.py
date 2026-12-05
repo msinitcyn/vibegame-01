@@ -31,19 +31,19 @@ def test_bad_saved_keys_ignored_and_old_format_read():
 
 def test_keys_screen_assigns_and_game_uses_it(game):
     game.state = "settings"
-    game.settings_index = game.settings_rows.index("keys")
+    game.settings_view.index = game.settings_view.rows.index("keys")
     game.on_key(pygame.KSCAN_RETURN)
     assert game.state == "keys"
     game.draw_keys()
-    game.keys_row = keys.ACTIONS.index("fire")
+    game.keys_view.row = keys.ACTIONS.index("fire")
     game.on_key(pygame.KSCAN_RETURN)              # ждём клавишу
-    assert game.keys_wait == ("blue", "fire", 0)
+    assert game.keys_view.wait == ("blue", "fire", 0)
     game.draw_keys()
     game.on_key(pygame.KSCAN_ESCAPE)              # служебную нельзя — отмена
-    assert game.keys_wait is None
+    assert game.keys_view.wait is None
     game.on_key(pygame.KSCAN_RETURN)
     game.on_key(pygame.KSCAN_F5)
-    assert game.keys_wait and game.keys_msg
+    assert game.keys_view.wait and game.keys_view.msg
     game.on_key(pygame.KSCAN_F)                   # выстрел — F
     assert settings.load()["keys"] == {"blue": {"fire": [pygame.KSCAN_F, keys.M_LEFT]}}
     game.start()
@@ -70,15 +70,15 @@ def test_slot_labels_follow_keys(game):
 
 def test_volume_rows(game, monkeypatch):
     calls = []
-    monkeypatch.setattr(game.audio, "set_volumes", lambda music=None, sfx=None: calls.append((music, sfx)))
+    monkeypatch.setattr(game.app.audio, "set_volumes", lambda music=None, sfx=None: calls.append((music, sfx)))
     played = []
-    monkeypatch.setattr(game.audio, "melee", lambda: played.append(1))
+    monkeypatch.setattr(game.app.audio, "melee", lambda: played.append(1))
     game.state = "settings"
-    game.settings_index = game.settings_rows.index("music")
+    game.settings_view.index = game.settings_view.rows.index("music")
     for _ in range(3):
         game.on_key(pygame.KSCAN_LEFT)
     assert settings.load()["music_volume"] == 2 and calls[-1] == (2, 5)
-    game.settings_index = game.settings_rows.index("sfx")
+    game.settings_view.index = game.settings_view.rows.index("sfx")
     for _ in range(9):
         game.on_key(pygame.KSCAN_RIGHT)
     assert settings.load()["sfx_volume"] == 10 and played    # больше 10 не бывает, пробный звук звучал

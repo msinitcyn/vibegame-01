@@ -112,7 +112,7 @@ def test_field_pick_input_and_mouse(game):
     game.refresh_snap(); game.draw()
     cards = game.pick_field_rects["blue"]
     game.on_mouse_button(1, cards[1][0].center)
-    assert game.pending["blue"].pick == cards[1][1]
+    assert game.play_view.pending["blue"].pick == cards[1][1]
 
 
 def test_snapshot_has_no_next_hero():

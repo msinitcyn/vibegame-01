@@ -71,15 +71,15 @@ def test_client_team_pick_screen_draws_and_only_captain_picks(game, tmp_path):
         def send(self, msg):
             sent.append(msg)
 
-    game.net, game.me, game.net_waiting, game.reconnect_until = Fake(), "blue2", True, None
+    game.net, game.net_session.me, game.net_session.net_waiting, game.net_session.reconnect_until = Fake(), "blue2", True, None
     game.net_mode, game.net_captains = "2v2", {"blue": "blue", "red": None}
-    game.net_seats = {"blue": {"who": "human", "name": "Папа", "hero": "fire", "ready": True},
+    game.net_session.net_seats = {"blue": {"who": "human", "name": "Папа", "hero": "fire", "ready": True},
                       "blue2": {"who": "human", "name": "Маша", "hero": "fire"},
                       "red": {"who": "bot", "hero": "frost", "ready": True}, "red2": {"who": None, "hero": "frost"}}
     try:
         game.hits = []
         game.draw_lobby()
-        pygame.image.save(game.screen, str(tmp_path / "team.png"))
+        pygame.image.save(game.app.screen, str(tmp_path / "team.png"))
         game.choose_hero("dark")                               # не капитан — героя не выбирает
         game.next_hero(1)
         assert not [m for m in sent if m["type"] == "hero"]
@@ -90,7 +90,7 @@ def test_client_team_pick_screen_draws_and_only_captain_picks(game, tmp_path):
         game.choose_hero("dark")
         assert [m["hero"] for m in sent if m["type"] == "hero"] == ["dark"]
     finally:
-        game.net, game.me, game.net_waiting, game.net_mode = None, None, False, "1v1"
+        game.net, game.net_session.me, game.net_session.net_waiting, game.net_mode = None, None, False, "1v1"
 
 
 def test_server_loop_skips_closed_sockets():
@@ -118,8 +118,8 @@ def test_net_2v2_all_items_on_panel_own_keys(game, monkeypatch):
     m.player("blue2").items[0] = "shield"
     m.player("blue").items[1] = "heal"
     m.player("red2").items[2] = "beam"
-    game.net, game.me, game.net_waiting, game.reconnect_until = Fake(), "blue2", False, None
-    game.net_mode, game.net_seats = "2v2", {}
+    game.net, game.net_session.me, game.net_session.net_waiting, game.net_session.reconnect_until = Fake(), "blue2", False, None
+    game.net_mode, game.net_session.net_seats = "2v2", {}
     game.snap = snapshot(m)
     drawn = []
     monkeypatch.setattr("duel.screens.draw_icon", lambda s, kind, c, r, **kw: drawn.append(kind))
@@ -135,7 +135,7 @@ def test_net_2v2_all_items_on_panel_own_keys(game, monkeypatch):
         game.draw_play_field()                               # на поле значков артефактов под магами нет
         assert not {"shield", "heal", "beam"} & set(drawn)
     finally:
-        game.net, game.me, game.net_mode = None, None, "1v1"
+        game.net, game.net_session.me, game.net_mode = None, None, "1v1"
         game.settings["quick_items"] = True
         game.armed = {}
 

@@ -21,14 +21,14 @@ def test_game_uses_net_set_online(game):
     game.apply_keys()
     try:
         assert game.controls["blue"].fire[0] == pygame.KSCAN_SPACE   # за одним компьютером — свой набор
-        game.warmup = True
+        game.net_session.warmup = True
         game.sync_keys_mode()
         assert game.controls["blue"].fire[0] == pygame.KSCAN_F and game.controls["red"].fire[0] == pygame.KSCAN_F
-        game.warmup = False
+        game.net_session.warmup = False
         game.sync_keys_mode()
         assert game.controls["blue"].fire[0] == pygame.KSCAN_SPACE
     finally:
-        game.warmup = False
+        game.net_session.warmup = False
         game.settings["keys"] = {}
         game.apply_keys()
 
@@ -39,16 +39,16 @@ def test_keys_screen_tabs_and_reset(game):
     game.apply_keys()
     try:
         game.open_keys()
-        assert game.keys_tab == "hotseat"
+        assert game.keys_view.tab == "hotseat"
         game.on_key(pygame.KSCAN_TAB)
-        assert game.keys_tab == "net"
+        assert game.keys_view.tab == "net"
         game.draw_keys()
         game.keys_pick(0, game.KEY_ROWS + 1)                           # сброс сетевой вкладки
         assert "net" not in game.settings["keys"] and game.settings["keys"]["blue"]["melee"][0] == pygame.KSCAN_Q
         game.keys_pick(1, keys.ACTIONS.index("fire"))                  # «Выстрел», вторая клавиша, по сети
-        assert game.keys_wait == ("net", "fire", 1)
+        assert game.keys_view.wait == ("net", "fire", 1)
     finally:
-        game.keys_wait = None
+        game.keys_view.wait = None
         game.settings["keys"] = {}
         game.apply_keys()
         game.state = "menu"

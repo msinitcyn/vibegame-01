@@ -11,27 +11,30 @@ import pygame
 from . import ai_policy
 from .config import AMMO_COLOR, BG, BLUE, GREY, HEIGHT, WHITE, WIDTH
 from .i18n import t
+from .screen_context import screen_method
 
 CHUNK = 48 * 1024
 
 
 class AdminMixin:
+    @screen_method
     def open_admin(self):
         """Пункт «Админ»: только подключённый админ; иначе — понятная надпись."""
-        if not self.account_admin or not self.connected() or not self.lobby_conn:
+        if not self.account_admin or not self.connected() or not self.net_session.lobby_conn:
             self.notify(t("admin.only_admin"))
             return
         self.admin_back = "lobby" if self.state == "lobby" else "menu"
         self.admin_index, self.admin_uploading, self.admin_notice = 0, None, None
         self.admin_build()
         self.state = "admin"
-        if self.lobby_conn:
-            self.lobby_conn.send({"type": "admin_bots"})
+        if self.net_session.lobby_conn:
+            self.net_session.lobby_conn.send({"type": "admin_bots"})
 
+    @screen_method
     def admin_build(self):
         """Строки: локальные сети из assets/ai и сети, которые уже лежат на сервере."""
         local = set(ai_policy.available())
-        server = {b.get("name"): b for b in (self.lobby_bots or []) if isinstance(b, dict)}
+        server = {b.get("name"): b for b in (self.net_session.lobby_bots or []) if isinstance(b, dict)}
         rows = []
         for name in sorted(local | set(server)):
             rows.append({"name": name, "local": name in local, "server": name in server,
@@ -39,29 +42,31 @@ class AdminMixin:
         self.admin_list = rows
         self.admin_index = max(0, min(self.admin_index, len(rows) - 1)) if rows else 0
 
+    @screen_method
     def admin_message(self, msg):
         """Ответы сервера: список сетей, итог загрузки/удаления, ошибка."""
         kind = msg.get("type")
         if kind == "bots":
-            self.lobby_bots = [b for b in msg.get("list") or [] if isinstance(b, dict)]
-            self.lobby_levels = [x for x in msg.get("levels") or [] if isinstance(x, str)] or \
+            self.net_session.lobby_bots = [b for b in msg.get("list") or [] if isinstance(b, dict)]
+            self.net_session.lobby_levels = [x for x in msg.get("levels") or [] if isinstance(x, str)] or \
                 ["easy", "normal", "hard"]
             self.admin_build()
         elif kind == "bot_uploaded":
             name = str(msg.get("name") or "")
             self.admin_uploading = None
             self.admin_notice = t("admin.uploaded_ok", name=name)
-            self.lobby_conn.send({"type": "admin_bots"}) if self.lobby_conn else None
+            self.net_session.lobby_conn.send({"type": "admin_bots"}) if self.net_session.lobby_conn else None
         elif kind == "bot_deleted":
             name = str(msg.get("name") or "")
             self.admin_notice = t("admin.deleted_ok", name=name)
-            self.lobby_conn.send({"type": "admin_bots"}) if self.lobby_conn else None
+            self.net_session.lobby_conn.send({"type": "admin_bots"}) if self.net_session.lobby_conn else None
         elif kind == "bot_error":
             why = str(msg.get("error") or "data")
             self.admin_uploading = None
             self.admin_notice = t("admin.error", why=t("admin.err." + why))
             self.log_admin(f"ошибка бота: {why}")
 
+    @screen_method
     def log_admin(self, text):
         try:
             from .logs import log
@@ -69,13 +74,15 @@ class AdminMixin:
         except Exception:
             pass
 
+    @screen_method
     def admin_row(self):
         return self.admin_list[self.admin_index] if self.admin_list else None
 
+    @screen_method
     def admin_upload(self, row=None):
         """Прочитать локальную сеть из assets/ai и отправить её кусками."""
         row = row or self.admin_row()
-        if not row or not row.get("local") or not self.lobby_conn or self.admin_uploading:
+        if not row or not row.get("local") or not self.net_session.lobby_conn or self.admin_uploading:
             return
         name = row["name"]
         try:
@@ -91,14 +98,16 @@ class AdminMixin:
         self.admin_uploading = name
         self.admin_notice = t("admin.uploading", name=name)
         for i, part in enumerate(parts):
-            self.lobby_conn.send({"type": "bot_upload", "name": name, "i": i, "n": len(parts), "data": part})
+            self.net_session.lobby_conn.send({"type": "bot_upload", "name": name, "i": i, "n": len(parts), "data": part})
         self.log_admin(f"загружаю «{name}» ({len(raw)} байт, {len(parts)} частей)")
 
+    @screen_method
     def admin_delete(self):
         row = self.admin_row()
-        if row and row.get("server") and self.lobby_conn:
-            self.lobby_conn.send({"type": "bot_delete", "name": row["name"]})
+        if row and row.get("server") and self.net_session.lobby_conn:
+            self.net_session.lobby_conn.send({"type": "bot_delete", "name": row["name"]})
 
+    @screen_method
     def admin_click(self, i):
         if i != self.admin_index:
             self.admin_index = i
@@ -107,6 +116,7 @@ class AdminMixin:
         if row and row.get("local"):
             self.admin_upload(row)
 
+    @screen_method
     def admin_key(self, sc):
         n = len(self.admin_list)
         if sc in (pygame.KSCAN_ESCAPE, pygame.KSCAN_BACKSPACE):
@@ -120,19 +130,20 @@ class AdminMixin:
             self.admin_upload()
         elif sc == pygame.KSCAN_DELETE:
             self.admin_delete()
-        elif sc == pygame.KSCAN_R and self.lobby_conn:
-            self.lobby_conn.send({"type": "admin_bots"})
+        elif sc == pygame.KSCAN_R and self.net_session.lobby_conn:
+            self.net_session.lobby_conn.send({"type": "admin_bots"})
 
+    @screen_method
     def draw_admin(self):
-        s = self.screen
+        s = self.app.screen
         s.fill(BG)
-        img = self.big.render(t("admin.title"), True, WHITE)
+        img = self.app.big.render(t("admin.title"), True, WHITE)
         s.blit(img, img.get_rect(center=(WIDTH // 2, 48)))
-        img = self.small.render(t("admin.subtitle"), True, GREY)
+        img = self.app.small.render(t("admin.subtitle"), True, GREY)
         s.blit(img, img.get_rect(center=(WIDTH // 2, 88)))
         rows = self.admin_list
         if not rows:
-            img = self.font.render(t("admin.empty"), True, GREY)
+            img = self.app.font.render(t("admin.empty"), True, GREY)
             s.blit(img, img.get_rect(center=(WIDTH // 2, 220)))
         top, step, visible = 120, 34, 12
         first = max(0, min(self.admin_index - visible // 2, len(rows) - visible)) if rows else 0
@@ -142,26 +153,26 @@ class AdminMixin:
             sel = i == self.admin_index
             pygame.draw.rect(s, (36, 40, 56) if sel else (22, 25, 35), rect, border_radius=6)
             pygame.draw.rect(s, BLUE if sel else (60, 64, 80), rect, 2 if sel else 1, border_radius=6)
-            self.hit(rect, lambda i=i: self.admin_click(i))
+            self.ui.hit(rect, lambda i=i: self.admin_click(i))
             status = t("admin.on_server") if row["server"] else \
                 (t("admin.not_uploaded") if row["local"] else t("admin.server_only"))
             color = AMMO_COLOR if row["server"] else (GREY if row["local"] else (180, 120, 120))
             size = f"  ·  {row['size'] // 1024} КБ" if row["size"] else ""
-            img = self.small.render(f"{row['name']}  —  {status}{size}", True, color)
+            img = self.app.small.render(f"{row['name']}  —  {status}{size}", True, color)
             s.blit(img, img.get_rect(midleft=(rect.x + 10, rect.centery)))
         row = self.admin_row()
         can_upload = bool(row and row.get("local") and not self.admin_uploading)
         can_delete = bool(row and row.get("server") and not self.admin_uploading)
-        self.button((WIDTH // 2 - 240, HEIGHT - 62), t("admin.upload"), self.admin_upload,
+        self.ui.button((WIDTH // 2 - 240, HEIGHT - 62), t("admin.upload"), self.admin_upload,
                     w=180, color=AMMO_COLOR if can_upload else None)
-        self.button((WIDTH // 2, HEIGHT - 62), t("admin.delete"), self.admin_delete,
+        self.ui.button((WIDTH // 2, HEIGHT - 62), t("admin.delete"), self.admin_delete,
                     w=180, color=(210, 120, 120) if can_delete else None)
-        self.button((WIDTH // 2 + 240, HEIGHT - 62), t("admin.back"), lambda: setattr(self, "state", self.admin_back),
+        self.ui.button((WIDTH // 2 + 240, HEIGHT - 62), t("admin.back"), lambda: setattr(self, "state", self.admin_back),
                     w=180)
         hint = t("admin.uploading", name=self.admin_uploading) if self.admin_uploading else t("admin.hint")
-        img = self.small.render(hint, True, GREY)
+        img = self.app.small.render(hint, True, GREY)
         s.blit(img, img.get_rect(center=(WIDTH // 2, HEIGHT - 100)))
         if self.admin_notice:
-            img = self.small.render(self.admin_notice, True, AMMO_COLOR)
+            img = self.app.small.render(self.admin_notice, True, AMMO_COLOR)
             s.blit(img, img.get_rect(center=(WIDTH // 2, HEIGHT - 130)))
         pygame.display.flip()

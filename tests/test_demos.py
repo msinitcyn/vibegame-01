@@ -102,12 +102,12 @@ def test_demo_events_sound_and_music_goes_quiet(game, monkeypatch):
         kinds += [e[0] for e in d.take_events()]
     assert "used" in kinds and "melee" in kinds
     played = []
-    monkeypatch.setattr(game.audio, "item", lambda k: played.append(("item", k)))
-    monkeypatch.setattr(game.audio, "melee", lambda: played.append(("melee",)))
+    monkeypatch.setattr(game.app.audio, "item", lambda k: played.append(("item", k)))
+    monkeypatch.setattr(game.app.audio, "melee", lambda: played.append(("melee",)))
     game.event_sounds([("used", "blue", "bear"), ("melee", "blue")])
     assert played == [("item", "bear"), ("melee",)]
     music = []
-    monkeypatch.setattr(game.audio, "music", music.append)
+    monkeypatch.setattr(game.app.audio, "music", music.append)
     game.state = "help"
     from duel.config import HELP_TABS
     game.help_page, game.help_index = HELP_TABS.index("mages"), 0      # «Маги» → «Ходьба» — есть сценка

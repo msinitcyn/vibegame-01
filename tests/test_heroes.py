@@ -106,7 +106,7 @@ def test_hud_name_in_hero_color_with_pads(game):
     """Подпись игрока — цветом героя, даже когда у него геймпад (цвет кнопки не перебивает)."""
     from duel.config import HERO_COLOR
     shown = []
-    real = game.font.render
+    real = game.app.font.render
 
     class Spy:
         def render(self, text, aa, color):
@@ -114,11 +114,11 @@ def test_hud_name_in_hero_color_with_pads(game):
             return real(text, aa, color)
     game.pads.pads = [(100, FakePad()), (101, FakePad())]
     game.start(heroes={"blue": "light", "red": "dark"})
-    font, game.font = game.font, Spy()
+    font, game.app.font = game.app.font, Spy()
     try:
         game.draw_hud()
     finally:
-        game.font = font
+        game.app.font = font
     names = {t.split()[0]: c for t, c in shown if t.startswith((i18n.t("hero.light"), i18n.t("hero.dark")))}
     assert names[i18n.t("hero.light")] == HERO_COLOR["light"] and names[i18n.t("hero.dark")] == HERO_COLOR["dark"]
 
@@ -143,7 +143,7 @@ def test_pick_hover_spell_shows_demo(game, monkeypatch):
     game.pick["blue"]["stage"] = 2
     shown = []
     monkeypatch.setattr(game, "draw_demo", lambda kind, box: shown.append(kind))
-    monkeypatch.setattr(game, "hovered", lambda r: r.collidepoint(game._probe))
+    monkeypatch.setattr(game.ui, "hovered", lambda r: r.collidepoint(game._probe))
     game._probe = (-1, -1)
     game.hits = []
     game.draw_pick()

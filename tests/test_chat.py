@@ -35,7 +35,7 @@ def test_client_t_types_enter_sends_esc_cancels(game):
         def send(self, msg):
             sent.append(msg)
 
-    game.net, game.me, game.state, game.warmup = Fake(), "blue", "play", False
+    game.net, game.net_session.me, game.state, game.net_session.warmup = Fake(), "blue", "play", False
     game.chat_reset()
     try:
         game.on_key(pygame.KSCAN_T)
@@ -43,7 +43,7 @@ def test_client_t_types_enter_sends_esc_cancels(game):
         game.on_text("т")                               # буква самой T — не печатается
         game.on_text("Привет")
         game.on_key(pygame.KSCAN_SPACE)                 # не выстрел — пробел придёт текстом
-        assert not game.pending["blue"].fire
+        assert not game.play_view.pending["blue"].fire
         game.on_text(" всем")
         game.on_key(pygame.KSCAN_BACKSPACE)
         assert game.chat_text == "Привет все"
@@ -59,7 +59,7 @@ def test_client_t_types_enter_sends_esc_cancels(game):
         game.draw_chat()                                # строка внизу и пузырь над красным
         assert game.chat_lines[-1][:3] == ("red", "Папа", "Ха-ха")
     finally:
-        game.net, game.me = None, None
+        game.net, game.net_session.me = None, None
         game.chat_reset()
         game.state = "menu"
 
@@ -98,8 +98,8 @@ def test_chat_commands(game):
             self.closed = True
 
     fake = Fake()
-    game.net, game.me, game.state, game.warmup = fake, "blue", "play", False
-    game.net_seats, game.net_test_mode = {}, False
+    game.net, game.net_session.me, game.state, game.net_session.warmup = fake, "blue", "play", False
+    game.net_session.net_seats, game.net_session.net_test_mode = {}, False
     game.chat_reset()
     game.net_stats_reset()
     game.show_netstats = False
@@ -116,7 +116,7 @@ def test_chat_commands(game):
         game.draw_chat()                                 # панель: своя и соперника
         command("/сеть")
         assert not game.show_netstats
-        game.net_can_hold = {"blue": True}
+        game.net_session.net_can_hold = {"blue": True}
         command("/пауза")
         assert sent[-1] == {"type": "pause"}
         command("/abracadabra")
@@ -126,6 +126,6 @@ def test_chat_commands(game):
         command("/disconnect")
         assert fake.closed                              # связь оборвана — дальше переподключение
     finally:
-        game.net, game.me = None, None
+        game.net, game.net_session.me = None, None
         game.chat_reset()
         game.state = "menu"

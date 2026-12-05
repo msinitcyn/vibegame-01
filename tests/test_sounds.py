@@ -49,8 +49,8 @@ def test_loop_keys(game):
 
 def test_switching_demo_stops_its_sounds(game, monkeypatch):
     stopped, loops = [], []
-    monkeypatch.setattr(game.audio, "stop_sounds", lambda: stopped.append(1))
-    monkeypatch.setattr(game.audio, "set_loops", loops.append)
+    monkeypatch.setattr(game.app.audio, "stop_sounds", lambda: stopped.append(1))
+    monkeypatch.setattr(game.app.audio, "set_loops", loops.append)
     game.state = "help"
     from duel.config import HELP_TABS
     game.help_page, game.help_index = HELP_TABS.index("mages"), 0      # «Маги» → «Ходьба»
@@ -68,7 +68,7 @@ def test_switching_demo_stops_its_sounds(game, monkeypatch):
 
 
 def test_sfx_zero_does_not_start_loops_or_oneshots(game):
-    a = game.audio
+    a = game.app.audio
     if not a.enabled:
         pytest.skip("нет звука")
     old = (a.music_level, a.sfx_level)
@@ -99,3 +99,47 @@ def test_hit_on_mage_sounds():
     for _ in range(10):
         events += m.step(1 / 60, {})
     assert ("hit_mage", "blue") in [tuple(e) for e in events]
+
+
+def test_loop_restarts_after_channel_reuse(game):
+    """Цикл жив, только пока на его канале звучит его же звук: канал мог занять другой звук."""
+    a = game.app.audio
+    if not a.enabled or "steps" not in a.loop_sounds or "blue" not in a.shots:
+        pytest.skip("нет звука")
+    key = ("play", "blue", "steps")
+    a.set_loops({key})
+    channel = a.loops.get(key)
+    if channel is None:
+        pytest.skip("канал не выделился")
+    snd = a.loop_sounds["steps"]
+    channel.stop()
+    other = a.shots["blue"]
+    channel.play(other)                      # тот же канал занял звук выстрела
+    a.set_loops({key})
+    try:
+        assert key in a.loops
+        assert a.loops[key].get_sound() is snd
+        assert channel.get_sound() is other  # чужой звук не заглушили
+    finally:
+        channel.stop()
+        a.set_loops(set())
+
+
+def test_one_shot_does_not_stop_loop(game):
+    """Выстрел или артефакт не должен отбирать канал у шагов: они играют, пока маг идёт."""
+    a = game.app.audio
+    if not a.enabled or "steps" not in a.loop_sounds or "blue" not in a.shots:
+        pytest.skip("нет звука")
+    key = ("play", "blue", "steps")
+    a.set_loops({key})
+    channel = a.loops.get(key)
+    if channel is None:
+        pytest.skip("канал не выделился")
+    snd = a.loop_sounds["steps"]
+    a.play(a.shots["blue"])
+    a.set_loops({key})
+    try:
+        assert a.loops[key] is channel
+        assert channel.get_sound() is snd and channel.get_busy()
+    finally:
+        a.set_loops(set())

@@ -29,58 +29,58 @@ class NetClientMixin:
         с сервера. Обе раскладки клавиатуры управляют своим магом.
         Обрыв — пытаемся вернуться на своё место. False — сетевая игра закончилась (причина в net_end)."""
         now = time.monotonic()
-        if self.reconnect_until is not None:
+        if self.net_session.reconnect_until is not None:
             return self.try_reconnect(now, dt)
         self.send_commands(dt)
         if now >= self.ping_next:                 # пинг и своя статистика связи — серверу (раздаст обоим)
             self.ping_next = now + PING_EVERY
-            self.net.send({"type": "ping", "t": now, "stats": self.my_net_stats(now)})
-        for msg in self.net.recv():
+            self.net_session.net.send({"type": "ping", "t": now, "stats": self.my_net_stats(now)})
+        for msg in self.net_session.net.recv():
             self.net_heard = now
             going_on = self.on_net_message(msg, now)
             if going_on is not None:
                 return going_on
         self.show_playback(dt)
         self.net_journal_tick(now)
-        if self.net.closed or now - self.net_heard > SILENCE:
-            why = ("закрыто " + str(getattr(self.net, "close_info", "") or "сервером или сетью")) if self.net.closed \
+        if self.net_session.net.closed or now - self.net_heard > SILENCE:
+            why = ("закрыто " + str(getattr(self.net_session.net, "close_info", "") or "сервером или сетью")) if self.net_session.net.closed \
                 else f"тишина {now - self.net_heard:.1f} с"
             self.net_journal("связь потеряна", why)
             self.net_lost_why = why
             self.lost_at = now
             self.reconnect_tries = 0
             self.reconnecting = None
-            self.net.close()
-            self.reconnect_until = now + RECONNECT_FOR
+            self.net_session.net.close()
+            self.net_session.reconnect_until = now + RECONNECT_FOR
             self.next_try = now
         return True
 
     def send_commands(self, dt):
         """Такты по 1/60 с: на каждый — команда своего мага (в меню, чате, разминке — пустая, связь жива)."""
-        self.time_acc += dt
+        self.play_view.time_acc += dt
         steps = 0
-        while self.time_acc >= STEP and steps < MAX_STEPS_PER_FRAME:
-            self.time_acc -= STEP
+        while self.play_view.time_acc >= STEP and steps < MAX_STEPS_PER_FRAME:
+            self.play_view.time_acc -= STEP
             steps += 1
             if self.watching:             # зритель ничего не шлёт
-                self.pending = self.net_pending()
+                self.play_view.pending = self.net_pending()
                 continue
-            in_menu = self.paused or self.state != "play"           # пауза или ушёл в меню (настройки, справка)
-            if not self.warmup and in_menu != self.menu_sent:    # открыл/закрыл меню — серверу (сопернику видно)
-                self.menu_sent = in_menu
-                self.net.send({"type": "menu", "open": in_menu})
-            if self.warmup or in_menu or self.chat_typing:   # разминка, меню, чат: пустые команды (связь жива)
+            in_menu = self.session.paused or self.state != "play"           # пауза или ушёл в меню (настройки, справка)
+            if not self.net_session.warmup and in_menu != self.net_session.menu_sent:    # открыл/закрыл меню — серверу (сопернику видно)
+                self.net_session.menu_sent = in_menu
+                self.net_session.net.send({"type": "menu", "open": in_menu})
+            if self.net_session.warmup or in_menu or self.chat_typing:   # разминка, меню, чат: пустые команды (связь жива)
                 if in_menu:
-                    self.pending = self.net_pending()
-                self.net.send({"type": "cmd", **encode_command(Command(move=(0, 0)), ("move",))})
+                    self.play_view.pending = self.net_pending()
+                self.net_session.net.send({"type": "cmd", **encode_command(Command(move=(0, 0)), ("move",))})
                 continue
-            self.net.send(self.command_message())
+            self.net_session.net.send(self.command_message())
         if steps == MAX_STEPS_PER_FRAME:
-            self.time_acc = 0.0
+            self.play_view.time_acc = 0.0
 
     def net_pending(self):
         """Пустые нажатия по сети: обе раскладки (ведут своего мага) и сам свой маг (в 2×2 — может быть напарником)."""
-        return {pid: Command() for pid in dict.fromkeys([*PLAYER_IDS, *([self.me] if self.me else [])])}
+        return {pid: Command() for pid in dict.fromkeys([*PLAYER_IDS, *([self.net_session.me] if self.net_session.me else [])])}
 
     def command_message(self):
         """Команда своего мага за такт: обе раскладки клавиатуры и геймпад вместе."""
@@ -89,17 +89,17 @@ class NetClientMixin:
         fire = melee = False
         slot = None
         for pid in self.net_pending():            # обе раскладки и свой маг (2×2: геймпад — у blue2/red2)
-            p = self.pending.get(pid) or Command()
+            p = self.play_view.pending.get(pid) or Command()
             ax, ay = self.axis(pid, held)
             dx, dy = dx + ax, dy + ay
             fire, melee = fire or p.fire, melee or p.melee
             slot = p.use_slot if p.use_slot is not None else slot
-        pick = (self.pending.get(self.me) or Command()).pick
-        swap = (self.pending.get(self.me) or Command()).swap
-        self.pending = self.net_pending()
-        move = self.walk_move(self.me, (max(-1, min(1, dx)), max(-1, min(1, dy))))
+        pick = (self.play_view.pending.get(self.net_session.me) or Command()).pick
+        swap = (self.play_view.pending.get(self.net_session.me) or Command()).swap
+        self.play_view.pending = self.net_pending()
+        move = self.walk_move(self.net_session.me, (max(-1, min(1, dx)), max(-1, min(1, dy))))
         command = Command(move=move, fire=fire, melee=melee, use_slot=slot,
-                          aim=self.aim_for(self.me, move), reach=self.reach_for(self.me),
+                          aim=self.aim_for(self.net_session.me, move), reach=self.reach_for(self.net_session.me),
                           pick=pick, swap=swap)
         msg = encode_command(command, NETWORK_FIELDS)
         msg["type"] = "cmd"
@@ -118,17 +118,17 @@ class NetClientMixin:
         elif kind == "chat":
             self.chat_received(msg)
         elif kind == "seat" and isinstance(msg.get("you"), str):   # 2×2: пересел на другое место
-            self.me, self.net_token = msg["you"], msg.get("token") or self.net_token
+            self.net_session.me, self.net_session.net_token = msg["you"], msg.get("token") or self.net_session.net_token
         elif kind == "bye":
-            self.net_end = "net.host_left"
+            self.net_session.net_end = "net.host_left"
             return False
         elif kind == "room_closed":       # соперник ушёл — все в лобби сервера
-            conn = self.net
-            self.net, self.me = None, None
-            self.net_waiting = False
+            conn = self.net_session.net
+            self.net_session.net, self.net_session.me = None, None
+            self.net_session.net_waiting = False
             self.restart()
             pygame.display.set_caption(t("title"))
-            self.show_lobby(conn, self.net_addr, self.lobby_server, resume=False,
+            self.show_lobby(conn, self.net_session.net_addr, self.net_session.lobby_server, resume=False,
                             notice=t("lobby.closed." + str(msg.get("why"))))
             return True
         return None
@@ -139,27 +139,27 @@ class NetClientMixin:
         self.net_arrivals = self.net_arrivals[-90:]
         stats = msg.get("stats")
         self.net_stats = stats if isinstance(stats, dict) else {}
-        self.net_seats = msg.get("seats") or {}
-        self.net_spectators = int(msg.get("spectators") or 0)
+        self.net_session.net_seats = msg.get("seats") or {}
+        self.net_session.net_spectators = int(msg.get("spectators") or 0)
         self.net_mode = "2v2" if msg.get("mode") == "2v2" else "1v1"
-        self.net_test_mode = bool(msg.get("test_mode"))
-        self.net_bot_level = msg.get("bot_level") if isinstance(msg.get("bot_level"), str) else "normal"
+        self.net_session.net_test_mode = bool(msg.get("test_mode"))
+        self.net_session.net_bot_level = msg.get("bot_level") if isinstance(msg.get("bot_level"), str) else "normal"
         levels = [x for x in msg.get("bots") or [] if isinstance(x, str)]
-        self.net_bot_levels = levels or ["easy", "normal", "hard"]
+        self.net_session.net_bot_levels = levels or ["easy", "normal", "hard"]
         caps = msg.get("captains")
         self.net_captains = caps if isinstance(caps, dict) else {}
         left = msg.get("countdown") or 0
         left = float(left) if isinstance(left, (int, float)) and not isinstance(left, bool) else 0.0
-        if self.net_countdown > 0 and left <= 0:
-            self.go_flash = GO_FLASH      # отсчёт сервера кончился — «В бой!»
-        self.net_countdown = left
-        self.net_phase = msg.get("phase", "play")
-        self.net_paused = bool(msg.get("paused"))
+        if self.net_session.net_countdown > 0 and left <= 0:
+            self.play_view.go_flash = GO_FLASH      # отсчёт сервера кончился — «В бой!»
+        self.net_session.net_countdown = left
+        self.net_session.net_phase = msg.get("phase", "play")
+        self.net_session.net_paused = bool(msg.get("paused"))
         hold = msg.get("hold")
-        self.net_hold = hold if isinstance(hold, str) and hold in self.net_seats else None
-        self.net_menus = msg.get("menus") if isinstance(msg.get("menus"), dict) else {}
-        self.net_pauses = msg.get("pauses") if isinstance(msg.get("pauses"), dict) else {}
-        self.net_can_hold = msg.get("can_hold") if isinstance(msg.get("can_hold"), dict) else {}
+        self.net_session.net_hold = hold if isinstance(hold, str) and hold in self.net_session.net_seats else None
+        self.net_session.net_menus = msg.get("menus") if isinstance(msg.get("menus"), dict) else {}
+        self.net_session.net_pauses = msg.get("pauses") if isinstance(msg.get("pauses"), dict) else {}
+        self.net_session.net_can_hold = msg.get("can_hold") if isinstance(msg.get("can_hold"), dict) else {}
         self.playback.push(msg["tick"], msg["snap"], msg["events"], msg.get("waiting", False),
                            msg.get("game", 0))
 
@@ -179,7 +179,7 @@ class NetClientMixin:
         jitter = (sum(abs(g - mean) for g in gaps) / len(gaps) * 1000) if gaps else 0.0
         return {"ping": round(self.net_ping) if self.net_ping is not None else None, "rate": round(rate, 1),
                 "jitter": round(jitter, 1), "buf": len(self.playback.buf) if getattr(self, "playback", None) else 0,
-                "fps": round(self.clock.get_fps())}
+                "fps": round(self.app.clock.get_fps())}
 
     # ------------------------------------------------------------------ журнал связи (разрывы: что видел клиент)
 
@@ -207,20 +207,20 @@ class NetClientMixin:
 
     def send_net_report(self):
         """После возврата — журнал серверу (сервер кладёт в logs/net-reports/ и пишет строку в лог)."""
-        if self.net is None:
+        if self.net_session.net is None:
             return
         from .logs import version
-        self.net.send({"type": "net_report", "why": getattr(self, "net_lost_why", ""), "client": "web" if WEB else "desktop",
+        self.net_session.net.send({"type": "net_report", "why": getattr(self, "net_lost_why", ""), "client": "web" if WEB else "desktop",
                        "version": version(), "away": round(time.monotonic() - getattr(self, "lost_at", time.monotonic()), 1),
                        "tries": getattr(self, "reconnect_tries", 0), "journal": list(self.__dict__.get("net_log", []))})
 
     def show_playback(self, dt):
         snap, events, waiting = self.playback.advance(dt)
         if snap is not None:
-            self.net_waiting = waiting
-            if not self.warmup:           # в разминке на экране — свой матч
-                self.snap = snap
-        if not self.warmup:
+            self.net_session.net_waiting = waiting
+            if not self.net_session.warmup:           # в разминке на экране — свой матч
+                self.session.snap = snap
+        if not self.net_session.warmup:
             self.handle_events([tuple(e) for e in events])
         self.tick_popups(dt)
 
@@ -228,8 +228,8 @@ class NetClientMixin:
         """Связь потеряна: пробуем вернуться на своё место по ключу — по шагу за кадр (Reconnect: и в браузере,
         и без подвисаний). Сервер держит место RECONNECT_FOR секунд, партия на это время стоит на паузе."""
         self.show_playback(dt)        # картинка стоит на последнем снимке
-        if now > self.reconnect_until:
-            self.net_end = "net.lost"
+        if now > self.net_session.reconnect_until:
+            self.net_session.net_end = "net.lost"
             return False
         attempt = getattr(self, "reconnecting", None)
         if attempt is None:
@@ -239,8 +239,8 @@ class NetClientMixin:
             self.reconnect_tries = getattr(self, "reconnect_tries", 0) + 1
             try:
                 attempt = self.reconnecting = Reconnect(
-                    self.net_addr, name=self.player_name(), token=self.net_token,
-                    role="spectator" if self.watching else "player", room=self.net_room,
+                    self.net_session.net_addr, name=self.player_name(), token=self.net_session.net_token,
+                    role="spectator" if self.watching else "player", room=self.net_session.net_room,
                     session=self.saved_account().get("token") if self.account_user else None)
             except (ConnectionError, OSError) as e:
                 self.net_journal("попытка не вышла", error_key(e) or str(e))
@@ -252,139 +252,139 @@ class NetClientMixin:
             key = error_key(e)
             self.net_journal("попытка не вышла", key or str(e))
             if key in ("full", "proto", "noroom"):    # место или комнату уже отдали
-                self.net_end = "net.lost"
+                self.net_session.net_end = "net.lost"
                 return False
             return True
         if done is None:
             return True
         conn, seat = done
         self.reconnecting = None
-        self.net, self.me, self.net_token = conn, seat["you"], seat["token"]
+        self.net_session.net, self.net_session.me, self.net_session.net_token = conn, seat["you"], seat["token"]
         self.playback = Playback()
         self.net_heard = time.monotonic()
         self.net_journal("вернулся", f"попыток {self.reconnect_tries}, через {now - self.lost_at:.1f} с")
         self.send_net_report()
-        self.reconnect_until = None
+        self.net_session.reconnect_until = None
         return True
 
     @property
     def watching(self):
         """Сетевая игра без своего места — зритель."""
-        return self.net is not None and self.me is None
+        return self.net_session.net is not None and self.net_session.me is None
 
     def can_pick_hero(self):
         """В 2×2 героя команды выбирает только капитан."""
         if getattr(self, "net_mode", "1v1") != "2v2":
             return True
-        team = "blue" if (self.me or "").startswith("blue") else "red"
-        return (getattr(self, "net_captains", {}) or {}).get(team) == self.me
+        team = "blue" if (self.net_session.me or "").startswith("blue") else "red"
+        return (getattr(self, "net_captains", {}) or {}).get(team) == self.net_session.me
 
     def next_hero(self, step):
         """Лобби: следующий свободный герой (занятых соперником пропускаем)."""
         if self.watching or not self.can_pick_hero():
             return
-        mine = self.side_hero(self.me)
+        mine = self.side_hero(self.net_session.me)
         taken = self.heroes_taken_by_people()
         i = HEROES.index(mine)
         for k in range(1, len(HEROES)):
             hero = HEROES[(i + step * k) % len(HEROES)]
             if hero not in taken:
-                if self.net and self.reconnect_until is None:
-                    self.net.send({"type": "hero", "hero": hero})
-                    self.net_seats.setdefault(self.me, {})["hero"] = hero    # сразу видно у себя
+                if self.net_session.net and self.net_session.reconnect_until is None:
+                    self.net_session.net.send({"type": "hero", "hero": hero})
+                    self.net_session.net_seats.setdefault(self.net_session.me, {})["hero"] = hero    # сразу видно у себя
                 return
 
     def choose_hero(self, hero):
         """Выбор героя по сети мышью: щелчок по другому — выбрать (занятого соперником — нельзя),
         по своему — подтвердить или снять подтверждение."""
-        if self.watching or not self.net_waiting or not self.can_pick_hero():
+        if self.watching or not self.net_session.net_waiting or not self.can_pick_hero():
             return
-        mine = self.net_seats.get(self.me) or {}
+        mine = self.net_session.net_seats.get(self.net_session.me) or {}
         if mine.get("hero") == hero:
             self.send_ready(not self.my_ready())
             return
         taken = self.heroes_taken_by_people()
-        if hero in taken or self.reconnect_until is not None:
+        if hero in taken or self.net_session.reconnect_until is not None:
             return
-        self.net.send({"type": "hero", "hero": hero})
-        self.net_seats.setdefault(self.me, {})["hero"] = hero      # сразу видно у себя
+        self.net_session.net.send({"type": "hero", "hero": hero})
+        self.net_session.net_seats.setdefault(self.net_session.me, {})["hero"] = hero      # сразу видно у себя
 
     def heroes_taken_by_people(self):
         """Герои соперников-людей: их взять нельзя. Героя бота — можно (бот возьмёт другого). 2×2 — герой
         другой команды."""
         if getattr(self, "net_mode", "1v1") == "2v2":
-            foe = "red" if (self.me or "").startswith("blue") else "blue"
-            return {(self.net_seats.get(foe) or {}).get("hero")}
-        return {s.get("hero") for pid, s in self.net_seats.items()
-                if pid != self.me and s.get("who") and s.get("who") != "bot"}
+            foe = "red" if (self.net_session.me or "").startswith("blue") else "blue"
+            return {(self.net_session.net_seats.get(foe) or {}).get("hero")}
+        return {s.get("hero") for pid, s in self.net_session.net_seats.items()
+                if pid != self.net_session.me and s.get("who") and s.get("who") != "bot"}
 
     def my_ready(self):
-        return bool(self.net_seats.get(self.me, {}).get("ready"))
+        return bool(self.net_session.net_seats.get(self.net_session.me, {}).get("ready"))
 
     def send_ready(self, ready):
-        if self.net and self.reconnect_until is None and not self.watching:
-            self.net.send({"type": "ready", "ready": ready})
+        if self.net_session.net and self.net_session.reconnect_until is None and not self.watching:
+            self.net_session.net.send({"type": "ready", "ready": ready})
 
     def enter_net(self, conn, seat, address=None):
         """Войти в комнату: соединение с сервером и место (seat: комната, цвет и ключ для возврата)."""
         log.info("сеть: вошёл в комнату %s как %s", seat.get("room") if isinstance(seat, dict) else seat,
                  seat.get("you") if isinstance(seat, dict) else "")
         self.restart()
-        self.warmup, self.lobby_notice = False, None
-        self.net_countdown = 0.0
-        self.net, self.me = conn, seat["you"]
-        self.net_addr, self.net_token, self.net_room = address, seat.get("token"), seat.get("room")
-        self.net_seats, self.net_phase, self.net_paused = {}, "lobby", False
-        self.net_test_mode = False
+        self.net_session.warmup, self.net_session.lobby_notice = False, None
+        self.net_session.net_countdown = 0.0
+        self.net_session.net, self.net_session.me = conn, seat["you"]
+        self.net_session.net_addr, self.net_session.net_token, self.net_session.net_room = address, seat.get("token"), seat.get("room")
+        self.net_session.net_seats, self.net_session.net_phase, self.net_session.net_paused = {}, "lobby", False
+        self.net_session.net_test_mode = False
         self.pick, self.pick_spell = {}, {}
-        self.net_bot_level, self.net_bot_levels = "normal", ["easy", "normal", "hard"]
-        self.net_hold, self.net_menus, self.net_pauses, self.net_can_hold = None, {}, {}, {}
-        self.menu_sent = False
+        self.net_session.net_bot_level, self.net_session.net_bot_levels = "normal", ["easy", "normal", "hard"]
+        self.net_session.net_hold, self.net_session.net_menus, self.net_session.net_pauses, self.net_session.net_can_hold = None, {}, {}, {}
+        self.net_session.menu_sent = False
         self.chat_reset()
         self.net_stats_reset()
-        self.net_spectators = 0
-        self.reconnect_until = None
+        self.net_session.net_spectators = 0
+        self.net_session.reconnect_until = None
         self.net_heard = time.monotonic()
         self.net_log, self.net_log_t0, self.net_log_next = [], time.monotonic(), 0.0
         self.net_journal("вошёл", f"комната {seat.get('room')}, {'браузер' if WEB else 'настольная'}")
         self.playback = Playback()
-        self.net_waiting = True
+        self.net_session.net_waiting = True
         self.state = "play"
         self.held.clear()
-        who = t("net.spectator") if self.me is None else t("name." + self.me)
+        who = t("net.spectator") if self.net_session.me is None else t("name." + self.net_session.me)
         pygame.display.set_caption(f"{t('title')} — {t('net.title_suffix', name=who)}")
 
     def leave_room(self):
         """Esc в комнате: выйти из неё и остаться на сервере — снова список комнат."""
-        conn = self.net
-        if conn is None or conn.closed or self.reconnect_until is not None:
+        conn = self.net_session.net
+        if conn is None or conn.closed or self.net_session.reconnect_until is not None:
             self.leave_net()              # связи нет — назад к серверам
             return
         conn.send({"type": "leave"})
-        self.net, self.me = None, None
-        self.net_waiting = False
+        self.net_session.net, self.net_session.me = None, None
+        self.net_session.net_waiting = False
         self.restart()
         pygame.display.set_caption(t("title"))
-        self.show_lobby(conn, self.net_addr, self.lobby_server, resume=False)
+        self.show_lobby(conn, self.net_session.net_addr, self.net_session.lobby_server, resume=False)
 
     def leave_net(self, message=None, voluntary=True):
         """Уйти с сервера (или связь кончилась): закрыть соединение — экран серверов с причиной.
         Свой сервер продолжает работать."""
-        if self.net or self.lobby_conn:
+        if self.net_session.net or self.net_session.lobby_conn:
             log.info("сеть: вышел (%s)%s", message or "сам", "" if voluntary else ", обрыв")
-        for conn in (self.net, self.lobby_conn):
+        for conn in (self.net_session.net, self.net_session.lobby_conn):
             if conn:
                 if voluntary and not conn.closed:
                     conn.send({"type": "leave"})
                     conn.flush()
                 conn.close()
-        self.net, self.lobby_conn, self.me = None, None, None
-        self.warmup, self.lobby_notice = False, None
-        self.incoming = self.outgoing = None
-        self.seeking = False
-        self.reconnect_until = None
-        self.net_waiting = False
-        self.toast = None
+        self.net_session.net, self.net_session.lobby_conn, self.net_session.me = None, None, None
+        self.net_session.warmup, self.net_session.lobby_notice = False, None
+        self.net_session.incoming = self.net_session.outgoing = None
+        self.net_session.seeking = False
+        self.net_session.reconnect_until = None
+        self.net_session.net_waiting = False
+        self.net_session.toast = None
         pygame.display.set_caption(t("title"))
         self.restart()
         self.sync_menu()                      # в меню снова «Играть по сети» вместо «Вернуться» / «Отключиться»

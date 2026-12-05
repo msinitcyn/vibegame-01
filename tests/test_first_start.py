@@ -61,7 +61,7 @@ def test_heal_shows_animation_and_has_sound(game):
     surf = pygame.Surface((1000, 724))
     for _ in range(round(0.5 / DT)):
         m.step(DT, {})
-        draw_field(surf, snapshot(m), game.tiny)
+        draw_field(surf, snapshot(m), game.app.tiny)
     assert 0 < snapshot(m)["players"][0]["heal_fx"] < HEAL_FX
     for _ in range(round(HEAL_FX / DT)):
         m.step(DT, {})
@@ -92,7 +92,7 @@ def test_cleanse_shows_animation_and_has_sound(game):
     surf = pygame.Surface((1000, 724))
     for _ in range(round(0.6 / DT)):
         m.step(DT, {})
-        draw_field(surf, snapshot(m), game.tiny)
+        draw_field(surf, snapshot(m), game.app.tiny)
     assert 0 < snapshot(m)["players"][0]["cleanse_fx"] < CLEANSE_FX
 
 
@@ -107,6 +107,6 @@ def test_hp_bar_is_solid_with_number_inside(game):
     x0 = 100 - w // 2
     row = [surf.get_at((x, 20 + h - 2))[:3] for x in range(x0 + 2, x0 + round(w * 10 / 15) - 2)]
     assert set(row) == {(0, 200, 0)}                                     # сплошная заливка, без промежутков
-    fx_mage.draw_hp_bar(surf, 100, 20, 10, 15, 0, (0, 200, 0), False, game.tiny)
+    fx_mage.draw_hp_bar(surf, 100, 20, 10, 15, 0, (0, 200, 0), False, game.app.tiny)
     white = [(x, y) for x in range(x0, x0 + w) for y in range(20, 20 + h) if surf.get_at((x, y))[:3] == (255, 255, 255)]
     assert white                                                         # цифры — внутри полоски

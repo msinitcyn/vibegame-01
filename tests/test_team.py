@@ -71,8 +71,8 @@ def test_game_draws_2v2_scaled(game, tmp_path):
     game.state = "play"
     game.draw()
     assert game.snap["field"] == [1500, 960] and len(game.snap["players"]) == 4
-    assert game.screen.get_size() == (config.WIDTH, config.HEIGHT) and config.WIDTH == 1000
-    pygame.image.save(game.screen, str(tmp_path / "2v2.png"))
+    assert game.app.screen.get_size() == (config.WIDTH, config.HEIGHT) and config.WIDTH == 1000
+    pygame.image.save(game.app.screen, str(tmp_path / "2v2.png"))
     game.start(heroes={"blue": "fire", "red": "frost"})     # следующая партия — снова 1×1
     assert game.match.mode == "1v1" and not game.mates
 

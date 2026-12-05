@@ -85,18 +85,18 @@ def test_armed_lasso_draws_range_and_capture_area(game):
     game.match.blue.items[0] = "lasso"
     game.refresh_snap()
     game.armed = {"blue": (0, "lasso")}
-    game.draw_armed_previews(game.screen)              # ренж + область, без ошибок
+    game.draw_armed_previews(game.app.screen)              # ренж + область, без ошибок
 
 
 def test_armed_fire_ring_draws_range_and_area(game):
     game.match.blue.items[0] = "firering"
     game.refresh_snap()
     game.armed = {"blue": (0, "firering")}
-    game.draw_armed_previews(game.screen)
+    game.draw_armed_previews(game.app.screen)
 
 
 def test_armed_sentries_preview_draws(game):
     game.match.blue.items[0] = "sentries"
     game.refresh_snap()
     game.armed = {"blue": (0, "sentries")}
-    game.draw_armed_previews(game.screen)
+    game.draw_armed_previews(game.app.screen)
