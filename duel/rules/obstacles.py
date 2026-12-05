@@ -71,8 +71,9 @@ class ObstaclesRules:
         return hit
 
     def mob_bash(self, m, o, dt):
-        """Моб с целью упёрся в разрушаемое препятствие o — бьёт его своим ударом, как мага: замах MOB_WINDUP,
-        удар (дуга и звук), перезарядка MOB_HIT_COOLDOWN. Касание само по себе препятствие не ранит."""
+        """Моб видит цель, но упёрся в разрушаемое препятствие o — бьёт его своим ударом, как мага: замах MOB_WINDUP,
+        удар (дуга и звук), перезарядка MOB_HIT_COOLDOWN. Цель не видна (за стеной) — стену не бьёт: незачем.
+        Касание само по себе препятствие не ранит."""
         if m.bash_t > 0:
             m.bash_t = max(0.0, m.bash_t - dt)
             if m.bash_t > 0:
@@ -86,7 +87,8 @@ class ObstaclesRules:
             if m.swing_hit:
                 self.hurt_obstacle(wall, m.damage, "mob")
             return
-        if o is not None and o.hp is not None and m.target is not None and m.hit_cd == 0 and m.windup == 0:
+        if o is not None and o.hp is not None and m.target is not None and not m.blind \
+                and m.hit_cd == 0 and m.windup == 0:
             m.bash, m.bash_t = o, MOB_WINDUP
 
     # ------------------------------------------------------------------ пули и снаряды

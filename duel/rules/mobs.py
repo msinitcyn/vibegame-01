@@ -194,6 +194,10 @@ class MobsRules:
                     m.target = None           # невидимку не видно, двойник исчез — моб теряет цель
                 self.mob_aggro(m, dt)
                 m.blind = m.target is not None and not self.sees(m, m.target)
+                if m.target is None:
+                    m.seen_at = None
+                elif not m.blind:
+                    m.seen_at = (m.target.x, m.target.y)
                 p = m.update(dt, self.chaser_speed(m.target) if m.target else 1.0, self.walls)
                 if p is not None and m.blind:     # сквозь стенку удар не проходит
                     p, m.swing_hit = None, False

@@ -109,26 +109,56 @@ def test_melee_hurts_stone_less():
     assert abs(lost - stat_of(b, "melee_damage") * MATERIAL_DAMAGE[("stone", "melee")]) < 1e-9
 
 
-def test_mob_stops_at_wall_and_bashes_it():
-    """Упёрся — бьёт стенку явным ударом (замах, дуга), раз в MOB_HIT_COOLDOWN; касание само не ранит."""
+def test_mob_does_not_bash_wall_it_cannot_see_through():
+    """Цель за непрозрачной стенкой — моб её не видит: идёт туда, где видел, и стену не бьёт."""
     m = bare()
     m.blue.hp = 1000
     wall = wall_across(m, 450, 300)
     mob = Mob(400, 300, 5)
-    mob.target = m.red
-    mob.home = None
+    mob.target, mob.home = m.red, None
+    mob.seen_at = (470, 300)                                 # видел красного прямо за будущей стенкой
     m.red.x, m.red.y = 600, 300
     m.mobs = [mob]
-    swings = []
+    step(m, MOB_HIT_COOLDOWN * 2)
+    assert mob.x < 450 and wall.hp == WALL_PACK_HP and mob.swing == 0
+
+
+def test_mob_bashes_transparent_wall_when_it_sees_target():
+    """Видит цель, а пройти не может — бьёт явным ударом (замах, дуга), раз в MOB_HIT_COOLDOWN."""
+    m = bare()
+    m.blue.hp = 1000
+    wall = wall_across(m, 450, 300)
+    wall.opaque = False                                      # как стекло: держит, но видно
+    mob = Mob(400, 300, 5)
+    mob.target, mob.home = m.red, None
+    m.red.x, m.red.y = 600, 300
+    m.mobs = [mob]
+    swings = 0
+    was = 0.0
     for _ in range(int(MOB_HIT_COOLDOWN * 1.5 / DT)):
         m.step(DT)
-        if mob.swing > 0 and (not swings or swings[-1] != "on"):
-            swings.append("on")
-        elif mob.swing == 0 and swings and swings[-1] == "on":
-            swings.append("off")
-    assert mob.x < 450                                       # упёрся
-    assert wall.hp == WALL_PACK_HP - 2 * mob.damage          # два удара за полторы перезарядки
-    assert swings.count("on") == 2
+        swings += mob.swing > was
+        was = mob.swing
+    assert mob.x < 450
+    assert wall.hp == WALL_PACK_HP - 2 * mob.damage and swings == 2
+
+
+def test_hidden_mage_is_lost_and_mob_goes_to_last_seen_spot():
+    m = bare()
+    b = m.blue
+    b.apply("firmground")
+    b.hp = 1000
+    mob = Mob(400, 300, 5, ranged=True)
+    mob.target, mob.home = b, None
+    b.x, b.y = 250, 300
+    m.mobs = [mob]
+    m.step(DT)
+    assert mob.seen_at == (b.x, b.y) and not mob.blind
+    m.mob_shots = []
+    wall_across(m, 330, 300)
+    b.y = 300                                                 # стоит за стенкой
+    step(m, 1.0)
+    assert mob.blind and m.mob_shots == [] and mob.seen_at == (250, 300)
 
 
 def test_mob_does_not_bash_indestructible():

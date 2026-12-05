@@ -34,6 +34,8 @@ def beyond(m, d):
 
 
 def calm(match, ranged=False):
+    """Один спокойный моб волны; колонн нет — здесь агр, а не видимость (та — tests/test_obstacles.py)."""
+    match.obstacles = []
     away(match)
     m = next(m for m in wave(match) if m.ranged == ranged)
     match.mobs = [m]

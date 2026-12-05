@@ -96,7 +96,8 @@ class Mob:
         self.swing = 0.0              # сколько ещё видна дуга удара
         self.swing_dir = 0.0          # куда бил (радианы)
         self.swing_hit = False        # удар попал (иначе — промах)
-        self.blind = False            # цель за непрозрачным препятствием (ставят правила): стрелок подходит
+        self.blind = False            # цель за непрозрачным препятствием (ставят правила): идёт туда, где видел
+        self.seen_at = None           # где последний раз видел цель (ставят правила)
         self.bash = None              # препятствие, по которому замахнулся (duel/rules/obstacles.py)
         self.bash_t = 0.0             # сколько ещё замах по препятствию
         self.flash = 0.0
@@ -138,6 +139,7 @@ class Mob:
         if self.target is not None:           # урон — злится заново (rules/mobs.py: mob_aggro)
             self.aggro_t = max(self.aggro_t, hit_aggro_time(self, attacker))
             self.returning = False
+            self.seen_at = (attacker.x, attacker.y)   # урон выдаёт, откуда стреляли (даже из-за стены)
         if self.hp <= 0:
             if self.immortal and self.zombie_of is None:
                 self.hp = self.max_hp             # бессмертный (сцена): снова полные жизни
@@ -160,6 +162,15 @@ class Mob:
         reach = p.radius + self.radius
         if self.bash_t > 0:                   # замах по препятствию — стоит (удар — в правилах)
             return None
+        if self.blind:                        # цель не видна — идёт туда, где видел последний раз, и не бьёт
+            self.windup = 0.0
+            gx, gy = self.seen_at or (self.x, self.y)
+            dx, dy = gx - self.x, gy - self.y
+            dist = math.hypot(dx, dy)
+            if dist > 1.0:
+                step = min(MOB_SPEED * speed * dt, dist)
+                self.move_around(dx / dist * step, dy / dist * step, walls)
+            return None
         if self.windup > 0:                   # замах: стоит, а потом бьёт — попал или нет
             self.windup = max(0.0, self.windup - dt)
             if self.windup > 0:
@@ -172,7 +183,7 @@ class Mob:
         if self.ranged:
             # дальнобойный: идёт прямо к цели, пока она дальше части дальности, потом стоит
             dx, dy = p.x - self.x, p.y - self.y
-            dist = math.hypot(dx, dy) if self.blind else max(0.0, math.hypot(dx, dy) - MOB_RANGE * MOB_KEEP_DISTANCE)
+            dist = max(0.0, math.hypot(dx, dy) - MOB_RANGE * MOB_KEEP_DISTANCE)
         else:
             # Встаёт прямо перед игроком, со стороны поля, а не на него: игрок стреляет вперёд,
             # и моб, «севший» сверху или снизу, был бы неуязвим.
