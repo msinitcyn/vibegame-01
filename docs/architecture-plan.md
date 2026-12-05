@@ -186,6 +186,9 @@ duel/
 | A10 | Types/CI | Protocol и быстрый CI | done | done |
 | A11-1 | `Game` без адаптеров состояния (`game-no-adapters`) | один адрес состояния | done | done |
 | A11 | `Game` — тонкий фасад: без адаптеров и миксинов | один адрес состояния | in_progress | pending |
+| A12 | Без `duel/room.py`; отрисовка партии из `screens.py` (`A12.md`) | `screens.py` < 400 строк | ready | pending |
+| A13 | Сопровождение: спеки, документы, сторожа (`A13.md`) | описание = код, расхождения ловит тест | ready | pending |
+| pick-session | Выбор героев: модель `duel/pick/`, один экран `screen_pick.py` (продукт) | формат — данными | review | pending |
 | SND | Звуки-циклы | цикл не теряет канал | done | done |
 
 ---
