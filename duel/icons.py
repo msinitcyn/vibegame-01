@@ -9,8 +9,27 @@ from .config import AMMO_COLOR, ICON_ART_DIR, ICON_BG, MOB_IDLE_COLOR, MONEY_COL
 from .items import ITEMS, item_level, ring_color
 
 
+_CHARGES = {}
+
+
+def _charges_icon(size):
+    """Значок «charges» нужного размера — один раз на размер (рисуется каждый кадр: статус, пачки)."""
+    if size not in _CHARGES:
+        art = icon_asset("charges")
+        img = None if art is None else pygame.transform.scale(art, (size, size))
+        if img is not None and pygame.display.get_init() and pygame.display.get_surface() is not None:
+            img = img.convert_alpha()
+        _CHARGES[size] = img
+    return _CHARGES[size]
+
+
 def draw_ammo_icon(surf, center, r):
-    """Значок патронов для статуса: коробка с тремя патронами."""
+    """Значок зарядов посоха (статус, пачка на земле): картинка «charges», без неё — коробка с тремя патронами."""
+    size = max(2, round(r * 2))
+    art = _charges_icon(size)
+    if art is not None:
+        surf.blit(art, (round(center[0] - size / 2), round(center[1] - size / 2)))
+        return
     cx, cy = center
     box = pygame.Rect(0, 0, round(r * 2), round(r * 1.5))
     box.center = (cx, cy)

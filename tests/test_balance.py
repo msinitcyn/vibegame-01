@@ -12,6 +12,7 @@ from tools import balance
 
 def test_match_counts_picked_used_shots_damage():
     m = Match(seed=1)
+    m.start()                                 # старт уже был: заряды героя выданы
     b = m.blue
     m.artifacts = [Artifact(b.x, "speed", b.y)]
     m.step(1 / 60)

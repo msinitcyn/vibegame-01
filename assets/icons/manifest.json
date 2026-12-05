@@ -212,6 +212,17 @@
       "hash": "7a87d2073139687cf60fc35bf79070f89c5dc7a0888e02b7331b6033bc674968"
     },
     {
+      "id": "charges",
+      "file": "assets/icons/charges.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/charges_new0.png",
+      "variant": "new0",
+      "hash": "d5caf26a69a5089dc09586b220a274663e315990ad8dc813249757a4904d710d"
+    },
+    {
       "id": "cleanse",
       "file": "assets/icons/cleanse.png",
       "size": [

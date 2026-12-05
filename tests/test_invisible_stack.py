@@ -84,6 +84,7 @@ def test_mob_chases_the_clone_that_hit_it():
 def test_invisible_mob_ignores_and_shots_expose_briefly():
     from duel import config
     m = Match(seed=3, heroes={"blue": "light", "red": "fire"})
+    m.start()                                 # старт уже был: заряды героя выданы
     m.apply_item(m.blue, "invisible")
     run(m, 1.0)
     p = m.blue

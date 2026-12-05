@@ -418,10 +418,11 @@ def test_console_gives_new_water_items_and_money(game):
         for kind in ("watertrio", "acidrain", "evasion", "foe_slow"):
             game.chat.command(f"give {kind}")
             assert kind in game.match.blue.items or kind in game.match.blue.queue
+        blue, red = game.match.blue.money, game.match.red.money       # стартовые деньги
         game.chat.command("money 250")
-        assert game.match.blue.money == 250
+        assert game.match.blue.money == blue + 250
         game.chat.command("money right first 100")
-        assert game.match.red.money == 100
+        assert game.match.red.money == red + 100
     finally:
         game.start()
 

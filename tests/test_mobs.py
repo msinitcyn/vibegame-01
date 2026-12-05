@@ -42,9 +42,11 @@ def shoot_mob(match, mob, shooter):
     step(match, 0.1)
 
 
-def test_first_wave_right_at_start(match):
-    match.next_wave = MOB_DELAY                  # как в настоящей игре
+def test_first_wave_comes_after_mob_delay(match):
+    match.next_wave = MOB_DELAY                  # как в настоящей игре: сначала тишина, потом первая волна
     step(match)
+    assert match.mobs == []
+    step(match, MOB_DELAY)
     assert len(match.mobs) == MOB_COUNT
     assert all(m.tier == "weak" and m.hp == MOB_TIERS["weak"]["hp"] and
                m.money == round(MONEY_DROP * MOB_TIERS["weak"]["money_mult"]) for m in match.mobs)

@@ -5,6 +5,7 @@ import math
 from ..field import F
 from .. import config as _config
 from ..config import (
+    AMMO_PACK,
     WALL_PACK_LEN,
     WALL_RANGE,
     CHARGE_ITEMS,
@@ -330,6 +331,10 @@ class ItemsRules:
 
     def use_wall(self, p, foe):           # зеркало — под курсор, лицом от мага
         self.walls.append(Wall(p, self.wall_spot(p)))
+
+    def use_charges(self, p, foe):        # заряды посоха из магазина
+        p.ammo += AMMO_PACK
+        self.emit("ammo", p.id, AMMO_PACK)
 
     def use_walls(self, p, foe):          # «Стенки»: заряд — стенка у курсора, поперёк прицела
         cx, cy = self.target_center(p, "walls")

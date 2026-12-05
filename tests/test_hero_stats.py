@@ -27,6 +27,7 @@ def test_stats_default_to_common_constants():
 def test_hero_numbers_apply_to_mage(monkeypatch):
     monkeypatch.setitem(config.HERO_STATS, "fire", {"hp": 50, "ammo": 7, "speed": 200, "melee_range": 60})
     m = Match(seed=1, heroes={"blue": "frost", "red": "fire"})
+    m.start()                                 # старт уже был: заряды героя выданы
     r = m.red
     assert (r.hp, r.max_hp, r.ammo) == (50, 50, 7) and m.blue.hp == config.MAX_HP
     r.ground_slow = 1.0

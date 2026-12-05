@@ -105,7 +105,7 @@ KNOB_NAMES = """\
     WAVE_LENGTH WAVE_WIDTH WEAPON_MAX WEAPON_TIME WIDTH ZOMBIE_LEASH ZOMBIE_MAX ZOMBIE_RADIUS
     ZOMBIE_RISE ZOMBIE_TIME
     MOB_AGGRO_R MOB_AGGRO_R_RANGED MOB_AGGRO_TIME MOB_HOME_REGEN MOB_FIGHT_PAD MOB_FIGHT_PAD_RANGED MOB_CHASE_SLACK
-    ETHEREAL MOB_KITE_R MOB_KITE_SPEED PHYSICAL WALL_PACK_LEN WALL_PACK_W
+    CHARGE_FX ETHEREAL MOB_KITE_R MOB_KITE_SPEED PHYSICAL START_MONEY WALL_PACK_LEN WALL_PACK_W
 """.split()
 
 # Снимок таблиц лаборатории до разбиения: набор не должен меняться.
@@ -134,6 +134,7 @@ def test_tuning_changes_shot_cooldown_and_restores():
     undo = tuning.apply({"SHOT_COOLDOWN": old + 1})
     try:
         m = Match(seed=1)
+        m.start()                                 # старт уже был: заряды героя выданы
         p = m.blue
         p.cooldown = 0
         m.fire(p)
@@ -141,6 +142,7 @@ def test_tuning_changes_shot_cooldown_and_restores():
     finally:
         undo()
     m = Match(seed=1)
+    m.start()                                 # старт уже был: заряды героя выданы
     p = m.blue
     p.cooldown = 0
     m.fire(p)

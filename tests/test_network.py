@@ -244,6 +244,7 @@ def test_bot_counts_as_ready():
 def test_command_moves_and_fires(server):
     a, b = Client(server), Client(server)
     playing(server, a, b)
+    server.room.match.start()                     # мобы пришли — посохи заряжены
     blue = server.room.match.blue
     y0 = blue.y
     a.cmd(move=(0, 1), fire=True)
@@ -513,6 +514,7 @@ def test_client_game_plays_over_network(game):
         press_ready(game)                           # «Lock in», «Ready»
         frames(game, lambda: not game.net_session.net_waiting and game.net_session.net_phase == "play")  # не отсчёт
         assert game.player_label("blue") == "Папа" and game.player_label("red") == i18n.t("name.bot")
+        srv.room.match.start()                      # мобы пришли — посохи заряжены
         # любая раскладка управляет своим магом. Жмём каждый кадр: сервер за такт склеивает несколько
         # команд, и одиночное нажатие может потеряться, если следующий кадр пришлёт fire=False.
         deadline = time.monotonic() + 8            # под нагрузкой (и в -n auto) первый выстрел не сразу

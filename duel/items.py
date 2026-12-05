@@ -126,6 +126,7 @@ ARTIFACTS = {
     "fastshots": _art("self", (255, 150, 70), steps=(_give("self", "fastshots"),)),
     "shield": _art("self", (120, 200, 255), 2, "frost", steps=(_give("self", "shield"),)),
     "heal": _art("self", (255, 90, 120), steps=(_custom("heal"),), bot="escape"),
+    "charges": _art("self", (170, 150, 255), steps=(_custom("charges"),), bot="any"),     # заряды посоха
     "clones": _art("self", (200, 200, 210), 3, "dark", steps=(_custom("clones"),), bot="fight"),
     "wavy": _art("self", (255, 140, 255), steps=(_give("self", "wavy"),)),
     "clearfoe": _art("self", (150, 255, 200), 1, "light", steps=(_custom("clearfoe"),), bot="fight"),
@@ -299,7 +300,7 @@ def shop_items(hero):
     first = faction_heroes[0] if faction_heroes else None
     founder = first if first and any(HERO_ONLY_ITEMS.get(k) == first for k in available) else None
     extra = (tuple(kind for kind in available if HERO_ONLY_ITEMS.get(kind) == founder)
-             if founder else neutral)
+             if founder else tuple(kind for kind in neutral if kind not in NEUTRAL_ONLY))
     land = tuple(dict.fromkeys(own + extra))[:HERO_SHOP_SIZE]
     return {
         "mob": tuple(kind for kind in GEAR_ITEMS if kind in available),
@@ -341,6 +342,7 @@ def item_help(kind):
         gear_reach=GEAR_REACH, gear_stack=GEAR_STACK,
         hexed=f"{HEX_TAKEN:g}".replace(".", t("decimal")), hex_time=f"{d['hexed']:g}",
         pull_r=PULL_RADIUS, pull_force=PULL_FORCE,
+        pack=_config.AMMO_PACK,
         napalm_r=NAPALM_RADIUS, napalm_dmg=NAPALM_DAMAGE,
         wolf_time=f"{SUMMONS['wolf']['time']:g}", wolf_dmg=SUMMONS['wolf']['damage'],
         cloud_time=f"{SUMMONS['cloud']['time']:g}", cloud_range=SUMMONS['cloud']['range'],
@@ -378,7 +380,9 @@ for _effect in DURATION:
 EFFECT_ICON.update({"holy": "holy_ground", "sealed": "seal_shop", "guard": "guard_aura",
                     "blessed": "blessed_blade", "vortex": "bulletvortex", "raise": "raise_mob",
                     "biome": "biome_wall"})
-INSTANT_ITEMS = ()                                  # срабатывают при подборе, минуя инвентарь
+INSTANT_ITEMS = ("charges",)                        # срабатывают при подборе или покупке, минуя инвентарь
+NEUTRAL_ONLY = ("charges",)                         # только в нейтральных магазинах (не в магазине героя)
+AFTER_START = ("charges",)                          # продаются только после старта (первой волны)
 # дебаффы: снимаются только временем или очищением, ничем другим
 
 

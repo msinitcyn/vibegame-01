@@ -62,9 +62,15 @@ duel.config.PUBLIC_SERVER = ("Spellgunners", "wss://127.0.0.1:9/")
 duel.config.WEB_SERVER = duel.config.PUBLIC_SERVER[1]
 
 def quiet(m):
-    """Без случайных пачек патронов и волн мобов — только то, что тест создаст сам."""
+    """Без случайных пачек патронов и волн мобов — только то, что тест создаст сам. Старт уже был (заряды
+    героя выданы, денег 0) — начало партии проверяет tests/test_start.py."""
     m.ammo_timer = {p: 1e9 for p in m.players}
     m.next_wave = 1e9
+    m.start()
+    m.events.clear()
+    for p in m.players:
+        p.money = 0
+        p.charge_fx = 0.0
     return m
 
 

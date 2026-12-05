@@ -38,6 +38,7 @@ def test_money_drop_is_plain_snapshot_data(match):
 def test_money_has_lifetime_and_is_picked_by_touch():
     m = Match(seed=2)
     p = m.blue
+    p.money = 0                                   # без стартовых денег
     coin = Money(p.x, p.y)
     m.money = [coin]
     m.step(0.01)
@@ -213,7 +214,8 @@ def test_neutral_shop_panel_is_tall_vertical_list(game):
     game.refresh_snap()
     game.draw()
     blue = [h for h in game.shop_hits if h["side"] == "blue"]
-    assert len(blue) == len(shop_items("frost")["neutral"]) == 8
+    assert len(blue) == len(shop_items("frost")["neutral"]) - 1 == 8      # до старта — без зарядов
+    assert "charges" not in {h["kind"] for h in blue}
     assert len({h["rect"].x for h in blue}) == 1
     assert blue[-1]["rect"].bottom > blue[0]["rect"].bottom
 

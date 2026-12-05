@@ -7,7 +7,7 @@ import math
 
 import pygame
 
-from .config import (GUST_R, 
+from .config import (CHARGE_FX, GUST_R, 
     BEAR_SHEET_SCALE,
     GROW_ON,
     DURATION,
@@ -66,7 +66,7 @@ from .config import (GUST_R,
 from . import fx
 from .fx.summons import draw_summon
 from .fx import bullets as fx_bullets, earth as fx_earth, mage as fx_mage, spells as fx_spells, water as fx_water, wind as fx_wind
-from .icons import draw_coin, draw_icon
+from .icons import draw_ammo_icon, draw_coin, draw_icon
 from .items import ITEMS
 from .sprites import SPRITE_TO_HITBOX, dir_count, dir_frame, display_factor, draw_unit, sheet_flag, sheet_value, frame_names, own_sheet, recolored_image, sprite, sprite_px, walk_frames
 
@@ -428,6 +428,9 @@ def draw_player(surf, p, heroes, viewer=None, time=0.0, font=None):
         fx_mage.draw_heal_front(surf, pos, p["r"], heal_k, time)
     if clean_k is not None:                        # …волна, слетающие хлопья, кольцо — поверх
         fx_mage.draw_cleanse_front(surf, pos, p["r"], clean_k, time)
+    charge = p.get("charge_fx", 0)
+    if charge > 0:                                 # старт: посох зарядился — вспышка на навершии
+        fx_mage.draw_charge(surf, pos, p["r"], 1 - charge / CHARGE_FX, time, facing)
     if "cloning" in p["effects"]:                 # двойники появляются — магический шум и на маге
         fx_mage.draw_clone_noise(surf, pos, p["r"], max(0.0, 1 - p["effects"]["cloning"] / DURATION["cloning"]), time, 7)
     draw_hp(surf, p, side_color(heroes, pid), font,
@@ -576,19 +579,15 @@ def draw_money(surf, m, font=None):
 
 
 def draw_ammo_pack(surf, a, font):
+    """Пачка зарядов посоха на земле: значок «charges», под ним — сколько, сбоку — сколько ещё лежит."""
     if a["life"] < 2 and int(a["life"] * 8) % 2 == 0:
         return
     r = ARTIFACT_R
-    box = pygame.Rect(0, 0, r * 2 + 4, r * 2 - 4)
-    box.center = _pos(a)
-    pygame.draw.rect(surf, (60, 50, 20), box, border_radius=4)
-    pygame.draw.rect(surf, AMMO_COLOR, box, 2, border_radius=4)
-    for i in (-1, 0, 1):
-        bx = box.centerx + i * 7
-        pygame.draw.rect(surf, AMMO_COLOR, (bx - 2, box.top + 4, 4, 9), border_radius=2)
+    pos = _pos(a)
+    draw_ammo_icon(surf, pos, r * 1.3)
     txt = font.render(str(AMMO_PACK), True, AMMO_COLOR)
-    surf.blit(txt, txt.get_rect(midbottom=(box.centerx, box.bottom + 1)))
-    draw_timer(surf, font, a["life"], (box.right + 3, box.bottom - 4))     # сколько ещё лежит
+    surf.blit(txt, txt.get_rect(midtop=(pos[0], pos[1] + r * 1.3 - 4)))
+    draw_timer(surf, font, a["life"], (pos[0] + r + 3, pos[1] + r - 8))
 
 
 def draw_mob_attack(surf, m, font):

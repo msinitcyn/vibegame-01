@@ -1103,6 +1103,8 @@ class Game(ScreensMixin, MenusMixin, InputMixin, ScreenFrames):
                 self.popup(item_name(ev[2]) + "!", ev[1], ITEMS[ev[2]][1])
             elif kind == "ammo":
                 self.popup(t("popup.ammo", n=ev[2]), ev[1], AMMO_COLOR)
+            elif kind == "charged":           # старт: посох зарядился
+                self.popup(t("popup.charged"), ev[1], AMMO_COLOR)
             elif kind == "money":
                 self.popup(t("popup.money", n=ev[2]), ev[1], MONEY_COLOR)
             elif kind == "buy":

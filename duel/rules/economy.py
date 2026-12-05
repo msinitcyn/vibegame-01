@@ -16,7 +16,7 @@ from ..config import (
     TOP,
 )
 from ..entities import AmmoPack, Money, zone_at
-from ..items import INSTANT_ITEMS, need_level, shop_items
+from ..items import AFTER_START, INSTANT_ITEMS, need_level, shop_items
 
 
 
@@ -42,7 +42,8 @@ class EconomyRules:
         if shop.kind in ("blue", "red"):
             return shop_items(self.player(shop.kind).hero)["land"]
         if shop.kind in ("neutral_tl", "neutral_br"):
-            return shop_items(self.blue.hero)["neutral"]      # оба нейтральных — все общие товары
+            stock = shop_items(self.blue.hero)["neutral"]      # оба нейтральных — все общие товары
+            return stock if self.started else tuple(k for k in stock if k not in AFTER_START)
         return shop_items(self.blue.hero)["mob"]
 
     def pick_artifacts(self, dt):
@@ -71,8 +72,11 @@ class EconomyRules:
         self.money = [m for m in self.money if not m.taken and m.life > 0]
 
     def update_ammo(self, dt):
-        """Пачки патронов: появляются на земле игрока по таймеру, подбираются всеми, исчезают сами."""
+        """Пачки зарядов: появляются на земле игрока по таймеру (только после старта), подбираются всеми,
+        исчезают сами."""
         for p in self.players:
+            if not self.started:
+                break                         # до старта пачки не появляются (подобрать — можно)
             self.ammo_timer[p] -= dt
             if self.ammo_timer[p] <= 0:
                 self.ammo_timer[p] = self.rng.uniform(*AMMO_SPAWN)

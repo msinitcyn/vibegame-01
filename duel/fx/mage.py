@@ -979,3 +979,37 @@ def draw_gear(surf, pos, r, k, kind, color, time):
         pygame.draw.line(surf, (*spark, int(220 * (1 - k))),
                          (cx + math.cos(a) * (d - 7), cy + math.sin(a) * (d - 7)),
                          (cx + math.cos(a) * d, cy + math.sin(a) * d), 2)
+
+
+CHARGE_COLOR = (170, 150, 255)               # заряды посоха — как значок «charges»
+CHARGE_LIGHT = (245, 240, 255)
+
+
+def draw_charge(surf, pos, r, k, time, facing=1):
+    """Посох зарядился (старт партии): навершие у руки вспыхивает звездой, по магу — фиолетовое сияние,
+    вверх летят искры. k — 0..1 (от вспышки к угасанию)."""
+    glow = min(1.0, k / 0.15) * (1 - k)
+    halo(surf, pos, r, CHARGE_COLOR, 0.55 * glow)
+    tip = (pos[0] + facing * r * 0.75, pos[1] - r * 1.05)         # навершие посоха — у руки, выше головы
+    size = int(r * 6 + 24)
+    c = size // 2
+    layer = pygame.Surface((size, size), pygame.SRCALPHA)
+    star = r * (0.5 + 0.9 * ease_out(min(1.0, k / 0.35))) * (1 - 0.5 * k)
+    a = int(255 * glow)
+    for i in range(8):                                            # лучи звезды, длинные и короткие
+        ang = i * math.pi / 4 + time * 1.5
+        ln = star * (1.0 if i % 2 == 0 else 0.55)
+        end = (c + math.cos(ang) * ln, c + math.sin(ang) * ln)
+        pygame.draw.line(layer, (*CHARGE_COLOR, a), (c, c), end, 3)
+        pygame.draw.line(layer, (*CHARGE_LIGHT, a), (c, c), end, 1)
+    pygame.draw.circle(layer, (*CHARGE_COLOR, a), (c, c), max(2, int(star * 0.35)))
+    pygame.draw.circle(layer, (*CHARGE_LIGHT, a), (c, c), max(1, int(star * 0.2)))
+    ring = r * (0.4 + 1.8 * ease_out(k))                          # кольцо расходится от навершия
+    pygame.draw.circle(layer, (*CHARGE_LIGHT, int(200 * (1 - k))), (c, c), int(ring), max(1, int(3 * (1 - k))))
+    surf.blit(layer, layer.get_rect(center=(int(tip[0]), int(tip[1]))))
+    for i in range(6):                                            # искры поднимаются от навершия
+        ph = (i / 6 + k * 1.3) % 1.0
+        x = tip[0] + math.sin(i * 2.1 + time * 3) * r * 0.6
+        y = tip[1] - ph * r * 1.6
+        s = max(1, int(3 * (1 - ph)))
+        pygame.draw.circle(surf, (*CHARGE_LIGHT,), (int(x), int(y)), s)

@@ -234,6 +234,7 @@ class Player(Unit):
         self.moving_x = 0             # -1 влево, +1 вправо
         self.hit_flash = 0.0
         self.heal_fx = 0.0            # для анимации: только что вылечился
+        self.charge_fx = 0.0          # для анимации: посох только что зарядился (старт)
         self.cleanse_fx = 0.0         # …только что очистился
         self.clear_fx = 0.0           # …только что убрал пули соперника
         self.gear_fx = 0.0            # …только что надел снаряжение
@@ -336,6 +337,7 @@ class Player(Unit):
         self.cooldown = max(0.0, self.cooldown - dt)
         self.hit_flash = max(0.0, self.hit_flash - dt)
         self.heal_fx = max(0.0, self.heal_fx - dt)
+        self.charge_fx = max(0.0, self.charge_fx - dt)
         self.cleanse_fx = max(0.0, self.cleanse_fx - dt)
         self.clear_fx = max(0.0, self.clear_fx - dt)
         self.gear_fx = max(0.0, self.gear_fx - dt)

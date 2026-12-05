@@ -16,6 +16,7 @@ def pick(m, p, kind):
 def test_boots_gun_sword_armor():
     """Снаряжение складывается до GEAR_STACK раз, каждый стак — абсолютная прибавка."""
     m = Match(seed=1)
+    m.start()                                 # старт уже был: заряды героя выданы
     b = m.blue
     speed, hp, max_hp = b.speed, b.hp, b.max_hp
     pick(m, b, "boots")

@@ -85,6 +85,7 @@ def _snapshot(match):
                 "kind": p.casting["kind"], "p": _t(p.casting["t"] / p.casting["cast"]), "fired": p.casting["fired"]},
             "queue": list(p.inventory.queue), "gear": list(p.inventory.gear), "money": p.money,
             "hit_flash": _t(p.hit_flash), "melee_flash": _t(p.melee_flash), "heal_fx": _t(p.heal_fx),
+            "charge_fx": _t(getattr(p, "charge_fx", 0.0)),
             "dead": None if p.dead_at is None else _t(m.match_time - p.dead_at),
             "cleanse_fx": _t(p.cleanse_fx), "clear_fx": _t(p.clear_fx), "evade_flash": _t(p.evade_flash),
             "gear_fx": _t(p.gear_fx), "gear_fx_kind": p.gear_fx_kind,

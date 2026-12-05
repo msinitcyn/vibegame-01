@@ -47,6 +47,7 @@ def test_keys_screen_assigns_and_game_uses_it(game):
     game.on_key(pygame.KSCAN_F)                   # выстрел — F
     assert settings.load()["keys"] == {"blue": {"fire": [pygame.KSCAN_F, keys.M_LEFT]}}
     game.start()
+    game.match.start()                            # старт: посохи заряжены
     b = game.match.blue
     game.state = "play"
     game.on_key(pygame.KSCAN_SPACE)               # Пробел больше не стреляет

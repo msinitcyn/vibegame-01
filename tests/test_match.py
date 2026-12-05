@@ -173,6 +173,7 @@ def test_slowfoe_blocks_new_enemy_shots():
     from duel.commands import Command
     from duel.match import Match, STEP
     m = Match(seed=3, heroes={"blue": "frost", "red": "fire"})
+    m.start()                                 # старт уже был: заряды героя выданы
     m.give(m.blue, "slowfoe")
     ammo = m.red.ammo
     for _ in range(20):

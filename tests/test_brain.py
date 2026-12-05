@@ -226,6 +226,7 @@ def test_bot_steals_ammo_pack_near_border():
     from duel.config import ARENA, NEUTRAL_HALF
     from duel.entities import AmmoPack
     m = Match(seed=5, heroes={"blue": "frost", "red": "fire"})
+    m.start()                                 # старт уже был: заряды героя выданы
     m.mobs.clear()
     m.ammo_packs.clear()
     m.blue.ammo = 3
@@ -241,9 +242,11 @@ def test_bot_shoots_where_out_of_ammo_foe_will_pick_up():
     """У соперника нет патронов, рядом с ним пачка — бот иногда бьёт в эту точку."""
     from duel.entities import AmmoPack
     m = Match(seed=5, heroes={"blue": "frost", "red": "fire"})
+    m.start()                                 # старт уже был: заряды героя выданы
     m.mobs.clear()
     m.ammo_packs.clear()
     m.red.ammo = 0
+    m.blue.money = m.red.money = 0                # без стартовых денег — не в магазин
     m.blue.x, m.blue.y, m.red.x, m.red.y = 300, 400, 700, 400
     m.ammo_packs.append(AmmoPack(760, 460))
     bot = SmartBot(m, "blue", "hard", 1)

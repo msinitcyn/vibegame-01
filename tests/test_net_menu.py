@@ -281,6 +281,7 @@ def test_warmup_interrupted_by_challenge(game):
     frames(game, lambda: len(game.net_session.lobby_players) == 2, keep=(masha,))
     game.start_warmup()                           # разминка (прямой вызов: пункта в лобби больше нет)
     assert game.net_session.warmup and game.state == "play"
+    game.match.start()                            # мобы пришли — посохи заряжены
     game.on_key(pygame.KSCAN_SPACE)
     frames(game, lambda: game.match.bullets, keep=(masha,))
     game.draw()
@@ -312,6 +313,7 @@ def test_mouse_buttons_in_warmup(game):
     own_server_lobby(game)
     game.start_warmup()
     game.countdown = 0
+    game.match.start()                            # мобы пришли — посохи заряжены
     game.on_mouse_button(1)                       # левая — выстрел
     frames(game, lambda: any(b.owner is game.match.blue for b in game.match.bullets))
     game.on_mouse_button(3)                       # правая — ближний удар

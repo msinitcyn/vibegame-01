@@ -118,7 +118,7 @@ LOOP_FADE_MS = 150
 HIT_SOUND = ("hit-into-body.mp3", 0.6)   # пуля попала в мага
 DEATH_SOUND = ("dying.mp3", 0.8)         # маг погиб (вылетает дух)
 # правки звуков (обрезка, склейка шагов, усиление) — assets/sounds/edits.json; источники — assets/sounds/SOURCES.md
-AMMO_COLOR = (230, 200, 90)
+AMMO_COLOR = (190, 175, 255)      # заряды посоха — сиреневые, как кристалл на значке (деньги — золотые)
 MOB_IDLE_COLOR = (200, 200, 210) # жизни моба, пока он ни на кого не злится
 MOB_TIER_COLORS = {"weak": MOB_IDLE_COLOR, "medium": (255, 210, 80), "strong": (255, 120, 90)}
 MOB_SHOT_COLOR = (190, 255, 90)  # ядовито-зелёный — не спутать с пулями магов

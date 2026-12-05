@@ -136,6 +136,7 @@ def test_aim_goes_over_network():
     try:
         a, b = Client(srv), Client(srv)
         playing(srv, a, b)
+        srv.room.match.start()                    # старт: посохи заряжены
         a.conn.send({"type": "cmd", "move": [0, 0], "fire": True, "melee": False, "slot": None, "aim": 2.0})
         wait(srv, lambda: srv.room.match.blue.aim == 2.0 and srv.room.match.bullets, clients=(b,))
         a.conn.send({"type": "cmd", "move": [0, 0], "aim": "x"})        # мусор не ломает

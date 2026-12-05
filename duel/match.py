@@ -29,6 +29,8 @@ from . import field
 from .commands import Command
 from .field import F
 from .config import (
+    CHARGE_FX,
+    START_MONEY,
     LAND_DAMAGE,
     TEAM_LIVES,
     AMMO_SPAWN,
@@ -148,6 +150,11 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules, Obst
         self.match_time = 0.0         # секунд с начала партии
         self.mob_wave = 0             # сколько волн мобов уже пришло
         self.next_wave = MOB_DELAY    # когда придёт следующая (секунды партии)
+        self.start_at = MOB_DELAY     # старт: первая волна и заряды посоха (до него — только деньги)
+        self.started = False
+        for p in self.players:        # до старта — без зарядов, с деньгами
+            p.ammo = 0
+            p.money = START_MONEY
         self.wave_interval = MOB_EVERY
         self.winner = None                    # маг или "draw" (погибли оба)
         self.end_at = None                    # погиб маг: когда кончится анимация и будет итог
@@ -171,7 +178,7 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules, Obst
             p.hero = hero
             if changed and hasattr(p, "hp") and not getattr(self, "match_time", 0):
                 p.hp = p.max_hp = stat(hero, "hp") if self.start_hp is None else self.start_hp
-                p.ammo = stat(hero, "ammo")
+                p.ammo = stat(hero, "ammo") if getattr(self, "started", False) else 0
 
     def player(self, pid):
         """Маг по номеру; в 2×2 "blue"/"red" — первый маг команды (как в 1×1)."""
@@ -314,6 +321,8 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules, Obst
             self.update_player(p, dt, moves.get(p.id, (0, 0)))
         self.update_specials(dt)
         self.update_mobs(dt)
+        if not self.started and self.match_time >= self.start_at:
+            self.start()
         self.pick_artifacts(dt)
         self.pick_money(dt)
         self.update_ammo(dt)
@@ -324,6 +333,15 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules, Obst
         self.update_bullets(dt)
         self.bury_mobs()
         self.flow.on_tick()               # гибель, «Из пепла», выбор, новая жизнь, итог
+
+    def start(self):
+        """Старт партии (вместе с первой волной): посохи заряжаются — заряды героя каждому живому магу."""
+        self.started = True
+        for p in self.players:
+            if p.dead_at is None:
+                p.ammo += stat_of(p, "ammo")
+                p.charge_fx = CHARGE_FX
+                self.emit("charged", p.id, stat_of(p, "ammo"))
 
     def sell_out(self, p):
         """Совместимость: продажа при гибели живёт в `MatchFlow`."""

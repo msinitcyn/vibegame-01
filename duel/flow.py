@@ -128,7 +128,7 @@ class MatchFlow:
         p.max_hp = stat_of(p, "hp") if m.start_hp is None else m.start_hp
         m.emit("hero", p.id, p.hero)
         self.respawn(p)
-        p.ammo = stat_of(p, "ammo")
+        p.ammo = stat_of(p, "ammo") if m.started else 0
         return True
 
     def respawn(self, p):
@@ -142,7 +142,8 @@ class MatchFlow:
         p.lasso_by = None
         p.casting = None
         p.inventory.clear_cooldowns()             # новая жизнь — без каста и кулдаунов
-        p.ammo = max(p.ammo, stat(p.hero, "ammo"))
+        if self.match.started:
+            p.ammo = max(p.ammo, stat(p.hero, "ammo"))
         self.match.emit("respawn", p.id)
 
     # ------------------------------------------------------------------ 2×2
