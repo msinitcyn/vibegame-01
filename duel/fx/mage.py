@@ -189,13 +189,30 @@ def draw_hp_bar(surf, cx, top, hp, max_hp, shield, color, flash, font=None):
         pygame.draw.rect(surf, sc, (x0 + width + 1, top, sw, h), border_radius=2)
         pygame.draw.line(surf, (220, 240, 255), (x0 + width + 2, top), (x0 + width + sw - 2, top))
     if font is not None:                                       # число — внутри, белое с тёмной обводкой
-        txt = str(hp)
-        img = font.render(txt, True, (255, 255, 255))
-        rect = img.get_rect(center=(x0 + width // 2, top + h // 2 + int(P.get("text_dy", 0))))
+        img = _hp_text(font, str(hp))
+        surf.blit(img, img.get_rect(center=(x0 + width // 2, top + h // 2 + int(P.get("text_dy", 0)))))
+
+
+_HP_TEXT = {}
+
+
+def _hp_text(font, txt):
+    """Число жизней с обводкой — готовой картинкой (полосок за кадр — десятки, а чисел мало)."""
+    key = (font, txt)
+    img = _HP_TEXT.get(key)
+    if img is None:
+        if len(_HP_TEXT) > 512:
+            _HP_TEXT.clear()
+        fg = font.render(txt, True, (255, 255, 255))
         shadow = font.render(txt, True, INK)
+        img = pygame.Surface((fg.get_width() + 2, fg.get_height() + 2), pygame.SRCALPHA)
         for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (1, 1), (-1, 1), (1, -1)):
-            surf.blit(shadow, rect.move(dx, dy))
-        surf.blit(img, rect)
+            img.blit(shadow, (1 + dx, 1 + dy))
+        img.blit(fg, (1, 1))
+        if pygame.display.get_init() and pygame.display.get_surface() is not None:
+            img = img.convert_alpha()
+        _HP_TEXT[key] = img
+    return img
 
 
 def draw_cast_bar(surf, cx, top, share, color, fired):

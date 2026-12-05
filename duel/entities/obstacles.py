@@ -117,10 +117,30 @@ class Obstacle:
         need = self.thick + r + 0.01
         return cx + nx * need, cy + ny * need
 
+    def axis(self):
+        """Ось препятствия — отрезок (x0, y0, x1, y1); у круга — точка."""
+        if self.shape == "circle":
+            return self.x, self.y, self.x, self.y
+        cos, sin = math.cos(self.angle), math.sin(self.angle)
+        return (self.x + cos * self.start, self.y + sin * self.start,
+                self.x + cos * self.length, self.y + sin * self.length)
+
+    def path_gap(self, x0, y0, x1, y1, within=0.0):
+        """Наименьшее расстояние от отрезка пути до поверхности (точно, без перебора точек). Габариты дальше
+        within друг от друга — сразу within (точное значение не нужно: мимо)."""
+        ax, ay, bx, by = self.axis()
+        pad = self.thick + within
+        if (max(x0, x1) < min(ax, bx) - pad or min(x0, x1) > max(ax, bx) + pad
+                or max(y0, y1) < min(ay, by) - pad or min(y0, y1) > max(ay, by) + pad):
+            return within
+        return _seg_seg_dist(x0, y0, x1, y1, ax, ay, bx, by) - self.thick
+
     def sweep(self, x0, y0, x1, y1, r):
         """Круг радиуса r идёт из (x0, y0) в (x1, y1): доля пути, где он впервые касается препятствия,
         или None. Уже касался в начале — 0. Шаг проверки не больше толщины — тонкое не проскочить."""
         if not self.solid:
+            return None
+        if self.path_gap(x0, y0, x1, y1, r) >= r:       # путь нигде не подходит близко — сразу мимо
             return None
         if self.gap(x0, y0) < r:
             return 0.0
@@ -146,4 +166,26 @@ class Obstacle:
 
     def crosses(self, x0, y0, x1, y1):
         """Пересекает ли отрезок (линия взгляда) препятствие."""
-        return self.sweep(x0, y0, x1, y1, 0.0) is not None
+        if not self.solid or self.path_gap(x0, y0, x1, y1, 1.0) >= 1.0:   # заведомо мимо — без перебора точек
+            return False
+        return self.sweep(x0, y0, x1, y1, 0.0) is not None             # рядом — прежняя проверка (то же решение)
+
+
+def _point_seg_dist(px, py, ax, ay, bx, by):
+    dx, dy = bx - ax, by - ay
+    ll = dx * dx + dy * dy
+    t = 0.0 if ll < 1e-12 else max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / ll))
+    return math.hypot(px - ax - dx * t, py - ay - dy * t)
+
+
+def _seg_seg_dist(ax, ay, bx, by, cx, cy, dx, dy):
+    """Расстояние между отрезками AB и CD (0, если пересекаются)."""
+    rx, ry, sx, sy = bx - ax, by - ay, dx - cx, dy - cy
+    den = rx * sy - ry * sx
+    if abs(den) > 1e-12:
+        t = ((cx - ax) * sy - (cy - ay) * sx) / den
+        u = ((cx - ax) * ry - (cy - ay) * rx) / den
+        if 0.0 <= t <= 1.0 and 0.0 <= u <= 1.0:
+            return 0.0
+    return min(_point_seg_dist(ax, ay, cx, cy, dx, dy), _point_seg_dist(bx, by, cx, cy, dx, dy),
+               _point_seg_dist(cx, cy, ax, ay, bx, by), _point_seg_dist(dx, dy, ax, ay, bx, by))

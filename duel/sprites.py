@@ -204,6 +204,7 @@ def sheet_value(name, key, default=None):
     return json.loads(path.read_text(encoding="utf-8")).get(key, default) if path.exists() else default
 
 
+@lru_cache(maxsize=None)
 def own_sheet(name):
     """Спрайт рисуется из листа кадров (assets/sprites/<файл>.json): масштаб по пикселям, без зеркала у направлений."""
     return (SPRITES_DIR / f"{_file(name)}.json").exists()
@@ -293,6 +294,14 @@ def sprite(name, size, flip=False, white=False, alpha=255, frame="idle"):
     if alpha < 255:
         img = img.copy()
         img.set_alpha(alpha)
+    return screen_ready(img)
+
+
+def screen_ready(img):
+    """Картинка в формате экрана (convert_alpha). PNG грузится как RGBA, экран — BGRA: без перевода каждый blit
+    переставляет байты каждого пикселя — в 15–20 раз медленнее (в браузере — непосильно). Экрана нет — как есть."""
+    if pygame.display.get_init() and pygame.display.get_surface() is not None:
+        return img.convert_alpha()
     return img
 
 
@@ -304,13 +313,13 @@ def sprite_size(name):
 @lru_cache(maxsize=None)
 def sprite_image(name, size):
     """Картинка (например, фон) растянутая до size=(w, h) по пикселям."""
-    return pygame.transform.scale(_base(name), size)
+    return screen_ready(pygame.transform.scale(_base(name), size))
 
 
 @lru_cache(maxsize=32)
 def recolored_image(name, palette, size):
     """Картинка с заменой цветов (palette — кортеж пар «#было», «#стало»), растянутая до size."""
-    return pygame.transform.scale(recolor(_base(name), dict(palette)), size)
+    return screen_ready(pygame.transform.scale(recolor(_base(name), dict(palette)), size))
 
 
 def reload_all():
@@ -344,7 +353,7 @@ def outline(name, size, flip, frame, color):
     out = pygame.Surface((img.get_width() + 2 * step, img.get_height() + 2 * step), pygame.SRCALPHA)
     for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
         out.blit(mask, (step + dx * step, step + dy * step))
-    return out
+    return screen_ready(out)
 
 
 @lru_cache(maxsize=64)

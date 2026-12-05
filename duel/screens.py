@@ -992,16 +992,10 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
             pygame.draw.line(self.app.screen, color, (x, y + 5), (x, y + 14), w)
 
     def draw_hud_layer(self):
-        """Единый слой HUD и попапов: статус и подсказка живут в одних координатах, затем кладутся поверх поля."""
-        real = self.app.screen
-        layer = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
-        self.app.screen = layer
-        try:
-            self.draw_hud()
-            self.draw_hud_tooltips()
-        finally:
-            self.app.screen = real
-        real.blit(layer, (0, 0))
+        """HUD и попапы поверх поля, в координатах окна: статус, затем подсказка. Прямо на экран — без
+        полноэкранного прозрачного слоя (его выделение и наложение каждый кадр — заметная доля кадра в браузере)."""
+        self.draw_hud()
+        self.draw_hud_tooltips()
 
     def draw_play_ui(self):
         """Поверх поля — в координатах окна: панель, отсчёт, итог, пауза, чат."""

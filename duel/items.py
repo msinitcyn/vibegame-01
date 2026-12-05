@@ -1,5 +1,6 @@
 """Артефакты: таблица, справка, группы, цвета рамок. Названия и описания — в i18n."""
 
+from functools import lru_cache
 from .config import (
     FREEZE_BREAK_DAMAGE,
     QUAKE_EVERY,
@@ -286,8 +287,10 @@ def need_level(kind):
     return 1 if kind in config.GEAR_ITEMS else config.ITEM_HERO_LEVEL.get(item_level(kind), 1)
 
 
+@lru_cache(maxsize=None)
 def shop_items(hero):
-    """Артефакты магазина стороны: снаряжение мобов, общие и личные для героя."""
+    """Артефакты магазина стороны: снаряжение мобов, общие и личные для героя. Таблицы постоянные — считается
+    раз на героя (зовётся в каждом снимке для каждого магазина)."""
     available = tuple(kind for kind in ITEMS if kind not in RETIRED_ITEMS)
     neutral = tuple(kind for kind in available if kind not in GEAR_ITEMS and kind not in HERO_ONLY_ITEMS)
     own = tuple(kind for kind in available if HERO_ONLY_ITEMS.get(kind) == hero)

@@ -152,24 +152,36 @@ def weapon_effects():
     return tuple(name for name, e in EFFECTS.items() if e.weapon)
 
 
+_FLAGS = None
+
+
 def flags():
-    out = {}
-    for name, e in EFFECTS.items():
-        for flag in e.flags:
-            out.setdefault(flag, set()).add(name)
-    return out
+    """Флаг -> эффекты с ним. Таблица эффектов не меняется по ходу игры — считаем один раз (зовётся на каждую
+    проверку «оглушён/заморожен» у каждого мага в каждом такте)."""
+    global _FLAGS
+    if _FLAGS is None:
+        out = {}
+        for name, e in EFFECTS.items():
+            for flag in e.flags:
+                out.setdefault(flag, set()).add(name)
+        _FLAGS = out
+    return _FLAGS
 
 
 def has_flag(u, flag):
     """Есть ли у мага активный эффект с флагом."""
-    effects = getattr(u, "effects", {})
+    effects = getattr(u, "effects", None)
+    if not effects:
+        return False
     return any(name in effects for name in flags().get(flag, ()))
 
 
 def mult(u, stat):
     """Множитель характеристики от активных эффектов. Порядок — как в EFFECTS."""
     x = 1.0
-    effects = getattr(u, "effects", {})
+    effects = getattr(u, "effects", None)
+    if not effects:                       # чаще всего эффектов нет — не перебирать таблицу
+        return x
     for name, e in EFFECTS.items():
         if name in effects and e.mods:
             spec = e.mods.get(stat)
