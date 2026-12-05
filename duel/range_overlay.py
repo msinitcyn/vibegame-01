@@ -2,7 +2,7 @@
 
 * show_cast_range — дальность кастов у мага: артефакты в инвентаре (огненный круг, лассо, кислота, вода, страж,
   зеркало и все с ITEM_RANGE), у Огня — его огненный круг; одинаковые дальности — один круг, подписи вместе;
-* show_attack_range — удар мага, удар/выстрел мобов, выстрел лесных стражей;
+* show_attack_range — удар мага, удар/выстрел мобов (у стрелка пунктир — ближе него он отходит), выстрел лесных стражей;
 * show_aggro_range — обзор мобов волны (точки); у злого — круг ярче, радиус боя (пунктир: пока цель в нём, моб не
   отстаёт) и полоска терпения: сколько ещё погонится без нового урона.
 
@@ -22,6 +22,7 @@ from .config import (
     LASSO_RANGE,
     MELEE_RANGE,
     MOB_AGGRO_TIME,
+    MOB_KITE_R,
     MOB_RANGE,
     MOB_REACH_EXTRA,
     SENTRY_PLACE_RANGE,
@@ -127,6 +128,8 @@ def draw(surf, snap, conf, font=None, viewer=None):
     if "show_attack_range" in layers:
         for m in mobs:
             pygame.draw.circle(surf, ATTACK_COLOR, (int(m["x"]), int(m["y"])), int(mob_attack_range(m)), 1)
+            if m.get("ranged"):           # ближе — стрелок отходит
+                _dashed(surf, ATTACK_COLOR, (m["x"], m["y"]), MOB_KITE_R, dash=4)
         for st in snap.get("sentries", []):
             pygame.draw.circle(surf, ATTACK_COLOR, (int(st["x"]), int(st["y"])), int(SENTRY_RANGE), 1)
         for p in players:

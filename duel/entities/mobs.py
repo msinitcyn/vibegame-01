@@ -16,6 +16,8 @@ from ..config import (
     MOB_HIT_COOLDOWN,
     MOB_HP,
     MOB_KEEP_DISTANCE,
+    MOB_KITE_R,
+    MOB_KITE_SPEED,
     MOB_RADIUS,
     MOB_RANGE,
     MOB_REACH_EXTRA,
@@ -181,8 +183,12 @@ class Mob:
             self.swing_hit = math.hypot(p.x - self.x, p.y - self.y) <= reach + MOB_REACH_EXTRA
             return p if self.swing_hit else None
         if self.ranged:
-            # дальнобойный: идёт прямо к цели, пока она дальше части дальности, потом стоит
+            # дальнобойный: маг ближе MOB_KITE_R — отходит; иначе идёт к цели, пока она дальше части дальности
             dx, dy = p.x - self.x, p.y - self.y
+            if math.hypot(dx, dy) < MOB_KITE_R:
+                self.kite(p, MOB_SPEED * MOB_KITE_SPEED * speed * dt, walls)
+                self.facing = -p.dir
+                return None
             dist = max(0.0, math.hypot(dx, dy) - MOB_RANGE * MOB_KEEP_DISTANCE)
         else:
             # Встаёт прямо перед игроком, со стороны поля, а не на него: игрок стреляет вперёд,
@@ -200,6 +206,20 @@ class Mob:
                 and self.hit_cd == 0:
             self.windup = MOB_WINDUP
         return None
+
+    def kite(self, p, step, walls):
+        """Отход стрелка от мага p на step: к своему месту (home), если оно не в сторону мага, иначе прямо от мага."""
+        ax, ay = self.x - p.x, self.y - p.y
+        a = math.hypot(ax, ay)
+        ax, ay = (ax / a, ay / a) if a > 1e-9 else (-p.dir, 0.0)
+        dx, dy = ax, ay
+        if self.home is not None:
+            hx, hy = self.home[0] - self.x, self.home[1] - self.y
+            h = math.hypot(hx, hy)
+            if h > 1.0 and hx * ax + hy * ay > 0:
+                dx, dy = hx / h, hy / h
+                step = min(step, h)
+        self.move_around(dx * step, dy * step, walls)
 
     def move_around(self, dx, dy, walls):
         """Шаг (dx, dy), но сквозь стены нельзя. Упёрся под углом — скользит вдоль стены;

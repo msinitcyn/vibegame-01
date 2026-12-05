@@ -232,3 +232,35 @@ def test_darkness_redirect_ignores_aggro_time(match):
     m.redirect(match.blue, match.red)                # Тьма синего: моб — на красного, тот далеко
     step(match, MOB_AGGRO_TIME + 1.0)
     assert m.target is match.red and m.unleashed
+
+
+def test_ranged_mob_backs_off_toward_home_and_keeps_shooting(match):
+    """Стрелок держит дистанцию: маг ближе MOB_KITE_R — отходит к своему месту, отстреливаясь; маг догоняет."""
+    from duel.config import MOB_KITE_R
+    m = calm(match, ranged=True)
+    b = match.blue
+    b.hp = b.max_hp = 999
+    m.home = (m.x, m.y)
+    m.x, m.y = m.home[0] + 60, m.home[1]                 # отошёл от места вправо
+    park(b, m.x + MOB_KITE_R - 30, m.y)                  # маг справа, близко
+    m.target = b
+    d0 = math.hypot(m.x - m.home[0], m.y - m.home[1])
+    step(match, 0.3)
+    assert math.hypot(m.x - m.home[0], m.y - m.home[1]) < d0      # отходит к месту
+    match.mob_shots = []
+    m.shot_cd = 0
+    step(match, 0.2)
+    assert match.mob_shots or b.hp < b.max_hp                   # и стреляет
+
+
+def test_ranged_mob_at_home_backs_straight_away(match):
+    from duel.config import MOB_KITE_R
+    m = calm(match, ranged=True)
+    b = match.blue
+    b.hp = b.max_hp = 999
+    m.home = (m.x, m.y)
+    park(b, m.x - MOB_KITE_R + 30, m.y)                  # маг слева, место — под мобом
+    m.target = b
+    x0 = m.x
+    step(match, 0.3)
+    assert m.x > x0                                       # прочь от мага
