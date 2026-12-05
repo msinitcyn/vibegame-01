@@ -58,7 +58,7 @@ from .snapshot import player as snap_player
 from .client_common import MAX_STEPS_PER_FRAME, GO_FLASH, PLAYER_IDS, MENU_STATES
 from .client_input import InputMixin
 from .client_lobby import Lobby, LobbyContext
-from .client_menus import MenusMixin
+from .client_menus import Menus, MenusContext
 from .client_net import NetClient, NetContext
 from .session import Session
 from .app import App
@@ -139,8 +139,11 @@ def _lobby_field(field):
     return property(get, set_value, doc=f"Состояние Lobby.{field} (A11-2e).")
 
 
-class Game(ScreensMixin, MenusMixin, InputMixin, ScreenFrames):
+class Game(ScreensMixin, InputMixin, ScreenFrames):
     """Приложение поверх матча: хотсит — оба игрока за одним компьютером."""
+
+    KEY_ROWS = Menus.KEY_ROWS          # строки экрана «Клавиши» (A11-2f)
+    LAND_COLS = Menus.LAND_COLS        # квадратиков земель в ряду справки
 
     # Явный фасад для тестов и аддонов: внутри `duel/` не использовать (A11-1).
     # Код приложения читает и пишет владельцев: `self.session.match`, `self.app.settings`,
@@ -289,11 +292,9 @@ class Game(ScreensMixin, MenusMixin, InputMixin, ScreenFrames):
         self.play_view = PlayView()               # очередь, отсчёт, попапы и часы гибели
         self.lang_pick = LangPick()               # выбор языка на первом запуске (экраном владеет B3c)
 
-        self.apply_keys()
         self.held = set()             # зажатые физические клавиши
         self.pads = Gamepads()
-        # пункты меню; подписи — menu_label()
-        self.menu = self.base_menu()
+        # пункты меню и клавиши инициализируются после создания Menus (A11-2f)
         self.replay_list, self.replay_index = [], 0       # экран «Повторы»: файлы и выбранный
         self.session.replay_back = None       # повтор открыт из «Повторов» — Esc возвращает туда, а не закрывает игру
         main_rows = ["lang", "name", "aim_mode", "aim_stick", "aim_mouse", "bot_level", "music", "sfx", "keys",
@@ -403,6 +404,25 @@ class Game(ScreensMixin, MenusMixin, InputMixin, ScreenFrames):
             heroes=lambda: getattr(self, "heroes", None),
             forget_addresses=lambda: self.__dict__.pop("_addresses", None),
         ))
+        self.menus = Menus(MenusContext(
+            self.app, self.session, self.net_session, self.play_view, self.away,
+            self.admin, self.seat_ctl, lambda: self.context,
+            start=lambda *a, **k: self.start(*a, **k),
+            start_movie=lambda *a, **k: self.start_movie(*a, **k),
+            start_replay=lambda *a, **k: self.start_replay(*a, **k),
+            connect_web=lambda *a, **k: self.connect_web(*a, **k),
+            open_join=lambda *a, **k: self.open_join(*a, **k),
+            toggle_intro_on_start=lambda *a, **k: self.toggle_intro_on_start(*a, **k),
+            human_pids=lambda *a, **k: self.human_pids(*a, **k),
+            ensure_layout=lambda *a, **k: self.ensure_layout(*a, **k),
+            draw_update=lambda *a, **k: self.draw_update(*a, **k),
+            clear_hits=lambda: setattr(self, "hits", []),
+            set_mouse_quiet=lambda v: setattr(self, "mouse_quiet", v),
+            get_state=lambda name: getattr(self, name),
+            set_state=lambda name, value: setattr(self, name, value),
+        ))
+        self.menu = self.base_menu()
+        self.apply_keys()
         self.hits = []                # [(Rect, по щелчку, при наведении)] — отмечает экран при отрисовке
         self.layout = None            # геометрия текущего кадра (duel/ui/layout.py)
         self.ui_mouse = None          # где курсор (в меню)
@@ -675,6 +695,185 @@ class Game(ScreensMixin, MenusMixin, InputMixin, ScreenFrames):
     @staticmethod
     def can_join_team(game):
         return Lobby.can_join_team(game)
+
+    def start_update_check(self, *args, **kwargs):
+        return self.menus.start_update_check(*args, **kwargs)
+
+    def check_updates_now(self, *args, **kwargs):
+        return self.menus.check_updates_now(*args, **kwargs)
+
+    def update_status(self, *args, **kwargs):
+        return self.menus.update_status(*args, **kwargs)
+
+    def update_status_text(self, *args, **kwargs):
+        return self.menus.update_status_text(*args, **kwargs)
+
+    def sync_menu(self, *args, **kwargs):
+        return self.menus.sync_menu(*args, **kwargs)
+
+    def refresh_menu(self, *args, **kwargs):
+        return self.menus.refresh_menu(*args, **kwargs)
+
+    def update_frame(self, *args, **kwargs):
+        return self.menus.update_frame(*args, **kwargs)
+
+    def update_key(self, *args, **kwargs):
+        return self.menus.update_key(*args, **kwargs)
+
+    def menu_key(self, *args, **kwargs):
+        return self.menus.menu_key(*args, **kwargs)
+
+    def menu_label(self, *args, **kwargs):
+        return self.menus.menu_label(*args, **kwargs)
+
+    def menu_select(self, *args, **kwargs):
+        return self.menus.menu_select(*args, **kwargs)
+
+    def replay_folder(self, *args, **kwargs):
+        return self.menus.replay_folder(*args, **kwargs)
+
+    def set_replay_dir(self, *args, **kwargs):
+        return self.menus.set_replay_dir(*args, **kwargs)
+
+    def open_advanced(self, *args, **kwargs):
+        return self.menus.open_advanced(*args, **kwargs)
+
+    def close_advanced(self, *args, **kwargs):
+        return self.menus.close_advanced(*args, **kwargs)
+
+    def open_replays(self, *args, **kwargs):
+        return self.menus.open_replays(*args, **kwargs)
+
+    def open_replays_at(self, *args, **kwargs):
+        return self.menus.open_replays_at(*args, **kwargs)
+
+    def load_replay_list(self, *args, **kwargs):
+        return self.menus.load_replay_list(*args, **kwargs)
+
+    def read_replay_row(self, *args, **kwargs):
+        return self.menus.read_replay_row(*args, **kwargs)
+
+    def shown_replay_folder(self, *args, **kwargs):
+        return self.menus.shown_replay_folder(*args, **kwargs)
+
+    def replays_key(self, *args, **kwargs):
+        return self.menus.replays_key(*args, **kwargs)
+
+    def replays_ready(self, *args, **kwargs):
+        return self.menus.replays_ready(*args, **kwargs)
+
+    def replay_click(self, *args, **kwargs):
+        return self.menus.replay_click(*args, **kwargs)
+
+    def watch_replay(self, *args, **kwargs):
+        return self.menus.watch_replay(*args, **kwargs)
+
+    def close_replay(self, *args, **kwargs):
+        return self.menus.close_replay(*args, **kwargs)
+
+    def close_settings(self, *args, **kwargs):
+        return self.menus.close_settings(*args, **kwargs)
+
+    def help_kinds(self, *args, **kwargs):
+        return self.menus.help_kinds(*args, **kwargs)
+
+    def open_land(self, *args, **kwargs):
+        return self.menus.open_land(*args, **kwargs)
+
+    def help_kind(self, *args, **kwargs):
+        return self.menus.help_kind(*args, **kwargs)
+
+    def open_lang_pick(self, *args, **kwargs):
+        return self.menus.open_lang_pick(*args, **kwargs)
+
+    def lang_order(self, *args, **kwargs):
+        return self.menus.lang_order(*args, **kwargs)
+
+    def lang_pick_key(self, *args, **kwargs):
+        return self.menus.lang_pick_key(*args, **kwargs)
+
+    def choose_lang(self, *args, **kwargs):
+        return self.menus.choose_lang(*args, **kwargs)
+
+    def watch_intro(self, *args, **kwargs):
+        return self.menus.watch_intro(*args, **kwargs)
+
+    def help_tab(self, *args, **kwargs):
+        return self.menus.help_tab(*args, **kwargs)
+
+    def help_key(self, *args, **kwargs):
+        return self.menus.help_key(*args, **kwargs)
+
+    def lands_key(self, *args, **kwargs):
+        return self.menus.lands_key(*args, **kwargs)
+
+    def crash_answer(self, *args, **kwargs):
+        return self.menus.crash_answer(*args, **kwargs)
+
+    def crash_ask_key(self, *args, **kwargs):
+        return self.menus.crash_ask_key(*args, **kwargs)
+
+    def settings_key(self, *args, **kwargs):
+        return self.menus.settings_key(*args, **kwargs)
+
+    def set_language(self, *args, **kwargs):
+        return self.menus.set_language(*args, **kwargs)
+
+    def set_name(self, *args, **kwargs):
+        return self.menus.set_name(*args, **kwargs)
+
+    def net_keys_mode(self, *args, **kwargs):
+        return self.menus.net_keys_mode(*args, **kwargs)
+
+    def sync_keys_mode(self, *args, **kwargs):
+        return self.menus.sync_keys_mode(*args, **kwargs)
+
+    def apply_keys(self, *args, **kwargs):
+        return self.menus.apply_keys(*args, **kwargs)
+
+    def open_keys(self, *args, **kwargs):
+        return self.menus.open_keys(*args, **kwargs)
+
+    def keys_key(self, *args, **kwargs):
+        return self.menus.keys_key(*args, **kwargs)
+
+    def keys_pick(self, *args, **kwargs):
+        return self.menus.keys_pick(*args, **kwargs)
+
+    def open_pick(self, *args, **kwargs):
+        return self.menus.open_pick(*args, **kwargs)
+
+    def is_dev_mode(self, *args, **kwargs):
+        return self.menus.is_dev_mode(*args, **kwargs)
+
+    def pick_pool(self, *args, **kwargs):
+        return self.menus.pick_pool(*args, **kwargs)
+
+    def pick_bot_sides(self, *args, **kwargs):
+        return self.menus.pick_bot_sides(*args, **kwargs)
+
+    def pick_start(self, *args, **kwargs):
+        return self.menus.pick_start(*args, **kwargs)
+
+    def pick_key(self, *args, **kwargs):
+        return self.menus.pick_key(*args, **kwargs)
+
+    def pick_field_candidates(self, *args, **kwargs):
+        return self.menus.pick_field_candidates(*args, **kwargs)
+
+    def pick_field_key(self, *args, **kwargs):
+        return self.menus.pick_field_key(*args, **kwargs)
+
+    def pick_field_click(self, *args, **kwargs):
+        return self.menus.pick_field_click(*args, **kwargs)
+
+    @staticmethod
+    def base_menu():
+        return Menus.base_menu()
+
+    @staticmethod
+    def land_items(land):
+        return Menus.land_items(land)
 
     def first_start_intro(self):
         """Запуск игры: ролик (если в «Об игре» стоит галка «Показывать при старте»), потом — туда, куда шли

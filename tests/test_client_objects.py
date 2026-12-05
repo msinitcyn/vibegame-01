@@ -190,3 +190,26 @@ def test_held_keeps_identity_for_contexts(game):
     assert pygame.KSCAN_W in game.lobby.ctx.held
     assert pygame.KSCAN_W in game.chat.ctx.held
     assert pygame.KSCAN_W in game.net_client.ctx.held
+
+
+def test_menus_is_object(game):
+    from duel.client_menus import Menus
+    names = {base.__name__ for base in Game.__mro__}
+    assert "MenusMixin" not in names
+    assert isinstance(game.menus, Menus)
+    assert not any(value is game for value in vars(game.menus).values())
+    assert game.KEY_ROWS == Menus.KEY_ROWS and game.LAND_COLS == Menus.LAND_COLS
+
+
+def test_menus_reads_and_writes_game_state(game):
+    old = game.menu
+    try:
+        game.menu = ["help", "settings"]
+        assert game.menus.ctx.menu == ["help", "settings"]
+        game.menus.ctx.menu_index = 1
+        assert game.menu_index == 1
+        assert game.menus.base_menu() == game.base_menu()
+        assert game.menus.land_items("fire") == game.land_items("fire")
+    finally:
+        game.menu = old
+        game.menu_index = 0
