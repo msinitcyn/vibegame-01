@@ -80,17 +80,18 @@ def test_settings_arrows_by_half(game):
 def test_pick_heroes_with_mouse(game):
     game.settings["aim_mode"] = "move"
     game.open_pick(10)
+    from duel.screen_pick import BUTTON_H, BUTTON_W, grid_layout
+    size = grid_layout(6, WIDTH // 2)[2]
     redraw(game, game.draw_pick)
-    heroes = [h[0] for h in game.hits if h[0].w == 66 and h[0].h == 66 and h[0].x < WIDTH // 2]
-    click(game, heroes[0].center)                  # навести/выбрать героя
-    assert game.pick["blue"]["stage"] == 2
+    heroes = [h[0] for h in game.hits if h[0].w == size and h[0].h == size and h[0].x < WIDTH // 2]
+    click(game, heroes[1].center)                  # смотреть второго героя
+    ses = game.pick_ctl.session
+    assert ses.current("blue") == ses.pool[1]
+    pick_lineup(game, "red", ["frost"])            # правый уже готов
     redraw(game, game.draw_pick)
-    choose = next(h[0] for h in game.hits if h[0].w == 150 and h[0].h == 26)
-    click(game, choose.center)                     # кнопка Select
-    assert game.pick["blue"]["ok"]
-    pick_lineup(game, "red", ["frost"])
-    game.pick_ready("blue")
-    assert game.state == "play"
+    ready = next(h[0] for h in game.hits if h[0].w == BUTTON_W and h[0].h == BUTTON_H and h[0].x < WIDTH // 2)
+    click(game, ready.center)                      # «Ready» левого — оба готовы, партия
+    assert game.state == "play" and game.match.blue.hero == ses.pool[1]
 
 
 def test_own_server_lobby_buttons_and_pick(game):
@@ -113,20 +114,31 @@ def test_own_server_lobby_buttons_and_pick(game):
     buttons = [h for h in game.hits if h[0].h == 40 and h[0].w == 200]   # Ищу, С ботом, 2×2, Последние игры
     assert len(buttons) == 4
     click(game, buttons[1][0].center)                 # Играть с ботом
-    frames(game, lambda: game.net and game.net_session.net_seats.get("blue", {}).get("hero"))
+    frames(game, lambda: game.net and game.net_session.net_pick)
+    from duel.screen_pick import BUTTON_H, BUTTON_W, grid_layout
+    size = grid_layout(6, WIDTH // 2)[2]
     redraw(game, game.draw_lobby)
-    heroes = [h for h in game.hits if h[0].w == 66 and h[0].h == 66 and h[0].x < WIDTH // 2]
-    assert heroes
-    click(game, heroes[0][0].center)                  # выбрать героя
+    heroes = [h for h in game.hits if h[0].w == size and h[0].h == size and h[0].x < WIDTH // 2]
+    light = game.net_pick_control().session.pool.index("light")
+    click(game, heroes[light][0].center)              # смотреть Свет
+    frames(game, lambda: game.net_session.net_pick["sides"]["blue"]["preview"] == "light")
+
+    def press(where):
+        redraw(game, game.draw_lobby)
+        btns = [h for h in game.hits if h[0].w == BUTTON_W and h[0].h == BUTTON_H and where(h[0].x)]
+        click(game, btns[0][0].center)
+
+    press(lambda x: x < WIDTH // 2)                   # «Lock in»
+    frames(game, lambda: game.net_session.net_pick["sides"]["blue"]["stage"] == 1)
     redraw(game, game.draw_lobby)
-    spells = [h for h in game.hits if h[0].w == 60 and h[0].h == 60 and h[0].x < WIDTH // 2]
-    click(game, spells[0][0].center)                   # Select
-    game.choose_hero("light")
-    frames(game, lambda: game.net_session.net_seats["blue"]["hero"] == "light")
-    redraw(game, game.draw_lobby)
-    ready = next(h for h in game.hits if h[0].h == 40 and h[0].w == 200)
-    click(game, ready[0].center)                      # Готов
+    bot_heroes = [h for h in game.hits if h[0].w == size and h[0].h == size and h[0].x >= WIDTH // 2]
+    click(game, bot_heroes[game.net_pick_control().session.pool.index("dark")][0].center)   # за бота — Тьма
+    frames(game, lambda: game.net_session.net_pick["sides"]["red"]["preview"] == "dark")
+    press(lambda x: x >= WIDTH // 2)                  # «Pick for bot»
+    frames(game, lambda: game.net_session.net_pick["sides"]["red"]["hero"] == "dark")
+    press(lambda x: x < WIDTH // 2)                   # «Ready»
     frames(game, lambda: not game.net_session.net_waiting)
+    assert {p.id: p.hero for p in game.net_session.host_server.room.match.players} == {"blue": "light", "red": "dark"}
     assert game.net_session.host_server.room.started
 
 

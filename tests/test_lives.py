@@ -89,7 +89,7 @@ def test_pick_screen_chooses_one_hero_each(game):
     open_pick(game)
     pick_lineup(game, "blue", ["frost"], ready=False)
     pick_lineup(game, "red", ["fire"])
-    game.pick_ready("blue")
+    pick_lineup(game, "blue", [], ready=True)
     assert game.state == "play"
     assert game.match.blue.hero == "frost" and game.match.red.hero == "fire"
 

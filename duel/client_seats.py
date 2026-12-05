@@ -80,10 +80,10 @@ class SeatsMixin:
                     self.seat_who[other] = f"bot:{self.bot_level()}"
         self.seat_who[pid] = who
         self.update_captains()
-        for side in TEAMS:                                 # сменились игроки — сторона подтверждает заново
-            if side in getattr(self, "pick", {}):
-                self.pick[side]["ok"] = False
-                self.pick[side]["lineup"] = []
+        ctl = self.__dict__.get("pick_ctl")
+        if ctl is not None:                                # сменились игроки — стороны выбирают заново
+            for side in TEAMS:
+                ctl.session.reset(side)
 
 
     def update_captains(self):

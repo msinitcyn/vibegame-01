@@ -30,6 +30,21 @@ def frames(game, until, timeout=3.0, keep=()):
         time.sleep(1 / 240)
 
 
+def press_ready(game, keep=(), timeout=5.0):
+    """Enter на сетевом выборе героев: «Lock in», дождаться сервера, ещё Enter — «Ready». Не капитан 2×2 — ничего."""
+    def side():
+        me = game.net_session.me or ""
+        return ((game.net_session.net_pick or {}).get("sides") or {}).get("blue" if me.startswith("blue") else "red")
+
+    frames(game, lambda: side() is not None, keep=keep, timeout=timeout)
+    if game.net_session.me not in side().get("owners", ()):
+        return
+    for want in (1, 2):
+        game.on_key(pygame.KSCAN_RETURN)
+        frames(game, lambda: not game.net_session.net_waiting or (side() or {}).get("stage") == want,
+               keep=keep, timeout=timeout)
+
+
 class Bob:
     """Игрок-заглушка в лобби сервера: имя, принимает вызовы (если accept), на выборе героя «готов»."""
 
@@ -112,7 +127,7 @@ def test_lobby_lists_and_challenge_accepted(game):
     frames(game, lambda: game.net_session.net_seats.get("red", {}).get("who") == "human", keep=(masha,))
     game.draw_lobby()                              # выбор героя по сети
     game.on_key(pygame.KSCAN_RIGHT)               # другой герой
-    game.on_key(pygame.KSCAN_RETURN)              # готов
+    press_ready(game, keep=(masha,))              # «Lock in», «Ready»
     frames(game, lambda: not game.net_session.net_waiting, keep=(masha,))
     assert srv.room.started and game.player_label("red") == "Маша"
     game.draw()
@@ -165,7 +180,7 @@ def test_bot_game_from_lobby(game):
     game.on_key(pygame.KSCAN_B)                   # играть с ботом
     frames(game, lambda: game.state == "play" and game.net and game.net_session.net_seats)
     assert game.net_session.net_waiting and game.net_session.net_seats["red"]["who"] == "bot"
-    game.on_key(pygame.KSCAN_RETURN)              # готов
+    press_ready(game)                             # «Lock in», «Ready»
     frames(game, lambda: not game.net_session.net_waiting)
     assert srv.room.started
 
@@ -179,7 +194,7 @@ def test_bot_level_changes_in_online_room(game):
     game.net_send({"type": "bot_level", "level": "hard"})
     frames(game, lambda: game.net_session.net_bot_level == "hard")
     assert srv.room.bot_level == "hard"
-    game.on_key(pygame.KSCAN_RETURN)
+    press_ready(game)
     frames(game, lambda: not game.net_session.net_waiting)
     assert srv.room.started and srv.room.bot_level == "hard"
 
@@ -235,7 +250,7 @@ def test_rematch_and_to_lobby_buttons(game):
     frames(game, lambda: len(game.net_session.lobby_players) == 2, keep=(masha,))
     game.challenge(next(p for p in game.net_session.lobby_players if p["name"] == "Маша"))
     frames(game, lambda: game.state == "play" and game.net and game.net_session.net_seats, keep=(masha,))
-    game.on_key(pygame.KSCAN_RETURN)              # готов
+    press_ready(game, keep=(masha,))              # «Lock in», «Ready»
     frames(game, lambda: not game.net_session.net_waiting, keep=(masha,))
     srv.room.match.red.hp = 0
     frames(game, lambda: game.snap["winner"], keep=(masha,))
@@ -340,7 +355,7 @@ def test_server_closed_back_to_servers(game):
     enter_guest(game)
     game.on_key(pygame.KSCAN_B)                   # партия с ботом
     frames(game, lambda: game.state == "play" and game.net_session.net_seats)
-    game.on_key(pygame.KSCAN_RETURN)
+    press_ready(game)
     frames(game, lambda: not game.net_session.net_waiting)
     srv.stop()                                    # сервер закрылся
     frames(game, lambda: game.state == "join")
@@ -529,7 +544,7 @@ def test_red_uses_1234_and_sees_1234(game, monkeypatch):
         game.answer_challenge(True)
         frames(game, lambda: game.state == "play" and game.net and game.net_session.net_seats, keep=(masha,))
         assert game.net_session.me == "red"
-        game.on_key(pygame.KSCAN_RETURN)
+        press_ready(game, keep=(masha,))
         frames(game, lambda: not game.net_session.net_waiting, keep=(masha,))
         assert [game.slot_key("red", i) for i in range(4)] == list("1234")
         assert [game.slot_key("blue", i) for i in range(4)] == [""] * 4
@@ -573,7 +588,7 @@ def test_pause_stops_local_match_and_settings_return(game):
     assert game.play_view.pending["blue"].use_slot is None
     game.hits = []
     game.draw()                                    # пауза рисуется
-    assert len([h for h in game.hits if h[0].w == 300]) == 4
+    assert len([h for h in game.hits if h[0].w == 300]) == 3      # вернуться, настройки, выйти
     game.pause_select("settings")
     assert game.state == "settings"
     game.on_key(pygame.KSCAN_ESCAPE)               # из настроек — обратно в партию, на паузу
@@ -652,7 +667,7 @@ def test_join_team_game_from_lobby_list(game):
     for pid in ("blue2", "red2"):
         game.net_send({"type": "seat_bot", "seat": pid, "on": True})
     frames(game, lambda: (game.net_session.net_seats.get("red2") or {}).get("who") == "bot", keep=(papa,))
-    game.on_key(pygame.KSCAN_RETURN)              # готов
+    press_ready(game, keep=(papa,))               # «Lock in», «Ready» (если капитан)
     papa.conn.send({"type": "ready", "ready": True})
     frames(game, lambda: not game.net_session.net_waiting and len(game.snap["players"]) == 4, keep=(papa,), timeout=6)
     for _ in range(30):
@@ -710,22 +725,40 @@ def test_leave_button_on_pick_goes_to_lobby(game):
     frames(game, lambda: game.state == "play" and game.net and game.net_session.net_seats, keep=(masha,))
     game.hits = []
     game.draw_lobby()
-    leave = [h for h in game.hits if h[0].h == 40 and h[0].centerx > 500][-1]
+    from duel.config import WIDTH
+    leave = next(h for h in game.hits if h[0].w == 120 and h[0].centerx == WIDTH // 2)
     leave[1]()
     assert game.state == "lobby" and game.net is None and game.net_session.lobby_conn
     masha.close()
 
 
-def test_net_pick_has_test_mode_checkbox(game):
+def test_net_test_mode_from_console(game):
+    """По сети тестовый режим — командой /test on (чекбокса на выборе героев нет)."""
     srv = own_server_lobby(game)
     game.on_key(pygame.KSCAN_B)                   # комната с ботом — экран выбора героев
     frames(game, lambda: game.net and game.net_session.net_seats)
+    game.hits = []
     game.draw_lobby()
-    rect = next(h[0] for h in game.hits if h[0].h == 14 and h[0].w >= 130)
-    game.on_mouse_move(rect.center)
-    game.on_mouse_button(1, rect.center)
+    assert not [h for h in game.hits if h[0].h == 14 and h[0].w >= 130]
+    game.chat_command("test on")
     assert game.net_session.net_test_mode is True
     frames(game, lambda: srv.room.test_mode)
+
+
+def test_net_room_takes_all_heroes_from_setting(game):
+    """Настройка «все герои» — и по сети: клиент просит у комнаты пул из 24, забить можно любого из них."""
+    from duel.config import HEROES
+    game.settings["dev_mode"] = True
+    try:
+        srv = own_server_lobby(game)
+        game.on_key(pygame.KSCAN_B)
+        frames(game, lambda: len((game.net_session.net_pick or {}).get("pool") or ()) == len(HEROES))
+        ctl = game.net_pick_control()
+        ctl.act("blue", "preview", HEROES[-1])
+        ctl.act("blue", "advance")
+        frames(game, lambda: srv.room.pick.held("blue") == HEROES[-1])
+    finally:
+        game.settings["dev_mode"] = False
 
 
 pytestmark = pytest.mark.slow

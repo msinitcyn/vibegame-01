@@ -120,10 +120,13 @@ def test_pick_2v2_dropdowns_captain_and_start(game):
     assert cap in ("kb:blue", "kb:red")
     other = "kb:red" if cap == "kb:blue" else "kb:blue"
     assert game.pick_side(cap) == "blue" and game.pick_side(other) is None   # героя листает только капитан
-    hero = next(h for h in ("dark", "light") if h != game.pick["blue"]["hero"])
-    pick_lineup(game, "blue", [hero])                    # капитан выбрал одного героя
-    game.pick_mouse("red", "fire", click=True)            # герой красных ботов — сразу готов
-    game.pick_ready("blue")
+    ses = game.pick_ctl.session
+    hero = next(h for h in ("dark", "light") if h != ses.current("blue"))
+    pick_lineup(game, "blue", [hero], ready=False)       # капитан смотрит героя
+    assert ses.sides["red"].bot                          # красные — боты: за них выбирают свои
+    game.pick_ctl.act("red", "preview", "fire")
+    assert game.pick_ctl.act("red", "advance")           # «Pick for bot»
+    pick_lineup(game, "blue", [], ready=True)            # капитан «Готов» — партия
     assert game.state == "play" and game.match.mode == "2v2"
     assert set(game.mates) == {"red", "red2"} and game.test_bot is None
     assert game.layout_pid("red") == "blue2" and game.aim_by_move("blue2") and not game.aim_by_move("blue")

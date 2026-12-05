@@ -15,6 +15,11 @@ from duel.room import HOLD, SEND_EVERY, SILENCE
 from duel.server import JOIN_WAIT, Server, start_in_thread
 
 
+def press_ready(game):
+    from tests.test_net_menu import press_ready as press
+    press(game)
+
+
 def wait(srv, cond, timeout=3.0, clients=()):
     """Шагать сервер, пока cond() не станет истинным (clients при этом «живы» — шлют команды)."""
     end = time.monotonic() + timeout
@@ -505,7 +510,7 @@ def test_client_game_plays_over_network(game):
         frames(game, lambda: game.net_session.net_seats)
         assert game.net_session.net_waiting
         game.draw_lobby()
-        game.on_key(pygame.KSCAN_RETURN)            # готов
+        press_ready(game)                           # «Lock in», «Ready»
         frames(game, lambda: not game.net_session.net_waiting and game.net_session.net_phase == "play")  # не отсчёт
         assert game.player_label("blue") == "Папа" and game.player_label("red") == i18n.t("name.bot")
         # любая раскладка управляет своим магом. Жмём каждый кадр: сервер за такт склеивает несколько
@@ -533,7 +538,7 @@ def test_client_reconnects_to_own_seat(game):
         address = f"127.0.0.1:{srv.port}"
         game.enter_net(*connect(address, timeout=3), address)
         other = connect(address, timeout=3)[0]
-        game.on_key(pygame.KSCAN_RETURN)
+        press_ready(game)
         other.send({"type": "ready", "ready": True})
         wait(srv, lambda: srv.room.phase in ("countdown", "play"))
         frames(game, lambda: (other.send({"type": "cmd", "move": [0, 0]}) or True) and not game.net_session.net_waiting)
@@ -558,7 +563,7 @@ def test_client_pause_notice(game):
         address = f"127.0.0.1:{srv.port}"
         game.enter_net(*connect(address, timeout=3), address)
         other, _ = connect(address, timeout=3, name="Маша")
-        game.on_key(pygame.KSCAN_RETURN)
+        press_ready(game)
         other.send({"type": "ready", "ready": True})
         wait(srv, lambda: srv.room.phase in ("countdown", "play"))
         frames(game, lambda: (other.send({"type": "cmd", "move": [0, 0]}) or True) and not game.net_session.net_waiting)
@@ -601,7 +606,7 @@ def test_client_reaches_play_with_bot(game):
     try:
         address = f"127.0.0.1:{srv.port}"
         game.enter_net(*connect(address, timeout=3), address)
-        game.on_key(pygame.KSCAN_RETURN)
+        press_ready(game)
         frames(game, lambda: not game.net_session.net_waiting, timeout=5)
         assert game.state == "play" and game.net_session.net_phase == "play"
     finally:
@@ -808,7 +813,7 @@ def test_reconnect_sends_net_report_and_server_logs_reason(game):
         other = connect(address, timeout=3)[0]
         for room in srv.rooms.values():                  # куда класть отчёты (у сервера в игре — logs/)
             room.replays = logs.log_dir()
-        game.on_key(pygame.KSCAN_RETURN)
+        press_ready(game)
         other.send({"type": "ready", "ready": True})
         wait(srv, lambda: srv.room.phase in ("countdown", "play"))
         frames(game, lambda: (other.send({"type": "cmd", "move": [0, 0]}) or True) and not game.net_session.net_waiting)

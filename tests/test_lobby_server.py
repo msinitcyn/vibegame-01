@@ -226,10 +226,9 @@ def test_room_pool_all_heroes():
     room = Room(1, bot=True, clock=lambda: 0.0, log=lambda t: None)
     room.seats["blue"].conn = object()
     room.pick_action("blue", {"action": "pool", "pool": "all"})
-    hero = next(h for h in HEROES if h not in room.pick.pool[:6] or True)
     assert len(room.pick.pool) == len(HEROES)
     room.pick_action("blue", {"side": "blue", "action": "advance", "hero": HEROES[-1]})
-    assert room.pick.held("blue") == HEROES[-1] and hero
+    assert room.pick.held("blue") == HEROES[-1]
 
 
 def test_aborted_match_saved_as_replay(tmp_path):

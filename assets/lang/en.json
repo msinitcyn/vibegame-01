@@ -446,7 +446,7 @@
  "cmd.money_usage": "/money [target] N — money (1–99999), you by default",
  "cmd.money_target": "{n} money → {targets}",
  "cmd.bot_target": "bot {mode} → {targets}",
- "cmd.test_off": "Test mode is off — enable it in the pause menu (Esc)",
+ "cmd.test_off": "Test mode is off — type /test on",
  "cmd.no_target": "No such target",
  "cmd.bot_none": "No bots in this game",
  "cmd.bot_only": "This command works only on bots",
@@ -692,7 +692,7 @@
  "help.wolf": "Summons a wolf for {wolf_time} s: it chases the opponent and bites for {wolf_dmg} damage.",
  "item.cloud": "cloud",
  "help.cloud": "Summons a cloud for {cloud_time} s: it shoots the opponent within {cloud_range} px for {cloud_dmg} damage.",
- "pick.hero_hint": "First hero: click a hero, then Select \u2014 or press Space",
+ "pick.hero_hint": "First hero: click a hero, then Select — or press Space",
  "pick.choose_button": "Select",
  "pick.select_button": "Select",
  "pick.locked": "LOCKED",
@@ -821,5 +821,14 @@
  "item.alpha": "Alpha",
  "help.alpha": "Nearby mobs attack the opponent for a while.",
  "item.walls": "Walls",
- "help.walls": "A pack of walls: each charge places a wall that holds bullets and mages."
+ "help.walls": "A pack of walls: each charge places a wall that holds bullets and mages.",
+ "cmd.test_local": "Test commands always work in a local game",
+ "cmd.test_state_on": "Test mode: on for this room",
+ "cmd.test_state_off": "Test mode: off (/test on — enable for the room)",
+ "pick.do.ready": "Ready",
+ "pick.undo.ready": "Not ready",
+ "pick.do.lock": "Lock in",
+ "pick.undo.lock": "Unlock",
+ "pick.do.bot": "Pick for bot",
+ "pick.undo.bot": "Let bot choose"
 }

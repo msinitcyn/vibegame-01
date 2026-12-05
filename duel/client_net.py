@@ -9,11 +9,13 @@ import pygame
 
 from .logs import log
 from .commands import Command
-from .config import HEROES, PING_EVERY
+from .config import PING_EVERY
 from .i18n import t
 from .interp import Playback
 from .match import STEP
 from .net import Reconnect, error_key
+from .pick import pool_of
+from .pick_control import NetPick
 from .platform import WEB, page_hidden
 from .wire import NETWORK_FIELDS, encode_command
 
@@ -143,6 +145,8 @@ class NetClientMixin:
         self.net_session.net_spectators = int(msg.get("spectators") or 0)
         self.net_mode = "2v2" if msg.get("mode") == "2v2" else "1v1"
         self.net_session.net_test_mode = bool(msg.get("test_mode"))
+        self.net_session.net_pick = msg.get("pick") if isinstance(msg.get("pick"), dict) else None
+        self.net_pick_pool()
         self.net_session.net_bot_level = msg.get("bot_level") if isinstance(msg.get("bot_level"), str) else "normal"
         levels = [x for x in msg.get("bots") or [] if isinstance(x, str)]
         self.net_session.net_bot_levels = levels or ["easy", "normal", "hard"]
@@ -272,51 +276,48 @@ class NetClientMixin:
         """Сетевая игра без своего места — зритель."""
         return self.net_session.net is not None and self.net_session.me is None
 
-    def can_pick_hero(self):
-        """В 2×2 героя команды выбирает только капитан."""
-        if getattr(self, "net_mode", "1v1") != "2v2":
-            return True
-        team = "blue" if (self.net_session.me or "").startswith("blue") else "red"
-        return (getattr(self, "net_captains", {}) or {}).get(team) == self.net_session.me
+    def net_pick_control(self):
+        """Контроллер сетевого выбора героев (duel/pick_control.py): сессия — из state.pick сервера."""
+        ctl = getattr(self, "_net_pick_ctl", None)
+        if ctl is None:
+            ctl = self._net_pick_ctl = NetPick(lambda: self.net_session.net_pick, lambda: self.net_session.me,
+                                               self.net_pick_send)
+        return ctl
 
-    def next_hero(self, step):
-        """Лобби: следующий свободный герой (занятых соперником пропускаем)."""
-        if self.watching or not self.can_pick_hero():
-            return
-        mine = self.side_hero(self.net_session.me)
-        taken = self.heroes_taken_by_people()
-        i = HEROES.index(mine)
-        for k in range(1, len(HEROES)):
-            hero = HEROES[(i + step * k) % len(HEROES)]
-            if hero not in taken:
-                if self.net_session.net and self.net_session.reconnect_until is None:
-                    self.net_session.net.send({"type": "hero", "hero": hero})
-                    self.net_session.net_seats.setdefault(self.net_session.me, {})["hero"] = hero    # сразу видно у себя
-                return
+    def net_pick_send(self, msg):
+        if self.net_session.net and self.net_session.reconnect_until is None and not self.watching:
+            self.net_session.net.send(msg)
 
-    def choose_hero(self, hero):
-        """Выбор героя по сети мышью: щелчок по другому — выбрать (занятого соперником — нельзя),
-        по своему — подтвердить или снять подтверждение."""
-        if self.watching or not self.net_session.net_waiting or not self.can_pick_hero():
-            return
-        mine = self.net_session.net_seats.get(self.net_session.me) or {}
-        if mine.get("hero") == hero:
-            self.send_ready(not self.my_ready())
-            return
-        taken = self.heroes_taken_by_people()
-        if hero in taken or self.net_session.reconnect_until is not None:
-            return
-        self.net_session.net.send({"type": "hero", "hero": hero})
-        self.net_session.net_seats.setdefault(self.net_session.me, {})["hero"] = hero      # сразу видно у себя
+    def net_pick_side(self):
+        """Сторона, за которую игрок действует клавишами: своя, а после Tab (□ на геймпаде) — бота, за которого
+        он вправе выбирать (ещё раз Tab — снова своя)."""
+        ses = self.net_pick_control().session
+        me = self.net_session.me
+        own = "blue" if (me or "").startswith("blue") else "red"
+        focus = getattr(self, "net_pick_focus", None)
+        if focus in ses.sides and focus != own and ses.sides[focus].bot and ses.can_act(me, focus):
+            return focus
+        return own
 
-    def heroes_taken_by_people(self):
-        """Герои соперников-людей: их взять нельзя. Героя бота — можно (бот возьмёт другого). 2×2 — герой
-        другой команды."""
-        if getattr(self, "net_mode", "1v1") == "2v2":
-            foe = "red" if (self.net_session.me or "").startswith("blue") else "blue"
-            return {(self.net_session.net_seats.get(foe) or {}).get("hero")}
-        return {s.get("hero") for pid, s in self.net_session.net_seats.items()
-                if pid != self.net_session.me and s.get("who") and s.get("who") != "bot"}
+    def net_pick_pool(self):
+        """Пул героев комнаты — по своей настройке (основные 6 или все 24): один раз за вход в комнату, если
+        у комнаты другой. Разные настройки у игроков — побеждает последний вошедший."""
+        pick = self.net_session.net_pick
+        if not pick or getattr(self, "_net_pool_sent", False) or self.watching or not self.net_session.me:
+            return
+        self._net_pool_sent = True
+        want = self.pick_pool()
+        if list(pick.get("pool") or ()) != list(pool_of(want)):
+            self.net_pick_send({"type": "draft", "action": "pool", "pool": want})
+
+    def net_pick_switch(self):
+        """Tab: клавиши — то своей стороне, то стороне бота (если за него можно выбирать)."""
+        ses = self.net_pick_control().session
+        me = self.net_session.me
+        cur = self.net_pick_side()
+        bot = next((x for x in ses.sides if x != cur and ses.sides[x].bot and ses.can_act(me, x)), None)
+        own = "blue" if (me or "").startswith("blue") else "red"
+        self.net_pick_focus = bot if cur == own and bot else own
 
     def my_ready(self):
         return bool(self.net_session.net_seats.get(self.net_session.me, {}).get("ready"))
@@ -336,7 +337,9 @@ class NetClientMixin:
         self.net_session.net_addr, self.net_session.net_token, self.net_session.net_room = address, seat.get("token"), seat.get("room")
         self.net_session.net_seats, self.net_session.net_phase, self.net_session.net_paused = {}, "lobby", False
         self.net_session.net_test_mode = False
-        self.pick, self.pick_spell = {}, {}
+        self.pick_spell = {}
+        self.net_session.net_pick, self._net_pick_ctl, self.net_pick_focus = None, None, None
+        self._net_pool_sent = False
         self.net_session.net_bot_level, self.net_session.net_bot_levels = "normal", ["easy", "normal", "hard"]
         self.net_session.net_hold, self.net_session.net_menus, self.net_session.net_pauses, self.net_session.net_can_hold = None, {}, {}, {}
         self.net_session.menu_sent = False

@@ -73,24 +73,36 @@ def test_client_team_pick_screen_draws_and_only_captain_picks(game, tmp_path):
         def send(self, msg):
             sent.append(msg)
 
+    from duel.pick import make_session
+    from duel.screen_pick import move, press
+
+    def pick_state(captain):
+        ses = make_session("net", preview={"blue": "fire", "red": "frost"})
+        ses.set_roles({"blue": {captain}, "red": {captain}}, bots=("red",))
+        ses.act(captain, "red", "advance")                    # за ботов уже выбрали Лёд
+        return ses.to_dict()
+
     game.net, game.net_session.me, game.net_session.net_waiting, game.net_session.reconnect_until = Fake(), "blue2", True, None
     game.net_mode, game.net_captains = "2v2", {"blue": "blue", "red": None}
-    game.net_session.net_seats = {"blue": {"who": "human", "name": "Папа", "hero": "fire", "ready": True},
-                      "blue2": {"who": "human", "name": "Маша", "hero": "fire"},
-                      "red": {"who": "bot", "hero": "frost", "ready": True}, "red2": {"who": None, "hero": "frost"}}
+    game.net_session.net_seats = {"blue": {"who": "human", "name": "Папа"}, "blue2": {"who": "human", "name": "Маша"},
+                                  "red": {"who": "bot"}, "red2": {"who": "bot"}}
+    game.net_session.net_pick = pick_state("blue")
     try:
         game.hits = []
         game.draw_lobby()
         pygame.image.save(game.app.screen, str(tmp_path / "team.png"))
-        game.choose_hero("dark")                               # не капитан — героя не выбирает
-        game.next_hero(1)
-        assert not [m for m in sent if m["type"] == "hero"]
-        labels = [h for h in game.hits]
-        assert labels                                          # кнопки «+ бот», «пересесть» нажимаются
+        ctl = game.net_pick_control()
+        assert not ctl.act("blue", "preview", "dark")          # не капитан — героя не выбирает
+        move(ctl, "blue", 1)
+        press(ctl, "blue")
+        assert not sent
+        assert game.hits                                       # кнопки «+ бот», «пересесть» нажимаются
         game.net_captains = {"blue": "blue2", "red": None}
-        game.choose_hero("frost")                              # герой красных — занят
-        game.choose_hero("dark")
-        assert [m["hero"] for m in sent if m["type"] == "hero"] == ["dark"]
+        game.net_session.net_pick = pick_state("blue2")
+        assert ctl.act("blue", "preview", "frost")             # смотреть можно и занятого…
+        assert not ctl.act("blue", "advance")                  # …но забить — нет: фракция у красных
+        assert ctl.act("blue", "preview", "dark") and ctl.act("blue", "advance")
+        assert sent[-1] == {"type": "draft", "side": "blue", "action": "advance", "hero": "dark"}
     finally:
         game.net, game.net_session.me, game.net_session.net_waiting, game.net_mode = None, None, False, "1v1"
 

@@ -116,13 +116,14 @@ def test_local_test_mode_bot_and_commands(game):
         game.start()
 
 
-def test_commands_need_a_bot(game):
+def test_local_test_commands_always_on(game):
+    """За одним компьютером тестовые команды работают всегда (чекбокса больше нет); чат по T — нет."""
     set_lang("en")
     game.chat_reset()
     game.on_key(pygame.KSCAN_T)                                      # два человека за одним компьютером: чата нет
     assert not game.chat_typing
     game.chat_command("give lasso")
-    assert "lasso" not in game.match.blue.items and game.chat_lines[-1][2] == i18n.t("cmd.test_off")
+    assert "lasso" in game.match.blue.items
 
 
 def test_pick_in_test_mode_bot_row_by_click_and_keys(game):
@@ -130,10 +131,10 @@ def test_pick_in_test_mode_bot_row_by_click_and_keys(game):
     game.pads.pads = []
     game.open_pick(config.TEST_HP, bot=True)
     pick_lineup(game, "blue", ["frost", "water", "earth"], ready=False)
-    assert game.state == "pick" and game.pick["blue"]["ok"]
-    pick_lineup(game, "red", ["fire", "dark", "light"])
-    game.pick_ready("blue")
-    assert game.state == "play" and game.test_bot
+    assert game.state == "pick" and game.pick_ctl.session.sides["red"].bot
+    pick_lineup(game, "red", ["fire"])                                # за бота — Огонь
+    pick_lineup(game, "blue", [], ready=True)
+    assert game.state == "play" and game.test_bot and game.match.red.hero == "fire"
     game.start()
 
 
@@ -283,7 +284,7 @@ def test_local_bot_test_is_not_in_menu_but_pick_still_works(game):
     assert game.state == "pick" and game.pick_hp == MAX_HP
 
 
-def test_console_opens_without_bots_and_test_commands_are_locked(game):
+def test_console_opens_without_bots_and_test_commands_work(game):
     set_lang("en")
     game.start(config.TEST_HP, {"blue": "fire", "red": "frost"}, bot=False)
     game.countdown = 0
@@ -291,7 +292,7 @@ def test_console_opens_without_bots_and_test_commands_are_locked(game):
         game.on_key(pygame.KSCAN_GRAVE)
         assert game.chat_typing and game.console
         game.chat_command("give lasso")
-        assert "lasso" not in game.match.blue.items and game.chat_lines[-1][2] == i18n.t("cmd.test_off")
+        assert "lasso" in game.match.blue.items
         game.on_key(pygame.KSCAN_GRAVE)
         assert not game.chat_typing and not game.console
     finally:
@@ -336,9 +337,6 @@ def test_test_mode_allows_commands_without_bots(game):
     game.start(config.TEST_HP, {"blue": "fire", "red": "frost"}, bot=False)
     game.countdown = 0
     try:
-        game.chat_command("give right lasso")
-        assert "lasso" not in game.match.red.items          # без тестового режима — нельзя
-        game.test_mode = True
         game.chat_command("give right lasso")
         assert "lasso" in game.match.red.items
         game.chat_command("hp left 55")
@@ -403,13 +401,12 @@ def test_server_test_mode_allows_human_targets(monkeypatch):
         srv.close()
 
 
-def test_local_pick_has_test_mode_checkbox(game):
+def test_local_pick_has_no_test_mode_checkbox(game):
     game.open_pick(config.TEST_HP)
+    game.hits = []
     game.draw_pick()
-    rect = next(h[0] for h in game.hits if h[0].h == 14 and h[0].w >= 130)
-    game.on_mouse_move(rect.center)
-    game.on_mouse_button(1, rect.center)
-    assert game.test_mode is True
+    assert not [h for h in game.hits if h[0].h == 14 and h[0].w >= 130]
+    assert game.test_mode_on()
 
 
 def test_console_gives_new_water_items_and_money(game):

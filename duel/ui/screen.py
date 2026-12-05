@@ -24,16 +24,17 @@ class ScreenUI:
         pos = getattr(self.game, "ui_mouse", None)
         return pos is not None and pygame.Rect(rect).collidepoint(pos) and not self.game.mouse_captured
 
-    def button(self, center, label, click, w=None, sel=False, color=None):
-        """Кнопка: подсвечивается под курсором, щелчок — click."""
-        img = self.game.app.font.render(label, True, WHITE)
-        rect = pygame.Rect(0, 0, w or img.get_width() + 36, 40)
+    def button(self, center, label, click, w=None, sel=False, color=None, h=40):
+        """Кнопка: подсвечивается под курсором, щелчок — click. h < 36 — низкая, мелким шрифтом."""
+        font = self.game.app.font if h >= 36 else self.game.app.small
+        img = font.render(label, True, WHITE)
+        rect = pygame.Rect(0, 0, w or img.get_width() + 36, h)
         rect.center = center
         on = sel or self.hovered(rect)
         pygame.draw.rect(self.game.app.screen, (40, 46, 66) if on else (26, 29, 40), rect, border_radius=10)
         pygame.draw.rect(self.game.app.screen, color or (BLUE if on else GREY), rect, 2, border_radius=10)
         if not on:
-            img = self.game.app.font.render(label, True, GREY)
+            img = font.render(label, True, GREY)
         self.game.app.screen.blit(img, img.get_rect(center=rect.center))
         self.hit(rect, click)
         return rect

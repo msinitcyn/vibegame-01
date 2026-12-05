@@ -96,7 +96,7 @@ def test_client_menu_rows_and_hold(game):
     game.net_session.net_can_hold = {"blue": True}
     game.net_session.net_pauses = {"blue": 3}
     try:
-        assert game.pause_rows() == ("resume", "hold", "test", "settings", "quit")
+        assert game.pause_rows() == ("resume", "hold", "settings", "quit")
         game.pause_select("hold")
         assert sent[-1] == {"type": "pause"}
         game.net_session.net_hold = "red"
@@ -156,7 +156,8 @@ def test_warmup_pause_is_drawn(game, monkeypatch):
         game.state = "menu"
 
 
-def test_test_mode_checkbox_in_net_pause(game):
+def test_test_mode_from_console_in_net_game(game):
+    """Тестовый режим сетевой комнаты — командой /test on|off (чекбокса больше нет)."""
     sent = []
 
     class Fake:
@@ -166,8 +167,11 @@ def test_test_mode_checkbox_in_net_pause(game):
     game.net, game.net_session.me, game.state = Fake(), "blue", "play"
     game.net_session.warmup = False
     game.net_session.net_test_mode = False
-    game.pause_select("test")
-    assert game.net_session.net_test_mode is True and sent[-1] == {"type": "test_mode", "on": True}
-    game.pause_select("test")
-    assert game.net_session.net_test_mode is False and sent[-1] == {"type": "test_mode", "on": False}
-    game.net = None
+    try:
+        game.test_mode_cmd(["on"])
+        assert game.net_session.net_test_mode is True and sent[-1] == {"type": "test_mode", "on": True}
+        game.test_mode_cmd(["off"])
+        assert game.net_session.net_test_mode is False and sent[-1] == {"type": "test_mode", "on": False}
+    finally:
+        game.net, game.net_session.me = None, None
+        game.state = "menu"

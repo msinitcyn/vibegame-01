@@ -345,10 +345,12 @@ def test_pick_scene_scrolls_heroes_and_locks(game):
     seen = {"blue": set(), "red": set()}
     for _ in range(int(3.6 * 60)):
         st.update(1 / 60)
-        for pid, v in st.state().items():
-            seen[pid].add(v["hero"])
+        ses = st.session()
+        for pid in seen:
+            seen[pid].add(ses.current(pid))
     assert len(seen["blue"]) >= 5 and len(seen["red"]) >= 5               # листались
-    assert st.state() == {"blue": {"hero": "fire", "ok": True}, "red": {"hero": "frost", "ok": True}}
+    ses = st.session()
+    assert ses.held("blue") == "fire" and ses.held("red") == "frost"
     for name in ("captain", "seat_who", "seat_mode"):     # как при запуске: экрана выбора ещё не было
         game.__dict__.pop(name, None)
     img = st.render_frame(game, movie.FRAME.size)          # раньше: AttributeError «captain» — ролик падал

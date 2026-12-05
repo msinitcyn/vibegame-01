@@ -39,6 +39,7 @@ COMMANDS = {
     "drops": ("drops", "drop", "дроп", "выпадение"),
     "set": ("set", "настройка"),                           # настройки: /set — все, /set ключ значение
     "get": ("get",),
+    "test": ("test", "тест"),                              # тестовый режим комнаты: /test on|off (по сети)
 }
 
 
@@ -85,18 +86,20 @@ class ChatMixin:
         self.console_hist_i = len(getattr(self, "console_hist", []))
 
     def test_mode_on(self):
-        """Включён ли чекбокс «Тестовый режим» в этой партии."""
+        """Тестовые команды консоли: за одним компьютером — всегда; по сети — если в комнате включили /test on."""
         if self.net_match():
             return bool(getattr(self.net_session, "net_test_mode", False))
-        return bool(getattr(self, "test_mode", False))
+        return True
 
-    def toggle_test_mode(self):
-        """Чекбокс в выборе героев/паузе: локально — в партии, по сети — на всю комнату."""
-        if self.net_match() and self.net_session.me:
-            self.net_session.net_test_mode = not self.net_session.net_test_mode
+    def test_mode_cmd(self, args):
+        """/test on|off — тестовый режим сетевой комнаты (для всех в ней); без слова — показать."""
+        if not self.net_match():
+            self.chat_system(tr("cmd.test_local"))
+            return
+        if args and args[0] in ("on", "off") and self.net_session.me:
+            self.net_session.net_test_mode = args[0] == "on"
             self.net_session.net.send({"type": "test_mode", "on": self.net_session.net_test_mode})
-        else:
-            self.test_mode = not self.test_mode
+        self.chat_system(tr("cmd.test_state_on" if self.test_mode_on() else "cmd.test_state_off"))
 
     def local_bots(self):
         """Боты своего матча: {цвет: бот} (2×2 — напарники, тест — красный, разминка)."""
@@ -296,6 +299,8 @@ class ChatMixin:
                     line = ""
                 line += kind + ", "
             self.chat_system(line.rstrip(", "))
+        elif cmd == "test":
+            self.test_mode_cmd(args)
         elif cmd == "bot":
             self.test_bot_cmd(args)
         elif cmd == "ammo":

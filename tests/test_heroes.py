@@ -15,13 +15,12 @@ def open_pick(game, hp=MAX_HP):
 
 
 def pick_lineup(game, pid, heroes, ready=True):
-    """Тестовый помощник: взять стороне героя (первого из списка) и при необходимости нажать «Готов»."""
+    """Тестовый помощник: стороне смотреть героя (первого из списка) и при необходимости нажать «Готов»."""
+    ctl = game.pick_ctl
     if heroes:
-        game.pick_set_hero(pid, heroes[0])
-        game.pick[pid]["stage"] = 2
-        game.pick_confirm(pid, True)
+        ctl.act(pid, "preview", heroes[0])
     if ready:
-        game.pick_ready(pid)
+        ctl.act(pid, "advance")
 
 
 def test_pick_with_gamepads(game):
@@ -38,7 +37,8 @@ def test_last_choice_remembered_and_restart_keeps_heroes(game):
     game.restart()
     assert game.match.blue.hero == "dark"
     game.open_pick(MAX_HP)
-    assert game.pick["blue"]["hero"] == "dark" and game.pick["red"]["hero"] == "earth"
+    ses = game.pick_ctl.session
+    assert ses.current("blue") == "dark" and ses.current("red") == "earth"
 
 
 def test_hero_in_snapshot_and_colors(game):
@@ -84,21 +84,20 @@ def stick(game, iid, value):
 def test_pick_with_left_stick(game):
     game.pads.pads = [(100, FakePad()), (101, FakePad())]
     open_pick(game)
-    stick(game, 100, 32000)                     # левый: фракция Вода -> Тьма
-    assert game.pick["blue"]["faction"] == "dark"
-    stick(game, 100, 0)
-    game.pick["blue"]["stage"] = 1
-    stick(game, 100, 32000)                     # следующий герой ряда
-    assert game.pick["blue"]["preview"] == "earth"
+    ses = game.pick_ctl.session
+    before = ses.current("blue")
+    stick(game, 100, 32000)                     # левый: следующий герой пула
+    assert ses.current("blue") == ses.pool[(ses.pool.index(before) + 1) % len(ses.pool)]
     game.draw_pick()
 
 
 def test_one_pad_moves_right_row(game):
     game.pads.pads = [(100, FakePad())]
     open_pick(game)
-    before = game.pick["red"]["preview"]
+    ses = game.pick_ctl.session
+    before = ses.current("red")
     stick(game, 100, 32000)
-    assert game.pick["red"]["preview"] != before
+    assert ses.current("red") != before
     game.draw_pick()
 
 
@@ -126,21 +125,18 @@ def test_hud_name_in_hero_color_with_pads(game):
 def test_pick_split_screen_spells_preview(game):
     """Вверх/вниз (свои клавиши игрока) листают заклинания героя — видна их сценка."""
     open_pick(game, MAX_HP)
-    game.pick_set_hero("blue", "light")
-    game.pick["blue"]["stage"] = 2
+    game.pick_ctl.act("blue", "preview", "light")
     game.pick_spell["blue"] = None
     game.on_key(pygame.KSCAN_S)                              # левый: вниз — первое заклинание Света
     assert game.pick_spell["blue"] == game.land_items("light")[0]
-    game.pick_set_hero("red", "dark")
-    game.pick["red"]["stage"] = 2
+    game.pick_ctl.act("red", "preview", "dark")
     game.on_key(pygame.KSCAN_DOWN)                           # правый: своё, левого не трогает
     assert game.pick_spell["red"] is not None
 
 
 def test_pick_hover_spell_shows_demo(game, monkeypatch):
     open_pick(game, MAX_HP)
-    game.pick_set_hero("blue", "fire")
-    game.pick["blue"]["stage"] = 2
+    game.pick_ctl.act("blue", "preview", "fire")
     shown = []
     monkeypatch.setattr(game, "draw_demo", lambda kind, box: shown.append(kind))
     monkeypatch.setattr(game.ui, "hovered", lambda r: r.collidepoint(game._probe))
@@ -148,7 +144,9 @@ def test_pick_hover_spell_shows_demo(game, monkeypatch):
     game.hits = []
     game.draw_pick()
     assert not shown                                         # без наведения — портрет мага
-    spell_hits = [h for h in game.hits if h[0].w == 60 and h[0].h == 60 and h[0].x < WIDTH // 2]
+    from duel.screen_pick import SPELL_R
+    box = 2 * SPELL_R + 8
+    spell_hits = [h for h in game.hits if h[0].w == box and h[0].h == box and h[0].x < WIDTH // 2]
     game._probe = spell_hits[1][0].center                    # навели на второе заклинание Огня
     game.hits = []
     game.draw_pick()
@@ -185,14 +183,20 @@ def test_hero_timing_has_early_and_carry_in_every_faction():
 
 def test_dev_mode_opens_grid_with_all_heroes(game):
     from tests.test_heroes import open_pick
+    from duel.screen_pick import grid_layout
+    from duel.config import WIDTH as W
+
+    def cells(n):
+        size = grid_layout(n, W // 2)[2]
+        game.hits = []
+        game.draw_pick()
+        return [h for h in game.hits if h[0].w == size and h[0].h == size and h[0].x < W // 2]
+
     open_pick(game)
-    game.draw_pick()
-    assert not [h for h in game.hits if h[0].w == 70 and h[0].h == 50]   # классический ряд
+    assert len(cells(6)) == 6                                                 # основные герои
     game.settings["dev_mode"] = True
     game.open_pick(100)
-    game.draw_pick()
-    cells = [h for h in game.hits if h[0].w == 70 and h[0].h == 50 and h[0].x < 500]
-    assert len(cells) == 24                                                   # все герои в сетке
+    assert len(cells(24)) == 24                                               # все герои в сетке
 
 
 def test_playable_roster_is_six_founders():
@@ -208,7 +212,7 @@ def test_dev_mode_roster_and_start(game):
     open_pick(game)
     pick_lineup(game, "blue", ["abyss"], ready=False)
     pick_lineup(game, "red", ["fire"], ready=True)
-    game.pick_ready("blue")
+    pick_lineup(game, "blue", [], ready=True)
     assert game.state == "play"
     assert game.match.blue.hero == "abyss"
     assert set(game.match.hero_pool) == set(HEROES)

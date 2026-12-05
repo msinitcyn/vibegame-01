@@ -27,6 +27,7 @@ class NetSession:
         self.net_room = None          # номер/имя комнаты
         self.net_spectators = 0       # сколько зрителей у сетевой игры
         self.net_test_mode = False    # тестовый режим в сетевой комнате (приходит в state)
+        self.net_pick = None          # выбор героев в лобби комнаты (PickSession.to_dict из state)
         self.net_bot_level = "normal" # выбранный бот комнаты
         self.net_bot_levels = ["easy", "normal", "hard"]
         self.net_addr = None          # куда возвращаться после обрыва

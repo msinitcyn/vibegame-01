@@ -90,8 +90,10 @@ def test_menu_keys(game):
     assert game.menu[:5] == ["play", "team", "net", "help", "settings"]
     game.on_key(pygame.KSCAN_RETURN)
     assert game.state == "pick"                 # сначала выбор героев
-    game.on_key(pygame.KSCAN_SPACE)             # фракция -> герои
-    assert game.pick["blue"]["stage"] == 1
+    game.on_key(pygame.KSCAN_SPACE)             # «Готов» левого — снова Пробел снимает
+    assert game.pick_ctl.session.sides["blue"].stage == 1
+    game.on_key(pygame.KSCAN_SPACE)
+    assert game.pick_ctl.session.sides["blue"].stage == 0
     pick_lineup(game, "blue", ["frost", "water", "earth"])
     pick_lineup(game, "red", ["fire", "dark", "light"])
     assert game.state == "play" and game.match.blue.hp == MAX_HP
@@ -221,13 +223,15 @@ def test_pick_uses_players_own_keys_and_ignores_mouse_jitter(game):
         game.open_pick(10)
         pick_lineup(game, "blue", ["frost", "water", "earth"], ready=False)
         pick_lineup(game, "red", ["fire", "dark", "light"], ready=False)
-        game.pick["blue"]["stage"] = 2
-        game.on_key(pygame.KSCAN_K)                  # взять первого героя
-        assert game.pick["blue"]["lineup"]
-        chosen = game.pick["blue"]["hero"]
+        ses = game.pick_ctl.session
+        game.on_key(pygame.KSCAN_L)                  # свои клавиши: следующий герой
+        chosen = ses.current("blue")
+        assert chosen != "frost"
+        game.on_key(pygame.KSCAN_K)                  # «Готов»
+        assert ses.held("blue") == chosen
         game.mouse_quiet = True
         game.on_mouse_move((500, 400))
-        assert game.pick["blue"]["hero"] == chosen
+        assert ses.current("blue") == chosen
     finally:
         game.settings["keys"] = {}
         game.apply_keys()

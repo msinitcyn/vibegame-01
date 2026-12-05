@@ -10,6 +10,7 @@ from .i18n import t
 from .items import item_name, ring_color
 from .platform import WEB
 from . import keys
+from . import screen_pick
 from .snapshot import player as snap_player
 from .ui.pointer import Pointer
 from . import config
@@ -89,10 +90,17 @@ class InputMixin:
         if getattr(self, "pick_field_key", None) and self.pick_field_key(sc):
             return
         if self.net_session.net and self.net_session.net_waiting:          # лобби по сети: готовность и герой
+            ctl, side = self.net_pick_control(), self.net_pick_side()
             if sc in (pygame.KSCAN_RETURN, pygame.KSCAN_KP_ENTER, pygame.KSCAN_SPACE):
-                self.send_ready(not self.my_ready())
+                screen_pick.press(ctl, side)
+            elif sc in (pygame.KSCAN_BACKSPACE, pygame.KSCAN_DELETE):
+                screen_pick.release(ctl, side)
+            elif sc == pygame.KSCAN_TAB:
+                self.net_pick_switch()
             elif sc in (pygame.KSCAN_LEFT, pygame.KSCAN_A, pygame.KSCAN_RIGHT, pygame.KSCAN_D):
-                self.next_hero(-1 if sc in (pygame.KSCAN_LEFT, pygame.KSCAN_A) else 1)
+                screen_pick.move(ctl, side, -1 if sc in (pygame.KSCAN_LEFT, pygame.KSCAN_A) else 1)
+            elif sc in (pygame.KSCAN_UP, pygame.KSCAN_W, pygame.KSCAN_DOWN, pygame.KSCAN_S):
+                screen_pick.spell_step(self.context, ctl, side, -1 if sc in (pygame.KSCAN_UP, pygame.KSCAN_W) else 1)
             return
         if self.session.snap["winner"] and sc == pygame.KSCAN_R:
             if self.net_session.warmup:
@@ -136,8 +144,8 @@ class InputMixin:
         else:
             self.state = "menu"
 
-    PAUSE_ROWS = ("resume", "test", "settings", "quit")
-    NET_PAUSE_ROWS = ("resume", "hold", "test", "settings", "quit")
+    PAUSE_ROWS = ("resume", "settings", "quit")
+    NET_PAUSE_ROWS = ("resume", "hold", "settings", "quit")
 
     def net_match(self):
         """Партия по сети за игрока (не разминка, не зритель) — есть общая пауза."""
@@ -174,8 +182,6 @@ class InputMixin:
                 self.net_session.net.send({"type": "resume"})
             elif self.net_session.net_can_hold.get(self.net_session.me):
                 self.net_session.net.send({"type": "pause"})
-        elif row == "test":               # чекбокс «Тестовый режим» — на всю комнату
-            self.toggle_test_mode()
         elif row == "resume":
             self.session.paused = False
             self.held.clear()
@@ -230,6 +236,27 @@ class InputMixin:
             return layouts["pause"]
         return None
 
+    def pick_pad(self, ctl, side, btn, menu=True):
+        """Геймпад на выборе героев: крестовина ←/→ — герои, ↑/↓ — артефакты, ✕ — «выбрать» (ещё раз — снять),
+        ○/□ — снять (снимать нечего — в меню, если menu). True — кнопка съедена."""
+        B = pygame
+        if btn in (B.CONTROLLER_BUTTON_DPAD_LEFT, PAD_LEFT, B.CONTROLLER_BUTTON_DPAD_RIGHT, PAD_RIGHT):
+            screen_pick.move(ctl, side, -1 if btn in (B.CONTROLLER_BUTTON_DPAD_LEFT, PAD_LEFT) else 1)
+        elif btn in (B.CONTROLLER_BUTTON_DPAD_UP, PAD_UP, B.CONTROLLER_BUTTON_DPAD_DOWN, PAD_DOWN):
+            screen_pick.spell_step(self.context, ctl, side, -1 if btn in (B.CONTROLLER_BUTTON_DPAD_UP, PAD_UP) else 1)
+        elif btn in (B.CONTROLLER_BUTTON_A, B.CONTROLLER_BUTTON_START):
+            screen_pick.press(ctl, side)
+        elif btn == B.CONTROLLER_BUTTON_Y and not menu:      # по сети: своя сторона / сторона бота
+            self.net_pick_switch()
+        elif btn in (B.CONTROLLER_BUTTON_X, B.CONTROLLER_BUTTON_B):
+            if not screen_pick.release(ctl, side):
+                if not menu:
+                    return False
+                self.state = "menu"
+        else:
+            return False
+        return True
+
     def on_pad(self, iid, btn):
         """Кнопка геймпада -> соответствующая клавиша его игрока."""
         i = self.pads.index(iid)
@@ -237,35 +264,18 @@ class InputMixin:
             return
         pid = self.pad_side(i)        # чей это геймпад (в меню — неважно)
         B = pygame
-        back = (B.CONTROLLER_BUTTON_X, B.CONTROLLER_BUTTON_B)
-        if self.state == "pick":          # геймпад игрока — его строка выбора (или сторона ботов)
-            pid = self.pick_side(f"pad:{i}")
-            if pid is None:
+        if self.state == "pick":          # геймпад игрока — его сторона выбора (или сторона ботов)
+            side = self.pick_side(f"pad:{i}")
+            if side is None:
                 return
-            if btn in (B.CONTROLLER_BUTTON_DPAD_LEFT, PAD_LEFT):        # крестовина или левый стик
-                self.pick_move(pid, -1)
-            elif btn in (B.CONTROLLER_BUTTON_DPAD_RIGHT, PAD_RIGHT):
-                self.pick_move(pid, 1)
-            elif btn in (B.CONTROLLER_BUTTON_DPAD_UP, PAD_UP, B.CONTROLLER_BUTTON_DPAD_DOWN, PAD_DOWN):
-                self.pick_spell_step(pid, -1 if btn in (B.CONTROLLER_BUTTON_DPAD_UP, PAD_UP) else 1)
-            elif btn == B.CONTROLLER_BUTTON_A:
-                self.pick_enter(pid)
-            elif btn in back:             # назад на уровень выше; с уровня фракций — в меню
-                if self.pick[pid].get("stage", 0) or self.pick[pid].get("lineup"):
-                    self.pick_back(pid)
-                    if not self.pick[pid].get("stage", 0) and not self.pick[pid].get("lineup"):
-                        self.state = "menu"
-                else:
-                    self.state = "menu"
-            elif btn == B.CONTROLLER_BUTTON_START:
-                self.pick_ready(pid, not self.pick[pid].get("ready"))
+            self.pick_pad(self.pick_ctl, side, btn)
             return
+        if self.state == "play" and self.net_session.net and self.net_session.net_waiting and not self.watching:
+            if self.pick_pad(self.net_pick_control(), self.net_pick_side(), btn, menu=False):
+                return
         keys = self.pad_keys()
         if keys is not None:
-            if self.state == "play" and self.net_session.net and self.net_session.net_waiting and not self.watching and \
-                    btn in (B.CONTROLLER_BUTTON_DPAD_LEFT, B.CONTROLLER_BUTTON_DPAD_RIGHT, PAD_LEFT, PAD_RIGHT):
-                self.next_hero(-1 if btn in (B.CONTROLLER_BUTTON_DPAD_LEFT, PAD_LEFT) else 1)
-            elif btn in keys:
+            if btn in keys:
                 self.on_key(keys[btn])
             return
         if pid is None:                   # лишний геймпад — в партии не участвует

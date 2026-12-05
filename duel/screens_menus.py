@@ -16,7 +16,6 @@ from .config import (
     ARENA_DPS,
     ARTIFACT_LIFETIME,
     FOE_LAND_DPS,
-    AMMO_COLOR,
     AMMO_PACK,
     BAD_TEXT,
     BG,
@@ -42,17 +41,14 @@ from .config import (
     WIDTH,
 )
 from .i18n import t as tr
-from . import keys
 from .demos import Demo, has_demo, load as load_demo
 from .icons import draw_icon
 from .items import item_help, item_name, ITEMS
-from .heroes import FACTIONS, HERO_FACTION
 
 
-from .sprites import draw_unit, own_sheet, portrait, sprite_image, sprite_size
+from .sprites import draw_unit, sprite_image, sprite_size
 
 
-PICK_TOP = 52                          # экран выбора: выше — ряд «кто играет» (duel/client_seats.py)
 
 class MenuScreensMixin:
     @screen_method
@@ -114,351 +110,18 @@ class MenuScreensMixin:
         draw(self.context, self.app.updater)
 
     @screen_method
-    def draw_pick_backgrounds(self):
-        """Фон всего экрана — земля выбранной фракции: у левой половины своя, у правой своя."""
-        for side, pid in enumerate(("blue", "red")):
-            p = self.pick.get(pid) or {}
-            faction = p.get("faction", "fire")
-            heroes = self.faction_heroes(faction)
-            bg = self.land_picture(heroes[0], (WIDTH // 2, HEIGHT))
-            self.app.screen.blit(bg, (side * (WIDTH // 2), 0))
-        shade = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
-        shade.fill((8, 8, 14, 55))
-        self.app.screen.blit(shade, (0, 0))
-
-    @screen_method
     def draw_pick(self):
-        """Выбор героев за одним компьютером: экран пополам — левый игрок слева, правый справа. Сверху у
-        каждого — маленькие иконки магов, внизу — большая карточка выбранного: маг на своей земле и его
-        заклинания; навести на заклинание (или вверх/вниз) — его сценка."""
-        s = self.app.screen
-        self.draw_pick_backgrounds()
-        half = WIDTH // 2
-        pygame.draw.line(s, (50, 54, 70), (half, 16), (half, HEIGHT - 60), 2)
-        for side, pid in enumerate(("blue", "red")):
-            self.draw_pick_half(pid, pygame.Rect(side * half, PICK_TOP, half, HEIGHT - 116 - PICK_TOP))
-        self.draw_pick_ready()
-        self.draw_test_toggle(HEIGHT - 37)
-        img = self.app.small.render(tr("pick.hint_hero"), True, GREY)
-        s.blit(img, img.get_rect(center=(WIDTH // 2, HEIGHT - 66)))
-        self.ui.back_button()
-        self.draw_seats_row({pid: HERO_COLOR[self.pick[pid]["hero"]] for pid in ("blue", "red")})   # кто играет
+        """Выбор героев за одним компьютером — общий экран duel/screen_pick.py; сверху — кто играет."""
+        from . import screen_pick
+        ctl = self.pick_ctl
+        ses = ctl.session
+
+        def top():
+            self.ui.back_button()
+            self.draw_seats_row({side: HERO_COLOR[ses.current(side)] for side in ses.sides})
+
+        screen_pick.draw(self.context, ctl, top)
         pygame.display.flip()
-
-    @screen_method
-    def draw_pick_ready(self):
-        """Кнопки «Готов» под каждой стороной: активны, когда тройка/герой набраны."""
-        for side, pid in enumerate(("blue", "red")):
-            p = self.pick[pid]
-            ready = bool(p.get("ready"))
-            label = tr("pick.ready_done") if ready else tr("pick.ready")
-            self.ui.button((WIDTH // 4 + side * WIDTH // 2 + 85, HEIGHT - 30), label,
-                        lambda pid=pid, ready=ready: self.pick_ready(pid, not ready), w=150,
-                        sel=ready, color=AMMO_COLOR if p.get("ok") and not ready else None)
-
-    PICK_ICON = 64                     # иконка героя в ряду выбора, пикс
-
-    @screen_method
-    def draw_pick_half(self, pid, area, interactive=True, on_hero=None, label=None, bot=None):
-        """Половина выбора: всегда видны фракции, герои выбранной фракции и карточка героя."""
-        s = self.app.screen
-        if bot is None:
-            bot = self.side_is_bot(pid)
-        dev = self.side_device(pid)
-        top = area.y
-        self._pick_on_hero = on_hero
-        if label is None:
-            label = tr("pick.hero_hint")
-        if label is None:
-            left, right, ok = self.pick_keys(pid)
-            first = (lambda ks: ks[0] if ks else None)
-            if dev and dev.startswith("pad:"):
-                label = tr("pick.pad_line", n=int(dev[4:]) + 1)
-            else:
-                label = tr("pick.bot" if bot else "pick.keys",
-                           left=keys.label(first(left)), right=keys.label(first(right)),
-                           ok=" / ".join(keys.label(k) for k in ok[:1] + ok[-1:]) if ok else keys.label(None))
-        img = self.app.small.render(label, True, WHITE)
-        s.blit(img, img.get_rect(center=(area.centerx, top + 14)))
-        if self.is_dev_mode():
-            card = self._draw_pick_grid(pid, area, top + 30, interactive, on_hero)
-        else:
-            card = self._draw_pick_row(pid, area, top + 34, interactive, on_hero)
-        self.draw_pick_card(pid, card, bot, interactive=interactive)
-        self.draw_pick_select(pid, area, interactive)
-
-    @screen_method
-    def _draw_pick_row(self, pid, area, y, interactive, on_hero):
-        """Релизный выбор 11.3: один ряд героев, каждый на своей земле, ниже — большая карточка."""
-        s = self.app.screen
-        me = self.pick[pid]
-        other = self.pick["red" if pid == "blue" else "blue"]
-        heroes = self.pick_roster()
-        size, gap = 66, 10
-        x0 = area.centerx - (len(heroes) * size + (len(heroes) - 1) * gap) // 2
-        for i, hero in enumerate(heroes):
-            r = pygame.Rect(x0 + i * (size + gap), y, size, size)
-            cur = (me.get("preview") or me.get("hero")) == hero
-            locked = bool(other.get("ok") and not me.get("ok")
-                          and HERO_FACTION.get(hero) == HERO_FACTION.get(other.get("hero")))
-            if interactive and not locked:
-                self.ui.hit(r, lambda pid=pid, h=hero: self._pick_hero_click(pid, h, True),
-                         lambda pid=pid, h=hero: self.pick_hover_hero(pid, h))
-            s.blit(self.land_picture(hero, r.size), r)
-            shade = pygame.Surface(r.size, pygame.SRCALPHA)
-            shade.fill((10, 10, 16, 160 if not cur else 60))
-            s.blit(shade, r)
-            rad = size * (0.18 if own_sheet(HERO_SPRITE[hero]) else 0.36)
-            draw_unit(s, HERO_SPRITE[hero], r.center, rad, 1 if pid == "blue" else -1,
-                      alpha=80 if locked else 255)
-            pygame.draw.rect(s, HERO_COLOR[hero] if cur else (60, 64, 80), r,
-                             4 if cur and me.get("ok") else (3 if cur else 1), border_radius=8)
-            if locked:
-                img = self.app.tiny_text.render(tr("pick.locked"), True, (230, 160, 160))
-                s.blit(img, img.get_rect(midbottom=(r.centerx, r.bottom - 2)))
-        card_y = y + size + 12
-        return pygame.Rect(area.x + 18, card_y, area.w - 36, HEIGHT - 78 - card_y)
-
-    @screen_method
-    def _draw_pick_grid(self, pid, area, y, interactive, on_hero):
-        """Шесть квадратов-земель 3×2; в каждом четыре мага 2×2. Внизу — большая карточка."""
-        s = self.app.screen
-        me = self.pick[pid]
-        other = self.pick["red" if pid == "blue" else "blue"]
-        gap, margin, h = 4, 4, 108
-        w = (area.w - 2 * margin - 2 * gap) // 3
-        x0 = area.centerx - (3 * w + 2 * gap) // 2
-        for i, faction in enumerate(FACTIONS):
-            col, row = i % 3, i // 3
-            r = pygame.Rect(x0 + col * (w + gap), y + row * (h + gap), w, h)
-            heroes = self.faction_heroes(faction)
-            s.blit(self.land_picture(heroes[0], r.size), r)
-            shade = pygame.Surface(r.size, pygame.SRCALPHA)
-            locked = bool(other.get("ok") and not me.get("ok")
-                          and faction == HERO_FACTION.get(other.get("hero")))
-            chosen = bool(me.get("ok") and faction == HERO_FACTION.get(me.get("hero")))
-            shade.fill((8, 10, 18, 185 if locked else 105))
-            s.blit(shade, r)
-            border = AMMO_COLOR if chosen else (180, 120, 120) if locked else (70, 74, 92)
-            pygame.draw.rect(s, border, r, 3 if chosen else 1, border_radius=8)
-            if chosen:
-                tag = self.app.tiny_text.render(tr("pick.chosen_faction"), True, AMMO_COLOR)
-                s.blit(tag, tag.get_rect(center=(r.centerx, r.bottom - 8)))
-            elif locked:
-                tag = self.app.tiny_text.render(tr("pick.locked"), True, (230, 160, 160))
-                s.blit(tag, tag.get_rect(center=(r.centerx, r.bottom - 8)))
-            for j, hero in enumerate(heroes):
-                cx = r.x + r.w * (0.28 if j % 2 == 0 else 0.72)
-                cy = r.y + 28 + (j // 2) * 50
-                cell = pygame.Rect(0, 0, 70, 50)
-                cell.center = (int(cx), int(cy))
-                hover = me.get("hover") == hero
-                cur = (me.get("preview") or me.get("hero")) == hero
-                if interactive and not locked:
-                    self.ui.hit(cell, lambda pid=pid, h=hero: self._pick_hero_click(pid, h, True),
-                             lambda pid=pid, h=hero: self.pick_hover_hero(pid, h))
-                if locked:
-                    shade2 = pygame.Surface(cell.size, pygame.SRCALPHA)
-                    shade2.fill((8, 8, 12, 155))
-                    s.blit(shade2, cell)
-                face = portrait(hero, cell.h - 4, pid == "red")      # лицо, если нарисовано; иначе — маг
-                if face is not None:
-                    if locked:
-                        face = face.copy()
-                        face.set_alpha(90)
-                    s.blit(face, face.get_rect(center=cell.center))
-                else:
-                    draw_unit(s, HERO_SPRITE[hero], cell.center, 23, 1 if pid == "blue" else -1,
-                              alpha=90 if locked else 255)
-                pygame.draw.rect(s, AMMO_COLOR if hover else HERO_COLOR[hero] if cur else (65, 70, 88), cell,
-                                 2 if (cur or hover) else 1, border_radius=5)
-        card_y = y + 2 * h + gap + 8
-        return pygame.Rect(area.x + 18, card_y, area.w - 36, HEIGHT - 78 - card_y)
-
-    @screen_method
-    def _draw_pick_factions(self, pid, area, y, interactive, on_hero):
-        s = self.app.screen
-        me = self.pick[pid]
-        n, size, h, gap = len(FACTIONS), 68, 32, 8
-        x0 = area.centerx - (n * size + (n - 1) * gap) // 2
-        for i, faction in enumerate(FACTIONS):
-            r = pygame.Rect(x0 + i * (size + gap), y, size, h)
-            cur = me.get("faction") == faction
-            color = HERO_COLOR[self.faction_heroes(faction)[0]]
-            if interactive:
-                self.ui.hit(r, lambda pid=pid, f=faction: self._pick_faction_click(pid, f, True),
-                         lambda pid=pid, f=faction: self._pick_faction_click(pid, f, False))
-            foe = self.pick["red" if pid == "blue" else "blue"]
-            taken = bool(foe.get("ok")) and HERO_FACTION.get(foe.get("hero")) == faction   # фракция соперника
-            if taken or cur:
-                tab = pygame.Surface(r.size, pygame.SRCALPHA)
-                tab.fill((8, 10, 18, 190 if taken else 175))
-                s.blit(tab, r)
-            foe_ok = self.pick["red" if pid == "blue" else "blue"].get("ok")
-            foe_hero = self.pick["red" if pid == "blue" else "blue"].get("hero")
-            locked = bool(foe_ok and not me.get("ok") and faction == HERO_FACTION.get(foe_hero))
-            chosen = bool(me.get("ok") and faction == HERO_FACTION.get(me.get("hero")))
-            img = self.app.small.render(tr("faction." + faction), True,
-                                    (90, 95, 110) if locked else WHITE if cur else (215, 220, 235))
-            s.blit(img, img.get_rect(center=r.center))
-            if chosen:
-                tag = self.app.tiny_text.render(tr("pick.chosen_faction"), True, AMMO_COLOR)
-                s.blit(tag, tag.get_rect(center=(r.centerx, r.bottom + 10)))
-            elif locked:
-                tag = self.app.tiny_text.render(tr("pick.locked"), True, (170, 120, 120))
-                s.blit(tag, tag.get_rect(center=(r.centerx, r.bottom + 10)))
-
-            if cur:
-                pygame.draw.line(s, color, (r.left + 6, r.bottom), (r.right - 6, r.bottom), 3)
-
-    @screen_method
-    def _draw_pick_heroes(self, pid, area, y, interactive, on_hero):
-        s = self.app.screen
-        me = self.pick[pid]
-        heroes = self.faction_heroes(me.get("faction", "fire"))
-        other = self.pick["red" if pid == "blue" else "blue"]
-        size, gap = 78, 14
-        x0 = area.centerx - (len(heroes) * size + (len(heroes) - 1) * gap) // 2
-        for i, hero in enumerate(heroes):
-            r = pygame.Rect(x0 + i * (size + gap), y, size, size)
-            cur = (me.get("preview") or me.get("hero")) == hero
-            locked = bool(other.get("ok") and not me.get("ok")
-                          and HERO_FACTION.get(hero) == HERO_FACTION.get(other.get("hero")))
-            taken = locked
-            if interactive and not locked:
-                self.ui.hit(r, lambda pid=pid, h=hero: self._pick_hero_click(pid, h, True),
-                         lambda pid=pid, h=hero: self._pick_hero_click(pid, h, False))
-            if cur:
-                halo = pygame.Surface(r.size, pygame.SRCALPHA)
-                halo.fill((8, 10, 18, 105))
-                s.blit(halo, r)
-            rad = size * (0.18 if own_sheet(HERO_SPRITE[hero]) else 0.45)
-            draw_unit(s, HERO_SPRITE[hero], r.center, rad, 1 if pid == "blue" else -1)
-            pygame.draw.rect(s, HERO_COLOR[hero] if cur else (60, 64, 80), r, 3 if cur else 1, border_radius=8)
-            if locked:
-                shade = pygame.Surface(r.size, pygame.SRCALPHA)
-                shade.fill((8, 8, 12, 175))
-                s.blit(shade, r)
-                img = self.app.tiny_text.render(tr("pick.locked"), True, (230, 160, 160))
-                s.blit(img, img.get_rect(center=r.center))
-            elif taken:
-                img = self.app.tiny_text.render(tr("pick.taken"), True, WHITE)
-                s.blit(img, img.get_rect(midbottom=(r.centerx, r.bottom - 2)))
-
-
-    @screen_method
-    def _draw_pick_spells(self, pid, area, y, interactive, on_hero):
-        """Не используется: скилы рисуются в карточке героя. Оставлено для совместимости."""
-        pass
-
-    @screen_method
-    def _pick_faction_click(self, pid, faction, click):
-        self.pick_set_faction(pid, faction)
-        if click:
-            self.pick[pid]["stage"] = 1
-
-    @screen_method
-    def _pick_hero_click(self, pid, hero, click):
-        self.pick_set_hero(pid, hero)
-        if click:
-            self.pick[pid]["stage"] = 2
-            spells = self.pick_spells(pid)
-            self.pick_spell[pid] = spells[0] if spells else None
-
-    @screen_method
-    def _pick_choose_click(self, pid):
-        on = getattr(self, "_pick_on_hero", None)
-        if on is not None:
-            on(pid, self.pick[pid].get("preview") or self.pick[pid]["hero"], True)
-        else:
-            self.pick_confirm(pid, True)
-
-    @screen_method
-    def _pick_spell_click(self, pid, kind, click):
-        self.pick_spell[pid] = kind
-
-    @screen_method
-    def draw_pick_select(self, pid, area, interactive=True):
-        me = self.pick[pid]
-        other = self.pick["red" if pid == "blue" else "blue"]
-        if not interactive or me.get("ok"):
-            return
-        hero = me.get("preview") or me["hero"]
-        locked = bool(other.get("ok") and HERO_FACTION.get(hero) == HERO_FACTION.get(other.get("hero")))
-        btn = pygame.Rect(area.centerx - 160, HEIGHT - 43, 150, 26)
-        pygame.draw.rect(self.app.screen, (30, 34, 48), btn, border_radius=6)
-        pygame.draw.rect(self.app.screen, (180, 120, 120) if locked else AMMO_COLOR, btn, 1, border_radius=6)
-        label = tr("pick.locked") if locked else tr("pick.select_button")
-        img = self.app.small.render(label, True, (190, 120, 120) if locked else WHITE)
-        self.app.screen.blit(img, img.get_rect(center=btn.center))
-        if not locked:
-            self.ui.hit(btn, lambda: self._pick_choose_click(pid))
-
-    @screen_method
-    def draw_pick_card(self, pid, card, bot, interactive=True):
-        """Большая карточка героя: земля фоном, маг крупно (или сценка заклинания), имя, заклинания."""
-        s = self.app.screen
-        me = self.pick[pid]
-        hero = me.get("preview") or me["hero"]
-        color = HERO_COLOR[hero]
-        spells = self.land_items(hero)
-        view = pygame.Rect(card.x, card.y, card.w, min((card.w) // 2, card.h - 95))
-        icon_r, icon_gap = 26, 18
-        icons_y = view.bottom + 10
-        ix0 = card.centerx - (len(spells) * 2 * icon_r + (len(spells) - 1) * icon_gap) // 2 + icon_r
-        rects = []
-        for j, kind in enumerate(spells):
-            c = (ix0 + j * (2 * icon_r + icon_gap), icons_y)
-            rects.append((kind, pygame.Rect(c[0] - icon_r - 4, c[1] - icon_r - 4, 2 * icon_r + 8, 2 * icon_r + 8)))
-        focus = next((k for k, r in rects if self.ui.hovered(r)), None)
-        if focus not in spells:
-            focus = None
-        if focus and has_demo(focus):
-            self.draw_demo(focus, view)
-        elif focus:
-            draw_icon(s, focus, view.center, 60)
-        else:
-            fit = min(1.0, 40 / sprite_size(HERO_SPRITE[hero])[0])    # крупный лист героя (48, 64) — влезает в карточку
-            draw_unit(s, HERO_SPRITE[hero], (view.centerx, view.centery + 10), view.h * 0.42 * fit,
-                      1 if pid == "blue" else -1)
-        # Название фракции — в верхнем внутреннем углу карточки: у левого справа, у правого слева.
-        # Так оно не пересекается с рядом заклинаний внизу; шрифт — меньше прежнего большого.
-        left_side = str(pid).startswith("blue")
-        name = self.app.font.render(tr("hero." + hero), True, color)
-        nx = card.right - 10 if left_side else card.x + 10
-        ny = card.y + 9
-        name_rect = name.get_rect(topright=(nx, ny)) if left_side else name.get_rect(topleft=(nx, ny))
-        back = name_rect.inflate(10, 4)
-        back_surf = pygame.Surface(back.size, pygame.SRCALPHA)
-        back_surf.fill((8, 8, 14, 175))
-        s.blit(back_surf, back)
-        s.blit(name, name_rect)
-        if me["ok"] or bot:
-            status = self.app.small.render(tr("pick.chosen") if me["ok"] else tr("pick.bot_side"), True, AMMO_COLOR)
-            sy = name_rect.bottom + 3
-            status_rect = status.get_rect(topright=(nx, sy)) if left_side else status.get_rect(topleft=(nx, sy))
-            s.blit(status, status_rect)
-        for kind, r in rects:
-            sel = kind == focus
-            pygame.draw.circle(s, (20, 22, 30), r.center, icon_r + 4)
-            draw_icon(s, kind, r.center, icon_r)
-            pygame.draw.circle(s, ITEMS[kind][1] if sel else (70, 74, 92), r.center, icon_r + 4, 3 if sel else 1)
-            if interactive:
-                self.ui.hit(r, lambda pid=pid, kind=kind: self._pick_spell_click(pid, kind, True),
-                         lambda pid=pid, kind=kind: self._pick_spell_click(pid, kind, False))
-        if focus:                                          # что делает заклинание
-            name = self.app.font.render(item_name(focus), True, ITEMS[focus][1])
-            s.blit(name, name.get_rect(center=(card.centerx, icons_y + icon_r + 22)))
-            y = icons_y + icon_r + 42
-            for line in self.ui.wrap(item_help(focus), card.w - 30, self.app.tiny_text)[:4]:
-                img = self.app.tiny_text.render(line, True, WHITE)
-                s.blit(img, img.get_rect(center=(card.centerx, y)))
-                y += 16
-        elif not getattr(self, "pick_in_movie", False):     # в ролике подсказки нет
-            img = self.app.small.render(tr("pick.spells_hint"), True, GREY)
-            s.blit(img, img.get_rect(center=(card.centerx, icons_y + icon_r + 26)))
-        if me["ok"]:
-            pygame.draw.rect(s, color, card, 3, border_radius=10)
 
     @screen_method
     def draw_replays(self):

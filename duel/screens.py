@@ -24,7 +24,6 @@ from .config import (
     WALL_MIN,
     WALL_RANGE,
     SPIRIT_TIME,
-    AMMO_COLOR,
     GEAR_ITEMS,
     BOTTOM,
     GREY,
@@ -66,18 +65,6 @@ from .screens_net import NetScreensMixin
 
 class ScreensMixin(MenuScreensMixin, NetScreensMixin):
     """Методы отрисовки игры; подмешиваются в Game."""
-
-    def draw_test_toggle(self, y):
-        """Чекбокс «Тестовый режим» в выборе героев: включён — команды консоли в любой партии."""
-        label = tr("pause.test_on" if self.test_mode_on() else "pause.test_off")
-        img = self.app.tiny_text.render(label, True, WHITE)
-        rect = pygame.Rect(0, 0, max(130, img.get_width() + 12), 14)
-        rect.midtop = (WIDTH // 2, y)
-        on = self.test_mode_on()
-        pygame.draw.rect(self.app.screen, (40, 46, 66) if on else (22, 25, 35), rect, border_radius=8)
-        pygame.draw.rect(self.app.screen, AMMO_COLOR if on else GREY, rect, 2 if on else 1, border_radius=8)
-        self.app.screen.blit(img, img.get_rect(center=rect.center))
-        self.ui.hit(rect, self.toggle_test_mode)
 
     def slot_key(self, pid, i):
         """Подпись клавиши под ячейкой. В сети и в разминке своим магом управляют обе раскладки —
@@ -608,7 +595,6 @@ class ScreensMixin(MenuScreensMixin, NetScreensMixin):
         quit_label = ("pause.quit_warm" if getattr(self.net_session, "warmup", False) else
                       "pause.quit_net" if self.net_session.net else "pause.quit")
         labels = {"resume": tr("pause.resume_net" if net else "pause.resume"), "settings": tr("pause.settings"),
-                  "test": tr("pause.test_on" if self.test_mode_on() else "pause.test_off"),
                   "quit": tr(quit_label)}
         dim = set()
         if net:

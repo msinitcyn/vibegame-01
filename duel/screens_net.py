@@ -8,7 +8,6 @@ from . import config
 from .platform import WEB
 from . import logs
 from .net import version_tuple
-from .heroes import HERO_FACTION
 from .config import (
     AMMO_COLOR,
     BAD_TEXT,
@@ -16,12 +15,10 @@ from .config import (
     BLUE,
     GREY,
     HEIGHT,
-    HEROES,
     WHITE,
     WIDTH,
 )
 from .i18n import t as tr
-from .screens_menus import PICK_TOP
 from .screen_context import screen_method
 
 LOBBY_ROWS = 6                    # строк в колонках лобби (игроки, партии) — ниже чат
@@ -214,46 +211,6 @@ class NetScreensMixin:
         s.blit(img, img.get_rect(center=(WIDTH // 2, HEIGHT - 30)))
         pygame.display.flip()
 
-    @screen_method
-    def _net_pick_model(self):
-        """Данные сетевого выбора в том же виде, что у локального: герой/готовность на сторону."""
-        seats = self.net_session.net_seats or {}
-        if not hasattr(self, "pick"):
-            self.pick = {}
-        if not hasattr(self, "pick_spell"):
-            self.pick_spell = {}
-        for team in ("blue", "red"):
-            seat = seats.get(team) or {}
-            hero = seat.get("hero") or (seats.get(team + "2") or {}).get("hero") or HEROES[0]
-            old = self.pick.get(team) or {}
-            self.pick[team] = {
-                "hero": hero, "ok": bool(seat.get("ready")), "ready": bool(seat.get("ready")),
-                "lineup": [hero] if seat.get("ready") else [],
-                "stage": old.get("stage", 0),
-                "faction": old.get("faction") or HERO_FACTION.get(hero, "fire"),
-            }
-            self.pick_spell.setdefault(team, None)
-
-    @screen_method
-    def _net_pick_interactive(self, pid):
-        if self.watching or pid != self.net_session.me or self.net_session.net is None:
-            return False
-        seat = self.net_session.net_seats.get(pid) or {}
-        if seat.get("who") != "human":
-            return False
-        if getattr(self, "net_mode", "1v1") == "2v2":
-            team = "blue" if pid.startswith("blue") else "red"
-            return (getattr(self, "net_captains", {}) or {}).get(team) == self.net_session.me
-        return True
-
-    @screen_method
-    def _net_pick_hero(self, pid, hero, click=False):
-        """Наведение только подсвечивает; выбор отправляется щелчком."""
-        if click and self._net_pick_interactive(pid):
-            mine = self.net_session.net_seats.get(self.net_session.me) or {}
-            if mine.get("hero") != hero:          # уже выбранного не переключаем в «готов»
-                self.choose_hero(hero)
-
     @staticmethod
     def _bot_level_name(level):
         return tr("bot_level.ai", name=level[3:]) if str(level).startswith("ai:") else tr("bot_level." + str(level))
@@ -275,8 +232,11 @@ class NetScreensMixin:
             pygame.draw.rect(s, (120, 220, 140) if who == "human" else (60, 64, 80), box, 1, border_radius=8)
             if who in ("human", "away"):
                 label = ("★ " if caps.get(team) == pid else "") + (seat.get("name") or "?")
-                label += "  —  " + (tr("net.away") if who == "away" else
-                                    tr("pick.chosen") if seat.get("ready") else tr("pick.choosing"))
+                side = ((self.net_session.net_pick or {}).get("sides") or {}).get(team) or {}
+                stages = len((self.net_session.net_pick or {}).get("stages") or ()) or 1
+                stage = int(side.get("stage") or 0)
+                label += "  —  " + (tr("net.away") if who == "away" else tr("pick.ready_done") if stage >= stages
+                                    else tr("pick.chosen") if stage else tr("pick.choosing"))
                 if pid == self.net_session.me:
                     label += "   (" + tr("net.you") + ")"
             elif who == "bot":
@@ -307,33 +267,29 @@ class NetScreensMixin:
 
     @screen_method
     def draw_lobby(self):
-        """Выбор героя по сети тем же экраном, что локально: слоты, ряд земель, большая карточка."""
+        """Выбор героя по сети — тот же экран, что локально (duel/screen_pick.py), сессия — с сервера; сверху —
+        места команд, по центру внизу — «Уйти»."""
+        from . import screen_pick
         s = self.app.screen
         s.fill(BG)
-        self._net_pick_model()
-        self.draw_pick_backgrounds()
+        ctl = self.net_pick_control()
         half = WIDTH // 2
-        for side, team in enumerate(("blue", "red")):
-            x = side * half
-            area = pygame.Rect(x, PICK_TOP, half, HEIGHT - PICK_TOP - 130)
-            self._net_seat_row(team, x + 18, half - 36)
-            st = (self.net_session.net_seats.get(team) or {})
-            self.draw_pick_half(team, area, interactive=self._net_pick_interactive(team),
-                                on_hero=self._net_pick_hero, label="", bot=st.get("who") == "bot")
-        if self.watching:
-            self.ui.button((WIDTH // 2, HEIGHT - 78), tr("net.btn_leave"), lambda: self.on_key(pygame.KSCAN_ESCAPE), w=200)
-            hint = tr("net.watch_hint")
-        else:
-            self.draw_test_toggle(HEIGHT - 124)
-            self.ui.button((WIDTH // 2 - 110, HEIGHT - 78), tr("net.btn_unready") if self.my_ready() else tr("net.btn_ready"),
-                        lambda: self.send_ready(not self.my_ready()), w=200)
-            self.ui.button((WIDTH // 2 + 110, HEIGHT - 78), tr("net.btn_leave"), self.quit_match, w=200)
-            hint = tr("net.pick_hint", **self.hint_keys())
-        img = self.app.small.render(hint, True, GREY)
-        s.blit(img, img.get_rect(center=(WIDTH // 2, HEIGHT - 34)))
-        if self.net_session.net_spectators:
-            img = self.app.small.render(tr("net.spectators", n=self.net_session.net_spectators), True, GREY)
-            s.blit(img, img.get_rect(center=(WIDTH // 2, HEIGHT - 14)))
+
+        def footer():
+            label = tr("net.btn_leave")
+            act = (lambda: self.on_key(pygame.KSCAN_ESCAPE)) if self.watching else self.quit_match
+            self.ui.button((WIDTH // 2, screen_pick.BUTTONS_Y), label, act, w=120, h=screen_pick.BUTTON_H)
+            if self.net_session.net_spectators:
+                img = self.app.tiny_text.render(tr("net.spectators", n=self.net_session.net_spectators), True, GREY)
+                s.blit(img, img.get_rect(midbottom=(WIDTH // 2, screen_pick.BUTTONS_Y - 18)))
+
+        def top():
+            for side, team in enumerate(("blue", "red")):
+                self._net_seat_row(team, side * half + 18, half - 36)
+
+        ses = ctl.session
+        can_bot = any(x.bot and ses.can_act(ctl.actor, n) for n, x in ses.sides.items())
+        screen_pick.draw(self.context, ctl, top, footer, focus=self.net_pick_side() if can_bot else None)
         self.draw_watch_banner()
         self.draw_chat()
         self.draw_net_notice()

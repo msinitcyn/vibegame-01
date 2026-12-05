@@ -1,4 +1,4 @@
-"""Сцена ролика «выбор героя»: настоящий экран выбора (duel/screens_menus.py, draw_pick_half), по которому сами
+"""Сцена ролика «выбор героя»: настоящий экран выбора (duel/screen_pick.py, draw_half), по которому сами
 листаются герои — левый вправо, правый влево, — потом оба выбирают.
 
 В сценарии ролика:
@@ -7,9 +7,12 @@
                              "every": 0.32,                    // шаг листания, с
                              "lock": [2.3, 2.6]}}              // когда выбирает левый и правый
 """
+from types import SimpleNamespace
+
 import pygame
 
-from .config import BG, HEIGHT, HEROES, WIDTH
+from .config import BG, HEIGHT, WIDTH
+from .pick import ADVANCE, PREVIEW, make_session, pool_of
 
 CROP = (48, HEIGHT - 58)              # по высоте: без строк с клавишами сверху и подсказок снизу
 
@@ -41,44 +44,46 @@ class PickStage:
     def shake_offset(self):
         return (0, 0)
 
-    def state(self):
-        """Кто сейчас на экране у каждого и выбран ли (листание заканчивается на выбранном)."""
-        out = {}
-        for k, (pid, step) in enumerate((("blue", 1), ("red", -1))):
+    def pool(self):
+        """Основные герои, если оба финальных среди них, иначе все."""
+        main = pool_of("main")
+        return "main" if all(h in main for h in self.final.values()) else "all"
+
+    def session(self):
+        """Выбор в момент t: листание заканчивается на финальном герое, после lock — он закреплён."""
+        ses = make_session("local", self.pool())
+        heroes = ses.pool
+        for k, (side, step) in enumerate((("blue", 1), ("red", -1))):
             lock = self.lock[k]
-            final = HEROES.index(self.final[pid])
+            final = heroes.index(self.final[side])
             steps_left = max(0, int((lock - self.t) / self.every) + (0 if self.t >= lock else 1))
-            hero = HEROES[(final - step * steps_left) % len(HEROES)]
-            out[pid] = {"hero": hero, "ok": self.t >= lock}
-        return out
+            ses.sides[side].owners = frozenset({"movie"})
+            ses.act("movie", side, PREVIEW, heroes[(final - step * steps_left) % len(heroes)])
+            if self.t >= lock:
+                ses.act("movie", side, ADVANCE)
+        return ses
 
     def render_frame(self, game, size):
         """Экран выбора — на своём холсте (не на экране игры), обрезан и вписан в кадр ролика."""
+        from . import screen_pick
         canvas = game.__dict__.get("_movie_pick_canvas")
         if canvas is None:
             canvas = game._movie_pick_canvas = pygame.Surface((WIDTH, HEIGHT))
-        saved = (game.app.screen, getattr(game, "pick", None), getattr(game, "pick_spell", None),
-                 getattr(game, "pick_bot", False), list(game.ui.hits), game.ui.hovered)
+        saved = (game.app.screen, getattr(game, "pick_spell", None), list(game.ui.hits))
+        ctl = SimpleNamespace(session=self.session(), actor=None)   # ничьё — кнопок и щелчков нет
         try:
             game.app.screen = canvas
-            game.pick = self.state()
             game.pick_spell = {"blue": None, "red": None}
-            game.pick_bot = False
-            game.ui.hovered = lambda rect: False             # мышь игрока не трогает ролик
-            game.pick_in_movie = True
             canvas.fill(BG)
             half = WIDTH // 2
             pygame.draw.line(canvas, (50, 54, 70), (half, 16), (half, HEIGHT - 60), 2)
-            for side, pid in enumerate(("blue", "red")):
-                game.draw_pick_half(pid, pygame.Rect(side * half, 0, half, HEIGHT - 58))
+            for k, side in enumerate(("blue", "red")):
+                screen_pick.draw_half(game.context, ctl, side, pygame.Rect(k * half, CROP[0] + 6, half,
+                                                                           CROP[1] - CROP[0] - 6), interactive=False)
         finally:
-            game.app.screen, game.pick, game.pick_spell, game.pick_bot, game.ui.hits, game.ui.hovered = saved
+            game.app.screen, game.pick_spell, game.ui.hits = saved
             if saved[1] is None:
-                del game.pick
-            if saved[2] is None:
                 del game.pick_spell
-            game.ui.__dict__.pop("hovered", None)
-            game.pick_in_movie = False
         part = canvas.subsurface(pygame.Rect(0, CROP[0], WIDTH, CROP[1] - CROP[0]))
         w, h = size
         k = min(w / part.get_width(), h / part.get_height())
