@@ -13,7 +13,7 @@ import pygame
 from . import spritefile
 
 from .config import (HERO_COLOR, SPRITE_GLOW, MAGE_BLACK_PALETTE, MAGE_EARTH_PALETTE, MAGE_GREEN_PALETTE, MAGE_RED_PALETTE, MAGE_YELLOW_PALETTE, MAGE_WATER_PALETTE,
-                     MOB_RANGED_ZOMBIE_PALETTE, MOB_ZOMBIE_PALETTE, SPRITES_DIR)
+                     MOB_RANGED_ZOMBIE_PALETTE, MOB_VARIANTS, MOB_ZOMBIE_PALETTE, SPRITES_DIR)
 
 # во сколько раз спрайт больше диаметра круга попадания (у спрайта есть прозрачные поля)
 SPRITE_TO_HITBOX = 1.15
@@ -30,6 +30,12 @@ VARIANTS = {
     "mob_zombie": ("mob", MOB_ZOMBIE_PALETTE),
     "mob_ranged_zombie": ("mob_ranged", MOB_RANGED_ZOMBIE_PALETTE),
 }
+# мобы-варианты: модель другого уровня с поворотом оттенка ("hue" в перекраске) и своим размером
+VARIANT_SCALE = {}
+for _name, (_model, _look) in MOB_VARIANTS.items():
+    if not (SPRITES_DIR / f"{_name}.json").exists():
+        VARIANTS[_name] = (_model, {"hue": _look.get("hue", 0)})
+        VARIANT_SCALE[_name] = _look.get("scale", 1.0)
 # медведь: ошейник (#d7eeff в bear.sprite) — цвета героя
 BEAR_COLLAR = "#d7eeff"
 for _hero, _c in HERO_COLOR.items():
@@ -125,9 +131,20 @@ def _file(name):
 
 
 def recolor(img, palette):
-    """Заменяет цвета пикселей по словарю {"#исходный": "#новый"}, прозрачность сохраняется."""
+    """Заменяет цвета пикселей по словарю {"#исходный": "#новый"}, прозрачность сохраняется.
+    Ключ "hue" — повернуть оттенок всех пикселей на столько градусов (мобы-варианты)."""
     img = img.copy()
     if not palette:
+        return img
+    if "hue" in palette:
+        shift = palette["hue"]
+        for y in range(img.get_height()):
+            for x in range(img.get_width()):
+                c = img.get_at((x, y))
+                if c.a:
+                    h, s, v, a = c.hsva
+                    c.hsva = ((h + shift) % 360, s, v, a)
+                    img.set_at((x, y), c)
         return img
     swap = {hex_rgb(a): hex_rgb(b) for a, b in palette.items()}
     for y in range(img.get_height()):
@@ -169,7 +186,8 @@ def own_melee(name):
 def sheet_scale(name):
     """Множитель размера героя из его листа ("scale" в .json; нет — 1): генератор рисует фигуры разной массы."""
     path = SPRITES_DIR / f"{_file(name)}.json"
-    return float(json.loads(path.read_text(encoding="utf-8")).get("scale", 1.0)) if path.exists() else 1.0
+    own = float(json.loads(path.read_text(encoding="utf-8")).get("scale", 1.0)) if path.exists() else 1.0
+    return own * VARIANT_SCALE.get(name, 1.0)
 
 
 @lru_cache(maxsize=None)
