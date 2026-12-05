@@ -21,7 +21,8 @@ CONSOLE_KEY = pygame.KSCAN_GRAVE      # ~ (перед 1): консоль вни�
 CONSOLE_PART = 0.4                    # консоль — такая доля поля сверху
 CONSOLE_SCROLLED = (255, 210, 120)
 CONSOLE_SCREENS = ("menu", "help", "replays", "addons", "addon", "pick", "join", "recent", "admin")
-KEEP_LINES = 200                      # строк в истории (консоль листается PgUp/PgDn)
+KEEP_LINES = 200                      # строк в истории (консоль листается колесом, PgUp/PgDn, Home/End)
+WHEEL_LINES = 3                       # строк за щелчок колеса
 
 # команды чата: /команда (и её русские имена) — выполняются у себя, в чат не уходят
 COMMANDS = {
@@ -39,6 +40,29 @@ COMMANDS = {
     "set": ("set", "настройка"),                           # настройки: /set — все, /set ключ значение
     "get": ("get",),
 }
+
+
+def wrap_text(font, text, width):
+    """Строка по словам в куски не шире width (слово длиннее — режется по буквам). Хотя бы один кусок."""
+    rows, cur = [], ""
+    for word in text.split(" "):
+        while font.size(word)[0] > width and len(word) > 1:      # одно слово шире строки
+            cut = len(word)
+            while cut > 1 and font.size(word[:cut])[0] > width:
+                cut -= 1
+            if cur:
+                rows.append(cur)
+                cur = ""
+            rows.append(word[:cut])
+            word = word[cut:]
+        test = cur + " " + word if cur else word
+        if cur and font.size(test)[0] > width:
+            rows.append(cur)
+            cur = word
+        else:
+            cur = test
+    rows.append(cur)
+    return rows
 
 
 class ChatMixin:
@@ -194,10 +218,25 @@ class ChatMixin:
                 self.console_hist_i = min(len(hist), self.console_hist_i + 1)
                 self.chat_text = hist[self.console_hist_i] if self.console_hist_i < len(hist) else ""
         elif sc == pygame.KSCAN_PAGEUP and self.console:
-            self.console_scroll = min(len(self.chat_lines) - 1, self.console_scroll + 5)
+            self.console_scroll_by(5)
         elif sc == pygame.KSCAN_PAGEDOWN and self.console:
-            self.console_scroll = max(0, self.console_scroll - 5)
+            self.console_scroll_by(-5)
+        elif sc == pygame.KSCAN_HOME and self.console:
+            self.console_scroll_by(len(self.chat_lines))
+        elif sc == pygame.KSCAN_END and self.console:
+            self.console_scroll = 0
         self.held.clear()
+        return True
+
+    def console_scroll_by(self, n):
+        """Пролистать историю консоли на n строк назад (n < 0 — вперёд); до первой строки, не дальше."""
+        self.console_scroll = max(0, min(len(self.chat_lines) - 1, self.console_scroll + n))
+
+    def console_wheel(self, y):
+        """Колесо мыши. True — съедено (консоль открыта): вверх — назад по истории."""
+        if not (self.chat_typing and self.console):
+            return False
+        self.console_scroll_by(WHEEL_LINES * y)
         return True
 
     def chat_send(self, text):
@@ -532,12 +571,18 @@ class ChatMixin:
         y = panel.bottom - img.get_height() - 14
         end = len(self.chat_lines) - self.console_scroll
         for pid, name, text, _ in reversed(self.chat_lines[:max(0, end)]):
-            who, body = self.chat_line_images(pid, name, text)
-            y -= who.get_height() + 2
-            if y < panel.top + 4:
+            who, _ = self.chat_line_images(pid, name, "")
+            rows = wrap_text(self.small, text, WIDTH - 24 - who.get_width())    # длинная строка — переносом
+            _, body = self.chat_line_images(pid, name, rows[0])
+            imgs = [(who, body)] + [(None, self.chat_line_images(pid, name, r)[1]) for r in rows[1:]]
+            step = who.get_height() + 2
+            if y - step * len(imgs) < panel.top + 4:
                 break
-            s.blit(who, (12, y))
-            s.blit(body, (12 + who.get_width(), y))
+            y -= step * len(imgs)
+            for i, (w, b) in enumerate(imgs):
+                if w is not None:
+                    s.blit(w, (12, y + i * step))
+                s.blit(b, (12 + who.get_width(), y + i * step))
         if self.console_scroll:
             more = self.tiny_text.render(tr("console.scrolled", n=self.console_scroll), True, CONSOLE_SCROLLED)
             s.blit(more, more.get_rect(topright=(WIDTH - 10, panel.top + 6)))

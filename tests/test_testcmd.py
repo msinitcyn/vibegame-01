@@ -427,3 +427,39 @@ def test_console_gives_new_water_items_and_money(game):
         assert game.match.red.money == 100
     finally:
         game.start()
+
+
+def test_console_scrolls_by_wheel_and_home_end(game):
+    set_lang("en")
+    game.start(config.TEST_HP, {"blue": "fire", "red": "frost"}, bot=True)
+    game.countdown = 0
+    try:
+        for i in range(30):
+            game.chat_system(f"line {i}")
+        assert not game.console_wheel(1)                      # консоль закрыта — колесо не её
+        game.on_key(pygame.KSCAN_GRAVE)
+        game.on_event(pygame.event.Event(pygame.MOUSEWHEEL, x=0, y=1))
+        assert game.console_scroll == 3
+        game.console_wheel(-1)
+        assert game.console_scroll == 0
+        game.console_wheel(-5)
+        assert game.console_scroll == 0                        # дальше последней строки — некуда
+        game.on_key(pygame.KSCAN_HOME)
+        assert game.console_scroll == len(game.chat_lines) - 1
+        game.draw()
+        game.on_key(pygame.KSCAN_END)
+        assert game.console_scroll == 0
+        game.on_key(pygame.KSCAN_ESCAPE)
+    finally:
+        game.start()
+
+
+def test_console_wraps_long_lines():
+    from duel.client_chat import wrap_text
+    pygame.font.init()
+    font = pygame.font.Font(None, 20)
+    text = "word " * 60 + "x" * 300
+    rows = wrap_text(font, text.strip(), 200)
+    assert len(rows) > 3 and all(font.size(r)[0] <= 200 for r in rows)
+    assert "".join(rows).replace(" ", "") == text.replace(" ", "")
+    assert wrap_text(font, "", 200) == [""]

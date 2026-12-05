@@ -651,6 +651,8 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
             self.on_mouse_up(e.button)
         elif e.type == pygame.TEXTINPUT:
             self.on_text(e.text)
+        elif e.type == pygame.MOUSEWHEEL and self.console_wheel(e.y):
+            pass                                  # открытая консоль — листает свою историю
         elif e.type == pygame.MOUSEWHEEL and self.state == "recent":
             self.recent_wheel(e.y)
         elif e.type == pygame.MOUSEWHEEL and self.state == "addon":

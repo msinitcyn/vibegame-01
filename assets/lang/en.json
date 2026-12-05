@@ -430,7 +430,7 @@
  "cmd.hp_foe": "Bot lives: {n}",
  "cmd.drops_off": "Mobs no longer drop money",
  "cmd.drops_on": "Mobs drop money again",
- "console.hint": "Enter — run · Esc or ~ — close · PgUp/PgDn — scroll",
+ "console.hint": "Enter — run · Esc or ~ — close · wheel, PgUp/PgDn, Home/End — scroll",
  "console.scrolled": "scrolled back: {n}",
  "cmd.help_test": "Test mode: /give [target] <item>, /ammo [target] [N], /hp [target] N, /money [target] N, /items, /bot [target] stop|fire|play|stand|walk|noshoot|shoot|use N (bots only), /drops on|off.",
  "cmd.target_help": "Target — who the command applies to: me, all, bots, left/right (side), first/second (captain/mate). Example: right first is the right captain, left second is the left mate; blue/red/blue2/red2 is a concrete mage.",
