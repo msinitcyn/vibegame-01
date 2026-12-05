@@ -161,3 +161,17 @@ def test_heroes_differ_by_skin_beard_and_gun():
     shadow = looks["shadow"]
     assert shadow["#b9d4f0"] == "#1b1922"                         # почти чёрная мантия
     assert shadow["#1e1828"] == "#ffe63c"                         # жёлтые глаза
+
+
+def test_mage_eyes_are_drawn_over_every_hero_palette():
+    """Глаза (assets/sprites/mage3d_eyes.json) — поверх перекраски: у каждого героя те же чёрные пиксели."""
+    from duel import sprites
+    from duel.config import HERO_COLOR
+    over = sprites._overlay(sprites.MAGE_MODEL)
+    assert over.get("dir0"), "нет глаз для кадра dir0"
+    for hero in HERO_COLOR:
+        img = sprites._base(f"mage_{hero}", "dir0")
+        for x, y, rgb in over["dir0"]:
+            assert tuple(img.get_at((x, y)))[:3] == rgb, hero
+    raw = sprites._frames(sprites.MAGE_MODEL)["dir0"]          # сам лист модели не меняется
+    assert any(tuple(raw.get_at((x, y)))[:3] != rgb for x, y, rgb in over["dir0"])

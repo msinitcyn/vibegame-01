@@ -228,12 +228,32 @@ def frame_names(name):
 
 
 @lru_cache(maxsize=None)
+def _overlay(file):
+    """Пиксели поверх кадров после перекраски ({file}_eyes.json, tools/mage_eyes.py): {кадр: [(x, y, rgb)]}.
+    Так глаза мага одинаковые у всех героев — палитра их не трогает."""
+    path = SPRITES_DIR / f"{file}_eyes.json"
+    meta_path = SPRITES_DIR / f"{file}.json"
+    if not path.exists() or not meta_path.exists():
+        return {}
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    n = int(meta["size"])
+    cells = {}
+    for x, y, color in json.loads(path.read_text(encoding="utf-8")).get("pixels", []):
+        cells.setdefault((x // n, y // n), []).append((x % n, y % n, hex_rgb(color)))
+    return {name: cells[(c, r)] for name, (c, r) in meta["frames"].items() if (c, r) in cells}
+
+
+@lru_cache(maxsize=None)
 def _base(name, frame="idle"):
-    """Кадр спрайта в цветах героя; нет такого кадра — idle (или первый)."""
+    """Кадр спрайта в цветах героя; нет такого кадра — idle (или первый). Поверх — глаза (_overlay)."""
     file, palette = VARIANTS.get(name, (name, {}))
     frames = _frames(file)
-    img = frames.get(frame) or frames.get("idle") or next(iter(frames.values()))
-    return recolor(img, palette)
+    key = frame if frame in frames else "idle" if "idle" in frames else next(iter(frames))
+    img = recolor(frames[key], palette)
+    for x, y, rgb in _overlay(file).get(key, ()):
+        if img.get_at((x, y)).a:
+            img.set_at((x, y), (*rgb, img.get_at((x, y)).a))
+    return img
 
 
 @lru_cache(maxsize=512)
@@ -274,7 +294,7 @@ def recolored_image(name, palette, size):
 
 def reload_all():
     """Сбросить кэш — следующая отрисовка перечитает PNG с диска."""
-    for f in (_frames, _base, sprite, sprite_image, recolored_image, portrait, own_melee, outline, sheet_scale, sheet_flag, sheet_value):
+    for f in (_frames, _overlay, _base, sprite, sprite_image, recolored_image, portrait, own_melee, outline, sheet_scale, sheet_flag, sheet_value):
         f.cache_clear()
 
 
