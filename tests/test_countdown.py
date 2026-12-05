@@ -70,6 +70,8 @@ def test_server_countdown_phase(three):
             a.cmd(move=(1, 0))
             b.cmd()
             srv.step()
+            a.poll()                      # читаем снимки — на Windows буфер сокета мал
+            b.poll()
         assert srv.room.phase == "play" and srv.room.match.match_time > 0
         a.settle(srv)
         assert a.last()["countdown"] == 0

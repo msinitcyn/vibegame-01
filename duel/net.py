@@ -160,6 +160,8 @@ class Conn:
 
     def recv(self):
         out = []
+        if self.outbuf:                    # досылаем застрявшее: сокет мог взять не всё (на Windows буфер мал)
+            self.flush()
         while not self.closed:
             try:
                 data = self.raw_recv()

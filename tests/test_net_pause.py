@@ -11,6 +11,8 @@ def steps(srv, clients, seconds, move=(0, 0)):
         for c in clients:
             c.cmd(move=move)
         srv.step()
+        for c in clients:                 # читаем снимки: иначе на Windows (малый буфер сокета) у сервера копится
+            c.poll()                      # больше MAX_OUT неотправленного, и он закрывает «зависшего» клиента
 
 
 def test_pause_resume_countdown_and_limit(monkeypatch):
