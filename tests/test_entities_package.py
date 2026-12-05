@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 from duel import entities
-from duel.entities import common, mobs, pickups, projectiles, summons, units, zones
+from duel.entities import common, mobs, obstacles, pickups, projectiles, summons, units, zones
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -14,13 +14,13 @@ CLASS_NAMES = [
     "Unit", "Player", "Clone",
     "Mob", "MobShot",
     "Bullet", "Beam", "_Point",
-    "Summon", "Sentry", "Guardian",
+    "Summon", "Sentry", "Obstacle",
     "Zone", "PullZone", "FireRing",
-    "IceTrail", "WaterPuddle", "AcidRain", "TreeWall", "Wall",
+    "IceTrail", "WaterPuddle", "AcidRain", "Wall",
     "Artifact", "AmmoPack", "Money", "Shop",
 ]
 HELPER_NAMES = ["make_bullets", "zone_at", "in_arena", "push_out_of_arena", "dist_to_segment"]
-MODULES = [common, mobs, pickups, projectiles, summons, units, zones]
+MODULES = [common, mobs, obstacles, pickups, projectiles, summons, units, zones]
 
 
 def test_all_old_names_are_available_from_duel_entities():
@@ -37,9 +37,9 @@ def test_reexports_are_the_same_objects_as_submodules():
         "Mob": mobs, "MobShot": mobs,
         "Bullet": projectiles, "Beam": projectiles, "_Point": projectiles,
         "make_bullets": projectiles,
-        "Summon": summons, "Sentry": summons, "Guardian": summons,
+        "Summon": summons, "Sentry": summons, "Obstacle": obstacles,
         "Zone": zones, "PullZone": zones, "FireRing": zones, "IceTrail": zones,
-        "WaterPuddle": zones, "AcidRain": zones, "TreeWall": zones, "Wall": zones,
+        "WaterPuddle": zones, "AcidRain": zones, "Wall": zones,
         "Artifact": pickups, "AmmoPack": pickups, "Money": pickups, "Shop": pickups,
         "zone_at": common, "in_arena": common, "push_out_of_arena": common,
         "dist_to_segment": common,

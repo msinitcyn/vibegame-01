@@ -62,7 +62,7 @@ def nature(m, aim=0.0):
     b.x, b.y, b.aim = 200, TOP + 200, aim
     m.apply_item(b, "trees")
     step(m, 0.4)
-    return m.trees[0]
+    return next(o for o in m.obstacles if o.kind == "trees")
 
 
 def test_trees_grow_and_block_mage():
@@ -97,7 +97,7 @@ def test_trees_fade_from_the_mage():
     step(m, TREE_TIME - 0.4 - HERO_FADE / 2)             # середина угасания
     assert 0 < t.start < t.length                        # ближняя к магу часть уже исчезла
     step(m, HERO_FADE)
-    assert m.trees == []
+    assert not any(o.kind == "trees" for o in m.obstacles)
 
 
 # ------------------------------------------------------------------ огненное лассо
@@ -350,13 +350,14 @@ def test_zombie_stays_near_owner():
     assert math.hypot(z.x - b.x, z.y - b.y) < 120 and r.hp == MAX_HP
 
 
-def test_nature_walks_through_own_trees():
+def test_own_trees_block_their_mage_too():
+    """Одна физика для всех: сквозь свои деревья хозяин тоже не проходит."""
     m = new_match()
     t = nature(m, aim=0.0)
     b = m.blue
     b.x, b.y = 400, t.y - 60
     walk(m, "blue", (0, 1), 1.2)
-    assert b.y > t.y + 20                                # прошёл насквозь
+    assert b.y < t.y and abs(b.y - t.y) >= b.radius + TREE_W / 2 - 0.5
 
 
 # ------------------------------------------------------------------ дубовая кора

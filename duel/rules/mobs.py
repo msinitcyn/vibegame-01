@@ -158,6 +158,8 @@ class MobsRules:
                 b = Bullet(s.x, s.y, dx * 400, dy * 400, s.owner)
                 b.damage, b.range, b.splash = s.damage, s.range, 0
                 self.bullets.append(b)
+            if s.speed:                       # ходячие призывы — сквозь препятствия нельзя
+                self.push_body(s)
             s.x = max(F().left + s.radius, min(F().right - s.radius, s.x))
             s.y = max(TOP + s.radius, min(F().bottom - s.radius, s.y))
         self.summons = [s for s in self.summons if s.alive]
@@ -181,7 +183,6 @@ class MobsRules:
             for p in self.players:
                 if "pelts" in p.effects and math.hypot(m.x - p.x, m.y - p.y) < 260:
                     m.armor = 0.5
-            x0, y0 = m.x, m.y
             if m.zombie_of is not None:       # зомби Тьмы — своя логика
                 self.update_zombie(m, dt)
                 if m.alive:
@@ -195,14 +196,7 @@ class MobsRules:
                 p = m.update(dt, self.chaser_speed(m.target) if m.target else 1.0, self.walls)
                 if m.target is None:
                     self.mob_go_home(m, dt)
-            if self.blocked(m.x, m.y, m.radius):      # сквозь деревья не пройти: шаг по одной оси или стоять
-                nx, ny = m.x, m.y
-                if not self.blocked(nx, y0, m.radius):
-                    m.x, m.y = nx, y0
-                elif not self.blocked(x0, ny, m.radius):
-                    m.x, m.y = x0, ny
-                else:
-                    m.x, m.y = x0, y0
+            self.mob_against(m, self.push_body(m), dt)   # сквозь препятствия не пройти; упёрся в стенку — ломает
             if m.swing == MOB_SWING_TIME:     # удар только что случился (попал или мимо) — звук
                 self.emit("mob_swing", m.x, m.y, m.swing_hit)
             if p and not p.shield_absorb(m.damage):   # щит гасит и удар моба; сильные бьют больнее
@@ -226,8 +220,10 @@ class MobsRules:
                 continue                      # сбит (лучом)
             prev_x, prev_y = s.x, s.y
             s.update(dt, self.chaser_speed(s.target))
-            if s.alive and (self.blocked(s.x, s.y, MOB_SHOT_R) or self.ring_stops(prev_x, prev_y, s.x, s.y)):
-                s.alive = False                   # деревья и огненная стена (изнутри) гасят снаряд
+            if s.alive:
+                self.shot_vs_obstacles(s, prev_x, prev_y, MOB_SHOT_R, getattr(s, "damage", 0))
+            if s.alive and self.ring_stops(prev_x, prev_y, s.x, s.y):
+                s.alive = False                   # огненная стена (изнутри) гасит снаряд
             for w in self.walls:              # зеркало отражает снаряд — он становится пулей хозяина
                 b = w.reflect_shot(s, (prev_x, prev_y)) if s.alive else None
                 if b:
@@ -340,8 +336,7 @@ class MobsRules:
         """Слот свободен, если он не чьё-то место (моб держит его до смерти, даже когда гонится) и рядом нет колонны."""
         if any(m.alive and m.ring == ring and m.slot == i for m in self.mobs):
             return False
-        return not any(g.alive and math.hypot(x - g.x, y - g.y) <= g.radius + MOB_RADIUS + 4
-                       for g in self.guardians)
+        return self.free_spot(x, y, MOB_RADIUS + 4)
 
     def spawn_tier_mob(self, tier, ranged=False):
         """Моб tier в свободный слот своего кольца. Нет свободного слота — не спавним."""
@@ -405,8 +400,7 @@ class MobsRules:
             x, y = F().arena[0] + d * math.cos(a), F().arena[1] + d * math.sin(a)
             if any(math.hypot(x - m.x, y - m.y) <= 2 * r + 6 for m in self.mobs):
                 continue
-            if any(g.alive and math.hypot(x - g.x, y - g.y) <= g.radius + r + 4
-                   for g in self.guardians):
+            if not self.free_spot(x, y, r + 4):
                 continue
             return x, y
         return F().arena                                     # запасное место в центре — колонн там нет

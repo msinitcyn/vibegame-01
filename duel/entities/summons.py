@@ -1,11 +1,9 @@
-"""Призывы: общий призыв, лесной страж и колонна арены."""
+"""Призывы: общий призыв и лесной страж (колонны арены — препятствия, duel/entities/obstacles.py)."""
 
 import math
 
 from ..config import (
-    BULLET_R,
-    GUARDIAN_POST,
-    GUARDIAN_RADIUS,
+    PHYSICAL,
     SENTRY_EVERY,
     SENTRY_HP,
     SENTRY_R,
@@ -17,7 +15,6 @@ from ..config import (
     SUMMON_TIME,
 )
 
-from ..field import F
 
 from .mobs import MobShot
 
@@ -25,12 +22,13 @@ from .mobs import MobShot
 __all__ = [
     "Summon",
     "Sentry",
-    "Guardian",
 ]
 
 
 class Summon:
     """Общий призыв: хозяин, жизни, время жизни и поведение из набора."""
+    nature = PHYSICAL                 # природа тела: что его держит (duel/rules/obstacles.py)
+
 
     def __init__(self, owner, kind, x, y, behavior="chase"):
         self.id = None
@@ -62,6 +60,8 @@ class Summon:
 class Sentry:
     """«Лесные стражи»: дерево-стрелок на земле соперника. Стреляет семенем в соперника хозяина,
     если тот не дальше SENTRY_RANGE; пули соперника его рубят."""
+    nature = PHYSICAL                 # природа тела: что его держит (duel/rules/obstacles.py)
+
 
     def __init__(self, owner, x, y):
         self.id = None
@@ -92,32 +92,3 @@ class Sentry:
         return self.hp > 0 and self.life > 0
 
 
-class Guardian:
-    """Колонна арены: стоит на посту, не просыпается и не нападает; пули отскакивают.
-    Имя класса историческое (раньше это были стражи, которые оживали)."""
-
-    def __init__(self, side, kind):
-        self.id = None
-        self.side, self.kind = side, kind
-        d = F().arena_r * GUARDIAN_POST / math.sqrt(2)
-        sx = -1 if side == "blue" else 1               # колонны левого игрока — в левой половине арены
-        sy = -1 if kind == "ranged" else 1             # верхняя/нижняя пара
-        self.post = (F().arena[0] + sx * d, F().arena[1] + sy * d)
-        self.x, self.y = self.post
-        self.radius = GUARDIAN_RADIUS
-        self.hp = self.max_hp = 1
-        self.alive = True
-        self.awake = False
-        self.petrify = 0.0
-        self.facing = -sx
-        self.flash = 0.0
-
-    def reflect(self, b):
-        """Отразить пулю от колонны (по нормали к её поверхности) и вытолкнуть её наружу."""
-        nx, ny = b.x - self.x, b.y - self.y
-        d = math.hypot(nx, ny) or 1.0
-        nx, ny = nx / d, ny / d
-        dot = b.vx * nx + b.vy * ny
-        if dot < 0:
-            b.vx, b.vy = b.vx - 2 * dot * nx, b.vy - 2 * dot * ny
-        b.x, b.y = self.x + nx * (self.radius + BULLET_R + 1), self.y + ny * (self.radius + BULLET_R + 1)

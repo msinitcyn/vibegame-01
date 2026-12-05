@@ -5,6 +5,8 @@ import math
 from ..field import F
 from .. import config as _config
 from ..config import (
+    WALL_PACK_LEN,
+    WALL_RANGE,
     CHARGE_ITEMS,
     PEACE_FX,
     CLEANSE_FX,
@@ -37,7 +39,8 @@ from ..config import (
     MOB_SWING_TIME,
     TOP,
 )
-from ..entities import AcidRain, Beam, Clone, FireRing, Mob, Sentry, Summon, TreeWall, Wall, in_arena, zone_at
+from ..entities import AcidRain, Beam, Clone, FireRing, Mob, Sentry, Summon, Wall, in_arena, zone_at
+from ..entities.zones import tree_line
 from ..items import ARTIFACTS, BAD_EFFECTS, cast_spec
 
 FIRE_FX_TIME = 0.8                # сколько живёт метка срабатывания артефакта (анимация)
@@ -328,6 +331,18 @@ class ItemsRules:
     def use_wall(self, p, foe):           # зеркало — под курсор, лицом от мага
         self.walls.append(Wall(p, self.wall_spot(p)))
 
+    def use_walls(self, p, foe):          # «Стенки»: заряд — стенка у курсора, поперёк прицела
+        cx, cy = self.target_center(p, "walls")
+        d = math.hypot(cx - p.x, cy - p.y)
+        if d > WALL_RANGE:                    # не дальше дальности зеркала
+            cx, cy = p.x + (cx - p.x) / d * WALL_RANGE, p.y + (cy - p.y) / d * WALL_RANGE
+        angle = p.aim + math.pi / 2
+        half = WALL_PACK_LEN / 2
+        cx = max(F().left, min(F().right, cx))
+        cy = max(TOP, min(F().bottom, cy))
+        self.add_obstacle("wall_block", cx - math.cos(angle) * half, cy - math.sin(angle) * half, angle,
+                          WALL_PACK_LEN, owner=p)
+
     def use_clearfoe(self, p, foe):       # пули соперника пропадают (волна)
         p.clear_fx = CLEAR_FX
         for b in self.bullets:
@@ -401,7 +416,8 @@ class ItemsRules:
         self.raise_zombies(p)
 
     def use_trees(self, p, foe):          # стена деревьев по прицелу
-        self.trees.append(TreeWall(p))
+        x, y, angle, length = tree_line(p)
+        self.add_obstacle("trees", x, y, angle, length, owner=p)
 
     def use_lasso(self, p, foe):          # огненное лассо — в область: все враги в ней
         x, y = self.lasso_spot(p)

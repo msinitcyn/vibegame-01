@@ -803,17 +803,76 @@ def draw_fire_ring(surf, ring, t):
     fx_spells.draw_fire_ring(surf, ring["x"], ring["y"], FIRE_RING_R, FIRE_RING_HEAT, ring["life"], FIRE_RING_TIME, t)
 
 
-def draw_guardian(surf, g, font, heroes):
-    """Колонна арены: каменная статуя на постаменте, пули отскакивают."""
+def draw_column(surf, g, heroes):
+    """Колонна арены: каменная статуя на постаменте."""
     pos = _pos(g)
     r = g["r"]
     pygame.draw.ellipse(surf, (16, 12, 20), (pos[0] - r - 4, pos[1] + r * 0.55, 2 * r + 8, r * 0.7))
     pygame.draw.ellipse(surf, (110, 110, 120), (pos[0] - r - 2, pos[1] + r * 0.6, 2 * r + 4, r * 0.55))
-    draw_unit(surf, "mob_ranged" if g["kind"] == "ranged" else "mob", pos, r, g["facing"])
+    draw_unit(surf, "mob_ranged" if g.get("look") == "ranged" else "mob", pos, r, g["facing"])
     size = int(2 * r + 4)
     stone = pygame.Surface((size, size), pygame.SRCALPHA)
     pygame.draw.circle(stone, (150, 150, 160, 170), (size // 2,) * 2, int(r + 1))
     surf.blit(stone, stone.get_rect(center=pos))
+
+
+STONE = (128, 126, 134)
+STONE_DARK = (86, 84, 94)
+STONE_LIGHT = (170, 168, 178)
+
+
+def draw_wall_block(surf, o, heroes):
+    """Стенка («Стенки»): каменная кладка поперёк прицела; трещины по мере урона, белая вспышка от удара."""
+    a, length, half = o["angle"], o["len"], o["r"]
+    if length <= 0:
+        return
+    cos, sin = math.cos(a), math.sin(a)
+    nx, ny = -sin, cos
+    x0, y0 = o["x"], o["y"]
+
+    def pt(t, s):
+        return (x0 + cos * t + nx * s, y0 + sin * t + ny * s)
+
+    outline = [pt(0, -half), pt(length, -half), pt(length, half), pt(0, half)]
+    white = o.get("flash", 0) > 0
+    pygame.draw.polygon(surf, (16, 12, 20), [pt(-2, -half - 2), pt(length + 2, -half - 2),
+                                              pt(length + 2, half + 2), pt(-2, half + 2)])
+    pygame.draw.polygon(surf, (235, 235, 240) if white else STONE, outline)
+    brick = max(14.0, half * 1.6)              # кладка: два ряда кирпичей со сдвигом
+    for row, (s0, s1) in enumerate(((-half, 0), (0, half))):
+        t = -brick / 2 if row else 0.0
+        while t < length:
+            a0, a1 = max(0.0, t), min(length, t + brick)
+            if a1 - a0 > 2:
+                shade = STONE_LIGHT if (int(t / brick) + row) % 2 else STONE
+                pygame.draw.polygon(surf, (235, 235, 240) if white else shade,
+                                    [pt(a0 + 1, s0 + 1), pt(a1 - 1, s0 + 1), pt(a1 - 1, s1 - 1), pt(a0 + 1, s1 - 1)])
+            t += brick
+    pygame.draw.polygon(surf, STONE_DARK, outline, 2)
+    owner = o.get("owner")
+    if owner:                                  # чья стенка — тонкая полоса цвета хозяина по верху
+        pygame.draw.line(surf, side_color(heroes, owner), pt(2, -half + 1), pt(length - 2, -half + 1), 2)
+    hp, top = o.get("hp"), o.get("max_hp")
+    if hp is not None and top:                 # трещины: чем меньше прочности, тем больше
+        cracks = int(round((1 - hp / top) * 4))
+        for k in range(cracks):
+            t = length * (k + 1) / (cracks + 1)
+            pygame.draw.lines(surf, (40, 36, 44), False,
+                              [pt(t - 4, -half + 2), pt(t + 3, -2), pt(t - 2, 3), pt(t + 4, half - 2)], 2)
+
+
+def draw_obstacle_trees(surf, o, heroes):
+    draw_trees(surf, o)
+
+
+OBSTACLE_DRAW = {"column": draw_column, "trees": draw_obstacle_trees, "wall_block": draw_wall_block}
+
+
+def draw_obstacle(surf, o, heroes):
+    """Препятствие — по виду; невидимые (hidden) не рисуются."""
+    if o.get("hidden"):
+        return
+    OBSTACLE_DRAW[o["kind"]](surf, o, heroes)
 
 
 def draw_shop(surf, shop, heroes):
@@ -845,16 +904,14 @@ def draw_field(surf, snap, font, viewer=None):
     owners = {p["id"]: p for p in snap["players"]}
     for c in snap["clones"]:
         draw_clone(surf, c, heroes, owners.get(c["owner"]), font, snap.get("time", 0), viewer)
-    for g in snap.get("guardians", []):
-        draw_guardian(surf, g, font, heroes)
+    for o in snap.get("obstacles", []):
+        draw_obstacle(surf, o, heroes)
     for m in snap["mobs"]:
         draw_mob(surf, m, font, heroes)
     for s in snap["mob_shots"]:
         draw_mob_shot(surf, s)
     for b in snap["bullets"]:
         draw_bullet(surf, b, heroes, snap.get("time", 0))
-    for t in snap.get("trees", []):
-        draw_trees(surf, t)
     for ring in snap.get("rings", []):
         draw_fire_ring(surf, ring, snap.get("time", 0))
     for st in snap.get("sentries", []):

@@ -247,7 +247,6 @@ SUMMONS = {
     "wolf": {"hp": 8, "time": 10.0, "speed": 160, "damage": 3, "range": 150, "every": 1.0, "behavior": "chase"},
     "cloud": {"hp": 6, "time": 8.0, "speed": 0, "damage": 2, "range": 300, "every": 1.2, "behavior": "turret"},
     "mine": {"hp": 1, "time": 25.0, "speed": 0, "damage": 8, "range": 45, "every": 1.0, "behavior": "mine"},
-    "wall_block": {"hp": WALL_PACK_HP, "time": WALL_PACK_TIME, "speed": 0, "damage": 0, "range": 0, "every": 1.0, "behavior": "block"},
     "hawk": {"hp": 5, "time": 9.0, "speed": 0, "damage": 2, "range": 360, "every": 1.0, "behavior": "turret"},
     "tornado": {"hp": 10, "time": 8.0, "speed": 90, "damage": 2, "range": 40, "every": 1.0, "behavior": "chase"},
     "tentacle": {"hp": 8, "time": 6.0, "speed": 0, "damage": 2, "range": 50, "every": 1.0, "behavior": "block"},
@@ -455,6 +454,38 @@ MOB_RANGE = 280                  # дальность выстрела и ско
 # остаются препятствиями, от которых отскакивают пули. (Имя GUARDIAN_* — историческое.)
 GUARDIAN_RADIUS = unit(22)       # размер колонны (чуть больше моба)
 GUARDIAN_POST = 0.6              # посты — на диагоналях арены, на такой доле радиуса от центра
+
+# ------------------------------------------------------------------ препятствия (duel/rules/obstacles.py)
+# Природа тел — битовая маска: препятствие держит природы из своего "blocks"; тело проходит сквозь
+# препятствие, только если у него нет ни одной из них. Своих и чужих не различаем — одна физика для всех.
+PHYSICAL = 1
+ETHEREAL = 2
+WALL_PACK_LEN = 110              # «Стенки»: длина стенки, пикс (встаёт поперёк прицела)
+WALL_PACK_W = 18                 # …толщина
+MOB_WALL_EVERY = 1.0             # моб, упёршийся в разрушаемое препятствие, бьёт его раз в столько секунд
+# Виды препятствий. shape: circle (r) / capsule (w — толщина, длина — у самого препятствия);
+# blocks — какие природы держит; opaque — закрывает обзор (отдельно от blocks); hidden — не видно самого;
+# bullet — что с пулей, если препятствие её держит: absorb (гаснет) / bounce (отскакивает);
+# weaken — множитель урона пули, которую препятствие НЕ держит (кусты, туман), 1 — без ослабления;
+# material — для MATERIAL_DAMAGE; hp — прочность (None — неразрушимое); time — сколько стоит (None — всегда);
+# grow — как быстро вырастает в длину, пикс/с (None — сразу); fade — сколько секунд исчезает от начала к концу.
+# Числа — именами констант (строками): лаборатория подменяет константы на лету, таблица их подхватит.
+OBSTACLES = {
+    "column": {"shape": "circle", "r": "GUARDIAN_RADIUS", "blocks": PHYSICAL, "opaque": True, "hidden": False,
+               "bullet": "absorb", "weaken": 1.0, "material": "stone", "hp": None, "time": None,
+               "grow": None, "fade": 0.0},
+    "trees": {"shape": "capsule", "w": "TREE_W", "blocks": PHYSICAL, "opaque": True, "hidden": False,
+              "bullet": "absorb", "weaken": 1.0, "material": "wood", "hp": None, "time": "TREE_TIME",
+              "grow": "TREE_SPEED", "fade": "HERO_FADE"},
+    "wall_block": {"shape": "capsule", "w": "WALL_PACK_W", "blocks": PHYSICAL, "opaque": True, "hidden": False,
+                   "bullet": "absorb", "weaken": 1.0, "material": "stone", "hp": "WALL_PACK_HP",
+                   "time": "WALL_PACK_TIME", "grow": None, "fade": 0.0},
+}
+# Множитель урона по препятствию: (материал, вид урона) -> множитель; нет записи — 1.
+# Виды урона: bullet — пули и снаряды, melee — ближний удар мага, mob — моб ломает препятствие.
+MATERIAL_DAMAGE = {
+    ("stone", "melee"): 0.25,    # ножом камень берётся плохо
+}
 MOB_KEEP_DISTANCE = 0.8          # где останавливается: доля дальности
 MOB_SHOT_SPEED = 260             # скорость снаряда, пикс/сек
 MOB_SHOT_COOLDOWN = 1.2          # пауза между выстрелами, сек (маг — 0,35, стреляет чаще)

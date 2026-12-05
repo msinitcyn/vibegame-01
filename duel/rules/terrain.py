@@ -78,16 +78,17 @@ class TerrainRules:
         return any(r.stops(x0, y0, x1, y1) for r in self.rings)
 
     def blocked(self, x, y, r):
-        return any(t.hits(x, y, r) for t in self.trees)
+        """Круг (x, y, r) физической природы упирается в препятствие (duel/rules/obstacles.py)."""
+        return self.blocked_at(x, y, r) is not None
 
     def constrain(self, p):
-        """Маг: в пределах поля, не в арене, не в деревьях."""
+        """Маг: в пределах поля, не в препятствиях, не сквозь огненную стену."""
         r = p.radius
         p.x = max(F().left + r, min(F().right - r, p.x))
         p.y = max(TOP + r, min(F().bottom - r, p.y))
-        for t in self.trees:
-            if t.owner.team != p.team and t.hits(p.x, p.y, r):  # сквозь свои ёлки хозяин (и союзник) проходит
-                p.x, p.y = t.push_out(p.x, p.y, r)
+        self.push_body(p)                     # препятствия держат всех — и своих
+        p.x = max(F().left + r, min(F().right - r, p.x))
+        p.y = max(TOP + r, min(F().bottom - r, p.y))
         for ring in self.rings:               # огненную стену не пересечь
             ring.keep(p)
 
@@ -114,10 +115,7 @@ class TerrainRules:
                 m.hurt(rain.owner, ACID_DAMAGE)
 
     def age_terrain(self, dt):
-        """Стена деревьев растёт и стареет, лёд тает, огненные круги догорают."""
-        for t in self.trees:
-            t.update(dt)
-        self.trees = [t for t in self.trees if t.life > 0]
+        """Лёд тает, огненные круги догорают (стена деревьев — препятствие, age_obstacles)."""
         for t in self.ice:
             t.life -= dt
         self.ice = [t for t in self.ice if t.life > 0]

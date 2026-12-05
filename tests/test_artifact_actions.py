@@ -209,7 +209,7 @@ def test_artifact_actions(kind):
         r.x, r.y = b.x + 10, b.y; m.apply_item(b, "thorns"); hp = r.hp; m.melee(r); assert r.hp < hp
     elif kind == "shards":
         m.apply_item(b, "shards"); m.bullets = [Bullet(b.x + 100, b.y, 0, 0, b)]
-        m.blocked = lambda *a, **k: True; m.update_bullets(DT); assert len(m.bullets) >= 3
+        m.add_obstacle("column", b.x + 100, b.y); m.update_bullets(DT); assert len(m.bullets) >= 3
     elif kind == "druze":
         m.apply_item(b, "druze"); assert m.summons[0].kind == "druze"
     elif kind == "hawk":

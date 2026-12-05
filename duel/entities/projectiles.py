@@ -3,6 +3,7 @@
 import math
 
 from ..config import (
+    PHYSICAL,
     BEAM_LENGTH,
     BEAM_SPEED,
     BEAM_WIDTH,
@@ -52,6 +53,8 @@ def make_bullets(owner, x, y, angle, radius, offsets, wavy=False):
 
 
 class Bullet:
+    nature = PHYSICAL                 # природа тела: что его держит (duel/rules/obstacles.py)
+
     def __init__(self, x, y, vx, vy, owner):
         self.id = None
         self.x, self.y, self.vx, self.vy = x, y, vx, vy

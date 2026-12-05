@@ -107,6 +107,7 @@ class CombatRules:
             del p.effects["backstab"]
         blessed = "blessed" in p.effects
         blessed_hits = 0
+        self.melee_obstacles(p, reach, damage)        # стенки и прочее разрушаемое рядом
         for m in self.mobs:
             if m.zombie_of is p:
                 continue                      # своих зомби не бьём
@@ -148,7 +149,7 @@ class CombatRules:
                 p.hp = min(p.max_hp, p.hp + blessed_hits * BLESSED_HEAL)
 
     def update_bullets(self, dt):
-        """Пули летят и попадают: деревья и огненная стена, зеркало, мобы, лесные стражи, колонны арены,
+        """Пули летят и попадают: препятствия (колонны, деревья, стенки) и огненная стена, зеркало, мобы, лесные стражи,
         щит и сам соперник, его двойники. Попадания — в hits (для картинки)."""
         for h in self.hits:
             h[4] += dt
@@ -176,10 +177,15 @@ class CombatRules:
                     b.vx, b.vy = math.cos(ang) * speed, math.sin(ang) * speed
             # если у цели «пули соперника медленнее» — эта пуля тормозит
             b.update(dt * self.bullet_speed(b.owner))
-            if self.blocked(b.x, b.y, BULLET_R) or self.ring_stops(b.px, b.py, b.x, b.y):
+            wall = self.shot_vs_obstacles(b, b.px, b.py, BULLET_R, b.damage)
+            if wall is not None and b.alive:
+                self.hit_at(b, "wall", None)  # отскочила (колонна и т. п.) — летит дальше
+            if not b.alive or self.ring_stops(b.px, b.py, b.x, b.y):
                 if "shards" in b.owner.effects and not getattr(b, "split", False):
                     self.split_bullet(b)
-                b.alive = False                   # деревья и огненная стена (изнутри) гасят пулю
+                b.alive = False                   # препятствие или огненная стена (изнутри) гасят пулю
+                if wall is not None:
+                    self.hit_at(b, "wall", None)
                 self.land_water(b)
                 continue
             for w in self.walls:
@@ -193,11 +199,11 @@ class CombatRules:
         self.clones = [c for c in self.clones if c.alive]
 
     def bullet_hits_units(self, b):
-        """Пуля и всё, что не маг: мобы (свои зомби — насквозь), лесные стражи, колонны арены. Висящая под
+        """Пуля и всё, что не маг: мобы (свои зомби — насквозь), лесные стражи. Висящая под
         «Остановкой пуль» — никого не ранит: задели — пропала."""
         if self.bullets_held(b.owner):
             units = [m for m in self.mobs if m.alive and m.zombie_of is not b.owner] + \
-                [st for st in self.sentries if st.alive and st.owner is not b.owner] + [g for g in self.guardians if g.alive]
+                [st for st in self.sentries if st.alive and st.owner is not b.owner]
             if any(math.hypot(b.x - u.x, b.y - u.y) < u.radius + BULLET_R for u in units):
                 b.alive = False
                 self.hit_at(b, "knock", None)
@@ -227,9 +233,6 @@ class CombatRules:
                 if sm.kind == "biome":
                     sm.holes.append((b.x, b.y))
                 self.hit_at(b, "sentry", sm)
-        for g in self.guardians:          # колонны арены: пули всегда отскакивают
-            if b.alive and g.alive and math.hypot(b.x - g.x, b.y - g.y) < g.radius + BULLET_R:
-                g.reflect(b)
 
     def split_bullet(self, b):
         """«Осколки»: пуля о препятствие делится на три."""

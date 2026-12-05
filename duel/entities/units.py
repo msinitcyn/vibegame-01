@@ -3,6 +3,7 @@
 import math
 
 from ..config import (
+    PHYSICAL,
     ARENA_SLOW,
     BASE_RADIUS,
     BULLET_R,
@@ -53,6 +54,8 @@ __all__ = [
 
 class Unit:
     """Общее для игрока и двойника: эффекты, веер, щит, размер."""
+    nature = PHYSICAL                 # природа тела: что его держит (duel/rules/obstacles.py)
+
 
     base_radius = BASE_RADIUS
 

@@ -11,15 +11,12 @@ from ..config import (
     FIRE_RING_HEAT,
     FIRE_RING_R,
     FIRE_RING_TIME,
-    HERO_FADE,
     ICE_LIFE,
     ICE_R,
     MOB_SHOT_R,
     PULL_TIME,
     TOP,
     TREE_LENGTH,
-    TREE_SPEED,
-    TREE_TIME,
     TREE_W,
     WALL_H,
     WALL_OFFSET,
@@ -31,7 +28,6 @@ from ..config import (
 
 from ..field import F
 
-from .common import dist_to_segment
 from .projectiles import Bullet
 
 
@@ -42,7 +38,6 @@ __all__ = [
     "IceTrail",
     "WaterPuddle",
     "AcidRain",
-    "TreeWall",
     "Wall",
 ]
 
@@ -155,60 +150,24 @@ class AcidRain:
         return math.hypot(x - self.x, y - self.y) <= self.r + r
 
 
-class TreeWall:
-    """«Стена деревьев»: отрезок от края мага по прицелу, растёт до TREE_LENGTH, непроходим для
-    магов, мобов, пуль и снарядов; под конец исчезает от мага к концу."""
-
-    def __init__(self, owner):
-        self.id = None
-        self.owner = owner
-        self.angle = owner.aim
-        gap = owner.radius + TREE_W / 2 + 4          # растёт от края мага, а не из него
-        cos, sin = math.cos(self.angle), math.sin(self.angle)
-        self.x = max(F().left + TREE_W / 2, min(F().right - TREE_W / 2,
-                                                  owner.x + cos * gap))
-        self.y = max(TOP + TREE_W / 2, min(F().bottom - TREE_W / 2, owner.y + sin * gap))
-        # не выпускаем деревья в полосы магазинов
-        self.max_length = TREE_LENGTH
-        if cos > 1e-9:
-            self.max_length = min(self.max_length, (F().right - TREE_W / 2 - self.x) / cos)
-        elif cos < -1e-9:
-            self.max_length = min(self.max_length, (F().left + TREE_W / 2 - self.x) / cos)
-        if sin > 1e-9:
-            self.max_length = min(self.max_length, (F().bottom - TREE_W / 2 - self.y) / sin)
-        elif sin < -1e-9:
-            self.max_length = min(self.max_length, (TOP + TREE_W / 2 - self.y) / sin)
-        self.max_length = max(0.0, self.max_length)
-        self.length = 0.0
-        self.life = TREE_TIME
-
-    @property
-    def start(self):
-        return self.length * max(0.0, 1 - self.life / HERO_FADE)
-
-    def update(self, dt):
-        self.life -= dt
-        self.length = min(self.max_length, self.length + TREE_SPEED * dt)
-
-    def hits(self, x, y, r):
-        """Круг (x, y, r) задевает деревья."""
-        if self.length <= self.start:
-            return False
-        return dist_to_segment(x, y, self.x, self.y, self.angle, self.start, self.length) < r + TREE_W / 2
-
-    def push_out(self, x, y, r):
-        """Вытолкнуть круг из деревьев по перпендикуляру к стене (или от торца)."""
-        cos, sin = math.cos(self.angle), math.sin(self.angle)
-        t = max(self.start, min(self.length, (x - self.x) * cos + (y - self.y) * sin))
-        px, py = self.x + cos * t, self.y + sin * t
-        dx, dy = x - px, y - py
-        d = math.hypot(dx, dy)
-        need = r + TREE_W / 2
-        if d >= need:
-            return x, y
-        if d < 1e-9:
-            dx, dy, d = -sin, cos, 1.0
-        return px + dx / d * need, py + dy / d * need
+def tree_line(owner):
+    """Стена деревьев: откуда растёт (от края мага по прицелу), угол и наибольшая длина — до края поля
+    (в полосы магазинов не выходит). Сама стена — препятствие "trees" (duel/rules/obstacles.py)."""
+    angle = owner.aim
+    gap = owner.radius + TREE_W / 2 + 4          # растёт от края мага, а не из него
+    cos, sin = math.cos(angle), math.sin(angle)
+    x = max(F().left + TREE_W / 2, min(F().right - TREE_W / 2, owner.x + cos * gap))
+    y = max(TOP + TREE_W / 2, min(F().bottom - TREE_W / 2, owner.y + sin * gap))
+    length = TREE_LENGTH
+    if cos > 1e-9:
+        length = min(length, (F().right - TREE_W / 2 - x) / cos)
+    elif cos < -1e-9:
+        length = min(length, (F().left + TREE_W / 2 - x) / cos)
+    if sin > 1e-9:
+        length = min(length, (F().bottom - TREE_W / 2 - y) / sin)
+    elif sin < -1e-9:
+        length = min(length, (TOP + TREE_W / 2 - y) / sin)
+    return x, y, angle, max(0.0, length)
 
 
 class Wall:

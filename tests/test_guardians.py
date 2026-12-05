@@ -27,61 +27,45 @@ def test_neutral_strip_does_not_burn_arena_does():
 
 
 def columns(m, side):
-    return {g.kind: g for g in m.guardians if g.side == side}
+    return {o.look: o for o in m.obstacles if o.kind == "column" and o.side == side}
 
 
-def walk_into_arena(m):
-    b = m.blue
-    b.x, b.y = ARENA[0] - 40, ARENA[1]
-    b.hp = 1000
-    step(m, DT)
+def all_columns(m):
+    return [o for o in m.obstacles if o.kind == "column"]
 
 
 def test_four_columns_on_posts_stay_still():
     m = new_match()
-    assert len(m.guardians) == 4
+    assert len(all_columns(m)) == 4
     left, right = columns(m, "blue"), columns(m, "red")
     assert all(g.x < ARENA[0] for g in left.values()) and all(g.x > ARENA[0] for g in right.values())
     assert left["ranged"].y < ARENA[1] < left["melee"].y
-    posts = [(g.x, g.y) for g in m.guardians]
+    posts = [(g.x, g.y) for g in all_columns(m)]
     step(m, 1.0)
-    assert not any(g.awake for g in m.guardians) and m.mob_shots == []
-    assert [(g.x, g.y) for g in m.guardians] == posts
+    assert m.mob_shots == [] and [(g.x, g.y) for g in all_columns(m)] == posts
 
 
-def test_column_reflects_bullets_from_outside():
+def test_column_absorbs_bullets_and_is_indestructible():
+    """Колонна — каменное препятствие: пуля гаснет о неё, колонна стоит (прочности нет)."""
     m = new_match()
     g = columns(m, "blue")["ranged"]
-    b = Bullet(g.x + 60, g.y, -BULLET_SPEED, 0, m.red)   # красный (вне арены) стреляет в колонну
+    b = Bullet(g.x + 60, g.y, -BULLET_SPEED, 0, m.red)
     m.bullets = [b]
     for _ in range(6):
         m.step(DT)
-    assert g.hp == 1 and b.alive and b.vx > 0
+    assert not b.alive and m.bullets == [] and g in m.obstacles and g.hp is None
 
 
-def test_columns_do_not_wake_inside_arena():
+def test_column_blocks_mages_of_both_sides():
     m = new_match()
-    m.blue.apply("firmground")                       # чтобы арена не жгла и не мешала проверке
-    walk_into_arena(m)
-    gs = columns(m, "blue")
-    posts = [(g.x, g.y) for g in gs.values()]
-    hp = m.blue.hp
-    step(m, 3.0)
-    assert not any(g.awake for g in gs.values()) and m.mob_shots == []
-    assert [(g.x, g.y) for g in gs.values()] == posts
-    assert m.blue.hp == hp
-
-
-def test_columns_are_invulnerable_from_inside():
-    m = new_match()
-    walk_into_arena(m)
-    g = columns(m, "blue")["melee"]
-    b = m.blue
-    bullet = Bullet(g.x - 30, g.y, BULLET_SPEED, 0, b)
-    m.bullets = [bullet]
-    for _ in range(4):
-        m.step(DT)
-    assert g.hp == 1 and bullet.alive
+    m.blue.apply("firmground")
+    for p in (m.blue, m.red):
+        g = columns(m, "blue")["melee"]
+        p.x, p.y, p.hp = g.x - 60, g.y, 1000
+        for _ in range(int(1.0 / DT)):
+            m.step(DT, {p.id: Command(move=(1, 0))})
+        assert math.hypot(p.x - g.x, p.y - g.y) >= g.thick + p.radius - 0.5
+        p.x, p.y = (200, 300) if p is m.blue else (800, 300)
 
 
 def test_mobs_do_not_spawn_on_columns():
@@ -90,8 +74,7 @@ def test_mobs_do_not_spawn_on_columns():
         for _ in range(10):
             m.spawn_mob_wave()
         for mob in m.mobs:
-            assert all(math.hypot(mob.x - g.x, mob.y - g.y) > g.radius + MOB_RADIUS
-                       for g in m.guardians)
+            assert all(math.hypot(mob.x - g.x, mob.y - g.y) > g.thick + MOB_RADIUS for g in all_columns(m))
         assert len(m.mobs) == 0 or all(math.hypot(m.x - ARENA[0], m.y - ARENA[1]) + m.radius <= ARENA_R
                                        for m in m.mobs)
 
@@ -101,6 +84,6 @@ def test_screen_draws_columns_and_strip(game):
     m.blue.x, m.blue.y = ARENA[0] - 40, ARENA[1]
     m.step(DT, {"blue": Command()})
     game.refresh_snap()
-    assert len(game.snap["guardians"]) == 4
+    assert sum(o["kind"] == "column" for o in game.snap["obstacles"]) == 4
     game._field_bg = None
     game.draw()

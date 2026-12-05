@@ -1,5 +1,5 @@
 """Отскоки пуль от стенок (не больше трёх), заморозка тает от попаданий, «Твёрдая почва» — свой для мобов."""
-from duel.config import ARENA, BOTTOM, BULLET_R, BULLET_RANGE, DURATION, FREEZE_BREAK_DAMAGE, TOP, WIDTH
+from duel.config import BOTTOM, BULLET_R, BULLET_RANGE, DURATION, FREEZE_BREAK_DAMAGE, TOP, WIDTH
 from duel.entities import Bullet, Mob
 from tests.conftest import DT, new_match, step
 
@@ -38,7 +38,7 @@ def test_hero_range_is_his_own(monkeypatch):
 
 def test_mirror_bounce_is_not_counted():
     m = new_match()
-    m.guardians = []                              # только зеркало: колонны арены не рикошетят пулю
+    m.obstacles = []                              # только зеркало: без колонн арены
     r = m.red
     m.apply_item(r, "wall")
     w = m.walls[0]
@@ -71,19 +71,6 @@ def test_land_burn_does_not_thaw_freeze():
     assert b.hp < b.max_hp and "freeze" in b.effects
 
 
-def test_firmground_does_not_wake_columns():
-    m = new_match()
-    m.set_heroes({"blue": "earth", "red": "fire"})
-    b = m.blue
-    m.apply_item(b, "firmground")
-    b.x, b.y = ARENA
-    step(m, 0.5)
-    assert not any(g.awake for g in m.guardians if g.side == "blue")
-    del b.effects["firmground"]
-    step(m)
-    assert not any(g.awake for g in m.guardians if g.side == "blue")
-
-
 def test_firmground_breaks_when_earth_attacks_a_mob():
     """Земля под «Твёрдой почвой» ударила моба — почва слетает, моб злится как обычно."""
     m = new_match()
@@ -108,4 +95,4 @@ def test_firmground_demo_shows_static_columns():
     d = demos.Demo(demos.load("firmground"))
     while d.t < d.length - 0.1:
         d.update(1 / 60)
-        assert d.match.guardians and not any(g.awake for g in d.match.guardians)
+        assert any(o.kind == "column" for o in d.match.obstacles)

@@ -239,7 +239,7 @@ ARTIFACTS = {
     "alpha": _art("self", (190, 140, 60), 4, "beastmaster", steps=(_give("self", "alpha"),), bot="fight"),
     # нейтральное
     "walls": _art("self", (180, 180, 190), 2, charges=WALL_PACK_COUNT,
-                    steps=(("summon", "wall_block", "block"),), bot="support"),
+                    steps=(_custom("walls"),), bot="support"),
     # снаряжение
     "boots": _art("gear", (205, 150, 95)),
     "armor": _art("gear", (185, 200, 220)),

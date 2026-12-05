@@ -7,9 +7,10 @@ from .common import dist_to_segment, in_arena, push_out_of_arena, zone_at
 from .mobs import Mob, MobShot
 from .pickups import AmmoPack, Artifact, Money, Shop
 from .projectiles import Beam, Bullet, _Point, make_bullets
-from .summons import Guardian, Sentry, Summon
+from .obstacles import Obstacle
+from .summons import Sentry, Summon
 from .units import Clone, Player, Unit
-from .zones import AcidRain, FireRing, IceTrail, PullZone, TreeWall, Wall, WaterPuddle, Zone
+from .zones import AcidRain, FireRing, IceTrail, PullZone, Wall, WaterPuddle, Zone
 
 __all__ = [
     "Unit",
@@ -23,14 +24,13 @@ __all__ = [
     "make_bullets",
     "Summon",
     "Sentry",
-    "Guardian",
+    "Obstacle",
     "Zone",
     "PullZone",
     "FireRing",
     "IceTrail",
     "WaterPuddle",
     "AcidRain",
-    "TreeWall",
     "Wall",
     "Artifact",
     "AmmoPack",

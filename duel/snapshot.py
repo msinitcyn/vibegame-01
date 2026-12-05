@@ -139,12 +139,12 @@ def _snapshot(match):
                    "life": _t(w.life), "earth": bool(w.earth)} for w in m.water],
         "acid": [{"id": a.id, "owner": a.owner.id, "x": _xy(a.x), "y": _xy(a.y), "r": _xy(a.r),
                   "life": _t(a.life)} for a in m.acid],
-        "trees": [{"id": t.id, "owner": t.owner.id, "x": _xy(t.x), "y": _xy(t.y), "angle": _t(t.angle),
-                   "life": _t(t.life),
-                   "start": _xy(t.start), "len": _xy(t.length)} for t in m.trees],
-        "guardians": [{"id": g.id, "side": g.side, "kind": g.kind, "x": _xy(g.x), "y": _xy(g.y),
-                       "r": _xy(g.radius), "facing": g.facing}
-                      for g in m.guardians if g.alive],
+        "obstacles": [{"id": o.id, "kind": o.kind, "owner": o.owner.id if o.owner else None, "look": o.look,
+                       "x": _xy(o.x), "y": _xy(o.y), "angle": _t(o.angle), "start": _xy(o.start),
+                       "len": _xy(o.length), "r": _xy(o.thick), "facing": o.facing,
+                       "life": None if o.life is None else _t(o.life),
+                       "hp": None if o.hp is None else _t(o.hp), "max_hp": o.max_hp,
+                       "flash": _t(o.flash), "hidden": o.hidden} for o in m.obstacles],
         "rings": [{"id": r.id, "owner": r.owner.id, "x": _xy(r.x), "y": _xy(r.y), "life": _t(r.life)}
                   for r in m.rings],
         "summons": [{"id": s.id, "owner": s.owner.id, "kind": s.kind, "x": _xy(s.x), "y": _xy(s.y),

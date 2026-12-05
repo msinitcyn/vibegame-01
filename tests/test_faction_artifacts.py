@@ -39,10 +39,11 @@ def test_mine_explodes_and_wall_pack_blocks():
     hp = r.hp
     m.update_summons(0.1)
     assert not mine.alive and r.hp < hp
+    m.obstacles = []
     m.apply_item(b, "walls")
-    wall = m.summons[0]
-    assert wall.behavior == "block" and wall.hp == 24
-    wall.hurt(10)
+    wall = m.obstacles[0]
+    assert wall.kind == "wall_block" and wall.hp == 24 and wall.shape == "capsule"
+    m.hurt_obstacle(wall, 10, "bullet")
     assert wall.hp == 14
 
 

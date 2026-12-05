@@ -35,9 +35,10 @@ def spawn(match):
 
 
 def shoot_mob(match, mob, shooter):
-    """Пуля из точки рядом с мобом прямо в него."""
+    """Пуля из точки вплотную к мобу прямо в него (колонна рядом со слотом не мешает)."""
     vx = -BULLET_SPEED if shooter.x < mob.x else BULLET_SPEED
-    match.bullets.append(Bullet(mob.x - vx * 0.05, mob.y, vx, 0, shooter))
+    gap = (mob.radius + 6) * (1 if vx < 0 else -1)
+    match.bullets.append(Bullet(mob.x + gap, mob.y, vx, 0, shooter))
     step(match, 0.1)
 
 

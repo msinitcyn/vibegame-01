@@ -45,7 +45,7 @@ from .config import (
     RED,
     TOP,
 )
-from .entities import Clone, Guardian, Player, Shop
+from .entities import Clone, Player, Shop
 from .effects import has_flag, mult
 from .flow import MatchFlow
 from .protocols import LifeProvider as LifeProviderProtocol
@@ -56,13 +56,14 @@ from .rules import common
 from .rules.economy import EconomyRules
 from .rules.items import ItemsRules
 from .rules.mobs import MobsRules
+from .rules.obstacles import ObstaclesRules
 from .rules.terrain import TerrainRules
 
 
 STEP, NO_AMMO_EVERY, ALLY_PICK = common.STEP, common.NO_AMMO_EVERY, common.ALLY_PICK   # duel.match.STEP — как раньше
 
 
-class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
+class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules, ObstaclesRules):
     """Партия: состояние и шаг. Правила по системам — в примесях duel/rules/ (бой, артефакты, земля,
     экономика, мобы); здесь — создание партии, игроки и команды, шаг и его порядок, возрождения, итог."""
     def __init__(self, hp=None, seed=None, heroes=None, mode="1v1", lives=1, hero_pool=None,
@@ -138,10 +139,11 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
         self.acid = []                # «Кислотный дождь»: облака/анимации
         self.hits = []                # попадания пуль для анимации: [x, y, чья пуля, во что, сколько прошло]
         self.deflects = []            # «Дубовая кора» отбила: [артефакт, откуда x, y, в кого, сколько прошло] (картинка)
-        self.trees = []               # «Стена деревьев»
         self.rings = []               # «Огненный круг»
         self.sentries = []            # «Лесные стражи»
-        self.guardians = [Guardian(side, kind) for side in ("blue", "red") for kind in ("ranged", "melee")]
+        self.obstacles = []           # препятствия (duel/rules/obstacles.py): колонны, деревья, стенки
+        self.obstacles_version = 0    # растёт, когда препятствия появились или исчезли (сетка обхода)
+        self.arena_columns()
         self.trail_last = {}          # маг под «Ледяной тропой» -> где положен последний кусок следа
         self.match_time = 0.0         # секунд с начала партии
         self.mob_wave = 0             # сколько волн мобов уже пришло
@@ -204,8 +206,8 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
     def objects(self):
         """Все объекты поля, кроме магов."""
         return (self.bullets + self.mobs + self.mob_shots + self.artifacts + self.ammo_packs + self.money
-                + self.walls + self.clones + self.beams + self.ice + self.trees + self.rings + self.sentries
-                + self.water + self.acid + self.summons + self.guardians + self.shops)
+                + self.walls + self.clones + self.beams + self.ice + self.rings + self.sentries
+                + self.water + self.acid + self.summons + self.obstacles + self.shops)
 
     def number_new(self):
         """Выдать номера объектам, появившимся за шаг (в порядке появления в списках)."""
@@ -306,6 +308,7 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
     def update(self, dt, moves):
         """Один такт правил — фазы по порядку (порядок важен: он входит в отпечаток правил)."""
         self.age_terrain(dt)
+        self.age_obstacles(dt)
         self.update_casts(dt)
         for p in self.players:
             self.update_player(p, dt, moves.get(p.id, (0, 0)))

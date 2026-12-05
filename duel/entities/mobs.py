@@ -3,6 +3,7 @@
 import math
 
 from ..config import (
+    PHYSICAL,
     MOBSWAP_FX,
     MOB_AGGRO_R,
     MOB_AGGRO_R_RANGED,
@@ -65,6 +66,8 @@ class Mob:
     """Моб в середине поля. Стоит на своём месте, пока к нему не подойдут или в него не попадут; потом идёт на того,
     кто подошёл или попал последним, и бьёт при касании; ушёл далеко от места — возвращается (rules/mobs.py). Дальнобойный (ranged) вместо этого держится
     на расстоянии и стреляет снарядами. Артефакты не берёт, эффекты на него не действуют."""
+    nature = PHYSICAL                 # природа тела: что его держит (duel/rules/obstacles.py)
+
 
     def __init__(self, x, y, hp=None, ranged=False, tier="weak", money=None, damage=None):
         hp = MOB_HP if hp is None else hp
@@ -232,6 +235,8 @@ class Mob:
 class MobShot:
     """Снаряд дальнобойного моба: летит прямо в точку, где была цель в момент выстрела,
     исчезает, пролетев MOB_RANGE или у края поля. Стены на него не действуют."""
+    nature = PHYSICAL                 # природа тела: что его держит (duel/rules/obstacles.py)
+
 
     def __init__(self, x, y, target, owner=None, damage=1):
         self.id = None

@@ -22,14 +22,13 @@ def test_mobs_lose_invisible_target():
     assert "invisible" not in b.effects
 
 
-def test_columns_stay_still_for_invisible():
+def test_invisible_in_arena_takes_no_damage():
     m = new_match()
     b = m.blue
     b.x, b.y, b.hp = ARENA[0] - 40, ARENA[1], 1000
     b.apply("invisible")
-    b.apply("icewalk")                               # арена жжёт — ледяная тропа спасает (тут проверяем колонны)
+    b.apply("icewalk")                               # арена жжёт — ледяная тропа спасает
     step(m, 1.0)
-    assert not any(g.awake for g in m.guardians)
     hp = b.hp
     step(m, 1.0)
     assert b.hp == hp
