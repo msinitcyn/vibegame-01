@@ -6,7 +6,8 @@ from duel.config import (
     BULLET_SPEED,
     ETHEREAL,
     MATERIAL_DAMAGE,
-    MOB_WALL_EVERY,
+    MOB_HIT_COOLDOWN,
+    MOB_RANGE,
     PHYSICAL,
     TOP,
     WALL_PACK_HP,
@@ -108,7 +109,8 @@ def test_melee_hurts_stone_less():
     assert abs(lost - stat_of(b, "melee_damage") * MATERIAL_DAMAGE[("stone", "melee")]) < 1e-9
 
 
-def test_mob_stops_at_wall_and_breaks_it():
+def test_mob_stops_at_wall_and_bashes_it():
+    """Упёрся — бьёт стенку явным ударом (замах, дуга), раз в MOB_HIT_COOLDOWN; касание само не ранит."""
     m = bare()
     m.blue.hp = 1000
     wall = wall_across(m, 450, 300)
@@ -117,9 +119,61 @@ def test_mob_stops_at_wall_and_breaks_it():
     mob.home = None
     m.red.x, m.red.y = 600, 300
     m.mobs = [mob]
-    step(m, MOB_WALL_EVERY * 0.5)
+    swings = []
+    for _ in range(int(MOB_HIT_COOLDOWN * 1.5 / DT)):
+        m.step(DT)
+        if mob.swing > 0 and (not swings or swings[-1] != "on"):
+            swings.append("on")
+        elif mob.swing == 0 and swings and swings[-1] == "on":
+            swings.append("off")
     assert mob.x < 450                                       # упёрся
-    assert wall.hp < WALL_PACK_HP                            # и бьёт стенку
+    assert wall.hp == WALL_PACK_HP - 2 * mob.damage          # два удара за полторы перезарядки
+    assert swings.count("on") == 2
+
+
+def test_mob_does_not_bash_indestructible():
+    m = bare()
+    col = m.add_obstacle("column", 450, 300)
+    mob = Mob(400, 300, 5)
+    mob.target, mob.home = m.red, None
+    m.red.x, m.red.y = 600, 300
+    m.mobs = [mob]
+    step(m, 1.0)
+    assert col in m.obstacles and mob.swing == 0 and mob.bash is None
+
+
+def test_ranged_mob_does_not_see_or_shoot_through_wall():
+    m = new_match()
+    m.mobs = []
+    m.obstacles = []
+    b = m.blue
+    b.apply("firmground")
+    mob = Mob(500, 300, 5, ranged=True)
+    m.mobs = [mob]
+    b.x, b.y = 500 - MOB_RANGE * 0.5, 300
+    m.add_obstacle("column", 500 - MOB_RANGE * 0.25, 300)
+    assert not m.mob_sees(mob, b)
+    mob.target = b
+    step(m, 1.0)
+    assert m.mob_shots == []
+    m.obstacles = []
+    assert m.mob_sees(mob, b)
+    step(m, 1.0)
+    assert m.mob_shots or b.hp < b.max_hp
+
+
+def test_melee_mob_does_not_hit_through_wall():
+    m = bare()
+    b = m.blue
+    b.apply("firmground")
+    b.hp = 1000
+    b.x, b.y = 300, 300
+    wall_across(m, 300 + b.radius + WALL_PACK_W / 2 + 1, 300)
+    mob = Mob(300 + b.radius + WALL_PACK_W + 14, 300, 5)
+    mob.target, mob.home = b, None
+    m.mobs = [mob]
+    step(m, 2.0)
+    assert b.hp == 1000
 
 
 def test_mage_in_corner_of_two_walls_does_not_stick():
@@ -127,8 +181,8 @@ def test_mage_in_corner_of_two_walls_does_not_stick():
     b = m.blue
     b.apply("firmground")
     b.x, b.y = 300, 300
-    m.add_obstacle("wall_block", 320, 260, math.pi / 2, WALL_PACK_LEN)     # вертикальная справа
-    m.add_obstacle("wall_block", 210, 320, 0.0, WALL_PACK_LEN)             # горизонтальная снизу
+    m.add_obstacle("wall_block", 320, 320 - WALL_PACK_LEN, math.pi / 2, WALL_PACK_LEN)   # вертикальная справа
+    m.add_obstacle("wall_block", 320 - WALL_PACK_LEN, 320, 0.0, WALL_PACK_LEN)          # горизонтальная снизу
     walk(m, "blue", (1, 1), 0.5)                                            # жмётся в угол
     assert all(o.gap(b.x, b.y) >= b.radius - 0.5 for o in m.obstacles)
     walk(m, "blue", (-1, -1), 0.5)                                          # и спокойно уходит

@@ -7,7 +7,7 @@
 """
 import math
 
-from ..config import MATERIAL_DAMAGE, MOB_WALL_EVERY, PHYSICAL
+from ..config import MATERIAL_DAMAGE, MOB_HIT_COOLDOWN, MOB_SWING_TIME, MOB_WINDUP, PHYSICAL
 from ..entities.obstacles import Obstacle
 
 PUSH_PASSES = 3                       # проходов выталкивания: тело в стыке двух препятствий не застревает
@@ -70,14 +70,24 @@ class ObstaclesRules:
                 break
         return hit
 
-    def mob_against(self, m, o, dt):
-        """Моб с целью упёрся в разрушаемое препятствие — ломает его раз в MOB_WALL_EVERY."""
-        if o is None or o.hp is None or m.target is None:
+    def mob_bash(self, m, o, dt):
+        """Моб с целью упёрся в разрушаемое препятствие o — бьёт его своим ударом, как мага: замах MOB_WINDUP,
+        удар (дуга и звук), перезарядка MOB_HIT_COOLDOWN. Касание само по себе препятствие не ранит."""
+        if m.bash_t > 0:
+            m.bash_t = max(0.0, m.bash_t - dt)
+            if m.bash_t > 0:
+                return
+            wall, m.bash = m.bash, None
+            m.hit_cd = MOB_HIT_COOLDOWN
+            m.swing = MOB_SWING_TIME
+            cx, cy = wall.core(m.x, m.y)
+            m.swing_dir = math.atan2(cy - m.y, cx - m.x)
+            m.swing_hit = wall in self.obstacles
+            if m.swing_hit:
+                self.hurt_obstacle(wall, m.damage, "mob")
             return
-        m.wall_cd = getattr(m, "wall_cd", 0.0) - dt
-        if m.wall_cd <= 0:
-            m.wall_cd = MOB_WALL_EVERY
-            self.hurt_obstacle(o, m.damage, "mob")
+        if o is not None and o.hp is not None and m.target is not None and m.hit_cd == 0 and m.windup == 0:
+            m.bash, m.bash_t = o, MOB_WINDUP
 
     # ------------------------------------------------------------------ пули и снаряды
 

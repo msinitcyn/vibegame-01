@@ -193,21 +193,26 @@ class MobsRules:
                                              or getattr(m.target, "dead_at", None) is not None):
                     m.target = None           # невидимку не видно, двойник исчез — моб теряет цель
                 self.mob_aggro(m, dt)
+                m.blind = m.target is not None and not self.sees(m, m.target)
                 p = m.update(dt, self.chaser_speed(m.target) if m.target else 1.0, self.walls)
+                if p is not None and m.blind:     # сквозь стенку удар не проходит
+                    p, m.swing_hit = None, False
                 if m.target is None:
                     self.mob_go_home(m, dt)
-            self.mob_against(m, self.push_body(m), dt)   # сквозь препятствия не пройти; упёрся в стенку — ломает
+            self.mob_bash(m, self.push_body(m), dt)   # сквозь препятствия не пройти; упёрся в стенку — бьёт её
             if m.swing == MOB_SWING_TIME:     # удар только что случился (попал или мимо) — звук
                 self.emit("mob_swing", m.x, m.y, m.swing_hit)
             if p and not p.shield_absorb(m.damage):   # щит гасит и удар моба; сильные бьют больнее
                 self.hurt_unit(p, m.damage)
             shot = m.shoot(dt) if m.zombie_of is None else None
+            if shot and m.blind:              # цель не видна — не стреляет (выстрел не потрачен)
+                shot, m.shot_cd = None, 0.0
             if shot:
                 self.mob_shots.append(shot)
         for st in self.sentries:              # лесные стражи стреляют по сопернику хозяина (невидимку не видят)
             foe = self.other(st.owner)
             shot = st.update(dt, foe)
-            if shot and not self.mob_hidden(foe):
+            if shot and not self.mob_hidden(foe) and self.sees(st, foe):
                 self.mob_shots.append(shot)
         self.sentries = [st for st in self.sentries if st.alive]
         self.update_mob_shots(dt)
@@ -260,11 +265,12 @@ class MobsRules:
         return F().arena[0] + radius * math.cos(angle), F().arena[1] + radius * math.sin(angle)
 
     def mob_sees(self, m, p):
-        """Моб видит мага: тот жив, не невидимка, без «Мира с мобами» и в радиусе обзора (стрелок видит дальше)."""
+        """Моб видит мага: тот жив, не невидимка, без «Мира с мобами», в радиусе обзора (стрелок видит дальше)
+        и не за непрозрачным препятствием."""
         b = mob_behavior(m.behavior)
         sight = b["sight_ranged"] if m.ranged else b["sight"]
         return (getattr(p, "dead_at", None) is None and "mobpeace" not in p.effects and not self.mob_hidden(p)
-                and math.hypot(p.x - m.x, p.y - m.y) <= sight + p.radius)
+                and math.hypot(p.x - m.x, p.y - m.y) <= sight + p.radius and self.sees(m, p))
 
     def mob_calm(self, m):
         """Остыл: бросает цель и идёт домой."""
@@ -291,7 +297,7 @@ class MobsRules:
                 return
             t = m.target
             fight = mob_fight_range(m.ranged, m.radius, getattr(t, "radius", 0), b)
-            if math.hypot(t.x - m.x, t.y - m.y) <= fight:
+            if math.hypot(t.x - m.x, t.y - m.y) <= fight and self.sees(m, t):   # за стенкой — терпение тает
                 m.aggro_t = max(m.aggro_t, b["patience"] if b["patience"] is not None else math.inf)
                 return
             m.aggro_t -= dt

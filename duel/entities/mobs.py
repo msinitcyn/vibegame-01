@@ -96,6 +96,9 @@ class Mob:
         self.swing = 0.0              # сколько ещё видна дуга удара
         self.swing_dir = 0.0          # куда бил (радианы)
         self.swing_hit = False        # удар попал (иначе — промах)
+        self.blind = False            # цель за непрозрачным препятствием (ставят правила): стрелок подходит
+        self.bash = None              # препятствие, по которому замахнулся (duel/rules/obstacles.py)
+        self.bash_t = 0.0             # сколько ещё замах по препятствию
         self.flash = 0.0
         self.facing = 1
         self.alive = True
@@ -155,6 +158,8 @@ class Mob:
             self.windup = 0.0
             return None
         reach = p.radius + self.radius
+        if self.bash_t > 0:                   # замах по препятствию — стоит (удар — в правилах)
+            return None
         if self.windup > 0:                   # замах: стоит, а потом бьёт — попал или нет
             self.windup = max(0.0, self.windup - dt)
             if self.windup > 0:
@@ -167,7 +172,7 @@ class Mob:
         if self.ranged:
             # дальнобойный: идёт прямо к цели, пока она дальше части дальности, потом стоит
             dx, dy = p.x - self.x, p.y - self.y
-            dist = max(0.0, math.hypot(dx, dy) - MOB_RANGE * MOB_KEEP_DISTANCE)
+            dist = math.hypot(dx, dy) if self.blind else max(0.0, math.hypot(dx, dy) - MOB_RANGE * MOB_KEEP_DISTANCE)
         else:
             # Встаёт прямо перед игроком, со стороны поля, а не на него: игрок стреляет вперёд,
             # и моб, «севший» сверху или снизу, был бы неуязвим.
@@ -180,7 +185,8 @@ class Mob:
             self.move_around(dx / norm * step, dy / norm * step, walls)
         self.facing = -p.dir                  # лицом к игроку
         # дальнобойный вблизи не бьёт; ближний, дойдя до мага, начинает замах
-        if not self.ranged and math.hypot(p.x - self.x, p.y - self.y) <= reach + 1 and self.hit_cd == 0:
+        if not self.ranged and not self.blind and math.hypot(p.x - self.x, p.y - self.y) <= reach + 1 \
+                and self.hit_cd == 0:
             self.windup = MOB_WINDUP
         return None
 
@@ -234,9 +240,8 @@ class Mob:
 
 class MobShot:
     """Снаряд дальнобойного моба: летит прямо в точку, где была цель в момент выстрела,
-    исчезает, пролетев MOB_RANGE или у края поля. Стены на него не действуют."""
+    исчезает, пролетев MOB_RANGE или у края поля. Препятствия его держат (duel/rules/obstacles.py)."""
     nature = PHYSICAL                 # природа тела: что его держит (duel/rules/obstacles.py)
-
 
     def __init__(self, x, y, target, owner=None, damage=1):
         self.id = None
