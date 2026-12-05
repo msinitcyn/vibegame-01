@@ -20,6 +20,7 @@ import duel.match
 import duel.protocols
 import duel.rules
 import duel.snapshot
+import duel.pick
 
 for info in pkgutil.iter_modules(duel.rules.__path__):
     __import__("duel.rules." + info.name)
