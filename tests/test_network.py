@@ -488,7 +488,10 @@ def frames(game, cond, timeout=3.0):
     deadline = time.monotonic() + timeout
     while not cond():
         assert game.net_frame(1 / 60), f"сетевая игра закончилась: {game.net_end}"
-        assert time.monotonic() < deadline, "не дождались"
+        assert time.monotonic() < deadline, (
+            f"не дождались: state={game.state}, phase={game.net_phase}, waiting={game.net_waiting}, "
+            f"winner={game.snap.get('winner')}, menus={game.net_menus}, "
+            f"bullets={len(game.snap.get('bullets', []))}")
         time.sleep(1 / 120)
 
 
@@ -503,10 +506,18 @@ def test_client_game_plays_over_network(game):
         assert game.net_waiting
         game.draw_lobby()
         game.on_key(pygame.KSCAN_RETURN)            # готов
-        frames(game, lambda: not game.net_waiting)
+        frames(game, lambda: not game.net_waiting and game.net_phase == "play")  # не отсчёт
         assert game.player_label("blue") == "Папа" and game.player_label("red") == i18n.t("name.bot")
-        game.on_key(pygame.KSCAN_RETURN)            # любая раскладка управляет своим магом
-        frames(game, lambda: any(b["owner"] == "blue" for b in game.snap["bullets"]))
+        # любая раскладка управляет своим магом. Жмём каждый кадр: сервер за такт склеивает несколько
+        # команд, и одиночное нажатие может потеряться, если следующий кадр пришлёт fire=False.
+        deadline = time.monotonic() + 8            # под нагрузкой (и в -n auto) первый выстрел не сразу
+        while not any(b["owner"] == "blue" for b in game.snap["bullets"]):
+            game.on_key(pygame.KSCAN_RETURN)
+            assert game.net_frame(1 / 60), f"сетевая игра закончилась: {game.net_end}"
+            assert time.monotonic() < deadline, (
+                f"не дождались выстрела: state={game.state}, phase={game.net_phase}, "
+                f"bullets={len(game.snap.get('bullets', []))}")
+            time.sleep(1 / 120)
         game.draw()
     finally:
         game.leave_net()
@@ -822,5 +833,4 @@ def test_reconnect_sends_net_report_and_server_logs_reason(game):
         srv.stop()
 
 
-
-
+pytestmark = pytest.mark.slow

@@ -18,12 +18,13 @@ from .config import (
 )
 from .field import F
 from .heroes import stat, stat_of
+from .protocols import LifeProvider as LifeProviderProtocol
 
 
 class MatchFlow:
     """Смерть, «Из пепла», пауза выбора, новая жизнь и итог — отдельно от симуляции такта."""
 
-    def __init__(self, match, life_provider):
+    def __init__(self, match, life_provider: LifeProviderProtocol):
         self.match = match
         self.life_provider = life_provider
 

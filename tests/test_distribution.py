@@ -1,4 +1,6 @@
 """Готовность к сборке: шрифт внутри игры, пути к файлам в сборке, настройки на Windows, значок."""
+
+import pytest
 import os
 import subprocess
 import sys
@@ -54,6 +56,7 @@ def test_icon():
     assert img.get_size() == (256, 256)
 
 
+@pytest.mark.slow
 def test_selftest_runs():
     """То же, что проверяет готовую сборку на GitHub: python main.py --selftest."""
     env = dict(os.environ, DUEL_SELFTEST_SECONDS="1", SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")

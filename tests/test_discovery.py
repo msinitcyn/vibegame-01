@@ -1,7 +1,9 @@
 """Поиск игр в локальной сети: формат пакетов, ответ сервера, список у клиента."""
 import json
+import os
 import socket
 import time
+import pytest
 
 from duel import discovery
 from duel.discovery import FRESH, Finder, answer, decode, question
@@ -10,11 +12,25 @@ from duel.server import Server
 
 
 def free_udp_port():
-    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    s.bind(("127.0.0.1", 0))
-    port = s.getsockname()[1]
-    s.close()
-    return port
+    """Свободный UDP-порт. Под xdist — свой диапазон на воркера: иначе два теста выберут один порт."""
+    worker = os.environ.get("PYTEST_XDIST_WORKER", "")
+    if not worker.startswith("gw") or not worker[2:].isdigit():
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+        s.close()
+        return port
+    base = 20000 + (int(worker[2:]) % 16) * 400
+    for port in range(base, base + 400):
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            s.bind(("127.0.0.1", port))
+            return port          # finally закроет сокет — порт останется свободным для сервера
+        except OSError:
+            continue
+        finally:
+            s.close()
+    raise RuntimeError(f"нет свободного UDP-порта в диапазоне {base}–{base + 399}")
 
 
 def test_packets_roundtrip():
@@ -129,3 +145,6 @@ def test_server_stays_listed_through_lost_answers():
                                              100.0)
     assert len(finder.games(100.0 + 9.0)) == 1         # 9 секунд без ответа — ещё в списке
     finder.close()
+
+
+pytestmark = pytest.mark.slow

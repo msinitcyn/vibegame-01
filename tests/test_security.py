@@ -3,6 +3,7 @@ import base64
 import os
 import socket
 import time
+import pytest
 
 from duel import server as server_mod, ws
 from duel.net import Conn
@@ -116,3 +117,6 @@ def test_crash_reports_folder_cap(tmp_path, monkeypatch):
         assert len(list((tmp_path / "client-crashes").glob("*.txt"))) == 2
     finally:
         srv.close()
+
+
+pytestmark = pytest.mark.slow

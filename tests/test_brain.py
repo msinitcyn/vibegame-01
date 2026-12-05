@@ -1,4 +1,6 @@
 """Бот на правилах (duel/brain.py): играет лучше случайного, уклоняется, лечится, не стоит на чужой земле."""
+
+import pytest
 import sys
 import time
 from collections import Counter
@@ -25,6 +27,7 @@ class Idle:
         return (0, 0), False, False, None, None, None
 
 
+@pytest.mark.slow
 def test_smart_bot_beats_random_bot():
     wins = sum(botmatch.play(seed, "normal", "random", None, 240)[0] == "blue" for seed in range(1, 13))
     assert wins >= 10
@@ -68,6 +71,7 @@ def test_bot_does_not_see_invisible_foe():
     assert bot.perceived()[0] is None
 
 
+@pytest.mark.slow
 def test_bot_keeps_off_foe_land_and_is_fast():
     """Минута партии двух ботов: на чужой земле почти не бывают; считается быстро."""
     m = Match(seed=11, heroes={"blue": "earth", "red": "nature"})
@@ -90,6 +94,7 @@ def test_harder_bot_reacts_faster_and_aims_better():
     assert LEVELS["hard"]["aim_sigma"] < LEVELS["normal"]["aim_sigma"] < LEVELS["easy"]["aim_sigma"]
 
 
+@pytest.mark.slow
 def test_hard_bot_beats_easy_bot():
     wins = sum(botmatch.play(seed, "hard", "easy", None, 240)[0] == "blue" for seed in range(1, 11))
     assert wins >= 6

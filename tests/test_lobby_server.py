@@ -212,3 +212,6 @@ def test_aborted_match_saved_as_replay(tmp_path):
     while any(t.name.startswith("replay-room") for t in threading.enumerate()) and time.monotonic() < end:
         time.sleep(0.01)
     assert list((tmp_path / "replays").glob("*.json.gz"))
+
+
+pytestmark = pytest.mark.slow

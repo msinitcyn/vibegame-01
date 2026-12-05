@@ -39,3 +39,6 @@ def test_fog_hides_from_opponent_without_invisible_effect():
     surf = pygame.Surface((1000, 720))
     for viewer in (None, "blue", "red"):
         render.draw_field(surf, snap, font, viewer)
+
+
+pytestmark = pytest.mark.slow

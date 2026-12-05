@@ -57,6 +57,7 @@ def test_snapshot_plain_data_with_all_kinds(match):
     assert {p["id"] for p in snap["players"]} == {"blue", "red"}
 
 
+@pytest.mark.slow
 def test_snapshot_json_roundtrip_during_game():
     """В разные моменты случайной партии снимок после JSON — тот же самый."""
     sys.path.insert(0, str(ROOT))

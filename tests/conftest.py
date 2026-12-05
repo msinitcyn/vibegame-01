@@ -163,3 +163,11 @@ def instant(monkeypatch):
     from duel import config
     monkeypatch.setattr(config, "CAST_TIME", {})
     monkeypatch.setattr(config, "ITEM_COOLDOWN", {})
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_collection_modifyitems(config, items):
+    """`fast` — производный маркер: всё, что не `slow`. Так работают и `-m fast`, и `-m "not slow"`."""
+    for item in items:
+        if item.get_closest_marker("slow") is None:
+            item.add_marker(pytest.mark.fast)

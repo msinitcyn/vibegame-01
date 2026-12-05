@@ -30,6 +30,7 @@ class RandomBot:
         return self.keys
 
 
+@pytest.mark.slow
 def test_random_players_play_without_errors(game):
     """Два случайных игрока, с мобами, артефактами и патронами, ~3 минуты игры."""
     random.seed(7)

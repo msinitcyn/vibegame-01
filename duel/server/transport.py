@@ -5,8 +5,10 @@
 `room.py` и `lobby.py`.
 """
 import socket
+from typing import Iterable
 
 from ..net import FEATURES, Conn
+from ..protocols import NetTransport
 from ..ws import WSConn
 from . import protocol
 
@@ -37,7 +39,7 @@ def create_listeners(host, port, ws_port=None):
     return listener, port, ws_listener, ws_port
 
 
-def broadcast(conns, message):
+def broadcast(conns: Iterable[NetTransport], message: dict):
     """Одно сообщение многим: JSON один раз на всю комнату; WebSocket шлёт готовую строку.
 
     Тестовые соединения без `send_line` получают словарь — как раньше.

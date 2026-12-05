@@ -2,6 +2,7 @@
 поиск соперника или бот → выбор героя → партия; смотреть; разминка; после партии — реванш или в лобби."""
 import socket
 import time
+import pytest
 
 import pygame
 
@@ -725,3 +726,6 @@ def test_net_pick_has_test_mode_checkbox(game):
     game.on_mouse_button(1, rect.center)
     assert game.net_test_mode is True
     frames(game, lambda: srv.room.test_mode)
+
+
+pytestmark = pytest.mark.slow

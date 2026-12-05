@@ -21,9 +21,12 @@ cd ~/projects/fast-game
 cd ~/projects/fast-game
 python3 -m venv .venv
 .venv/bin/pip install pygame pytest pyflakes
+# по желанию — параллельный прогон тестов:
+.venv/bin/pip install pytest-xdist
 ```
 
-pytest и pyflakes нужны только для проверок (см. ниже), для игры хватает pygame.
+pytest и pyflakes нужны только для проверок (см. ниже), для игры хватает pygame. `pytest-xdist` —
+только для `pytest -n auto`; без него всё работает как раньше.
 
 ## Установка на другие компьютеры (готовые сборки)
 
@@ -652,8 +655,14 @@ openspec/            спецификации и изменения (OpenSpec)
 ```bash
 cd ~/projects/fast-game
 .venv/bin/python -m pyflakes main.py duel tests tools   # опечатки и забытые импорты
-.venv/bin/python -m pytest -q                           # автотесты, ~5 секунд
+.venv/bin/python -m pytest -q -m "not slow"             # быстрые тесты, меньше минуты
+.venv/bin/python -m pytest -q                          # все тесты, 7–10 минут
+.venv/bin/python -m pytest -q -n auto                  # все тесты в 4 процесса (нужен pytest-xdist)
 ```
+
+`slow` — сеть, отпечаток правил и долгие партии; они входят только в полный прогон. Правило: новый
+долгий тест помечать `@pytest.mark.slow`, иначе он раздувает быстрый набор. Полный `pytest -q`
+обязателен перед сдачей шага и в CI.
 
 Тесты запускают игру без окна и без звука: артефакты, эффекты, щит, стены, двойники, патроны, управление с клавиатуры и геймпада, меню, партии случайных игроков, отрисовку всех экранов; матч без окна, события, повторяемость по зерну, отпечаток партии.
 
@@ -883,7 +892,7 @@ tail -F "$OUT/nightly.log"
 .venv/bin/python tools/nightly_balance.py --out "$OUT" --minutes 45 --apply
 # затем проверить и закоммитить:
 git diff -- duel/config/
-.venv/bin/python -m pytest -q
+.venv/bin/python -m pytest -q -m "not slow"   # быстрые; полный прогон — перед сдачей
 ```
 
 `--apply` меняет `duel/config/`; без него в игре ничего не меняется. `Ctrl-C` безопасен: готовые сети и состояние остаются, повторяй с `--resume`.

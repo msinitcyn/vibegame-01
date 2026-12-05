@@ -90,6 +90,7 @@ def test_full_field_wave_changes_nobody(match):
     assert [(m.hp, m.max_hp) for m in match.mobs] == before
 
 
+@pytest.mark.slow
 def test_wave_interval_stays_fifteen_seconds(match):
     """После третьей минуты волны не ускоряются — интервал всегда MOB_EVERY."""
     match.next_wave = 0

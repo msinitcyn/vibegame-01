@@ -1,4 +1,6 @@
 """Режим 2×2 (duel/field.py, Match(mode="2v2")): команды, поле больше, возрождения, победа команды, экран."""
+
+import pytest
 import pygame
 
 from tests.test_heroes import pick_lineup
@@ -49,6 +51,7 @@ def test_respawn_then_team_elimination():
     assert m.winner == "blue"
 
 
+@pytest.mark.slow
 def test_bots_finish_a_2v2_game():
     m = Match(seed=5, mode="2v2")
     bots = {p.id: SmartBot(m, p.id, "hard", i) for i, p in enumerate(m.players)}
@@ -74,6 +77,7 @@ def test_game_draws_2v2_scaled(game, tmp_path):
     assert game.match.mode == "1v1" and not game.mates
 
 
+@pytest.mark.slow
 def test_2v2_replay_reproduces():
     from duel.replay import Player as ReplayPlayer, Recorder
     m = Match(seed=9, mode="2v2")

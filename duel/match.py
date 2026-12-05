@@ -48,6 +48,7 @@ from .config import (
 from .entities import Clone, Guardian, Player, Shop
 from .effects import has_flag, mult
 from .flow import MatchFlow
+from .protocols import LifeProvider as LifeProviderProtocol
 
 from .heroes import level_for, stat, stat_of
 from .rules.combat import CombatRules
@@ -65,7 +66,7 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules):
     """Партия: состояние и шаг. Правила по системам — в примесях duel/rules/ (бой, артефакты, земля,
     экономика, мобы); здесь — создание партии, игроки и команды, шаг и его порядок, возрождения, итог."""
     def __init__(self, hp=None, seed=None, heroes=None, mode="1v1", lives=1, hero_pool=None,
-                 life_provider=None):
+                 life_provider: LifeProviderProtocol | None = None):
         """mode: "1v1" — синий против красного; "2v2" — команды blue1, blue2 против red1, red2 на поле в 1,5 раза
         больше (duel/field.py), у команды TEAM_LIVES возрождений. heroes: сторона -> герой (список — берётся
         первый); lives — жизней у игрока в 1×1: после гибели — пауза и выбор нового героя (pick_candidates)."""

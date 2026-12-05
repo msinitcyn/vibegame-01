@@ -232,6 +232,7 @@ def test_field_overlay_drawn_in_match(game, addon_dir):
     assert a.module.calls["draw"] == 1 and m.items["ranges"].loaded
 
 
+@pytest.mark.slow
 def test_lab_addon_runs_report_and_opens_replays(game, addon_dir):
     m = fresh(game)
     lab = m.items["lab"]

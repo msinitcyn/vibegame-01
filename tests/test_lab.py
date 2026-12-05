@@ -30,6 +30,7 @@ def test_knobs_list_numbers():
     assert "BASE_SPEED" in k and "BULLET_SPEED" in k and len(k) > 100
 
 
+@pytest.mark.slow
 def test_lab_game_result_and_report(capsys):
     jobs = lab.jobs_for(4, ("hard", "hero"), ("easy", "rush"), {}, 120, 3)
     rs = [lab.play(j) for j in jobs]
@@ -57,6 +58,7 @@ def test_hero_pairs_cover_every_ordered_pair():
     assert len(set(pairs)) == 60 and all(a != b for a, b in pairs)
 
 
+@pytest.mark.slow
 def test_lab_game_saved_as_replay_plays_the_same(tmp_path):
     """Партия лаборатории (и с подменёнными числами) — в повтор; повтор даёт тот же итог, числа потом — прежние."""
     from duel.replay import Player, load
@@ -75,6 +77,7 @@ def test_lab_game_saved_as_replay_plays_the_same(tmp_path):
     assert config.MAX_HP != 5 and Match(seed=1).blue.speed == config.BASE_SPEED
 
 
+@pytest.mark.slow
 def test_lab_replay_command_picks_games(tmp_path, capsys):
     import json
     rows = [lab.play(j) for j in lab.jobs_for(3, ("normal", "hero"), ("normal", "hero"), [], 90, 4)]
@@ -87,6 +90,7 @@ def test_lab_replay_command_picks_games(tmp_path, capsys):
     assert len(list(tmp_path.glob("*-lab-*.json.gz"))) == 1
 
 
+@pytest.mark.slow
 def test_lab_run_saves_every_game_replay_with_index(tmp_path, capsys):
     from duel.replay import Player, load, read_index
     out = tmp_path / "run"
@@ -105,6 +109,7 @@ def test_lab_run_saves_every_game_replay_with_index(tmp_path, capsys):
     assert round(m.match_time, 1) == r["length"]
 
 
+@pytest.mark.slow
 def test_lab_main_says_progress_and_stops():
     lines, prog = [], []
     rs = lab.main(["report", "--games", "6", "--workers", "1", "--limit", "120"], say=lines.append,
@@ -115,6 +120,7 @@ def test_lab_main_says_progress_and_stops():
                  progress=lambda *a: None, stop=lambda: True)
 
 
+@pytest.mark.slow
 def test_lab_lives_heroes_and_timings(capsys, monkeypatch):
     monkeypatch.setitem(lab._ctl, "lives", 3)
     monkeypatch.setitem(lab._ctl, "heroes", None)

@@ -280,3 +280,6 @@ def test_admin_is_the_account_the_server_marked_not_the_nickname():
     assert acc.is_admin(ADMIN_NAME) and not acc.is_admin("Маша")
     fresh = Accounts()
     assert fresh.ensure_admin("1234") == "1234" and fresh.is_admin(ADMIN_NAME)
+
+
+pytestmark = pytest.mark.slow

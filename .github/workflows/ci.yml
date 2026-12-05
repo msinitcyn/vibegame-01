@@ -38,6 +38,10 @@ jobs:
       - name: Код (pyflakes)
         run: python -m pyflakes main.py duel tests tools
 
+      - name: Быстрые тесты
+        # быстрый сигнал на push: сеть, отпечаток и долгие партии помечены slow (см. pyproject.toml)
+        run: python -m pytest -q -m "not slow"
+
       - name: Тесты
         # упавшие тесты — ещё и аннотациями (их видно без входа: API check-runs/…/annotations)
         run: python -m pytest -q -rf

@@ -1,6 +1,7 @@
 """WebSocket: тот же протокол в кадрах — партия через ws://, сжатие, отказ не-WebSocket."""
 import socket
 import time
+import pytest
 
 from duel import config
 from duel.net import enter_room, open_server
@@ -82,3 +83,6 @@ def test_unmasked_client_frame_closes():
         stop.set()
         th.join()
         srv.close()
+
+
+pytestmark = pytest.mark.slow

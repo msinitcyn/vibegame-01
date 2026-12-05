@@ -1,6 +1,7 @@
 """Браузерная версия (pygbag): отличия только при WEB; на компьютере ничего не меняется."""
 import asyncio
 from pathlib import Path
+import pytest
 
 import pygame
 
@@ -188,3 +189,6 @@ def test_mp3_to_ogg_survives_pygbag_rewrite(monkeypatch):
     assert not re.search(r"[\"']\.mp3[\"']", code)
     monkeypatch.setattr(platform, "WEB", True)
     assert platform.media_mask("background-*.mp3") == "background-*.ogg"
+
+
+pytestmark = pytest.mark.slow

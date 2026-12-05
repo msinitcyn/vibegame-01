@@ -1,4 +1,6 @@
 """Повтор партии: запись команд и тестовых команд → прогон даёт ту же партию; просмотр в окне."""
+
+import pytest
 import pygame
 
 from duel import config, replay
@@ -33,6 +35,7 @@ def bot_match(seconds, seed=4):
     return m, rec
 
 
+@pytest.mark.slow
 def test_roundtrip_file(tmp_path):
     m, rec = bot_match(40)
     path = rec.save(tmp_path, m)

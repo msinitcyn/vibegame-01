@@ -1,5 +1,6 @@
 """Отчёты о падениях: спросить разрешение, отправить без личного при подключении, сервер сохраняет."""
 from pathlib import Path
+import pytest
 
 import pygame
 
@@ -60,3 +61,6 @@ def test_client_asks_then_sends(game, tmp_path, monkeypatch):
     assert len(sent) == 1                                              # отправленное — второй раз не шлём
     game.server_info = None
     game.settings["crash_reports"] = "ask"
+
+
+pytestmark = pytest.mark.slow

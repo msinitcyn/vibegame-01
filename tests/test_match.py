@@ -1,4 +1,6 @@
 """Матч сам по себе: команды, события, работа без окна, совпадение с эталоном."""
+
+import pytest
 import json
 import subprocess
 import sys
@@ -66,6 +68,7 @@ def test_match_runs_without_window():
     assert r.stdout.strip().endswith("ok")
 
 
+@pytest.mark.slow
 def test_fingerprint_matches_reference():
     """Поведение партии не изменилось: отпечаток совпадает с записанным эталоном.
     Если правила меняются намеренно — перезаписать: tools/fingerprint.py --save tests/data/fingerprint.json"""
@@ -75,6 +78,7 @@ def test_fingerprint_matches_reference():
     assert fingerprint() == saved
 
 
+@pytest.mark.slow
 def test_same_seed_same_game_other_seed_other_game():
     sys.path.insert(0, str(ROOT))
     from tools.fingerprint import run
@@ -83,6 +87,7 @@ def test_same_seed_same_game_other_seed_other_game():
     assert a != c
 
 
+@pytest.mark.slow
 def test_match_ignores_global_random():
     """Общий random не влияет на партию: вся случайность — из генератора матча."""
     import random
@@ -94,6 +99,7 @@ def test_match_ignores_global_random():
     assert run(5) == a
 
 
+@pytest.mark.slow
 def test_object_ids_unique_and_permanent():
     """Номера объектов за партию не повторяются и у объекта не меняются."""
     sys.path.insert(0, str(ROOT))

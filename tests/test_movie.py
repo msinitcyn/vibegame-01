@@ -112,6 +112,7 @@ def test_intro_is_valid():
         assert len(subs) == 8 and subs[-1][1] <= total
 
 
+@pytest.mark.slow
 def test_movie_plays_scenes_with_transitions_and_subtitles(game):
     mv = Movie("intro", lang="fi")
     kinds, scenes = set(), set()

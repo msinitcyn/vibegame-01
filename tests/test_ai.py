@@ -19,6 +19,7 @@ def test_observation_size_is_stable_and_bounded():
     assert im[0] and any(gm)
 
 
+@pytest.mark.slow
 def test_env_plays_to_the_end_with_rewards():
     env = Env(seed=5, opponent=("easy", "hero"))
     rng = random.Random(1)
@@ -58,6 +59,7 @@ def test_policy_json_roundtrip_and_masks(tmp_path):
         Policy({**w, "format": 99})
 
 
+@pytest.mark.slow
 def test_lab_plays_ai_side(tmp_path):
     from duel import lab
     w = random_weights(obs_size(), len(GOALS), hidden=(16, 16))
@@ -68,6 +70,7 @@ def test_lab_plays_ai_side(tmp_path):
     assert len(rs) == 4
 
 
+@pytest.mark.slow
 def test_training_runs_briefly(tmp_path, monkeypatch):
     pytest.importorskip("torch")
     import sys
