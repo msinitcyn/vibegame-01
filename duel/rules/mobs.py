@@ -198,6 +198,8 @@ class MobsRules:
                     m.seen_at = None
                 elif not m.blind:
                     m.seen_at = (m.target.x, m.target.y)
+                m.aim = math.atan2(m.target.y - m.y, m.target.x - m.x) \
+                    if m.ranged and m.target is not None and not m.blind else None
                 p = m.update(dt, self.chaser_speed(m.target) if m.target else 1.0, self.walls)
                 if p is not None and m.blind:     # сквозь стенку удар не проходит
                     p, m.swing_hit = None, False

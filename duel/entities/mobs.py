@@ -100,6 +100,7 @@ class Mob:
         self.swing_hit = False        # удар попал (иначе — промах)
         self.blind = False            # цель за непрозрачным препятствием (ставят правила): идёт туда, где видел
         self.seen_at = None           # где последний раз видел цель (ставят правила)
+        self.aim = None               # стрелок, видящий цель: угол на неё (картинка — лицом туда, куда стреляет)
         self.bash = None              # препятствие, по которому замахнулся (duel/rules/obstacles.py)
         self.bash_t = 0.0             # сколько ещё замах по препятствию
         self.flash = 0.0
@@ -187,7 +188,7 @@ class Mob:
             dx, dy = p.x - self.x, p.y - self.y
             if math.hypot(dx, dy) < MOB_KITE_R:
                 self.kite(p, MOB_SPEED * MOB_KITE_SPEED * speed * dt, walls)
-                self.facing = -p.dir
+                self.facing = 1 if p.x >= self.x else -1      # пятится, но лицом к магу
                 return None
             dist = max(0.0, math.hypot(dx, dy) - MOB_RANGE * MOB_KEEP_DISTANCE)
         else:
@@ -200,7 +201,7 @@ class Mob:
             step = min(MOB_SPEED * speed * dt, dist)
             norm = math.hypot(dx, dy)
             self.move_around(dx / norm * step, dy / norm * step, walls)
-        self.facing = -p.dir                  # лицом к игроку
+        self.facing = 1 if p.x >= self.x else -1      # лицом к цели
         # дальнобойный вблизи не бьёт; ближний, дойдя до мага, начинает замах
         if not self.ranged and not self.blind and math.hypot(p.x - self.x, p.y - self.y) <= reach + 1 \
                 and self.hit_cd == 0:

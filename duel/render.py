@@ -662,7 +662,8 @@ MOB_TURN = 1.25                  # смена оси (вбок ↔ вверх-в
 
 def mob_dir_frame(m, name, time=None):
     """Моб с листом направлений (dir0…dir3: вправо, вниз, влево, вверх): направление и шаг — по тому, как моб сдвинулся
-    между кадрами (в снимке скорости моба нет); замах и удар — к цели; стоит — последнее направление, кадр dirK."""
+    между кадрами (в снимке скорости моба нет); замах и удар — к цели; стрелок, видящий цель (aim), — лицом к ней,
+    даже когда пятится; стоит — последнее направление, кадр dirK."""
     time = pygame.time.get_ticks() / 1000 if time is None else time
     x, y, key = m["x"], m["y"], m.get("id", id(m))
     px, py, moved_at, d = _MOB_DIR.get(key, (x, y, -1.0, 0))
@@ -677,6 +678,8 @@ def mob_dir_frame(m, name, time=None):
             d = 1 if dy > 0 else 3
     if (m.get("windup", 0) > 0 or m.get("swing", 0) > 0) and m.get("swing_dir") is not None:
         d = round((math.degrees(m["swing_dir"]) % 360) / 90) % 4
+    elif m.get("aim") is not None:
+        d = round((math.degrees(m["aim"]) % 360) / 90) % 4
     _MOB_DIR[key] = (x, y, moved_at, d)
     if time - moved_at < MOB_STILL:
         steps = walk_frames(name, f"dir{d}_walk")

@@ -264,3 +264,20 @@ def test_ranged_mob_at_home_backs_straight_away(match):
     x0 = m.x
     step(match, 0.3)
     assert m.x > x0                                       # прочь от мага
+
+
+def test_ranged_mob_faces_its_target_even_backing_off(match):
+    """Стрелок, видящий цель, смотрит на неё (в снимке aim — угол на цель), даже когда пятится от неё."""
+    from duel.config import MOB_KITE_R
+    from duel.render import mob_dir_frame
+    from duel.snapshot import snapshot
+    m = calm(match, ranged=True)
+    b = match.blue
+    b.hp = b.max_hp = 999
+    m.home = (m.x, m.y)
+    park(b, m.x - MOB_KITE_R + 30, m.y)                  # маг слева — моб пятится вправо
+    m.target = b
+    step(match, 0.3)
+    s = next(x for x in snapshot(match)["mobs"] if x["id"] == m.id)
+    assert s["aim"] is not None and math.cos(s["aim"]) < 0 and s["facing"] == -1
+    assert mob_dir_frame(s, "mob_weak_ranged", time=10.0).startswith("dir2")      # лицом влево
