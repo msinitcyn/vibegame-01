@@ -632,7 +632,8 @@ def test_hero_artifacts_travel_and_draw(server, game):
         server.step()
     states = a.states()
     kinds = {k for s in states for k, v in s["snap"].items() if isinstance(v, list) and v}
-    assert {"ice", "trees", "rings", "sentries", "clones", "walls", "beams"} <= kinds
+    assert {"ice", "obstacles", "rings", "sentries", "clones", "walls", "beams"} <= kinds
+    assert any(o["kind"] == "trees" for s in states for o in s["snap"]["obstacles"])
     played = []
     game.app.audio.item = played.append
     for s in states:
