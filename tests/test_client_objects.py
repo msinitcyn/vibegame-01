@@ -76,3 +76,30 @@ def test_admin_and_recent_state_lives_in_objects(game):
 def test_context_exposes_admin_and_recent(game):
     ctx = game.context
     assert ctx.admin is game.admin and ctx.recent is game.recent
+
+
+def test_addon_screens_are_object(game):
+    from duel.client_addons import AddonScreens
+    names = {base.__name__ for base in Game.__mro__}
+    assert "AddonsMixin" not in names
+    assert isinstance(game.addon_screens, AddonScreens)
+    assert not any(value is game for value in vars(game.addon_screens).values())
+    for name in ("open_addons", "addons_list_rows", "open_addon_screen", "addon_build",
+                 "addon_selectable", "addon_current", "addon_fire", "addon_text_click",
+                 "addon_text_drag", "addon_selection_text", "addon_copy", "addon_text",
+                 "addon_wheel", "addon_click", "addon_label", "mono"):
+        assert name not in vars(Game), name
+
+
+def test_addon_screen_state_lives_in_object(game):
+    for name in ("addons_index", "addon_rows", "addon_screen", "addon_index", "addon_scroll",
+                 "addon_sel", "addon_sel_anchor", "addon_drag", "addon_text_box",
+                 "addon_notice_until", "addon_notice_text"):
+        assert name not in game.__dict__, name
+    game.addon_screens.list_index = 2
+    game.addon_screens.index = 3
+    assert game.addon_screens.list_index == 2 and game.addon_screens.index == 3
+
+
+def test_context_exposes_addon_screens(game):
+    assert game.context.addon_screens is game.addon_screens

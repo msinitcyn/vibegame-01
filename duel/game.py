@@ -23,7 +23,7 @@ from .replay import Player as ReplayPlayer, Recorder
 from . import logs
 from .logs import log
 from .commands import Command
-from .client_addons import AddonsMixin
+from .client_addons import AddonScreens
 from .client_admin import Admin
 from .client_recent import Recent
 from .client_seats import Seats
@@ -128,7 +128,7 @@ def _facade(owner, field):
     return property(get, set_value, doc=f"Фасад {owner}.{field} для тестов и аддонов (A11-1).")
 
 
-class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, ChatMixin, AddonsMixin, ScreenFrames):
+class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, ChatMixin, ScreenFrames):
     """Приложение поверх матча: хотсит — оба игрока за одним компьютером."""
 
     # Явный фасад для тестов и аддонов: внутри `duel/` не использовать (A11-1).
@@ -246,6 +246,10 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
         self.play_view.countdown = 0.0          # отсчёт перед партией за этим компьютером (хотсит, разминка), сек
         self.play_view.go_flash = 0.0           # сколько ещё показывать «В бой!»
         self.ui = ScreenUI(self)      # кликабельные места кадра и мелкие UI-хелперы (duel/ui/screen.py)
+        self.addon_screens = AddonScreens(self.app, self.ui, self.screen_stack,
+                                          addons=lambda: self.addons,
+                                          on_key=lambda sc: self.on_key(sc),
+                                          ui_mouse=lambda: self.ui_mouse)
         self.seat_ctl = Seats(self.pads, self.bot_level, self.ui, self.app, changed=self.seats_changed)
         self.away = Away(self.net_session, self.app, self.ui, self.screen_stack,
                          net_frame=self.net_frame, leave_net=self.leave_net,
@@ -323,7 +327,7 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
             for side in ("blue", "red"):
                 ctl.session.reset(side)
 
-    # --- экраны, которые таблица зовёт по имени: тонкие делегаты объектам (A11-2b)
+    # --- экраны, которые таблица зовёт по имени: тонкие делегаты объектам (A11-2b/2c)
     def draw_admin(self):
         self.admin.draw()
 
@@ -335,6 +339,18 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
 
     def recent_key(self, sc):
         self.recent.key(self.context, sc)
+
+    def draw_addons(self):
+        self.addon_screens.draw_list()
+
+    def addons_key(self, sc):
+        self.addon_screens.key_list(sc)
+
+    def draw_addon(self):
+        self.addon_screens.draw_item()
+
+    def addon_key(self, sc):
+        self.addon_screens.key_item(sc)
 
     def first_start_intro(self):
         """Запуск игры: ролик (если в «Об игре» стоит галка «Показывать при старте»), потом — туда, куда шли
@@ -658,7 +674,7 @@ class Game(ScreensMixin, NetClientMixin, LobbyMixin, MenusMixin, InputMixin, Cha
         elif e.type == pygame.MOUSEWHEEL and self.state == "recent":
             self.recent.wheel(e.y)
         elif e.type == pygame.MOUSEWHEEL and self.state == "addon":
-            self.addon_wheel(e.y)
+            self.addon_screens.wheel(e.y)
         elif e.type == pygame.MOUSEWHEEL and self.state == "replays" and self.replay_list:
             self.replay_index = max(0, min(len(self.replay_list) - 1, self.replay_index - 3 * e.y))   # колесо — листать
         elif e.type == MUSIC_END:

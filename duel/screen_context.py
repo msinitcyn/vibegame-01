@@ -31,7 +31,7 @@ def _forward(name):
     return property(get, set_value, doc=f"Поле экрана {name} (B3c).")
 
 
-_SCREEN_METHODS = frozenset("""_bot_level_name _net_seat_row account_click account_key addon_build addon_click addon_copy addon_current addon_fire addon_key addon_label addon_selectable addon_selection_text addon_text addon_text_click addon_text_drag addon_wheel addons_key addons_list_rows admin_key draw_account draw_addon draw_addons draw_admin draw_challenge_popup draw_crash_ask draw_demo draw_entering draw_entry draw_help draw_help_about draw_help_focus draw_help_full draw_help_list draw_help_rules draw_help_tabs draw_join draw_keys draw_lands draw_lang_pick draw_lobby draw_lobby_chat draw_lobby_screen draw_menu draw_net_notice draw_pick draw_replay_row draw_replays draw_settings draw_team_lobby draw_update draw_watch_banner entering_key entry_key game_line help_color help_demo_box help_icon help_key help_name help_tab_label help_text join_key land_color land_picture list_row lobby_key menu_key net_send open_addon_screen own_addresses pick_key settings_click side_row small_button""".split())
+_SCREEN_METHODS = frozenset("""_bot_level_name _net_seat_row account_click account_key admin_key draw_account draw_admin draw_challenge_popup draw_crash_ask draw_demo draw_entering draw_entry draw_help draw_help_about draw_help_focus draw_help_full draw_help_list draw_help_rules draw_help_tabs draw_join draw_keys draw_lands draw_lang_pick draw_lobby draw_lobby_chat draw_lobby_screen draw_menu draw_net_notice draw_pick draw_replay_row draw_replays draw_settings draw_team_lobby draw_update draw_watch_banner entering_key entry_key game_line help_color help_demo_box help_icon help_key help_name help_tab_label help_text join_key land_color land_picture list_row lobby_key menu_key net_send own_addresses pick_key settings_click side_row small_button""".split())
 _SCREEN_STATIC_METHODS = frozenset(['_bot_level_name', 'land_color'])
 
 
@@ -75,6 +75,11 @@ class ScreenContext:
     def recent(self):
         """«Последние игры» лобби (duel/client_recent.py)."""
         return self._game.recent
+
+    @property
+    def addon_screens(self):
+        """Экраны аддонов (duel/client_addons.py)."""
+        return self._game.addon_screens
 
     # ------------------------------------------------------------------ UI-делегаты
 
@@ -249,7 +254,7 @@ class ScreenContext:
         self._game.open_replays(i)
 
     def open_addons(self):
-        self._game.open_addons()
+        self._game.addon_screens.open()
 
     def open_advanced(self):
         self._game.open_advanced()
@@ -279,7 +284,6 @@ class ScreenContext:
     # ------------------------------------------------------------------ хелперы экранов (B3c)
 
     # Поля оставшихся экранов пока живут у Game: экран получает явное свойство, а не весь Game.
-    mono = _forward("mono")
     BASIC_FRAME = _forward("BASIC_FRAME")
     JOIN_ROWS = _forward("JOIN_ROWS")
     LAND_COLS = _forward("LAND_COLS")
@@ -292,17 +296,6 @@ class ScreenContext:
     acc_register = _forward("acc_register")
     acc_row = _forward("acc_row")
     account_admin = _forward("account_admin")
-    addon_drag = _forward("addon_drag")
-    addon_index = _forward("addon_index")
-    addon_notice_text = _forward("addon_notice_text")
-    addon_notice_until = _forward("addon_notice_until")
-    addon_rows = _forward("addon_rows")
-    addon_screen = _forward("addon_screen")
-    addon_scroll = _forward("addon_scroll")
-    addon_sel = _forward("addon_sel")
-    addon_sel_anchor = _forward("addon_sel_anchor")
-    addon_text_box = _forward("addon_text_box")
-    addons_index = _forward("addons_index")
     answer_challenge = _forward("answer_challenge")
     can_join_team = _forward("can_join_team")
     close_finder = _forward("close_finder")

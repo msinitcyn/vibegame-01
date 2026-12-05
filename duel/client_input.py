@@ -214,7 +214,7 @@ class InputMixin:
             chars = "".join(ch for ch in text if ch.isprintable())
             self.set_name((self.app.settings["name"] + chars)[:settings.NAME_MAX])
         elif self.state == "addon":
-            self.addon_text(text)
+            self.addon_screens.text(text)
         elif self.state == "settings" and self.settings_view.rows and \
                 self.settings_view.rows[min(self.settings_view.index, len(self.settings_view.rows) - 1)] == "replay_dir":
             self.set_replay_dir(self.app.settings.get("replay_dir", "") + "".join(ch for ch in text if ch.isprintable()))
@@ -501,8 +501,8 @@ class InputMixin:
             if moved:
                 self.hover_from = pos
                 self.mouse_quiet = False
-            if self.state == "addon" and getattr(self, "addon_drag", False) and pygame.mouse.get_pressed()[0]:
-                self.addon_text_drag(pos)
+            if self.state == "addon" and self.addon_screens.drag and pygame.mouse.get_pressed()[0]:
+                self.addon_screens.text_drag(pos)
             if self.in_ui() and not getattr(self, "mouse_quiet", False):
                 hit = self.ui_hit(pos)
                 if hit and hit[2]:
@@ -606,7 +606,7 @@ class InputMixin:
             self.drag_item = None
             return
         if self.state == "addon":
-            self.addon_drag = False
+            self.addon_screens.drag = False
         code = keys.mouse_code(button)
         if code is not None:
             self.held.discard(code)

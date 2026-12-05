@@ -85,8 +85,8 @@ def test_broken_addon_does_not_crash(game, addon_dir):
     m.set_enabled(m.items["broken"], True)
     a = m.items["broken"]
     assert not a.loaded and "сломался" in a.error and "broken" not in game.settings["addons"]
-    game.open_addons()
-    game.draw_addons()
+    game.addon_screens.open()
+    game.addon_screens.draw_list()
 
 
 def test_error_in_screen_disables_addon(game, addon_dir):
@@ -94,8 +94,8 @@ def test_error_in_screen_disables_addon(game, addon_dir):
     m = fresh(game)
     a = m.items["bad"]
     m.set_enabled(a, True)
-    game.open_addon_screen(a, *a.screens[0])
-    game.draw_addon()
+    game.addon_screens.open_item(a, *a.screens[0])
+    game.addon_screens.draw_item()
     assert game.state == "addons" and not a.loaded and "ZeroDivisionError" in a.error
 
 
@@ -110,12 +110,12 @@ def test_addon_screen_widgets_keys(game, addon_dir):
     game.settings_view.index = game.settings_view.rows.index("addons")
     game.on_key(pygame.KSCAN_RETURN)
     assert game.state == "addons"
-    rows = game.addons_list_rows()
-    game.addons_index = next(i for i, r in enumerate(rows) if r[0] == "screen" and r[1] is a)
+    rows = game.addon_screens.list_rows()
+    game.addon_screens.list_index = next(i for i, r in enumerate(rows) if r[0] == "screen" and r[1] is a)
     game.on_key(pygame.KSCAN_RETURN)
     assert game.state == "addon"
-    game.draw_addon()
-    assert isinstance(game.addon_current(), a.module.__dict__.get("Choice", object)) or game.addon_index == 1
+    game.addon_screens.draw_item()
+    assert isinstance(game.addon_screens.current(), a.module.__dict__.get("Choice", object)) or game.addon_screens.index == 1
     game.on_key(pygame.KSCAN_RIGHT)                          # выбор → b
     assert st["choice"] == "b"
     game.on_key(pygame.KSCAN_DOWN)
@@ -129,11 +129,11 @@ def test_addon_screen_widgets_keys(game, addon_dir):
     game.on_key(pygame.KSCAN_RETURN)                         # кнопка
     assert calls["pressed"] == 1
     game.on_key(pygame.KSCAN_DOWN)                           # текст с прокруткой
-    game.draw_addon()
+    game.addon_screens.draw_item()
     game.on_key(pygame.KSCAN_PAGEDOWN)
-    assert game.addon_scroll == 15
+    assert game.addon_screens.scroll == 15
     game.on_event(pygame.event.Event(pygame.MOUSEWHEEL, x=0, y=-1, flipped=False))
-    assert game.addon_scroll == 18
+    assert game.addon_screens.scroll == 18
     game.on_key(pygame.KSCAN_ESCAPE)
     assert game.state == "addons"
     game.on_key(pygame.KSCAN_ESCAPE)
@@ -148,21 +148,21 @@ def test_addon_text_can_be_selected_and_copied(game, addon_dir, monkeypatch):
     m = fresh(game)
     a = m.items["probe"]
     m.set_enabled(a, True)
-    game.open_addon_screen(a, *a.screens[0])
-    game.draw_addon()
-    i = next(i for i, r in enumerate(game.addon_rows) if isinstance(r, TextView))
+    game.addon_screens.open_item(a, *a.screens[0])
+    game.addon_screens.draw_item()
+    i = next(i for i, r in enumerate(game.addon_screens.rows) if isinstance(r, TextView))
     box = pygame.Rect(40, 100, 900, 400)
-    game.addon_text_click(i, box, (50, box.y + 6 + 2 * 19))
-    assert game.addon_sel == (2, 2)
-    game.addon_text_drag((50, box.y + 6 + 4 * 19))
-    assert game.addon_sel == (2, 4)
+    game.addon_screens.text_click(i, box, (50, box.y + 6 + 2 * 19))
+    assert game.addon_screens.sel == (2, 2)
+    game.addon_screens.text_drag((50, box.y + 6 + 4 * 19))
+    assert game.addon_screens.sel == (2, 4)
     copied = []
     monkeypatch.setattr(client_menus, "clipboard_set", copied.append)
-    game.addon_copy()
+    game.addon_screens.copy()
     assert "строка 2" in copied[-1] and "строка 4" in copied[-1]
     monkeypatch.setattr(pygame.key, "get_mods", lambda: pygame.KMOD_CTRL)
     game.on_key(pygame.KSCAN_A)
-    assert game.addon_sel == (0, len(game.addon_current().lines) - 1)
+    assert game.addon_screens.sel == (0, len(game.addon_screens.current().lines) - 1)
     game.on_key(pygame.KSCAN_C)
     assert copied[-1].startswith("строка 0\n") and copied[-1].endswith("строка 199")
     m.set_enabled(a, False)
@@ -195,14 +195,14 @@ def test_economy_addon_apply_is_visible_and_idempotent(game, addon_dir, monkeypa
                         lambda prices, drop: (calls.append((dict(prices), drop)), "/tmp/config.py")[1])
     mod.state.update(prices={"wall": 30}, drop=8, done=True, applied=False,
                      summary=["ИТОГ: изменено 1 цен, дроп 10 → 8", "  wall: 20 → 30"], lines=["отчёт"])
-    game.open_addon_screen(a, *a.screens[0])
-    game.draw_addon()
+    game.addon_screens.open_item(a, *a.screens[0])
+    game.addon_screens.draw_item()
     mod.apply_config()
     assert mod.state["applied"] and "записано" in mod.state["status"] and len(calls) == 1
     mod.apply_config()
     assert len(calls) == 1
-    game.draw_addon()
-    text = next(r for r in game.addon_rows if isinstance(r, TextView))
+    game.addon_screens.draw_item()
+    text = next(r for r in game.addon_screens.rows if isinstance(r, TextView))
     assert text.lines[0].startswith("ИТОГ")
     mod.state.update(prices=None, drop=None, done=False, applied=False, summary=[], lines=[], status="")
     m.set_enabled(a, False)
@@ -212,9 +212,9 @@ def test_economy_addon_screen_builds(game, addon_dir):
     m = fresh(game)
     a = m.items["economy"]
     m.set_enabled(a, True)
-    game.open_addon_screen(a, *a.screens[0])
-    game.draw_addon()
-    assert a.loaded and game.state == "addon" and game.addon_rows
+    game.addon_screens.open_item(a, *a.screens[0])
+    game.addon_screens.draw_item()
+    assert a.loaded and game.state == "addon" and game.addon_screens.rows
     m.set_enabled(a, False)
 
 
@@ -240,13 +240,13 @@ def test_lab_addon_runs_report_and_opens_replays(game, addon_dir):
     mod = lab.module
     mod.api.storage.update(mode="report", games=10, pair="земля,свет", set="MAX_HP=3", replays=True)
     title, build = lab.screens[0]
-    game.open_addon_screen(lab, title, build)
-    game.draw_addon()
+    game.addon_screens.open_item(lab, title, build)
+    game.addon_screens.draw_item()
     mod.start()
     job = mod.state["job"]
     t0 = time.time()
     while job.running and time.time() - t0 < 120:
-        game.draw_addon()                                     # экран живёт, пока идёт прогон
+        game.addon_screens.draw_item()                                     # экран живёт, пока идёт прогон
         time.sleep(0.05)
     assert not job.running and job.error is None
     text = "\n".join(mod.state["lines"])
@@ -269,6 +269,6 @@ def test_lab_addon_crosses_bots_per_side(game, addon_dir):
     assert args[args.index("--blue") + 1] == "hard:kite" and args[args.index("--red") + 1] == "easy"
     options, names = mod.side_options()
     assert "" in options and "normal:rush" in options and names["hard:kite"] == "сложный · kite"
-    game.open_addon_screen(lab, *lab.screens[0])
-    game.draw_addon()
+    game.addon_screens.open_item(lab, *lab.screens[0])
+    game.addon_screens.draw_item()
     m.set_enabled(lab, False)
