@@ -1,0 +1,52 @@
+{
+  "heroes": {
+    "blue": "necro",
+    "red": "fire"
+  },
+  "view": [
+    290,
+    90,
+    420,
+    260
+  ],
+  "length": 5.0,
+  "setup": {
+    "blue": {
+      "x": 340,
+      "y": 180
+    },
+    "red": {
+      "x": 600,
+      "y": 180
+    },
+    "mobs": [
+      {
+        "x": 470,
+        "y": 290,
+        "hp": 6,
+        "ranged": false,
+        "angry": false
+      },
+      {
+        "x": 540,
+        "y": 310,
+        "hp": 6,
+        "ranged": false,
+        "angry": false
+      },
+      {
+        "x": 610,
+        "y": 285,
+        "hp": 6,
+        "ranged": false,
+        "angry": false
+      }
+    ]
+  },
+  "script": [
+    {"t": 0.0, "do": "aim", "who": "blue", "at": "red"},
+    {"t": 0.0, "do": "aim", "who": "red", "at": "blue"},
+    {"t": 1.0, "do": "cast", "who": "blue", "item": "raise_mob"},
+    {"t": [1.3, 4.1], "every": 0.6, "do": "fire", "who": "red", "at": "blue"}
+  ]
+}

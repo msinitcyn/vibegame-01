@@ -50,7 +50,7 @@ class Zone:
         self.owner = owner
         self.x, self.y = x, y
         self.radius = radius
-        self.life = life
+        self.life = self.total = life
         self.ally, self.enemy, self.dps, self.follow = ally, enemy, dps, follow
         self.alive = True
 
@@ -65,7 +65,7 @@ class PullZone:
         self.radius = radius
         self.force = force
         self.push = push
-        self.life = PULL_TIME
+        self.life = self.total = PULL_TIME
         self.alive = True
 
 

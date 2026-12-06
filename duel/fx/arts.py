@@ -710,6 +710,46 @@ def release_pull(surf, step, k, origin, col, time, push=False):
     _blit(surf, layer, origin)
 
 
+def draw_zone(surf, z, col, time):
+    """Область артефакта на земле: «Святая земля» (идёт за магом, лучи), «Котёл» (пузыри, вязко), огненная
+    полоса (языки пламени). Край — пунктир, чтобы граница читалась без цвета."""
+    r = z["r"]
+    k = min(1.0, (z["total"] - z["left"]) / 0.3) * min(1.0, z["left"] / 0.4)
+    kind = z["kind"]
+    fill = {"holy": (255, 225, 130), "slow": (120, 200, 90), "burn": (255, 120, 40)}[kind]
+    layer, c = _layer(r, 1.05)
+    pygame.draw.circle(layer, (*fill, int(45 * k)), (c, c), int(r))
+    n = max(12, int(r / 6))
+    for i in range(n):                                  # пунктирный край, медленно вращается
+        a = time * 0.4 + i * TAU / n
+        pygame.draw.arc(layer, (*fill, int(200 * k)), pygame.Rect(c - r, c - r, 2 * r, 2 * r), a, a + TAU / n * 0.55, 2)
+    if kind == "holy":
+        from . import star
+        star(layer, (c, c), 12, r * 0.85, r * 0.2, (*fill, int(110 * k)), time * 0.6, 2)
+    elif kind == "slow":
+        for i in range(9):
+            ph = (time * 0.9 + i / 9) % 1.0
+            a = i * 2.39
+            d = r * (0.25 + 0.65 * ((i * 0.37) % 1.0))
+            pygame.draw.circle(layer, (*fill, int(200 * k * (1 - ph))),
+                               (int(c + math.cos(a) * d), int(c + math.sin(a) * d)), int(2 + 4 * ph), 1)
+    else:
+        for i in range(10):
+            a = i * 2.39
+            d = r * (0.2 + 0.7 * ((i * 0.61) % 1.0))
+            x, y = c + math.cos(a) * d, c + math.sin(a) * d
+            h = 6 + 4 * math.sin(time * 9 + i)
+            pygame.draw.polygon(layer, (*fill, int(200 * k)), [(x - 4, y + 3), (x, y - h), (x + 4, y + 3)])
+            pygame.draw.polygon(layer, (255, 230, 120, int(220 * k)), [(x - 2, y + 2), (x, y - h * 0.5), (x + 2, y + 2)])
+    _blit(surf, layer, (z["x"], z["y"]))
+
+
+def draw_pull(surf, z, col, time):
+    """Воронка притяжения (или толчка): закрученные рукава, пока зона действует."""
+    k = 1 - min(1.0, z["left"] / max(0.01, z["total"]))
+    release_pull(surf, (None, z["r"]), k, (z["x"], z["y"]), col, time, push=z.get("push", False))
+
+
 def _puff(surf, center, k, col):
     layer, c = _layer(24, 1.0)
     for i in range(6):
@@ -781,8 +821,6 @@ def draw_release(surf, kind, age, total, origin, me, foe, col, time, draw_icon=N
             release_wave(surf, step, k, me, foe, col, time, origin)
         elif s == "chain":
             release_chain(surf, step, k, me, foe, col, time)
-        elif s in ("pull", "push"):
-            release_pull(surf, step, k, origin, col, time, push=(s == "push"))
         elif s in ("teleport", "dash"):
             release_move(surf, k, origin, me, col)
         elif s == "clear_bullets":

@@ -901,6 +901,10 @@ def draw_field(surf, snap, font, viewer=None):
     heroes = heroes_of(snap)
     for t in snap.get("ice", []):
         draw_ice(surf, t, heroes, snap.get("time", 0))
+    for z in snap.get("zones", []):
+        fx_arts.draw_zone(surf, z, side_color(heroes, z["owner"]), snap.get("time", 0))
+    for z in snap.get("pulls", []):
+        fx_arts.draw_pull(surf, z, side_color(heroes, z["owner"]), snap.get("time", 0))
     for w in snap.get("water", []):
         fx_water.draw_puddle(surf, w, snap.get("time", 0))
     for shop in snap.get("shops", []):

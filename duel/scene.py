@@ -140,6 +140,8 @@ class Scene:
             p.hp -= int(spot.get("hp_lost", 0))            # ранен с начала (сценка лечения)
             p.ammo = int(spot.get("ammo", 999))
             p.money = int(spot.get("money", p.money))
+            for kind in spot.get("items") or []:        # артефакты в сумке с начала (кражу видно)
+                p.inventory.add(kind)
             if spot.get("hidden"):
                 self.hidden.add(p.id)
             if spot.get("offstage"):          # соперник «где-то далеко»: не виден, пули сквозь него
@@ -204,7 +206,7 @@ class Scene:
         """Применить артефакт (at — сначала прицелиться)."""
         if at is not None:
             self.aim(who, at)
-        self.match.apply_item(self.player(who), item)
+        self.match.apply_marked(self.player(who), item)      # с меткой срабатывания — видна вспышка артефакта
 
     def use(self, who, item=None, slot=None, time=None):
         """Применить артефакт из инвентаря, как игрок (ячейка slot или та, где лежит item)."""

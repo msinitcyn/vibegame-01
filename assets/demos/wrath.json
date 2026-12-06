@@ -1,0 +1,29 @@
+{
+  "heroes": {
+    "blue": "paladin",
+    "red": "fire"
+  },
+  "view": [
+    290,
+    90,
+    420,
+    210
+  ],
+  "length": 4.5,
+  "setup": {
+    "blue": {
+      "x": 340,
+      "y": 180
+    },
+    "red": {
+      "x": 600,
+      "y": 180
+    }
+  },
+  "script": [
+    {"t": 0.0, "do": "aim", "who": "blue", "at": "red"},
+    {"t": 0.0, "do": "aim", "who": "red", "at": "blue"},
+    {"t": 1.0, "do": "cast", "who": "blue", "item": "wrath"},
+    {"t": [1.3, 4.1], "every": 0.35, "do": "fire", "who": "blue", "at": "red"}
+  ]
+}

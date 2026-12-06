@@ -189,7 +189,7 @@ def draw_hp_bar(surf, cx, top, hp, max_hp, shield, color, flash, font=None):
         pygame.draw.rect(surf, sc, (x0 + width + 1, top, sw, h), border_radius=2)
         pygame.draw.line(surf, (220, 240, 255), (x0 + width + 2, top), (x0 + width + sw - 2, top))
     if font is not None:                                       # число — внутри, белое с тёмной обводкой
-        img = _hp_text(font, str(hp))
+        img = _hp_text(font, str(int(math.ceil(hp - 1e-6))))   # зона ранит по долям — показываем целые
         surf.blit(img, img.get_rect(center=(x0 + width // 2, top + h // 2 + int(P.get("text_dy", 0)))))
 
 
