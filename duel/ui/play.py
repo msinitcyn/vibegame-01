@@ -65,6 +65,7 @@ from .layout import inventory_rects as layout_inventory_rects
 
 RAGGED_STEP = 4                       # рваный край земель: шаг ступенек, пикс
 RAGGED_AMP = 7                        # и размах (рисунок отходит от настоящей границы не дальше)
+FEATHER = 12                          # мягкий переход земель: на столько пикс край тает в прозрачность
 
 
 def ragged(length, seed):
@@ -91,13 +92,21 @@ def _snap(pts):
     return [(2 * round(x / 2), 2 * round(y / 2)) for x, y in pts]
 
 
-def masked(img, poly):
-    """Картинка, обрезанная по многоугольнику (вне — прозрачно)."""
-    out = pygame.Surface(img.get_size(), pygame.SRCALPHA)
+def masked(img, poly, feather=0):
+    """Картинка, обрезанная по многоугольнику (вне — прозрачно); feather — край тает в прозрачность на столько
+    пикселей (маска размыта: уменьшить и увеличить обратно)."""
+    w, h = img.get_size()
+    out = pygame.Surface((w, h), pygame.SRCALPHA)
     out.blit(img, (0, 0))
-    mask = pygame.Surface(img.get_size(), pygame.SRCALPHA)
+    mask = pygame.Surface((w, h), pygame.SRCALPHA)
+    mask.fill((255, 255, 255, 0))
     pygame.draw.polygon(mask, (255, 255, 255, 255), poly)
-    out.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MIN)
+    if feather > 0:
+        k = max(2, feather // 2)
+        for _ in range(2):                    # два прохода — мягче, без «ступенек» уменьшения
+            small = pygame.transform.smoothscale(mask, (max(1, w // k), max(1, h // k)))
+            mask = pygame.transform.smoothscale(small, (w, h))
+    out.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
     return out
 
 class PlayUI:
@@ -467,7 +476,7 @@ class PlayUI:
             # нейтральная полоса: края неровные (рваные, ступеньками в 4 пикс, как пиксель-арт), без швов-линий
             nx0 = int(F().arena[0] - F().neutral_half)
             sw = int(2 * F().neutral_half)
-            pad = RAGGED_AMP + 4
+            pad = RAGGED_AMP + FEATHER + 4
             if has_tile("neutral"):
                 strip = tiled_image("neutral", (sw + 2 * pad, h), (nx0 - pad, 0)).copy()
             else:
@@ -476,7 +485,7 @@ class PlayUI:
             left, right = ragged(h, 1), ragged(h, 2)
             pts = ([(pad + left[i], i * RAGGED_STEP) for i in range(len(left))]
                    + [(pad + sw + right[i], i * RAGGED_STEP) for i in reversed(range(len(right)))])
-            bg.blit(masked(strip, _steps(pts)), (nx0 - pad, 0))
+            bg.blit(masked(strip, _steps(pts), FEATHER), (nx0 - pad, 0))
             # арена — овал с рваным краем (рисунок; граница для правил — ровный овал посередине рваной кромки)
             r, ry = int(F().arena_r), int(F().ry)
             cx, cy = int(F().arena[0]), int(F().arena[1] - TOP)
@@ -490,7 +499,7 @@ class PlayUI:
                 a = 2 * math.pi * i / n
                 k = wob[i] / max(1.0, min(r, ry))
                 pts.append((d / 2 + math.cos(a) * r * (1 + k), d / 2 + math.sin(a) * ry * (1 + k)))
-            bg.blit(masked(tex, _snap(pts)), (cx - d // 2, cy - d // 2))
+            bg.blit(masked(tex, _snap(pts), FEATHER), (cx - d // 2, cy - d // 2))
             self._field_bg = cached = (heroes, bg)
         return cached[1]
 
