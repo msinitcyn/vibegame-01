@@ -115,6 +115,11 @@ class Mob:
         self.swap_dir = None          # куда теперь идёт (радианы) или None — успокоился
         self.immortal = False         # сцены «Обучения» и роликов: жизни кончились — снова полные (не гибнет)
         self.heal_fx = 0.0            # для анимации: зомби вылечили
+        self.nav = None               # правила на время шага: (моб, x, y) -> следующая точка пути (rules/nav.py)
+        self.nav_path = None          # найденный путь (клетки сетки) или None — прямо
+        self.nav_goal = None
+        self.nav_sig = None
+        self.nav_at = -1e9
 
     def redirect(self, caster, target):
         """Тьма перенаправила моба на target (None — на него «Мир с мобами»: просто успокоился)."""
@@ -168,6 +173,8 @@ class Mob:
         if self.blind:                        # цель не видна — идёт туда, где видел последний раз, и не бьёт
             self.windup = 0.0
             gx, gy = self.seen_at or (self.x, self.y)
+            if math.hypot(gx - self.x, gy - self.y) > 1.0:
+                gx, gy = self.via(gx, gy)
             dx, dy = gx - self.x, gy - self.y
             dist = math.hypot(dx, dy)
             if dist > 1.0:
@@ -191,11 +198,16 @@ class Mob:
                 self.facing = 1 if p.x >= self.x else -1      # пятится, но лицом к магу
                 return None
             dist = max(0.0, math.hypot(dx, dy) - MOB_RANGE * MOB_KEEP_DISTANCE)
+            if dist > 0:
+                wx, wy = self.via(p.x, p.y)
+                dx, dy = wx - self.x, wy - self.y
+                dist = min(dist, math.hypot(dx, dy))
         else:
             # Встаёт прямо перед игроком, со стороны поля, а не на него: игрок стреляет вперёд,
             # и моб, «севший» сверху или снизу, был бы неуязвим.
             spot_x = p.x + p.dir * (reach - 4)
-            dx, dy = spot_x - self.x, p.y - self.y
+            wx, wy = self.via(spot_x, p.y)
+            dx, dy = wx - self.x, wy - self.y
             dist = math.hypot(dx, dy)
         if dist > 0:
             step = min(MOB_SPEED * speed * dt, dist)
@@ -207,6 +219,10 @@ class Mob:
                 and self.hit_cd == 0:
             self.windup = MOB_WINDUP
         return None
+
+    def via(self, gx, gy):
+        """Следующая точка пути к (gx, gy): обход препятствий (rules/nav.py), без правил — прямо."""
+        return self.nav(self, gx, gy) if self.nav else (gx, gy)
 
     def kite(self, p, step, walls):
         """Отход стрелка от мага p на step: к своему месту (home), если оно не в сторону мага, иначе прямо от мага."""

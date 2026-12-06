@@ -13,12 +13,12 @@ def stand_at(m, p, shop):
     p.x, p.y = shop.x, shop.y
 
 
-def test_before_start_no_charges_no_mobs_but_money():
+def test_before_start_no_charges_but_money():
     m = Match(seed=1)
     for p in m.players:
         assert p.ammo == 0 and p.money == START_MONEY
     step(m, MOB_DELAY - 0.5)
-    assert not m.started and m.mobs == [] and m.ammo_packs == []
+    assert not m.started and m.ammo_packs == []              # мобы первой волны уже идут по дорожкам
     assert all(p.ammo == 0 for p in m.players)
     m.blue.cooldown = 0
     m.fire(m.blue)

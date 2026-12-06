@@ -58,6 +58,7 @@ from .rules import common
 from .rules.economy import EconomyRules
 from .rules.items import ItemsRules
 from .rules.mobs import MobsRules
+from .rules.nav import NavMixin
 from .rules.obstacles import ObstaclesRules
 from .rules.terrain import TerrainRules
 
@@ -65,7 +66,7 @@ from .rules.terrain import TerrainRules
 STEP, NO_AMMO_EVERY, ALLY_PICK = common.STEP, common.NO_AMMO_EVERY, common.ALLY_PICK   # duel.match.STEP — как раньше
 
 
-class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules, ObstaclesRules):
+class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules, ObstaclesRules, NavMixin):
     """Партия: состояние и шаг. Правила по системам — в примесях duel/rules/ (бой, артефакты, земля,
     экономика, мобы); здесь — создание партии, игроки и команды, шаг и его порядок, возрождения, итог."""
     def __init__(self, hp=None, seed=None, heroes=None, mode="1v1", lives=1, hero_pool=None,
@@ -150,6 +151,9 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules, Obst
         self.match_time = 0.0         # секунд с начала партии
         self.mob_wave = 0             # сколько волн мобов уже пришло
         self.next_wave = MOB_DELAY    # когда придёт следующая (секунды партии)
+        self.mob_plan = []            # выход мобов следующей волны по дорожкам: [(когда, тир, стрелок, дорожка)]
+        self.mob_plan_wave = None     # для какой волны план
+        self.mob_plan_out = 0         # сколько мобов этой волны уже вышло
         self.start_at = MOB_DELAY     # старт: первая волна и заряды посоха (до него — только деньги)
         self.started = False
         for p in self.players:        # до старта — без зарядов, с деньгами

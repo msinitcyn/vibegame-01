@@ -15,6 +15,7 @@ from duel.config import (
     WALL_PACK_W,
 )
 from duel.entities import Bullet, Mob, Obstacle
+from duel.field import F
 from duel.snapshot import snapshot
 from duel.heroes import stat_of
 from tests.conftest import DT, new_match, step
@@ -110,7 +111,7 @@ def test_melee_hurts_stone_less():
 
 
 def test_mob_does_not_bash_wall_it_cannot_see_through():
-    """Цель за непрозрачной стенкой — моб её не видит: идёт туда, где видел, и стену не бьёт."""
+    """Цель за непрозрачной стенкой — моб её не видит: обходит стенку туда, где видел, и стену не бьёт."""
     m = bare()
     m.blue.hp = 1000
     wall = wall_across(m, 450, 300)
@@ -120,14 +121,15 @@ def test_mob_does_not_bash_wall_it_cannot_see_through():
     m.red.x, m.red.y = 600, 300
     m.mobs = [mob]
     step(m, MOB_HIT_COOLDOWN * 2)
-    assert mob.x < 450 and wall.hp == WALL_PACK_HP and mob.swing == 0
+    assert wall.hp == WALL_PACK_HP and mob.bash is None             # стену не бил — обошёл
+    assert mob.x > 450                                              # и вышел к цели
 
 
 def test_mob_bashes_transparent_wall_when_it_sees_target():
-    """Видит цель, а пройти не может — бьёт явным ударом (замах, дуга), раз в MOB_HIT_COOLDOWN."""
+    """Видит цель, а пройти и обойти не может — бьёт явным ударом (замах, дуга), раз в MOB_HIT_COOLDOWN."""
     m = bare()
     m.blue.hp = 1000
-    wall = wall_across(m, 450, 300)
+    wall = m.add_obstacle("wall_block", 450, TOP, math.pi / 2, F().bottom - TOP)     # во всю высоту — не обойти
     wall.opaque = False                                      # как стекло: держит, но видно
     mob = Mob(400, 300, 5)
     mob.target, mob.home = m.red, None
@@ -157,8 +159,10 @@ def test_hidden_mage_is_lost_and_mob_goes_to_last_seen_spot():
     m.mob_shots = []
     wall_across(m, 330, 300)
     b.y = 300                                                 # стоит за стенкой
-    step(m, 1.0)
+    step(m, 0.2)
     assert mob.blind and m.mob_shots == [] and mob.seen_at == (250, 300)
+    step(m, 3.0)                                              # обходит стенку — снова видит
+    assert not mob.blind
 
 
 def test_mob_does_not_bash_indestructible():

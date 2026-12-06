@@ -170,9 +170,7 @@ class MobsRules:
         self.update_pull_zones(dt)
         self.update_zones(dt)
         self.match_time += dt
-        if self.match_time >= self.next_wave:
-            self.spawn_mob_wave()
-            self.next_wave += MOB_EVERY       # интервал постоянный, волны не ускоряются
+        self.update_mob_flow()
         for m in self.mobs:
             if not m.alive:
                 continue                      # добит ударом между тактами — уберётся ниже
@@ -200,11 +198,13 @@ class MobsRules:
                     m.seen_at = (m.target.x, m.target.y)
                 m.aim = math.atan2(m.target.y - m.y, m.target.x - m.x) \
                     if m.ranged and m.target is not None and not m.blind else None
+                m.nav = self.nav_point                # обход препятствий — только на время шага
                 p = m.update(dt, self.chaser_speed(m.target) if m.target else 1.0, self.walls)
                 if p is not None and m.blind:     # сквозь стенку удар не проходит
                     p, m.swing_hit = None, False
                 if m.target is None:
                     self.mob_go_home(m, dt)
+                m.nav = None
             self.mob_bash(m, self.push_body(m), dt)   # сквозь препятствия не пройти; упёрся в стенку — бьёт её
             if m.swing == MOB_SWING_TIME:     # удар только что случился (попал или мимо) — звук
                 self.emit("mob_swing", m.x, m.y, m.swing_hit)
@@ -339,8 +339,13 @@ class MobsRules:
                 m.regen_t = 0.0
             return
         m.regen_t = 0.0
-        step = min(MOB_SPEED * dt, dist)
-        m.move_around(dx / dist * step, dy / dist * step, self.walls)
+        wx, wy = self.nav_point(m, hx, hy)
+        wdx, wdy = wx - m.x, wy - m.y
+        wd = math.hypot(wdx, wdy)
+        if wd < 1e-9:
+            return
+        step = min(MOB_SPEED * dt, wd)
+        m.move_around(wdx / wd * step, wdy / wd * step, self.walls)
         if dx:
             m.facing = 1 if dx > 0 else -1
 
@@ -350,8 +355,52 @@ class MobsRules:
             return False
         return self.free_spot(x, y, MOB_RADIUS + 4)
 
-    def spawn_tier_mob(self, tier, ranged=False):
-        """Моб tier в свободный слот своего кольца. Нет свободного слота — не спавним."""
+    # ------------------------------------------------------------------ поток по дорожкам
+
+    def lane_gate(self, lane):
+        """Начало дорожки: 0 — у верхнего края поля, 1 — у нижнего; x — середина арены."""
+        y = TOP + MOB_RADIUS + 2 if lane == 0 else F().bottom - MOB_RADIUS - 2
+        return F().arena[0], y
+
+    def plan_mob_wave(self):
+        """План выхода волны mob_wave: её состав (как раньше) по одному, равномерно от сейчас до next_wave,
+        дорожки по очереди. Порядок тиров — случайный."""
+        k = self.mob_wave
+        counts = self.wave_composition(k)
+        items = [(tier, (j + 1) % MOB_RANGED_EVERY == 0)
+                 for tier in ("weak", "medium", "strong") for j in range(counts[tier])]
+        self.rng.shuffle(items)
+        start, end = self.match_time, max(self.match_time, self.next_wave)
+        n = len(items)
+        self.mob_plan = [(start + (i + 0.5) * (end - start) / n, tier, ranged, (i + k) % 2)
+                         for i, (tier, ranged) in enumerate(items)]
+        self.mob_plan_wave = k
+        self.mob_plan_out = 0
+        self.mob_plan_counts = counts
+
+    def update_mob_flow(self):
+        """Мобы выходят по дорожкам по плану; в момент волны — все оставшиеся и событие «wave»."""
+        if self.mob_plan_wave != self.mob_wave:
+            self.plan_mob_wave()
+        due = self.match_time >= self.next_wave
+        while self.mob_plan and (due or self.mob_plan[0][0] <= self.match_time):
+            _, tier, ranged, lane = self.mob_plan.pop(0)
+            if self.spawn_tier_mob(tier, ranged, gate=self.lane_gate(lane)):
+                self.mob_plan_out += 1
+        if due:
+            k = self.mob_wave
+            self.mob_wave += 1
+            self.next_wave += MOB_EVERY       # интервал постоянный, волны не ускоряются
+            counts = getattr(self, "mob_plan_counts", None) or self.wave_composition(k)
+            hps = [MOB_TIERS[t]["hp"] for t, c in counts.items() if c]
+            self.emit("wave", k + 1, self.mob_plan_out, min(hps or [0]), max(hps or [0]))
+
+    def spawn_tier_mob(self, tier, ranged=False, gate=None):
+        """Моб tier в свободный слот своего кольца. Нет свободного слота (или мобов уже по числу слотов) — не
+        спавним. gate — выходит там (начало дорожки) и идёт на слот, иначе — сразу на слоте."""
+        if gate is not None and sum(1 for m in self.mobs if m.alive and m.home is not None) \
+                >= sum(self.mob_slot_counts().values()):
+            return False
         ring = MOB_TIERS[tier]["ring"]
         n = self.mob_slot_counts()[ring]
         free = []
@@ -367,9 +416,12 @@ class MobsRules:
         y += self.rng.uniform(-j, j)
         data = MOB_TIERS[tier]
         money = max(1, round(MONEY_DROP * data["money_mult"]))
-        m = Mob(x, y, hp=data["hp"], ranged=ranged, tier=tier, money=money, damage=data["damage"])
+        m = Mob(*(gate or (x, y)), hp=data["hp"], ranged=ranged, tier=tier, money=money, damage=data["damage"])
         m.ring, m.slot = ring, i
         m.home = (x, y)
+        if gate is not None:
+            m.x += self.rng.uniform(-4, 4)
+            m.returning = True                # идёт на место: увиденных не замечает, урон — замечает
         self.mobs.append(m)
         return True
 

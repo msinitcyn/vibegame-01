@@ -26,9 +26,9 @@ from tests.conftest import DT, new_match, step
 
 def spawn(match):
     """Одна волна прямо сейчас; следующие не придут, пока тест сам не вызовет."""
-    match.next_wave = match.match_time
-    step(match)
     match.next_wave = 1e9
+    match.mob_plan = []                          # поток по дорожкам — не здесь (tests/test_mob_lanes.py)
+    match.spawn_mob_wave()                       # волна сразу на места
     for m in match.mobs:            # здесь — сама погоня и удар; агр и поводок — tests/test_mob_aggro.py
         m.home = None
     return match.mobs
