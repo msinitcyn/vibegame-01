@@ -484,10 +484,23 @@ OBSTACLES = {
     "trees": {"shape": "capsule", "w": "TREE_W", "blocks": PHYSICAL, "opaque": True, "hidden": False,
               "bullet": "absorb", "weaken": 1.0, "material": "wood", "hp": None, "time": "TREE_TIME",
               "grow": "TREE_SPEED", "fade": "HERO_FADE"},
+    "tree": {"shape": "circle", "r": "TREE_TRUNK_R", "blocks": PHYSICAL, "opaque": True, "hidden": False,
+             "bullet": "absorb", "weaken": 1.0, "material": "wood", "hp": "TREE_HP", "time": None,
+             "grow": None, "fade": 0.0},
     "wall_block": {"shape": "capsule", "w": "WALL_PACK_W", "blocks": PHYSICAL, "opaque": True, "hidden": False,
                    "bullet": "absorb", "weaken": 1.0, "material": "stone", "hp": "WALL_PACK_HP",
                    "time": "WALL_PACK_TIME", "grow": None, "fade": 0.0},
 }
+# Лес: на каждой территории (земля синих, земля красных, нейтральная полоса) по FOREST_TREES деревьев.
+# Ствол — препятствие «tree» (держит всех и пули), рубится; срубленное отрастает из пня через TREE_REGROW.
+# Расклад один и тот же каждую партию (FOREST_SEED), земли зеркальны, нейтральная полоса — поворот на 180°.
+FOREST = True
+FOREST_TREES = 20
+FOREST_SEED = 7
+FOREST_GAP = 44                  # стволы не ближе, пикс
+TREE_TRUNK_R = unit(10)          # ствол
+TREE_HP = 8                      # 4 пули мага
+TREE_REGROW = 20.0               # сек от пня до нового дерева
 # Множитель урона по препятствию: (материал, вид урона) -> множитель; нет записи — 1.
 # Виды урона: bullet — пули и снаряды, melee — ближний удар мага, mob — моб ломает препятствие.
 MATERIAL_DAMAGE = {

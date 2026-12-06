@@ -12,6 +12,13 @@ import pygame
 import pytest
 
 from duel.i18n import set_lang
+import duel.config
+
+
+@pytest.fixture(autouse=True)
+def forest(monkeypatch):
+    """Кадры — с лесом, как в игре."""
+    monkeypatch.setattr(duel.config, "FOREST", True)
 
 FRAMES = Path(__file__).resolve().parent / "data" / "ui_frames.json"
 TICKS = 123456

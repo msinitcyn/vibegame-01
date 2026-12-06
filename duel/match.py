@@ -25,7 +25,7 @@
 import math
 import random
 
-from . import field
+from . import config, field
 from .commands import Command
 from .field import F
 from .config import (
@@ -60,13 +60,14 @@ from .rules.items import ItemsRules
 from .rules.mobs import MobsRules
 from .rules.nav import NavMixin
 from .rules.obstacles import ObstaclesRules
+from .rules.forest import ForestRules
 from .rules.terrain import TerrainRules
 
 
 STEP, NO_AMMO_EVERY, ALLY_PICK = common.STEP, common.NO_AMMO_EVERY, common.ALLY_PICK   # duel.match.STEP — как раньше
 
 
-class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules, ObstaclesRules, NavMixin):
+class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules, ObstaclesRules, ForestRules, NavMixin):
     """Партия: состояние и шаг. Правила по системам — в примесях duel/rules/ (бой, артефакты, земля,
     экономика, мобы); здесь — создание партии, игроки и команды, шаг и его порядок, возрождения, итог."""
     def __init__(self, hp=None, seed=None, heroes=None, mode="1v1", lives=1, hero_pool=None,
@@ -146,6 +147,9 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules, Obst
         self.sentries = []            # «Лесные стражи»
         self.obstacles = []           # препятствия (duel/rules/obstacles.py): колонны, деревья, стенки
         self.obstacles_version = 0    # растёт, когда препятствия появились или исчезли (сетка обхода)
+        self.stumps = []              # пни срубленных деревьев: отрастают (duel/rules/forest.py)
+        if config.FOREST:             # читается при создании партии: тесты механик выключают лес
+            self.plant_forest()
         # колонн в арене больше нет (arena_columns — для сцен и проверок)
         self.trail_last = {}          # маг под «Ледяной тропой» -> где положен последний кусок следа
         self.match_time = 0.0         # секунд с начала партии
@@ -316,7 +320,9 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules, Obst
     def update(self, dt, moves):
         """Один такт правил — фазы по порядку (порядок важен: он входит в отпечаток правил)."""
         self.age_terrain(dt)
+        self.fell_trees()
         self.age_obstacles(dt)
+        self.regrow_trees(dt)
         self.update_casts(dt)
         for p in self.players:
             self.update_player(p, dt, moves.get(p.id, (0, 0)))

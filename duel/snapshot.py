@@ -154,6 +154,7 @@ def _snapshot(match):
                        "life": None if o.life is None else _t(o.life),
                        "hp": None if o.hp is None else _t(o.hp), "max_hp": o.max_hp,
                        "flash": _t(o.flash), "hidden": o.hidden} for o in m.obstacles],
+        "stumps": [{"x": _xy(s["x"]), "y": _xy(s["y"]), "look": s["look"]} for s in m.stumps],
         "rings": [{"id": r.id, "owner": r.owner.id, "x": _xy(r.x), "y": _xy(r.y), "life": _t(r.life)}
                   for r in m.rings],
         "summons": [{"id": s.id, "owner": s.owner.id, "kind": s.kind, "x": _xy(s.x), "y": _xy(s.y),

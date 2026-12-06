@@ -321,14 +321,20 @@ GROUND_SATURATION = 0.45              # нуар: цвет земель приг
 GROUND_BRIGHTNESS = 0.8               # и темнее
 
 
-def noir(tile):
+TREE_SATURATION = 0.7                 # деревья — тоже приглушены, но не так, как земля (это предметы)
+TREE_BRIGHTNESS = 0.85
+
+
+def noir(tile, saturation=None, brightness=None):
     """Тайл земли в общей гамме: меньше цвета, темнее (по пикселю; тайл маленький, считается раз)."""
+    sat = GROUND_SATURATION if saturation is None else saturation
+    bright = GROUND_BRIGHTNESS if brightness is None else brightness
     out = tile.copy()
     for y in range(out.get_height()):
         for x in range(out.get_width()):
             r, g, b, a = out.get_at((x, y))
             grey = 0.3 * r + 0.59 * g + 0.11 * b
-            out.set_at((x, y), tuple(max(0, min(255, round((grey + (c - grey) * GROUND_SATURATION) * GROUND_BRIGHTNESS)))
+            out.set_at((x, y), tuple(max(0, min(255, round((grey + (c - grey) * sat) * bright)))
                                      for c in (r, g, b)) + (a,))
     return out
 
@@ -336,6 +342,23 @@ def noir(tile):
 def has_tile(name):
     """Есть ли бесшовный тайл земли assets/sprites/tile_<name>.png."""
     return (SPRITES_DIR / f"tile_{name}.png").exists()
+
+
+def tree_name(ground):
+    """Спрайт дерева земли (assets/sprites/tree_<земля>.png); нет своего — нейтральное."""
+    return ground if (SPRITES_DIR / f"tree_{ground}.png").exists() else "neutral"
+
+
+@lru_cache(maxsize=32)
+def tree_image(ground, alpha=255):
+    """Дерево земли (приглушённое) и строка его основания (низ ствола) в картинке."""
+    img = noir(pygame.image.load(SPRITES_DIR / f"tree_{tree_name(ground)}.png"), TREE_SATURATION, TREE_BRIGHTNESS)
+    img = screen_ready(img)
+    rect = img.get_bounding_rect()
+    if alpha < 255:
+        img = img.copy()
+        img.fill((255, 255, 255, alpha), special_flags=pygame.BLEND_RGBA_MULT)
+    return img, rect.bottom
 
 
 @lru_cache(maxsize=32)
@@ -361,7 +384,7 @@ def recolored_image(name, palette, size):
 
 def reload_all():
     """Сбросить кэш — следующая отрисовка перечитает PNG с диска."""
-    for f in (_frames, _overlay, _base, sprite, sprite_image, tiled_image, recolored_image, portrait, own_melee, outline, sheet_scale, sheet_flag, sheet_value):
+    for f in (_frames, _overlay, _base, sprite, sprite_image, tiled_image, tree_image, recolored_image, portrait, own_melee, outline, sheet_scale, sheet_flag, sheet_value):
         f.cache_clear()
 
 

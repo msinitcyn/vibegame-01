@@ -121,7 +121,8 @@ class Scene:
         m.next_wave = 1e9
         setup = d.get("setup") or {}
         keep = setup.get("guardians") or []
-        m.obstacles = [o for o in m.obstacles if o.kind != "column" or o.side in keep]
+        m.obstacles = [o for o in m.obstacles if (o.kind != "column" or o.side in keep)
+                       and (o.kind != "tree" or setup.get("forest"))]     # ролики — без леса, если не просили
         m.mobs, m.artifacts, m.ammo_packs = [], [], []
         self.match = m
         self.mortal = bool(d.get("mortal_mobs"))

@@ -7,7 +7,7 @@ import math
 
 import pygame
 
-from .config import (CHARGE_FX, GUST_R, 
+from .config import (CHARGE_FX, GUST_R, HERO_LAND, 
     BEAR_SHEET_SCALE,
     GROW_ON,
     DURATION,
@@ -68,7 +68,7 @@ from .fx.summons import draw_summon
 from .fx import arts as fx_arts, bullets as fx_bullets, earth as fx_earth, mage as fx_mage, spells as fx_spells, water as fx_water, wind as fx_wind
 from .icons import draw_ammo_icon, draw_coin, draw_icon
 from .items import ITEMS
-from .sprites import SPRITE_TO_HITBOX, dir_count, dir_frame, display_factor, draw_unit, sheet_flag, sheet_value, frame_names, own_sheet, recolored_image, sprite, sprite_px, walk_frames
+from .sprites import tree_image, SPRITE_TO_HITBOX, dir_count, dir_frame, display_factor, draw_unit, sheet_flag, sheet_value, frame_names, own_sheet, recolored_image, sprite, sprite_px, walk_frames
 
 DIR = {"blue": 1, "red": -1, "blue2": 1, "red2": -1}   # +1 стреляет вправо, -1 влево (стороны поля; 2×2 — и напарники)
 
@@ -877,7 +877,41 @@ def draw_obstacle_trees(surf, o, heroes):
     draw_trees(surf, o)
 
 
-OBSTACLE_DRAW = {"column": draw_column, "trees": draw_obstacle_trees, "wall_block": draw_wall_block}
+def tree_ground(look, heroes):
+    """Земля, на которой растёт дерево: нейтральная полоса или земля героя стороны."""
+    if look not in ("blue", "red"):
+        return "neutral"
+    return HERO_LAND.get(heroes.get(look), ("bg_neutral",))[0].removeprefix("bg_")
+
+
+TREE_SEE_THROUGH = 110                # крона над магом или мобом — полупрозрачная (видно, кто под деревом)
+
+
+def draw_tree(surf, o, heroes, under=()):
+    """Дерево: низ ствола — в центре препятствия; от удара вздрагивает. under — тела [(x, y, r)] — если кто-то
+    под кроной, она полупрозрачная."""
+    x, y = int(o["x"]), int(o["y"])
+    img, base = tree_image(tree_ground(o.get("look"), heroes))
+    rect = img.get_rect(midtop=(x, y + int(o["r"]) - base))
+    if o.get("flash", 0) > 0:
+        rect.x += 1 if int(o["flash"] * 60) % 2 else -1
+    hidden = any(rect.left < bx + br and bx - br < rect.right and rect.top < by + br and by - br < y
+                 for bx, by, br in under)
+    if hidden:
+        img, _ = tree_image(tree_ground(o.get("look"), heroes), TREE_SEE_THROUGH)
+    surf.blit(img, rect)
+
+
+def draw_stump(surf, s):
+    """Пень срубленного дерева (отрастёт)."""
+    x, y = int(s["x"]), int(s["y"])
+    pygame.draw.ellipse(surf, (20, 16, 14), (x - 9, y - 4, 18, 9))
+    pygame.draw.ellipse(surf, (88, 66, 46), (x - 7, y - 5, 14, 7))
+    pygame.draw.ellipse(surf, (60, 44, 32), (x - 4, y - 3, 8, 3))
+
+
+OBSTACLE_DRAW = {"column": draw_column, "trees": draw_obstacle_trees, "wall_block": draw_wall_block,
+                 "tree": lambda surf, o, heroes: draw_tree(surf, o, heroes)}
 
 
 def draw_obstacle(surf, o, heroes):
@@ -920,8 +954,11 @@ def draw_field(surf, snap, font, viewer=None):
     owners = {p["id"]: p for p in snap["players"]}
     for c in snap["clones"]:
         draw_clone(surf, c, heroes, owners.get(c["owner"]), font, snap.get("time", 0), viewer)
+    for s in snap.get("stumps", []):
+        draw_stump(surf, s)
     for o in snap.get("obstacles", []):
-        draw_obstacle(surf, o, heroes)
+        if o["kind"] != "tree":                  # деревья — поверх магов (кроны), ниже
+            draw_obstacle(surf, o, heroes)
     for m in snap["mobs"]:
         draw_mob(surf, m, font, heroes)
     for s in snap["mob_shots"]:
@@ -970,6 +1007,10 @@ def draw_field(surf, snap, font, viewer=None):
             f = min(foes, key=lambda q: (q["x"] - p["x"]) ** 2 + (q["y"] - p["y"]) ** 2)
             p["foe_at"] = (f["x"], f["y"])
         draw_player(surf, p, heroes, viewer, snap.get("time", 0), font)
+    under = [(b["x"], b["y"], b.get("r", 12)) for b in list(snap["players"]) + list(snap["mobs"])
+             if b.get("dead") is None]
+    for o in sorted((o for o in snap.get("obstacles", []) if o["kind"] == "tree"), key=lambda o: o["y"]):
+        draw_tree(surf, o, heroes, under)
     draw_cast_fx(surf, snap, heroes, viewer)
     for a in snap.get("acid", []):
         fx_water.draw_acid(surf, a, snap.get("time", 0))
