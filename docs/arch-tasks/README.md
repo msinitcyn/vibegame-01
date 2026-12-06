@@ -20,8 +20,15 @@
 - Игра на pygame: дуэль магов 1×1 (и 2×2), хотсит, по сети, бот, лаборатория баланса, браузерная сборка (pygbag).
 - `duel/match.py` + `duel/rules/*` — правила, без pygame. Шаг партии: `Match.step(dt, {pid: Command})`.
 - `duel/snapshot.py` — снимок партии для отрисовки и сети. `duel/net.py: PROTO` — версия сетевого формата.
-- `duel/game.py` — приложение (`Game` из 12 миксинов `client_*.py`, `screens*.py`).
-- `duel/room.py`, `duel/server.py` — сервер. `duel/replay.py` — реплеи. `duel/brain.py` — бот.
+- `duel/game.py` — приложение: `Game` без миксинов и адаптеров; окно, цикл и проводка объектов.
+- `duel/client_*.py` — объекты подсистем (`Seats`, `Away`, `Admin`, `Recent`, `Chat`, `NetClient`,
+  `Lobby`, `Menus`, `Input`, экраны аддонов); `duel/screen_context.py` — контекст экранов.
+- `duel/screens.py` — диспетчер экранов; `duel/ui/` — `play.py`, `menus.py`, `net.py`,
+  `screen_frame.py`, `layout.py`, `pointer.py`, `screen.py`.
+- `duel/server/` — пакет сервера (`protocol`, `transport`, `lobby`, `room`, `runner`);
+  `duel/room.py` — временный реэкспорт до A12-1. `duel/replay.py` — реплеи. `duel/brain.py` — бот.
+- `duel/config/` — пакет конфига; `duel/entities/` — пакет сущностей; `duel/pick/` +
+  `duel/screen_pick.py` — выбор героев.
 - `duel/lab.py`, `tools/lab.py`, `duel/tuning.py` — лаборатория: подменяет константы пакета `duel/config/` на лету.
 - Окружение: `.venv/bin/python`. Пользователь говорит по-русски; отвечай по-русски.
 
