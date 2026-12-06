@@ -261,6 +261,57 @@ class ScreenContext:
     def open_addons(self):
         self._game.addon_screens.open()
 
+    def ensure_layout(self):
+        return self._game.ensure_layout()
+
+    def armed_slot(self, pid):
+        return self._game.armed_slot(pid)
+
+    def countdown_left(self):
+        return self._game.countdown_left()
+
+    def mouse_button_side(self):
+        return self._game.mouse_button_side()
+
+    def my_pids(self):
+        return self._game.my_pids()
+
+    def net_match(self):
+        return self._game.net_match()
+
+    def pad_of(self, pid):
+        return self._game.pad_of(pid)
+
+    def pause_rows(self):
+        return self._game.pause_rows()
+
+    def pause_select(self, row):
+        return self._game.pause_select(row)
+
+    def pick_field_candidates(self, pid):
+        return self._game.pick_field_candidates(pid)
+
+    def pid_layout(self, pid):
+        return self._game.pid_layout(pid)
+
+    def pointer(self):
+        return self._game.pointer()
+
+    def reach_for(self, pid):
+        return self._game.reach_for(pid)
+
+    def replay_banner(self):
+        return self._game.replay_banner()
+
+    def shake_offset(self):
+        return self._game.shake_offset()
+
+    def side_color(self, pid):
+        return self._game.side_color(pid)
+
+    def side_hero(self, pid):
+        return self._game.side_hero(pid)
+
     def open_advanced(self):
         self._game.open_advanced()
 
@@ -331,6 +382,17 @@ class ScreenContext:
     lands_key = _forward("lands_key")
     lang_pick = _forward("lang_pick")
     leave_net = _forward("leave_net")
+    layout = _forward("layout")
+    shop_hover = _forward("shop_hover")
+    mouse_pos = _forward("mouse_pos")
+    mouse_captured = _forward("mouse_captured")
+    key_names = _forward("key_names")
+    item_hover = _forward("item_hover")
+    drag_item = _forward("drag_item")
+    pause_index = _forward("pause_index")
+    _big_field = _forward("_big_field")
+    _field_bg = _forward("_field_bg")
+    _scene_field = _forward("_scene_field")
     lobby_chat = _forward("lobby_chat")
     lobby_mouse = _forward("lobby_mouse")
     lobby_pick = _forward("lobby_pick")

@@ -136,7 +136,7 @@ def test_net_2v2_all_items_on_panel_own_keys(game, monkeypatch):
     game.net_mode, game.net_session.net_seats = "2v2", {}
     game.snap = snapshot(m)
     drawn = []
-    monkeypatch.setattr("duel.screens.draw_icon", lambda s, kind, c, r, **kw: drawn.append(kind))
+    monkeypatch.setattr("duel.ui.play.draw_icon", lambda s, kind, c, r, **kw: drawn.append(kind))
     try:
         assert game.own_pid() == "blue2"
         game.settings["quick_items"] = False

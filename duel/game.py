@@ -426,6 +426,7 @@ class Game(ScreensMixin, ScreenFrames):
         ))
         self.menu = self.base_menu()
         self.apply_keys()
+        self.pick_spell = {}          # выбор артефакта на экране героев (Menus.open_pick)
         self.input = Input(InputContext(
             self.app, self.session, self.net_session, self.play_view, self.screen_stack,
             self.chat, self.settings_view, self.keys_view, self.pads, self.seat_ctl,
