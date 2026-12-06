@@ -439,10 +439,6 @@ class Menus:
         from .screen_lang_pick import key
         key(self.ctx.context(), self.ctx.lang_pick, sc)
 
-    def choose_lang(self, code):
-        """Делегат: выбор языка — в duel/screen_lang_pick.py."""
-        from .screen_lang_pick import choose
-        choose(self.ctx.context(), self.ctx.lang_pick, code)
 
     def watch_intro(self):
         """«Об игре» → «Смотреть ролик»: ролик первого запуска, потом — обратно сюда."""
@@ -515,10 +511,6 @@ class Menus:
             return False
         return True
 
-    def crash_answer(self, yes):
-        """Делегат: ответ на «Отправлять отчёты?» — в duel/screen_crash_ask.py."""
-        from .screen_crash_ask import answer
-        answer(self.ctx.context(), yes)
 
     def crash_ask_key(self, sc):
         """Делегат: клавиши экрана — в duel/screen_crash_ask.py."""

@@ -363,18 +363,6 @@ class CombatRules:
         near = [u for u in allies if math.hypot(u.x - at[0], u.y - at[1]) <= u.radius + ALLY_PICK]
         return min(near, key=lambda u: math.hypot(u.x - at[0], u.y - at[1])) if near else None
 
-    def lasso_target(self, p):
-        """Кого цепляет лассо мага p: промахнуться нельзя — соперника или его двойника, кто ближе к курсору
-        (без курсора — стик, клавиши, бот — кто ближе к линии прицела)."""
-        units = [u for foe in self.enemies(p) if not getattr(foe, "out", False) for u in [foe] + self.clones_of(foe)]
-        at = self.cursor_point(p)
-        if at is not None:
-            return min(units, key=lambda u: math.hypot(u.x - at[0], u.y - at[1]))
-
-        def off(u):
-            a = math.atan2(u.y - p.y, u.x - p.x) - p.aim
-            return abs((a + math.pi) % (2 * math.pi) - math.pi)
-        return min(units, key=off)
 
     def target_enemy(self, p):
         """На кого действует артефакт «на соперника»: 1×1 — соперник; 2×2 — враг в игре, кто ближе к курсору

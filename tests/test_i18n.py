@@ -17,7 +17,8 @@ def placeholders(text):
 def test_every_text_translated_with_same_placeholders(lang):
     base = i18n.TEXTS[i18n.DEFAULT_LANG]
     other = i18n.TEXTS[lang]
-    assert set(other) == set(base), f"нет перевода: {set(base) - set(other)}, лишние: {set(other) - set(base)}"
+    # мёртвые ключи чистятся только из en.json (A13-3); в ru/fi старые переводы могут остаться
+    assert set(base) - set(other) == set(), f"нет перевода: {set(base) - set(other)}"
     for key, text in base.items():
         assert placeholders(other[key]) == placeholders(text), key
 
@@ -130,3 +131,10 @@ def test_name_row_shows_typing_hint(game, monkeypatch):
     name_row(game)
     game.draw_settings()
     assert i18n.t("settings.name_hint") in shown
+
+
+def test_no_dead_keys_in_en_json():
+    """`en.json` не держит ключей, которые никто не читает (ru/fi не трогаем — A13-3)."""
+    from tools import check_lang
+
+    assert check_lang.dead_keys() == []

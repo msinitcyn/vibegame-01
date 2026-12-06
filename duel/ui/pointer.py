@@ -44,10 +44,3 @@ class Pointer:
             return (pos[0], pos[1])
         return (pos[0] / k, self.top + (pos[1] - self.top) / k)
 
-    def screen_rect_to_field(self, rect):
-        """Прямоугольник окна → прямоугольник поля."""
-        if rect is None:
-            return None
-        x, y = self.screen_to_field((rect.left, rect.top))
-        x2, y2 = self.screen_to_field((rect.right, rect.bottom))
-        return (x, y, x2 - x, y2 - y)

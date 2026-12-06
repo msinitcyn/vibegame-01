@@ -118,9 +118,6 @@ class Seats:
     def side_is_bot(self, side):
         return self.seat_captains().get(side) is None
 
-    def side_device(self, side):
-        """Чьё устройство листает героя стороны: капитана (в 1×1 он единственный) или None — у ботов."""
-        return self.seat_captains().get(side)
 
     def pick_side(self, dev):
         """Какую сторону листает устройство на экране выбора: свою (капитан) — или, если оно не играет,

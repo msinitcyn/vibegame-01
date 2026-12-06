@@ -455,16 +455,3 @@ class MobsRules:
         self.emit("wave", k + 1, spawned, min(hps or [0]), max(hps or [0]))
         return spawned
 
-    def free_mob_spot(self):
-        """Случайное место в круглой арене: не на другом мобе и не поверх колонны."""
-        r = MOB_RADIUS
-        for _ in range(80):
-            a = self.rng.uniform(0, 2 * math.pi)
-            d = (F().arena_r - r - 4) * math.sqrt(self.rng.random())    # равномерно по площади круга
-            x, y = F().arena[0] + d * math.cos(a), F().arena[1] + d * math.sin(a)
-            if any(math.hypot(x - m.x, y - m.y) <= 2 * r + 6 for m in self.mobs):
-                continue
-            if not self.free_spot(x, y, r + 4):
-                continue
-            return x, y
-        return F().arena                                     # запасное место в центре — колонн там нет

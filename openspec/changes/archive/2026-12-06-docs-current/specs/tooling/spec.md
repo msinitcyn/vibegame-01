@@ -10,7 +10,7 @@
 
 #### Scenario: Несуществующий путь
 
-- **WHEN** в документе есть `duel/no_such_file.py`
+- **WHEN** в документе есть `duel/…py`
 - **THEN** `tools/check_docs.py` сообщает файл и строку, код возврата 1
 
 #### Scenario: Инструкции и спеки
