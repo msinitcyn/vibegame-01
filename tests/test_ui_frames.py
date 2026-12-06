@@ -11,6 +11,8 @@ from pathlib import Path
 import pygame
 import pytest
 
+from duel.i18n import set_lang
+
 FRAMES = Path(__file__).resolve().parent / "data" / "ui_frames.json"
 TICKS = 123456
 
@@ -84,6 +86,7 @@ def _hash(surface):
 
 @pytest.mark.parametrize("name", sorted(SCENES))
 def test_ui_frame_hashes(game, monkeypatch, name):
+    set_lang("en")                    # кадры сняты по-английски; прошлые тесты могли сменить язык
     _freeze(monkeypatch)
     SCENES[name](game)
     game.draw()
