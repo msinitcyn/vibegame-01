@@ -83,6 +83,20 @@ def collect_garbage():
 
 _FACADE_NAMES = frozenset({"match", "snap", "paused", "settings", "net", "countdown"})
 
+# Объекты A11-2: их методы зовутся через Game, пока делегаты не сняты (A11 close).
+_OBJECT_ATTRS = ("menus", "input", "lobby", "net_client", "admin", "recent", "addon_screens", "chat")
+_ALIASES = {
+    "draw_admin": ("admin", "draw"), "admin_key": ("admin", "key"),
+    "draw_recent": ("recent", "draw"), "recent_key": ("recent", "key"),
+    "draw_addons": ("addon_screens", "draw_list"), "addons_key": ("addon_screens", "key_list"),
+    "draw_addon": ("addon_screens", "draw_item"), "addon_key": ("addon_screens", "key_item"),
+    "net_frame": ("net_client", "frame"), "net_stats_reset": ("net_client", "stats_reset"),
+    "my_net_stats": ("net_client", "my_stats"), "on_net_message": ("net_client", "on_message"),
+    "net_pick_control": ("net_client", "pick_control"), "net_pick_side": ("net_client", "pick_side"),
+    "net_pick_switch": ("net_client", "pick_switch"), "my_ready": ("net_client", "ready"),
+    "enter_net": ("net_client", "enter"), "leave_net": ("net_client", "leave"),
+}
+
 # Владельцы полей, которые до A11-1 отдавались свойствами-адаптерами Game.
 _OWNER_FIELDS = {
     "session": """match snap paused replay replay_speed replay_paused replay_acc replay_back
@@ -160,8 +174,27 @@ class Game(ScreenFrames):
 
     # Текущий экран — в ScreenStack (duel/screen_stack.py); Game.state — адаптер (A5b/B3).
     def __getattr__(self, name):
-        """Экранный метод по имени — в `duel/ui/` (A11 close)."""
-        return screen_methods(self, name)
+        """Метод экрана/объекта по имени: сначала UI, затем объекты A11-2 (A11 close)."""
+        if name in _REMOVED_ADAPTERS:
+            raise AttributeError(name)
+        if name == "draw_recent":
+            return lambda *a, **k: self.recent.draw(self.context)
+        if name == "recent_key":
+            return lambda sc: self.recent.key(self.context, sc)
+        alias = _ALIASES.get(name)
+        if alias is not None:
+            obj = self.__dict__.get(alias[0])
+            if obj is not None:
+                return getattr(obj, alias[1])
+        try:
+            return screen_methods(self, name)
+        except AttributeError:
+            pass
+        for attr in _OBJECT_ATTRS:
+            obj = self.__dict__.get(attr)
+            if obj is not None and hasattr(type(obj), name):
+                return getattr(obj, name)
+        raise AttributeError(name)
 
     @property
     def state(self):
@@ -326,9 +359,11 @@ class Game(ScreenFrames):
                                           ui_mouse=lambda: self.ui_mouse)
         self.seat_ctl = Seats(self.pads, self.bot_level, self.ui, self.app, changed=self.seats_changed)
         self.away = Away(self.net_session, self.app, self.ui, self.screen_stack,
-                         net_frame=self.net_frame, leave_net=self.leave_net,
-                         lobby_frame=self.lobby_frame, poll_connecting=self.poll_connecting,
-                         answer_challenge=self.answer_challenge,
+                         net_frame=lambda dt: self.net_client.frame(dt),
+                         leave_net=lambda *a, **k: self.net_client.leave(*a, **k),
+                         lobby_frame=lambda *a, **k: self.lobby.lobby_frame(*a, **k),
+                         poll_connecting=lambda *a, **k: self.lobby.poll_connecting(*a, **k),
+                         answer_challenge=lambda *a, **k: self.lobby.answer_challenge(*a, **k),
                          connecting=lambda: getattr(self, "connecting", None))
         self.chat = Chat(ChatContext(
             self.app, self.net_session, self.session, self.away, self.screen_stack,
@@ -341,10 +376,10 @@ class Game(ScreenFrames):
             rec=self.rec,
             apply_keys=lambda: self.apply_keys(),
             pause_key_p=lambda: self.pause_key_p(),
-            server_can=self.server_can,
-            set_language=self.set_language,
-            my_net_stats=self.my_net_stats,
-            net_match=self.net_match,
+            server_can=lambda *a, **k: self.lobby.server_can(*a, **k),
+            set_language=lambda *a, **k: self.menus.set_language(*a, **k),
+            my_net_stats=lambda *a, **k: self.net_client.my_stats(*a, **k),
+            net_match=lambda *a, **k: self.input.net_match(*a, **k),
             watching=lambda: self.watching,
             player_label=self.player_label,
             side_color=self.side_color,
@@ -352,29 +387,31 @@ class Game(ScreenFrames):
         self.net_client = NetClient(NetContext(
             self.app, self.session, self.net_session, self.play_view, self.chat, self.held,
             self.screen_stack,
-            aim_for=self.aim_for,
-            axis=self.axis,
-            pad_held=self.pad_held,
-            walk_move=self.walk_move,
-            reach_for=self.reach_for,
+            aim_for=lambda *a, **k: self.input.aim_for(*a, **k),
+            axis=lambda *a, **k: self.input.axis(*a, **k),
+            pad_held=lambda *a, **k: self.input.pad_held(*a, **k),
+            walk_move=lambda *a, **k: self.input.walk_move(*a, **k),
+            reach_for=lambda *a, **k: self.input.reach_for(*a, **k),
             player_name=self.player_name,
             restart=self.restart,
             tick_popups=self.tick_popups,
             handle_events=self.handle_events,
-            show_lobby=self.show_lobby,
-            open_join=self.open_join,
-            saved_account=self.saved_account,
-            sync_menu=self.sync_menu,
-            pick_pool=self.pick_pool,
+            show_lobby=lambda *a, **k: self.lobby.show_lobby(*a, **k),
+            open_join=lambda *a, **k: self.lobby.open_join(*a, **k),
+            saved_account=lambda *a, **k: self.lobby.saved_account(*a, **k),
+            sync_menu=lambda *a, **k: self.menus.sync_menu(*a, **k),
+            pick_pool=lambda *a, **k: self.menus.pick_pool(*a, **k),
             account_user=lambda: getattr(self, "account_user", None),
             reset_pick_spell=lambda: setattr(self, "pick_spell", {}),
         ))
         self.admin = Admin(self.net_session, self.app, self.ui, self.screen_stack, self.away,
                            account_admin=lambda: getattr(self, "account_admin", False),
-                           notify=self.notify, sync_menu=self.sync_menu)
+                           notify=lambda *a, **k: self.lobby.notify(*a, **k),
+                           sync_menu=lambda *a, **k: self.menus.sync_menu(*a, **k))
         self.recent = Recent(self.net_session, self.screen_stack, self.session,
-                             start_replay=self.start_replay, notify=self.notify,
-                             server_can=self.server_can,
+                             start_replay=self.start_replay,
+                             notify=lambda *a, **k: self.lobby.notify(*a, **k),
+                             server_can=lambda *a, **k: self.lobby.server_can(*a, **k),
                              account_user=lambda: getattr(self, "account_user", None),
                              player_name=self.player_name, context=lambda: self.context)
         self.lobby = Lobby(LobbyContext(
@@ -515,529 +552,180 @@ class Game(ScreenFrames):
                 ctl.session.reset(side)
 
     # --- экраны, которые таблица зовёт по имени: тонкие делегаты объектам (A11-2b/2c)
-    def draw_admin(self):
-        self.admin.draw()
 
-    def admin_key(self, sc):
-        self.admin.key(sc)
 
-    def draw_recent(self):
-        self.recent.draw(self.context)
 
-    def recent_key(self, sc):
-        self.recent.key(self.context, sc)
 
-    def draw_addons(self):
-        self.addon_screens.draw_list()
 
-    def addons_key(self, sc):
-        self.addon_screens.key_list(sc)
 
-    def draw_addon(self):
-        self.addon_screens.draw_item()
 
-    def addon_key(self, sc):
-        self.addon_screens.key_item(sc)
 
     # --- сетевые точки входа: тонкие делегаты объекту NetClient (A11-2e, часть 1)
-    def net_frame(self, dt):
-        return self.net_client.frame(dt)
 
-    def net_stats_reset(self):
-        return self.net_client.stats_reset()
 
-    def my_net_stats(self, now=None):
-        return self.net_client.my_stats(now)
 
-    def on_net_message(self, msg, now):
-        return self.net_client.on_message(msg, now)
 
-    def net_pick_control(self):
-        return self.net_client.pick_control()
 
-    def net_pick_side(self):
-        return self.net_client.pick_side()
 
-    def net_pick_switch(self):
-        return self.net_client.pick_switch()
 
-    def my_ready(self):
-        return self.net_client.ready()
 
-    def send_ready(self, ready):
-        return self.net_client.send_ready(ready)
 
-    def enter_net(self, conn, seat, address=None):
-        return self.net_client.enter(conn, seat, address)
 
-    def leave_room(self):
-        return self.net_client.leave_room()
 
-    def leave_net(self, message=None, voluntary=True):
-        return self.net_client.leave(message, voluntary)
 
 
-    def create_own_server(self, *args, **kwargs):
-        return self.lobby.create_own_server(*args, **kwargs)
 
-    def own_address(self, *args, **kwargs):
-        return self.lobby.own_address(*args, **kwargs)
 
-    def stop_own_server(self, *args, **kwargs):
-        return self.lobby.stop_own_server(*args, **kwargs)
 
-    def open_join(self, *args, **kwargs):
-        return self.lobby.open_join(*args, **kwargs)
 
-    def connect_web(self, *args, **kwargs):
-        return self.lobby.connect_web(*args, **kwargs)
 
-    def close_finder(self, *args, **kwargs):
-        return self.lobby.close_finder(*args, **kwargs)
 
-    def join_games(self, *args, **kwargs):
-        return self.lobby.join_games(*args, **kwargs)
 
-    def join_rows(self, *args, **kwargs):
-        return self.lobby.join_rows(*args, **kwargs)
 
-    def join_autopick(self, *args, **kwargs):
-        return self.lobby.join_autopick(*args, **kwargs)
 
-    def join_move(self, *args, **kwargs):
-        return self.lobby.join_move(*args, **kwargs)
 
-    def join_game(self, *args, **kwargs):
-        return self.lobby.join_game(*args, **kwargs)
 
-    def open_lobby(self, *args, **kwargs):
-        return self.lobby.open_lobby(*args, **kwargs)
 
-    def poll_connecting(self, *args, **kwargs):
-        return self.lobby.poll_connecting(*args, **kwargs)
 
-    def lobby_ready(self, *args, **kwargs):
-        return self.lobby.lobby_ready(*args, **kwargs)
 
-    def send_crash_reports(self, *args, **kwargs):
-        return self.lobby.send_crash_reports(*args, **kwargs)
 
-    def server_compat(self, *args, **kwargs):
-        return self.lobby.server_compat(*args, **kwargs)
 
-    def server_can(self, *args, **kwargs):
-        return self.lobby.server_can(*args, **kwargs)
 
-    def remember_server(self, *args, **kwargs):
-        return self.lobby.remember_server(*args, **kwargs)
 
-    def net_error(self, *args, **kwargs):
-        return self.lobby.net_error(*args, **kwargs)
 
-    def join_key(self, *args, **kwargs):
-        return self.lobby.join_key(*args, **kwargs)
 
-    def join_mouse(self, *args, **kwargs):
-        return self.lobby.join_mouse(*args, **kwargs)
 
-    def show_lobby(self, *args, **kwargs):
-        return self.lobby.show_lobby(*args, **kwargs)
 
-    def enter_lobby(self, *args, **kwargs):
-        return self.lobby.enter_lobby(*args, **kwargs)
 
-    def entering_key(self, *args, **kwargs):
-        return self.lobby.entering_key(*args, **kwargs)
 
-    def open_entry(self, *args, **kwargs):
-        return self.lobby.open_entry(*args, **kwargs)
 
-    def play_guest(self, *args, **kwargs):
-        return self.lobby.play_guest(*args, **kwargs)
 
-    def entry_key(self, *args, **kwargs):
-        return self.lobby.entry_key(*args, **kwargs)
 
-    def entry_pick(self, *args, **kwargs):
-        return self.lobby.entry_pick(*args, **kwargs)
 
-    def lobby_rows(self, *args, **kwargs):
-        return self.lobby.lobby_rows(*args, **kwargs)
 
-    def lobby_frame(self, *args, **kwargs):
-        return self.lobby.lobby_frame(*args, **kwargs)
 
-    def notify(self, *args, **kwargs):
-        return self.lobby.notify(*args, **kwargs)
 
-    def lobby_key(self, *args, **kwargs):
-        return self.lobby.lobby_key(*args, **kwargs)
 
-    def open_lobby_chat(self, *args, **kwargs):
-        return self.lobby.open_lobby_chat(*args, **kwargs)
 
-    def lobby_chat_type(self, *args, **kwargs):
-        return self.lobby.lobby_chat_type(*args, **kwargs)
 
-    def lobby_pick(self, *args, **kwargs):
-        return self.lobby.lobby_pick(*args, **kwargs)
 
-    def lobby_mouse(self, *args, **kwargs):
-        return self.lobby.lobby_mouse(*args, **kwargs)
 
-    def challenge(self, *args, **kwargs):
-        return self.lobby.challenge(*args, **kwargs)
 
-    def answer_challenge(self, *args, **kwargs):
-        return self.lobby.answer_challenge(*args, **kwargs)
 
-    def toggle_seek(self, *args, **kwargs):
-        return self.lobby.toggle_seek(*args, **kwargs)
 
-    def saved_account(self, *args, **kwargs):
-        return self.lobby.saved_account(*args, **kwargs)
 
-    def save_account(self, *args, **kwargs):
-        return self.lobby.save_account(*args, **kwargs)
 
-    def on_auth(self, *args, **kwargs):
-        return self.lobby.on_auth(*args, **kwargs)
 
-    def account_click(self, *args, **kwargs):
-        return self.lobby.account_click(*args, **kwargs)
 
-    def open_account(self, *args, **kwargs):
-        return self.lobby.open_account(*args, **kwargs)
 
-    def account_key(self, *args, **kwargs):
-        return self.lobby.account_key(*args, **kwargs)
 
-    def send_auth(self, *args, **kwargs):
-        return self.lobby.send_auth(*args, **kwargs)
 
-    def account_text(self, *args, **kwargs):
-        return self.lobby.account_text(*args, **kwargs)
 
-    def start_warmup(self, *args, **kwargs):
-        return self.lobby.start_warmup(*args, **kwargs)
 
-    def stop_warmup(self, *args, **kwargs):
-        return self.lobby.stop_warmup(*args, **kwargs)
 
-    def warm_frame(self, *args, **kwargs):
-        return self.lobby.warm_frame(*args, **kwargs)
 
-    @staticmethod
-    def can_join_team(game):
-        return Lobby.can_join_team(game)
 
-    def on_key(self, *args, **kwargs):
-        return self.input.on_key(*args, **kwargs)
 
-    def quit_match(self, *args, **kwargs):
-        return self.input.quit_match(*args, **kwargs)
 
-    def net_match(self, *args, **kwargs):
-        return self.input.net_match(*args, **kwargs)
 
-    def pause_rows(self, *args, **kwargs):
-        return self.input.pause_rows(*args, **kwargs)
 
-    def pause_key(self, *args, **kwargs):
-        return self.input.pause_key(*args, **kwargs)
 
-    def pause_key_p(self, *args, **kwargs):
-        return self.input.pause_key_p(*args, **kwargs)
 
-    def pause_select(self, *args, **kwargs):
-        return self.input.pause_select(*args, **kwargs)
 
-    def on_text(self, *args, **kwargs):
-        return self.input.on_text(*args, **kwargs)
 
-    def pad_keys(self, *args, **kwargs):
-        return self.input.pad_keys(*args, **kwargs)
 
-    def pick_pad(self, *args, **kwargs):
-        return self.input.pick_pad(*args, **kwargs)
 
-    def on_pad(self, *args, **kwargs):
-        return self.input.on_pad(*args, **kwargs)
 
-    def pad_side(self, *args, **kwargs):
-        return self.input.pad_side(*args, **kwargs)
 
-    def pad_of(self, *args, **kwargs):
-        return self.input.pad_of(*args, **kwargs)
 
-    def pad_held(self, *args, **kwargs):
-        return self.input.pad_held(*args, **kwargs)
 
-    def local_seats(self, *args, **kwargs):
-        return self.input.local_seats(*args, **kwargs)
 
-    def layout_pid(self, *args, **kwargs):
-        return self.input.layout_pid(*args, **kwargs)
 
-    def pid_layout(self, *args, **kwargs):
-        return self.input.pid_layout(*args, **kwargs)
 
-    def axis(self, *args, **kwargs):
-        return self.input.axis(*args, **kwargs)
 
-    def press(self, *args, **kwargs):
-        return self.input.press(*args, **kwargs)
 
-    def own_pid(self, *args, **kwargs):
-        return self.input.own_pid(*args, **kwargs)
 
-    def slot_press(self, *args, **kwargs):
-        return self.input.slot_press(*args, **kwargs)
 
-    def armed_slot(self, *args, **kwargs):
-        return self.input.armed_slot(*args, **kwargs)
 
-    def pointer(self, *args, **kwargs):
-        return self.input.pointer(*args, **kwargs)
 
-    def field_scale(self, *args, **kwargs):
-        return self.input.field_scale(*args, **kwargs)
 
-    def my_pids(self, *args, **kwargs):
-        return self.input.my_pids(*args, **kwargs)
 
-    def aim_by_move(self, *args, **kwargs):
-        return self.input.aim_by_move(*args, **kwargs)
 
-    def mouse_side(self, *args, **kwargs):
-        return self.input.mouse_side(*args, **kwargs)
 
-    def mouse_factor(self, *args, **kwargs):
-        return self.input.mouse_factor(*args, **kwargs)
 
-    def mouse_button_side(self, *args, **kwargs):
-        return self.input.mouse_button_side(*args, **kwargs)
 
-    def in_ui(self, *args, **kwargs):
-        return self.input.in_ui(*args, **kwargs)
 
-    def ui_hit(self, *args, **kwargs):
-        return self.input.ui_hit(*args, **kwargs)
 
-    def on_mouse_move(self, *args, **kwargs):
-        return self.input.on_mouse_move(*args, **kwargs)
 
-    def want_mouse_capture(self, *args, **kwargs):
-        return self.input.want_mouse_capture(*args, **kwargs)
 
-    def sync_mouse_capture(self, *args, **kwargs):
-        return self.input.sync_mouse_capture(*args, **kwargs)
 
-    def start_walk(self, *args, **kwargs):
-        return self.input.start_walk(*args, **kwargs)
 
-    def walk_move(self, *args, **kwargs):
-        return self.input.walk_move(*args, **kwargs)
 
-    def buy_item(self, *args, **kwargs):
-        return self.input.buy_item(*args, **kwargs)
 
-    def on_mouse_up(self, *args, **kwargs):
-        return self.input.on_mouse_up(*args, **kwargs)
 
-    def on_mouse_button(self, *args, **kwargs):
-        return self.input.on_mouse_button(*args, **kwargs)
 
-    def stick_turn_rate(self, *args, **kwargs):
-        return self.input.stick_turn_rate(*args, **kwargs)
 
-    def reset_aim(self, *args, **kwargs):
-        return self.input.reset_aim(*args, **kwargs)
 
-    def reach_for(self, *args, **kwargs):
-        return self.input.reach_for(*args, **kwargs)
 
-    def aim_for(self, *args, **kwargs):
-        return self.input.aim_for(*args, **kwargs)
 
-    def start_update_check(self, *args, **kwargs):
-        return self.menus.start_update_check(*args, **kwargs)
 
-    def check_updates_now(self, *args, **kwargs):
-        return self.menus.check_updates_now(*args, **kwargs)
 
-    def update_status(self, *args, **kwargs):
-        return self.menus.update_status(*args, **kwargs)
 
-    def update_status_text(self, *args, **kwargs):
-        return self.menus.update_status_text(*args, **kwargs)
 
-    def sync_menu(self, *args, **kwargs):
-        return self.menus.sync_menu(*args, **kwargs)
 
-    def refresh_menu(self, *args, **kwargs):
-        return self.menus.refresh_menu(*args, **kwargs)
 
-    def update_frame(self, *args, **kwargs):
-        return self.menus.update_frame(*args, **kwargs)
 
-    def update_key(self, *args, **kwargs):
-        return self.menus.update_key(*args, **kwargs)
 
-    def menu_key(self, *args, **kwargs):
-        return self.menus.menu_key(*args, **kwargs)
 
-    def menu_label(self, *args, **kwargs):
-        return self.menus.menu_label(*args, **kwargs)
 
-    def menu_select(self, *args, **kwargs):
-        return self.menus.menu_select(*args, **kwargs)
 
-    def replay_folder(self, *args, **kwargs):
-        return self.menus.replay_folder(*args, **kwargs)
 
-    def set_replay_dir(self, *args, **kwargs):
-        return self.menus.set_replay_dir(*args, **kwargs)
 
-    def open_advanced(self, *args, **kwargs):
-        return self.menus.open_advanced(*args, **kwargs)
 
-    def close_advanced(self, *args, **kwargs):
-        return self.menus.close_advanced(*args, **kwargs)
 
-    def open_replays(self, *args, **kwargs):
-        return self.menus.open_replays(*args, **kwargs)
 
-    def open_replays_at(self, *args, **kwargs):
-        return self.menus.open_replays_at(*args, **kwargs)
 
-    def load_replay_list(self, *args, **kwargs):
-        return self.menus.load_replay_list(*args, **kwargs)
 
-    def read_replay_row(self, *args, **kwargs):
-        return self.menus.read_replay_row(*args, **kwargs)
 
-    def shown_replay_folder(self, *args, **kwargs):
-        return self.menus.shown_replay_folder(*args, **kwargs)
 
-    def replays_key(self, *args, **kwargs):
-        return self.menus.replays_key(*args, **kwargs)
 
-    def replays_ready(self, *args, **kwargs):
-        return self.menus.replays_ready(*args, **kwargs)
 
-    def replay_click(self, *args, **kwargs):
-        return self.menus.replay_click(*args, **kwargs)
 
-    def watch_replay(self, *args, **kwargs):
-        return self.menus.watch_replay(*args, **kwargs)
 
-    def close_replay(self, *args, **kwargs):
-        return self.menus.close_replay(*args, **kwargs)
 
-    def close_settings(self, *args, **kwargs):
-        return self.menus.close_settings(*args, **kwargs)
 
-    def help_kinds(self, *args, **kwargs):
-        return self.menus.help_kinds(*args, **kwargs)
 
-    def open_land(self, *args, **kwargs):
-        return self.menus.open_land(*args, **kwargs)
 
-    def help_kind(self, *args, **kwargs):
-        return self.menus.help_kind(*args, **kwargs)
 
-    def open_lang_pick(self, *args, **kwargs):
-        return self.menus.open_lang_pick(*args, **kwargs)
 
-    def lang_order(self, *args, **kwargs):
-        return self.menus.lang_order(*args, **kwargs)
 
-    def lang_pick_key(self, *args, **kwargs):
-        return self.menus.lang_pick_key(*args, **kwargs)
 
-    def choose_lang(self, *args, **kwargs):
-        return self.menus.choose_lang(*args, **kwargs)
 
-    def watch_intro(self, *args, **kwargs):
-        return self.menus.watch_intro(*args, **kwargs)
 
-    def help_tab(self, *args, **kwargs):
-        return self.menus.help_tab(*args, **kwargs)
 
-    def help_key(self, *args, **kwargs):
-        return self.menus.help_key(*args, **kwargs)
 
-    def lands_key(self, *args, **kwargs):
-        return self.menus.lands_key(*args, **kwargs)
 
-    def crash_answer(self, *args, **kwargs):
-        return self.menus.crash_answer(*args, **kwargs)
 
-    def crash_ask_key(self, *args, **kwargs):
-        return self.menus.crash_ask_key(*args, **kwargs)
 
-    def settings_key(self, *args, **kwargs):
-        return self.menus.settings_key(*args, **kwargs)
 
-    def set_language(self, *args, **kwargs):
-        return self.menus.set_language(*args, **kwargs)
 
-    def set_name(self, *args, **kwargs):
-        return self.menus.set_name(*args, **kwargs)
 
-    def net_keys_mode(self, *args, **kwargs):
-        return self.menus.net_keys_mode(*args, **kwargs)
 
-    def sync_keys_mode(self, *args, **kwargs):
-        return self.menus.sync_keys_mode(*args, **kwargs)
 
-    def apply_keys(self, *args, **kwargs):
-        return self.menus.apply_keys(*args, **kwargs)
 
-    def open_keys(self, *args, **kwargs):
-        return self.menus.open_keys(*args, **kwargs)
 
-    def keys_key(self, *args, **kwargs):
-        return self.menus.keys_key(*args, **kwargs)
 
-    def keys_pick(self, *args, **kwargs):
-        return self.menus.keys_pick(*args, **kwargs)
 
-    def open_pick(self, *args, **kwargs):
-        return self.menus.open_pick(*args, **kwargs)
 
-    def is_dev_mode(self, *args, **kwargs):
-        return self.menus.is_dev_mode(*args, **kwargs)
 
-    def pick_pool(self, *args, **kwargs):
-        return self.menus.pick_pool(*args, **kwargs)
 
-    def pick_bot_sides(self, *args, **kwargs):
-        return self.menus.pick_bot_sides(*args, **kwargs)
 
-    def pick_start(self, *args, **kwargs):
-        return self.menus.pick_start(*args, **kwargs)
 
-    def pick_key(self, *args, **kwargs):
-        return self.menus.pick_key(*args, **kwargs)
 
-    def pick_field_candidates(self, *args, **kwargs):
-        return self.menus.pick_field_candidates(*args, **kwargs)
 
-    def pick_field_key(self, *args, **kwargs):
-        return self.menus.pick_field_key(*args, **kwargs)
 
-    def pick_field_click(self, *args, **kwargs):
-        return self.menus.pick_field_click(*args, **kwargs)
 
-    @staticmethod
-    def base_menu():
-        return Menus.base_menu()
 
-    @staticmethod
-    def land_items(land):
-        return Menus.land_items(land)
 
     def first_start_intro(self):
         """Запуск игры: ролик (если в «Об игре» стоит галка «Показывать при старте»), потом — туда, куда шли
