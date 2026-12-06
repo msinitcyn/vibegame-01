@@ -6,6 +6,7 @@
 
 import heapq
 import math
+from functools import lru_cache
 
 from ..config import NAV_CELL, NAV_REPATH, PHYSICAL, TOP, WALL_H, WALL_W
 from ..field import F
@@ -24,16 +25,30 @@ def signature(obstacles, walls):
             + tuple((id(w), round(w.x), round(w.y1), round(w.y2)) for w in walls))
 
 
-class NavGrid:
-    """Сетка проходимости для тела радиуса r."""
+@lru_cache(maxsize=8)
+def outside_mob_land(field, r, cell):
+    """Клетки, где тело радиуса r не помещается на территории мобов (овал и дорожки) — для мобов волны закрыты.
+    Поле постоянное — считается раз на поле."""
+    cols = int(math.ceil((field.right - field.left) / cell))
+    rows = int(math.ceil((field.bottom - TOP) / cell))
+    out = set()
+    for i in range(cols):
+        for j in range(rows):
+            if not field.mob_land_has(field.left + (i + 0.5) * cell, TOP + (j + 0.5) * cell, r):
+                out.add((i, j))
+    return frozenset(out)
 
-    def __init__(self, obstacles, walls, r, sig=None):
+
+class NavGrid:
+    """Сетка проходимости для тела радиуса r; confine — только по территории мобов (мобы волны)."""
+
+    def __init__(self, obstacles, walls, r, sig=None, confine=False):
         self.sig = signature(obstacles, walls) if sig is None else sig
         self.cell = NAV_CELL
         self.x0, self.y0 = F().left, TOP
         self.cols = int(math.ceil((F().right - F().left) / self.cell))
         self.rows = int(math.ceil((F().bottom - TOP) / self.cell))
-        self.blocked = set()
+        self.blocked = set(outside_mob_land(F(), r, self.cell)) if confine else set()
         pad = r + self.cell * 0.35                 # запас: центр клетки свободен — и края почти тоже
         for o in obstacles:
             if not (o.holds(PHYSICAL) and o.solid):
@@ -127,23 +142,30 @@ class NavGrid:
 class NavMixin:
     """Правила матча: следующая точка пути моба к цели."""
 
-    def nav_grid(self):
-        """Сетка для мобов на этот такт (пересчёт — только если препятствия поменялись)."""
+    def nav_grid(self, confine=False):
+        """Сетка для мобов на этот такт (пересчёт — только если препятствия поменялись); confine — для мобов
+        волны: вне территории мобов клетки закрыты."""
         from ..config import MOB_RADIUS
-        grid = getattr(self, "_nav", None)
-        if grid is not None and getattr(self, "_nav_time", None) == self.match_time:
+        cache = self.__dict__.setdefault("_nav", {})
+        grid = cache.get(confine)
+        if grid is not None and cache.get(("t", confine)) == self.match_time:
             return grid                               # подпись уже сверена в этом такте
         sig = signature(self.obstacles, self.walls)
         if grid is None or grid.sig != sig:
-            grid = self._nav = NavGrid(self.obstacles, self.walls, MOB_RADIUS, sig)
-        self._nav_time = self.match_time
+            grid = cache[confine] = NavGrid(self.obstacles, self.walls, MOB_RADIUS, sig, confine)
+        cache[("t", confine)] = self.match_time
         return grid
+
+    @staticmethod
+    def mob_confined(m):
+        """Моб волны держится территории мобов (овал и дорожки); натравленные Тьмой и зомби — нет."""
+        return m.home is not None and not m.unleashed and m.zombie_of is None
 
     def body_free(self, m, x, y):
         """Тело моба пройдёт прямо в (x, y): ни одно препятствие на пути не держит его (точная проверка поверх
         сетки — линия может пройти мимо центров закрытых клеток, а тело — задеть колонну). Уже касается и уходит
         прочь — не мешает."""
-        grid = self.nav_grid()
+        grid = self.nav_grid(self.mob_confined(m))
         if not grid.line_free(m.x, m.y, x, y):
             return False
         d = math.hypot(x - m.x, y - m.y)
@@ -166,7 +188,10 @@ class NavMixin:
     def nav_point(self, m, gx, gy):
         """Куда шагать мобу m, чтобы дойти до (gx, gy): прямо свободно — сама цель; иначе — самая дальняя видимая
         из ближайших точек пути. Пути нет — цель (идёт прямо и упирается)."""
-        grid = self.nav_grid()
+        confined = self.mob_confined(m)
+        if confined:                                  # цель вне территории — идёт к ближнему её краю
+            gx, gy = F().keep_in_mob_land(gx, gy, m.radius)
+        grid = self.nav_grid(confined)
         if self.body_free(m, gx, gy):
             m.nav_path = None
             return gx, gy

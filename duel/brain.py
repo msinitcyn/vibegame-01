@@ -408,6 +408,8 @@ class SmartBot:
         if z in (me.team, "neutral"):
             return True
         if z == "arena":
+            if F().in_lane(x, y) is not None and F().oval(x, y) >= 1.0:
+                return True                           # дорожку мобов перейти можно: узкая, обжечься чуть-чуть
             return "firmground" in me.effects or "icewalk" in me.effects    # тропа: арена — как своя земля
         return "icewalk" in me.effects
 

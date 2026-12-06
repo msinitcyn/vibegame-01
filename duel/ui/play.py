@@ -435,37 +435,61 @@ class PlayUI:
             bg.blit(strip, (nx0, 0))
             for x in (nx0, nx0 + strip.get_width()):
                 pygame.draw.line(bg, (90, 90, 100), (x, 0), (x, h), 2)
-            # арена: круг текстуры по маске, потом кромка — левая дуга цветом левого героя, правая — правого
-            r = F().arena_r
+            # арена — овал: текстура (квадрат по ширине, без растяжки) по маске овала, потом кромка — левая дуга
+            # цветом левого героя, правая — правого
+            r, ry = int(F().arena_r), int(F().ry)
             cx, cy = int(F().arena[0]), int(F().arena[1] - TOP)
-            arena = sprite_image("bg_arena", (2 * r, 2 * r)).convert_alpha()
-            mask = pygame.Surface((2 * r, 2 * r), pygame.SRCALPHA)
-            pygame.draw.circle(mask, (255, 255, 255, 255), (r, r), r)
+            d = 2 * r
+            tex = sprite_image("bg_arena", (d, d))
+            arena = pygame.Surface((d, 2 * ry), pygame.SRCALPHA)
+            arena.blit(tex, (0, ry - r))
+            mask = pygame.Surface((d, 2 * ry), pygame.SRCALPHA)
+            pygame.draw.ellipse(mask, (255, 255, 255, 255), mask.get_rect())
             arena.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MIN)
-            bg.blit(arena, (cx - r, cy - r))
-            ring = pygame.Rect(cx - r - 3, cy - r - 3, 2 * r + 6, 2 * r + 6)
+            bg.blit(arena, (cx - r, cy - ry))
+            ring = pygame.Rect(cx - r - 3, cy - ry - 3, 2 * r + 6, 2 * ry + 6)
             for hero, start, stop in ((heroes[0], math.pi / 2, 3 * math.pi / 2),
                                       (heroes[1], -math.pi / 2, math.pi / 2)):
                 light, dark = HERO_EDGE[hero]
                 pygame.draw.arc(bg, dark, ring.inflate(4, 4), start, stop, 5)
                 pygame.draw.arc(bg, light, ring, start, stop, 3)
-            # дорожки мобов — тоже арена: та же текстура с той же раскладкой (в круге шва нет), бортики — снаружи
-            d = int(2 * r)
-            tex = sprite_image("bg_arena", (2 * r, 2 * r))
-            for x0, y0, x1, y1 in F().lanes:
-                rect = pygame.Rect(int(x0), int(y0 - TOP), int(x1 - x0), int(y1 - y0))
-                lane = pygame.Surface(rect.size)
-                ox, oy = int(cx - r - rect.x) % d - d, int(cy - r - rect.y) % d - d
+            # дорожки мобов и срезанные углы — тоже арена: та же текстура с той же раскладкой (шва нет),
+            # бортики — снаружи овала; у внутренней стенки дорожки бортик переходит в косую среза
+            def tiled(rect):
+                surf = pygame.Surface(rect.size, pygame.SRCALPHA)
+                ox, oy = (cx - r - rect.x) % d - d, (cy - r - rect.y) % d - d
                 for tx in range(ox, rect.w, d):
                     for ty in range(oy, rect.h, d):
-                        lane.blit(tex, (tx, ty))
-                bg.blit(lane, rect)
+                        surf.blit(tex, (tx, ty))
+                return surf
+
+            def rim(a, b):
+                pygame.draw.line(bg, (30, 20, 44), a, b, 4)
+                pygame.draw.line(bg, (150, 110, 210), a, b, 2)
+
+            chamfers = F().chamfers
+            for i, (x0, y0, x1, y1) in enumerate(F().lanes):
+                rect = pygame.Rect(int(x0), int(y0 - TOP), int(x1 - x0), int(y1 - y0))
+                bg.blit(tiled(rect), rect)
+                poly = [(int(px), int(py - TOP)) for px, py in chamfers[i]]
+                box = pygame.Rect(min(p[0] for p in poly), min(p[1] for p in poly), 1, 1)
+                box.width = max(p[0] for p in poly) - box.x + 1
+                box.height = max(p[1] for p in poly) - box.y + 1
+                fill = tiled(box)
+                mask = pygame.Surface(box.size, pygame.SRCALPHA)
+                pygame.draw.polygon(mask, (255, 255, 255, 255), [(px - box.x, py - box.y) for px, py in poly])
+                fill.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MIN)
+                bg.blit(fill, box)
+                inner = rect.right - 1 if i == 1 else rect.left
                 for x in (rect.left, rect.right - 1):
-                    half = math.sqrt(max(0.0, r * r - (x - cx) ** 2))
-                    ya, yb = (rect.top, int(cy - half)) if rect.top < cy else (int(cy + half), rect.bottom)
+                    half = ry * math.sqrt(max(0.0, 1 - ((x - cx) / r) ** 2))
+                    if x == inner:                     # внутренняя стенка — до начала косой
+                        ya, yb = (rect.top, poly[0][1]) if i == 0 else (poly[0][1], rect.bottom)
+                    else:
+                        ya, yb = (rect.top, int(cy - half)) if i == 0 else (int(cy + half), rect.bottom)
                     if yb > ya:
-                        pygame.draw.line(bg, (30, 20, 44), (x, ya), (x, yb), 4)
-                        pygame.draw.line(bg, (150, 110, 210), (x, ya), (x, yb), 2)
+                        rim((x, ya), (x, yb))
+                rim(poly[0], poly[1])                  # косая среза
             self._field_bg = cached = (heroes, bg)
         return cached[1]
 

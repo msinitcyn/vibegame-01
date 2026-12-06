@@ -206,6 +206,8 @@ class MobsRules:
                     self.mob_go_home(m, dt)
                 m.nav = None
             self.mob_bash(m, self.push_body(m), dt)   # сквозь препятствия не пройти; упёрся в стенку — бьёт её
+            if self.mob_confined(m):          # моб волны — только на своей территории (овал и дорожки)
+                m.x, m.y = F().keep_in_mob_land(m.x, m.y, m.radius)
             if m.swing == MOB_SWING_TIME:     # удар только что случился (попал или мимо) — звук
                 self.emit("mob_swing", m.x, m.y, m.swing_hit)
             if p and not p.shield_absorb(m.damage):   # щит гасит и удар моба; сильные бьют больнее
@@ -264,11 +266,12 @@ class MobsRules:
         return {ring: max(1, round(n * scale)) for ring, n in MOB_RING_SLOTS.items()}
 
     def mob_ring_point(self, ring, i, n):
-        """Точка слота i из n на кольце (радиус — доля ARENA_R)."""
+        """Точка слота i из n на кольце (доля полуосей овала арены)."""
         radius = MOB_RING_RADIUS[ring] * F().arena_r
+        squash = F().ry / F().arena_r
         offset = 0.0 if ring == "outer" else math.pi / n      # среднее и внутреннее — в шахматку
         angle = offset + 2 * math.pi * i / n
-        return F().arena[0] + radius * math.cos(angle), F().arena[1] + radius * math.sin(angle)
+        return F().arena[0] + radius * math.cos(angle), F().arena[1] + radius * squash * math.sin(angle)
 
     def mob_sees(self, m, p):
         """Моб видит мага: тот жив, не невидимка, без «Мира с мобами», в радиусе обзора (стрелок видит дальше)

@@ -120,3 +120,51 @@ def test_mob_walks_around_wall_to_mage():
     run(m, 4.0)
     assert b.hp < 1000                                  # дошёл и ударил
     assert m.obstacles[-1].hp == WALL_PACK_HP           # стенку не ломал — обошёл
+
+
+def test_mobs_never_leave_mob_land_even_chasing():
+    m = Match(seed=4)
+    m.blue.apply("firmground")
+    m.blue.hp = m.blue.max_hp = 10_000
+    run(m, MOB_DELAY + 4)
+    for mob in m.mobs:
+        mob.target, mob.aggro_t = m.blue, 1e9
+    m.blue.x, m.blue.y = 120, 400                          # на своей земле, далеко от овала
+    for _ in range(int(6 / DT)):
+        m.step(DT)
+        for mob in m.mobs:
+            assert F().mob_land_has(mob.x, mob.y, mob.radius - 0.5), (mob.x, mob.y)
+    near = min(m.mobs, key=lambda x: x.x)
+    assert near.x < F().arena[0] - F().arena_r + 40        # стоят у края овала со стороны мага
+
+
+def test_lane_mob_walks_inside_its_lane():
+    m = Match(seed=4)
+    far(m)
+    for _ in range(int((MOB_DELAY + 3) / DT)):
+        m.step(DT)
+        for mob in m.mobs:
+            i = F().in_lane(mob.x, mob.y)
+            if i is None:
+                continue
+            cut = F().chamfers[i][0][1]                    # начало косой среза
+            if (mob.y < cut - mob.radius) if i == 0 else (mob.y > cut + mob.radius):
+                x0, _, x1, _ = F().lanes[i]
+                assert x0 + mob.radius - 0.5 <= mob.x <= x1 - mob.radius + 0.5
+
+
+def test_arena_is_an_oval():
+    assert F().ry < F().arena_r
+    assert F().in_arena(F().arena[0] + F().arena_r - 5, F().arena[1])
+    assert not F().in_arena(F().arena[0] + 60, F().arena[1] - F().ry - 5)
+
+
+def test_lane_meets_oval_with_a_cut_corner():
+    for i, poly in enumerate(F().chamfers):
+        x0, _, x1, _ = F().lanes[i]
+        edge = x1 if i == 1 else x0
+        cx = sum(p[0] for p in poly) / len(poly)
+        cy = sum(p[1] for p in poly) / len(poly)
+        assert F().in_chamfer(cx, cy) and F().in_arena(cx, cy)          # срез — тоже арена
+        assert F().oval(cx, cy) > 1 and F().in_lane(cx, cy) is None       # вне овала и вне дорожки
+        assert (cx < edge) if i == 0 else (cx > edge)                    # с внутренней стороны дорожки

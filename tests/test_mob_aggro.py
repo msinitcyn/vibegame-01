@@ -201,6 +201,7 @@ def test_calm_mob_goes_home_and_heals_there(match):
     m.hp = 2
     step(match, 2 * MOB_AGGRO_TIME + 4.0)            # гнался, пока злился, потом вернулся
     assert m.target is None and (m.x, m.y) == m.home
+    m.hp, m.regen_t = 2, 0.0                         # отсчёт лечения — с этого мгновения
     hp = m.hp
     step(match, 2.0 / MOB_HOME_REGEN + 0.05)
     assert m.hp == min(m.max_hp, hp + 2)                            # дома — по жизни в 1/MOB_HOME_REGEN с

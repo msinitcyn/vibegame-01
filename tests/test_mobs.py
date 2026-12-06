@@ -53,14 +53,13 @@ def test_first_wave_comes_after_mob_delay(match):
 
 
 def test_mobs_appear_on_their_ring_slots_and_stand():
-    from duel.config import ARENA, ARENA_R
+    from duel.field import F
     places = []
     for seed in range(5):
         match = new_match(seed=seed)
         mobs = spawn(match)
-        assert all(math.hypot(m.x - ARENA[0], m.y - ARENA[1]) + m.radius <= ARENA_R for m in mobs)   # в арене
-        radius = MOB_RING_RADIUS["outer"] * ARENA_R
-        assert all(abs(math.hypot(m.x - ARENA[0], m.y - ARENA[1]) - radius) <= 8 for m in mobs)
+        assert all(F().mob_land_has(m.x, m.y, m.radius) for m in mobs)                 # в арене (овал)
+        assert all(abs(F().oval(m.x, m.y) - MOB_RING_RADIUS["outer"]) <= 0.05 for m in mobs)   # на внешнем кольце
         places.append(tuple((round(m.x), round(m.y)) for m in mobs))
     assert len(set(places)) > 1                 # слоты одни, но выбор и разброс разные
     before = [(m.x, m.y) for m in match.mobs]
@@ -485,17 +484,17 @@ def test_mob_attack_draws(game):
 # --- круглая арена
 
 def test_ammo_and_clones_outside_arena(match):
-    from duel.config import ARENA, ARENA_R
     from duel.entities import Clone
+    from duel.field import F
     for p in match.players:
         for _ in range(200):
             x, y = p.random_spot(20)
-            assert math.hypot(x - ARENA[0], y - ARENA[1]) >= ARENA_R + 20 and p.land[0] <= x <= p.land[1]
+            assert not F().in_arena(x, y, 20) and p.land[0] <= x <= p.land[1]
         for _ in range(50):
             c = Clone(p)
             for _ in range(60):                                # бродит — но не в арену и не с земли
                 c.update(DT, match.other(p))
-                assert math.hypot(c.x - ARENA[0], c.y - ARENA[1]) >= ARENA_R + c.radius - 0.01
+                assert not F().in_arena(c.x, c.y, c.radius - 0.05)
                 assert p.land[0] <= c.x <= p.land[1]
 
 

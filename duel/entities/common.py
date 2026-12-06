@@ -32,14 +32,20 @@ def push_out_of_arena(x, y, r, side=None):
             break
         x0, _, x1, _ = F().lanes[lane]
         x = x0 - r - 0.01 if x - x0 < x1 - x else x1 + r + 0.01
+    for _ in range(40):                       # срезанный угол у входа дорожки — прочь от середины арены
+        if not F().in_chamfer(x, y):
+            break
+        ux, uy = x - F().arena[0], y - F().arena[1]
+        u = math.hypot(ux, uy) or 1.0
+        x, y = x + ux / u * 3, y + uy / u * 3
     dx, dy = x - F().arena[0], y - F().arena[1]
-    d = math.hypot(dx, dy)
-    lim = F().arena_r + r
-    if d >= lim:
+    k = F().oval(x, y, r)
+    if k >= 1.0:
         return x, y
-    if d < 1e-9:
-        dx, dy, d = (-1 if (side or -1) > 0 else 1), 0.0, 1.0
-    return F().arena[0] + dx / d * lim, F().arena[1] + dy / d * lim
+    if k < 1e-9:
+        dx, dy = (-1 if (side or -1) > 0 else 1) * (F().arena_r + r), 0.0
+        k = 1.0
+    return F().arena[0] + dx / k * 1.0001, F().arena[1] + dy / k * 1.0001
 
 
 def dist_to_segment(x, y, ox, oy, angle, a, b):

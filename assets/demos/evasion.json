@@ -4,7 +4,7 @@
   "length": 4.4,
   "setup": {
     "blue": {"x": 400, "y": 180},
-    "red": {"x": 650, "y": 180}
+    "red": {"x": 626, "y": 150}
   },
   "script": [
     {"t": 0.0, "do": "aim", "who": "red", "at": "blue"},
