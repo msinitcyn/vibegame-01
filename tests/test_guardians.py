@@ -34,8 +34,13 @@ def all_columns(m):
     return [o for o in m.obstacles if o.kind == "column"]
 
 
+def test_no_columns_in_arena_by_default():
+    assert all_columns(new_match()) == []
+
+
 def test_four_columns_on_posts_stay_still():
     m = new_match()
+    m.arena_columns()                             # колонны — по вызову (сцены и проверки)
     assert len(all_columns(m)) == 4
     left, right = columns(m, "blue"), columns(m, "red")
     assert all(g.x < ARENA[0] for g in left.values()) and all(g.x > ARENA[0] for g in right.values())
@@ -48,6 +53,7 @@ def test_four_columns_on_posts_stay_still():
 def test_column_absorbs_bullets_and_is_indestructible():
     """Колонна — каменное препятствие: пуля гаснет о неё, колонна стоит (прочности нет)."""
     m = new_match()
+    m.arena_columns()
     g = columns(m, "blue")["ranged"]
     b = Bullet(g.x + 60, g.y, -BULLET_SPEED, 0, m.red)
     m.bullets = [b]
@@ -58,6 +64,7 @@ def test_column_absorbs_bullets_and_is_indestructible():
 
 def test_column_blocks_mages_of_both_sides():
     m = new_match()
+    m.arena_columns()
     m.blue.apply("firmground")
     for p in (m.blue, m.red):
         g = columns(m, "blue")["melee"]
@@ -71,6 +78,7 @@ def test_column_blocks_mages_of_both_sides():
 def test_mobs_do_not_spawn_on_columns():
     for seed in range(12):
         m = new_match(seed=seed)
+        m.arena_columns()
         for _ in range(10):
             m.spawn_mob_wave()
         for mob in m.mobs:
@@ -81,6 +89,7 @@ def test_mobs_do_not_spawn_on_columns():
 
 def test_screen_draws_columns_and_strip(game):
     m = game.match
+    m.arena_columns()
     m.blue.x, m.blue.y = ARENA[0] - 40, ARENA[1]
     m.step(DT, {"blue": Command()})
     game.refresh_snap()

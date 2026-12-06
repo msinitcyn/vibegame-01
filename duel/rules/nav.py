@@ -139,11 +139,35 @@ class NavMixin:
         self._nav_time = self.match_time
         return grid
 
+    def body_free(self, m, x, y):
+        """Тело моба пройдёт прямо в (x, y): ни одно препятствие на пути не держит его (точная проверка поверх
+        сетки — линия может пройти мимо центров закрытых клеток, а тело — задеть колонну). Уже касается и уходит
+        прочь — не мешает."""
+        grid = self.nav_grid()
+        if not grid.line_free(m.x, m.y, x, y):
+            return False
+        d = math.hypot(x - m.x, y - m.y)
+        if d < 1e-9:
+            return True
+        ux, uy = (x - m.x) / d, (y - m.y) / d
+        r = m.radius
+        for o in self.obstacles:
+            if not (o.holds(PHYSICAL) and o.solid):
+                continue
+            g = o.gap(m.x, m.y)
+            if g < r + 0.5:                           # касается: мешает, только если шаг ведёт глубже
+                if o.gap(m.x + ux, m.y + uy) < g:
+                    return False
+                continue
+            if o.sweep(m.x, m.y, x, y, r) is not None:
+                return False
+        return True
+
     def nav_point(self, m, gx, gy):
         """Куда шагать мобу m, чтобы дойти до (gx, gy): прямо свободно — сама цель; иначе — самая дальняя видимая
         из ближайших точек пути. Пути нет — цель (идёт прямо и упирается)."""
         grid = self.nav_grid()
-        if grid.line_free(m.x, m.y, gx, gy):
+        if self.body_free(m, gx, gy):
             m.nav_path = None
             return gx, gy
         goal = grid.cell_of(gx, gy)
@@ -162,7 +186,7 @@ class NavMixin:
         best = grid.center(*path[0])
         for c in path[1:LOOKAHEAD]:
             px, py = grid.center(*c)
-            if not grid.line_free(m.x, m.y, px, py):
+            if not self.body_free(m, px, py):
                 break
             best = (px, py)
         return best

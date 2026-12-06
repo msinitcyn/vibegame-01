@@ -320,6 +320,7 @@ def test_fastshots_speeds_mobs_going_after_opponent(match):
 
 def ranged_on(match, target, x, y):
     from duel.entities import Mob
+    match.obstacles = []                          # колонны — не здесь (видимость — tests/test_obstacles.py)
     m = Mob(x, y, 5, ranged=True)
     m.target = target
     match.mobs = [m]
@@ -413,11 +414,12 @@ def test_wall_reflects_mob_shot_into_owner_bullet(match):
     b.x, b.y = 100, 300
     match.blue.reach = 110   # курсор в 110 px перед магом
     match.apply_item(b, "wall")                   # стена между магом и снарядом
+    match.obstacles = []                          # колонны не на пути отражённой пули
     shooter = Mob(450, 300, 5, ranged=True)
     shooter.shot_cd = 99                          # сам больше не стреляет
     match.mobs = [shooter]
-    match.mob_shots = [MobShot(400, 300, b)]
-    step(match, 0.9)                              # снаряд долетел до стены (~0,73 с) и отразился
+    match.mob_shots = [MobShot(330, 300, b)]      # ближе дальности выстрела (MOB_RANGE) до стены
+    step(match, 0.6)                              # снаряд долетел до стены (~0,46 с) и отразился
     assert not match.mob_shots and b.hp == MAX_HP
     assert [x.owner for x in match.bullets] == [b] and match.bullets[0].vx > 0   # летит обратно
     step(match, 1.0)

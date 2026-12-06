@@ -90,9 +90,9 @@ def test_demo_view_keeps_box_proportions():
     assert w == 2 * h and x + w <= 1000 and y + h <= 724                       # за край поля не выходит
 
 
-def test_firmground_demo_shows_static_columns():
+def test_firmground_demo_plays_to_the_end():
     from duel import demos
     d = demos.Demo(demos.load("firmground"))
     while d.t < d.length - 0.1:
         d.update(1 / 60)
-        assert any(o.kind == "column" for o in d.match.obstacles)
+    assert d.match is not None

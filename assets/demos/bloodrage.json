@@ -3,7 +3,7 @@
   "view": [280, 80, 440, 220],
   "length": 6.0,
   "speed": 0.8,
-  "setup": {"blue": {"x": 360, "y": 170}, "red": {"x": 660, "y": 170}},
+  "setup": {"blue": {"x": 360, "y": 170}, "red": {"x": 636, "y": 170}},
   "script": [
     {"t": 0.0, "do": "aim", "who": "blue", "at": "red"},
     {"t": 0.0, "do": "aim", "who": "red", "at": "blue"},

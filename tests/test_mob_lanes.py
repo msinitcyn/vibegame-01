@@ -37,7 +37,8 @@ def test_first_wave_trickles_from_both_lanes_before_its_time():
     ys = [y for _, y in seen.values()]
     top = sum(1 for y in ys if y < F().arena[1])
     assert top in (n // 2, (n + 1) // 2)        # поровну сверху и снизу
-    assert all(abs(x - F().arena[0]) < 6 for x, _ in seen.values())
+    gates = [(x0 + x1) / 2 for x0, _, x1, _ in F().lanes]
+    assert all(min(abs(x - g) for g in gates) < 6 for x, _ in seen.values())
     assert all(abs(y - TOP) < 20 or abs(y - F().bottom) < 20 for y in ys)
     gaps = [b - a for a, b in zip(times, times[1:])]
     assert max(times) <= MOB_DELAY and min(gaps) > 1.0     # по одному, равномерно
@@ -46,7 +47,9 @@ def test_first_wave_trickles_from_both_lanes_before_its_time():
 def test_lane_mobs_walk_to_their_slots():
     m = Match(seed=4)
     far(m)
-    run(m, MOB_DELAY + 6)
+    run(m, MOB_DELAY + 0.1)
+    m.next_wave, m.mob_plan = 1e9, []                  # вторая волна не выходит — смотрим первую
+    run(m, 6)
     for mob in m.mobs:
         assert math.hypot(mob.x - mob.home[0], mob.y - mob.home[1]) < 2
 

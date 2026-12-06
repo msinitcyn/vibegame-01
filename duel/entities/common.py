@@ -24,7 +24,14 @@ def in_arena(x, y, r=0.0):
 
 
 def push_out_of_arena(x, y, r, side=None):
-    """Вытолкнуть круг (x, y, r) из арены по радиусу (в самом центре — в сторону side)."""
+    """Вытолкнуть круг (x, y, r) из арены: с дорожки — вбок, к ближнему краю; из круга — по радиусу (в самом
+    центре — в сторону side)."""
+    for _ in range(3):
+        lane = F().in_lane(x, y, r)
+        if lane is None:
+            break
+        x0, _, x1, _ = F().lanes[lane]
+        x = x0 - r - 0.01 if x - x0 < x1 - x else x1 + r + 0.01
     dx, dy = x - F().arena[0], y - F().arena[1]
     d = math.hypot(dx, dy)
     lim = F().arena_r + r

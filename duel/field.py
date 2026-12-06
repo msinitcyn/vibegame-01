@@ -30,6 +30,25 @@ class Field:
     right: float
     blue_land: tuple                    # (x_min, x_max) земли синих
     red_land: tuple                     # и красных
+    lane_w: float = 34                  # ширина дорожек мобов
+
+    @property
+    def lanes(self):
+        """Дорожки мобов — прямоугольники (x0, y0, x1, y1), тоже арена: верхняя прижата к земле правого,
+        нижняя — к земле левого; обе от края поля до центра арены."""
+        ax, ay = self.arena
+        right = ax + self.neutral_half
+        left = ax - self.neutral_half
+        return ((right - self.lane_w, self.top, right, ay), (left, ay, left + self.lane_w, self.bottom))
+
+    def in_lane(self, x, y, r=0.0):
+        """Круг (x, y, r) задевает дорожку мобов: номер (0 — верхняя, 1 — нижняя) или None."""
+        for i, (x0, y0, x1, y1) in enumerate(self.lanes):
+            dx = max(x0 - x, 0.0, x - x1)
+            dy = max(y0 - y, 0.0, y - y1)
+            if dx * dx + dy * dy < r * r or (dx == 0 and dy == 0):
+                return i
+        return None
 
     @property
     def height(self):
@@ -40,8 +59,8 @@ class Field:
         return self.width, self.bottom - self.top
 
     def in_arena(self, x, y, r=0.0):
-        """Круг (x, y, r) задевает арену мобов."""
-        return math.hypot(x - self.arena[0], y - self.arena[1]) < self.arena_r + r
+        """Круг (x, y, r) задевает арену мобов (круг или дорожку)."""
+        return math.hypot(x - self.arena[0], y - self.arena[1]) < self.arena_r + r or self.in_lane(x, y, r) is not None
 
     def zone_at(self, x, y):
         """Зона в точке: "arena" (круг мобов), "neutral" (полоса над и под ним), "blue" / "red" (земли)."""
@@ -57,7 +76,7 @@ def from_config():
     c = config
     return Field(width=c.FIELD_WIDTH, top=c.TOP, bottom=c.BOTTOM, arena=tuple(c.ARENA), arena_r=c.ARENA_R,
                  neutral_half=c.NEUTRAL_HALF, left=c.FIELD_LEFT, right=c.FIELD_RIGHT,
-                 blue_land=tuple(c.BLUE_LAND), red_land=tuple(c.RED_LAND))
+                 blue_land=tuple(c.BLUE_LAND), red_land=tuple(c.RED_LAND), lane_w=c.LANE_W)
 
 
 def for_mode(mode):
@@ -70,7 +89,7 @@ def for_mode(mode):
     bottom = base.top + round((base.bottom - base.top) * k)
     return Field(width=width, top=base.top, bottom=bottom, arena=(width / 2, (base.top + bottom) / 2),
                  arena_r=base.arena_r * k, neutral_half=base.neutral_half * k, left=0, right=width,
-                 blue_land=(0, width / 2), red_land=(width / 2, width))
+                 blue_land=(0, width / 2), red_land=(width / 2, width), lane_w=base.lane_w * k)
 
 
 _default = [None]                       # поле 1×1 из config — собирается заново после invalidate()

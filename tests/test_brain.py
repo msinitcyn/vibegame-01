@@ -231,9 +231,9 @@ def test_bot_steals_ammo_pack_near_border():
     m.mobs.clear()
     m.ammo_packs.clear()
     m.blue.ammo = 3
-    m.blue.x, m.blue.y = ARENA[0] - 40, 120                  # на нейтральной полосе над ареной
-    m.red.x, m.red.y = 950, 650
-    m.ammo_packs.append(AmmoPack(ARENA[0] + NEUTRAL_HALF + 40, 130))
+    m.blue.x, m.blue.y = ARENA[0] - 40, 680                  # на нейтральной полосе под ареной (дорожка — у своей земли)
+    m.red.x, m.red.y = 950, 150
+    m.ammo_packs.append(AmmoPack(ARENA[0] + NEUTRAL_HALF + 40, 670))
     bot = SmartBot(m, "blue", "hard", 1)
     run(m, {"blue": bot, "red": Idle()}, 3.0)
     assert m.blue.ammo >= 20 and not m.ammo_packs
@@ -248,8 +248,8 @@ def test_bot_shoots_where_out_of_ammo_foe_will_pick_up():
     m.ammo_packs.clear()
     m.red.ammo = 0
     m.blue.money = m.red.money = 0                # без стартовых денег — не в магазин
-    m.blue.x, m.blue.y, m.red.x, m.red.y = 300, 400, 700, 400
-    m.ammo_packs.append(AmmoPack(760, 460))
+    m.blue.x, m.blue.y, m.red.x, m.red.y = 250, 400, 760, 400       # оба у кромки арены на своих землях
+    m.ammo_packs.append(AmmoPack(800, 460))
     bot = SmartBot(m, "blue", "hard", 1)
     targets = set()
     for _ in range(240):

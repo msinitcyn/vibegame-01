@@ -227,7 +227,9 @@ def test_snapshot_has_one_obstacle_list():
     m = new_match()
     snap = snapshot(m)
     assert "guardians" not in snap and "trees" not in snap
-    assert [o["kind"] for o in snap["obstacles"]].count("column") == 4
+    assert snap["obstacles"] == []                       # колонн в арене нет
+    m.arena_columns()
+    assert [o["kind"] for o in snapshot(m)["obstacles"]].count("column") == 4
 
 
 def test_ethereal_body_passes_physical_wall_and_bullet_too():

@@ -49,7 +49,7 @@ from ..fx import earth as fx_earth
 from ..fx import mage as fx_mage
 from ..icons import draw_ammo_icon, draw_coin, draw_icon
 from ..items import ALLY, FOE, ITEM_RANGE, ITEM_TARGETS, LAND, MOB
-from ..config import HERO_SPRITE, LANE_W, TARGET_RADIUS
+from ..config import HERO_SPRITE, TARGET_RADIUS
 from ..items import ITEMS, item_help, item_name, need_level
 from .. import range_overlay
 from ..render import draw_field
@@ -435,17 +435,6 @@ class PlayUI:
             bg.blit(strip, (nx0, 0))
             for x in (nx0, nx0 + strip.get_width()):
                 pygame.draw.line(bg, (90, 90, 100), (x, 0), (x, h), 2)
-            # дорожки мобов: от верхнего и нижнего края к арене — утоптанная земля с бортиками (только картинка)
-            lane_x = int(F().arena[0] - LANE_W / 2)
-            ar_top = int(F().arena[1] - TOP - F().arena_r)
-            ar_bot = int(F().arena[1] - TOP + F().arena_r)
-            for y0, y1 in ((0, ar_top + 6), (ar_bot - 6, h)):
-                lane = pygame.Rect(lane_x, y0, LANE_W, y1 - y0)
-                pygame.draw.rect(bg, (44, 36, 34), lane)
-                for yy in range(y0 + 7, y1, 14):            # следы на земле
-                    pygame.draw.line(bg, (36, 29, 28), (lane_x + 8, yy), (lane_x + LANE_W - 8, yy + 3), 2)
-                for x in (lane.left, lane.right - 1):
-                    pygame.draw.line(bg, (96, 84, 74), (x, y0), (x, y1), 2)
             # арена: круг текстуры по маске, потом кромка — левая дуга цветом левого героя, правая — правого
             r = F().arena_r
             cx, cy = int(F().arena[0]), int(F().arena[1] - TOP)
@@ -460,6 +449,23 @@ class PlayUI:
                 light, dark = HERO_EDGE[hero]
                 pygame.draw.arc(bg, dark, ring.inflate(4, 4), start, stop, 5)
                 pygame.draw.arc(bg, light, ring, start, stop, 3)
+            # дорожки мобов — тоже арена: та же текстура с той же раскладкой (в круге шва нет), бортики — снаружи
+            d = int(2 * r)
+            tex = sprite_image("bg_arena", (2 * r, 2 * r))
+            for x0, y0, x1, y1 in F().lanes:
+                rect = pygame.Rect(int(x0), int(y0 - TOP), int(x1 - x0), int(y1 - y0))
+                lane = pygame.Surface(rect.size)
+                ox, oy = int(cx - r - rect.x) % d - d, int(cy - r - rect.y) % d - d
+                for tx in range(ox, rect.w, d):
+                    for ty in range(oy, rect.h, d):
+                        lane.blit(tex, (tx, ty))
+                bg.blit(lane, rect)
+                for x in (rect.left, rect.right - 1):
+                    half = math.sqrt(max(0.0, r * r - (x - cx) ** 2))
+                    ya, yb = (rect.top, int(cy - half)) if rect.top < cy else (int(cy + half), rect.bottom)
+                    if yb > ya:
+                        pygame.draw.line(bg, (30, 20, 44), (x, ya), (x, yb), 4)
+                        pygame.draw.line(bg, (150, 110, 210), (x, ya), (x, yb), 2)
             self._field_bg = cached = (heroes, bg)
         return cached[1]
 

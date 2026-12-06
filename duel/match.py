@@ -146,7 +146,7 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules, Obst
         self.sentries = []            # «Лесные стражи»
         self.obstacles = []           # препятствия (duel/rules/obstacles.py): колонны, деревья, стенки
         self.obstacles_version = 0    # растёт, когда препятствия появились или исчезли (сетка обхода)
-        self.arena_columns()
+        # колонн в арене больше нет (arena_columns — для сцен и проверок)
         self.trail_last = {}          # маг под «Ледяной тропой» -> где положен последний кусок следа
         self.match_time = 0.0         # секунд с начала партии
         self.mob_wave = 0             # сколько волн мобов уже пришло
