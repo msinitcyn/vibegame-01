@@ -56,7 +56,7 @@ from ..render import draw_field
 from ..snapshot import player as snap_player
 from ..commands import REACH_FAR
 from ..match import ALLY_PICK
-from ..sprites import draw_unit, sprite_image
+from ..sprites import draw_unit, has_tile, sprite_image, tiled_image
 from .layout import CHIP_R, LayoutMetrics, build_layout, chip_rects, chips_for
 from .layout import inventory_rects as layout_inventory_rects
 
@@ -419,19 +419,26 @@ class PlayUI:
             spans = ((F().left, half, "left"), (F().left + half, F().right - F().left - half, "right"))
             for (x, w, side), hero in zip(spans, heroes):
                 name, drawn_for = HERO_LAND[hero]
+                ground = name.removeprefix("bg_")
+                if has_tile(ground):                    # новый бесшовный тайл — повтором, без растяжки
+                    bg.blit(tiled_image(ground, (int(w), h), (int(x), 0)), (x, 0))
+                    continue
                 img = sprite_image(name, (w, h))
                 if drawn_for != side:
                     img = pygame.transform.flip(img, True, False)
                 bg.blit(img, (x, 0))
             # нейтральная полоса над и под ареной: серый камень, по краям — тонкие швы
             nx0 = int(F().arena[0] - F().neutral_half)
-            strip = pygame.Surface((int(2 * F().neutral_half), h))
-            strip.fill((58, 58, 66))
-            for yy in range(0, h, 24):                  # кладка: ряды плит со сдвигом
-                off = 0 if (yy // 24) % 2 == 0 else 24
-                pygame.draw.line(strip, (46, 46, 54), (0, yy), (strip.get_width(), yy), 2)
-                for xx in range(-off, strip.get_width(), 48):
-                    pygame.draw.line(strip, (46, 46, 54), (xx, yy), (xx, yy + 24), 2)
+            if has_tile("neutral"):
+                strip = tiled_image("neutral", (int(2 * F().neutral_half), h), (nx0, 0))
+            else:
+                strip = pygame.Surface((int(2 * F().neutral_half), h))
+                strip.fill((58, 58, 66))
+                for yy in range(0, h, 24):              # кладка: ряды плит со сдвигом
+                    off = 0 if (yy // 24) % 2 == 0 else 24
+                    pygame.draw.line(strip, (46, 46, 54), (0, yy), (strip.get_width(), yy), 2)
+                    for xx in range(-off, strip.get_width(), 48):
+                        pygame.draw.line(strip, (46, 46, 54), (xx, yy), (xx, yy + 24), 2)
             bg.blit(strip, (nx0, 0))
             for x in (nx0, nx0 + strip.get_width()):
                 pygame.draw.line(bg, (90, 90, 100), (x, 0), (x, h), 2)
@@ -440,7 +447,8 @@ class PlayUI:
             r, ry = int(F().arena_r), int(F().ry)
             cx, cy = int(F().arena[0]), int(F().arena[1] - TOP)
             d = 2 * r
-            tex = sprite_image("bg_arena", (d, d))
+            tex = (tiled_image("arena", (d, d), (cx - r, cy - r)) if has_tile("arena")
+                   else sprite_image("bg_arena", (d, d)))
             arena = pygame.Surface((d, 2 * ry), pygame.SRCALPHA)
             arena.blit(tex, (0, ry - r))
             mask = pygame.Surface((d, 2 * ry), pygame.SRCALPHA)

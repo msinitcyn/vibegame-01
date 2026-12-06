@@ -49,7 +49,7 @@ from ..icons import draw_icon
 from ..items import item_help, item_name, ITEMS
 
 
-from ..sprites import draw_unit, sprite_image, sprite_size
+from ..sprites import draw_unit, has_tile, sprite_image, sprite_size, tiled_image
 
 
 
@@ -245,7 +245,11 @@ class MenuScreens:
         key = (land, size)
         if key not in cache:
             w, h = size
-            if land == "neutral":                  # нейтральная полоса — серые плиты кладкой, как на поле
+            ground = "neutral" if land == "neutral" else "arena" if land == "arena" else \
+                HERO_LAND[land][0].removeprefix("bg_") if land in HERO_LAND else None
+            if ground and has_tile(ground):           # новый бесшовный тайл — как на поле
+                img = tiled_image(ground, size).copy()
+            elif land == "neutral":                  # нейтральная полоса — серые плиты кладкой, как на поле
                 img = pygame.Surface(size)
                 img.fill((58, 58, 66))
                 for yy in range(0, h, 24):

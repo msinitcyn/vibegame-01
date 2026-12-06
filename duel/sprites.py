@@ -316,6 +316,29 @@ def sprite_image(name, size):
     return screen_ready(pygame.transform.scale(_base(name), size))
 
 
+TILE_SCALE = 2                        # тайл земли рисуется вдвое крупнее (пиксели как у магов)
+
+
+def has_tile(name):
+    """Есть ли бесшовный тайл земли assets/sprites/tile_<name>.png."""
+    return (SPRITES_DIR / f"tile_{name}.png").exists()
+
+
+@lru_cache(maxsize=32)
+def tiled_image(name, size, origin=(0, 0)):
+    """Земля из бесшовного тайла tile_<name>, уложенного повтором на size=(w, h); origin — точка поля, с которой
+    начинается раскладка (соседние куски одной земли — без шва)."""
+    tile = pygame.image.load(SPRITES_DIR / f"tile_{name}.png")
+    tile = pygame.transform.scale(tile, (tile.get_width() * TILE_SCALE, tile.get_height() * TILE_SCALE))
+    tw, th = tile.get_size()
+    out = pygame.Surface(size)
+    ox, oy = -(origin[0] % tw), -(origin[1] % th)
+    for x in range(ox, size[0], tw):
+        for y in range(oy, size[1], th):
+            out.blit(tile, (x, y))
+    return screen_ready(out)
+
+
 @lru_cache(maxsize=32)
 def recolored_image(name, palette, size):
     """Картинка с заменой цветов (palette — кортеж пар «#было», «#стало»), растянутая до size."""
@@ -324,7 +347,7 @@ def recolored_image(name, palette, size):
 
 def reload_all():
     """Сбросить кэш — следующая отрисовка перечитает PNG с диска."""
-    for f in (_frames, _overlay, _base, sprite, sprite_image, recolored_image, portrait, own_melee, outline, sheet_scale, sheet_flag, sheet_value):
+    for f in (_frames, _overlay, _base, sprite, sprite_image, tiled_image, recolored_image, portrait, own_melee, outline, sheet_scale, sheet_flag, sheet_value):
         f.cache_clear()
 
 
