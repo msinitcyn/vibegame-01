@@ -2,8 +2,6 @@
 import ast
 import inspect
 
-import pytest
-
 from duel.game import Game, _FACADE_NAMES, _REMOVED_ADAPTERS
 
 
@@ -30,13 +28,6 @@ def test_facade_reads_and_writes_the_owner(game, monkeypatch):
     assert game.net_session.net is game.net
     monkeypatch.setattr(game, "countdown", 2.5)
     assert game.play_view.countdown == 2.5
-
-
-def test_removed_name_assignment_raises_with_owner_hint(game):
-    with pytest.raises(AttributeError, match="session.replay"):
-        game.replay = None
-    with pytest.raises(AttributeError, match="settings_view.page"):
-        game.settings_page = "main"
 
 
 def _self_attrs(source):

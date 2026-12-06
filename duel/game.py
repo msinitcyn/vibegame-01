@@ -158,14 +158,6 @@ class Game(ScreensMixin, ScreenFrames):
     net = _facade("net_session", "net")
     countdown = _facade("play_view", "countdown")
 
-    def __setattr__(self, name, value):
-        """Сторож на время A11: удалённое имя адаптера не должно молча завести второй адрес."""
-        path = _REMOVED_ADAPTERS.get(name)
-        if path is not None:
-            raise AttributeError(
-                f"Game.{name} удалён (A11-1): пиши self.{path}, а не self.{name}")
-        super().__setattr__(name, value)
-
     # Текущий экран — в ScreenStack (duel/screen_stack.py); Game.state — адаптер (A5b/B3).
     @property
     def state(self):
