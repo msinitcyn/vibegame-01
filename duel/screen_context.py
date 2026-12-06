@@ -442,7 +442,7 @@ class ScreenContext:
             override = self._game.__dict__.get(name)
             if override is not None:          # тест/аддон подменил метод у экземпляра
                 return override
-            return functools.partial(getattr(type(self._game), name), self)
+            return getattr(self._game, name)  # Game → ScreensMixin.__getattr__ → модуль экрана
         raise AttributeError(f"ScreenContext не знает {name!r}")
 
     def clipboard_text(self):

@@ -102,7 +102,8 @@ def test_aim_by_move_only_for_two_on_one_computer(game, monkeypatch):
 
 
 def test_web_menu_labels(game, monkeypatch):
-    from duel import client_menus, screens_menus
+    from duel import client_menus
+    from duel.ui import menus as screens_menus
     from duel.i18n import set_lang
     set_lang("en")                                  # подписи проверяются по-английски — не зависеть от прошлых тестов
     game.state = "menu"

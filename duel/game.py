@@ -53,7 +53,7 @@ from .match import Match, STEP
 from .net import PORT
 from .render import DIR
 from .scene import Shake
-from .screens import ScreensMixin
+from .screens import screen_methods
 from .snapshot import player as snap_player
 from .client_common import MAX_STEPS_PER_FRAME, GO_FLASH, PLAYER_IDS, MENU_STATES
 from .client_input import Input, InputContext
@@ -139,7 +139,7 @@ def _lobby_field(field):
     return property(get, set_value, doc=f"Состояние Lobby.{field} (A11-2e).")
 
 
-class Game(ScreensMixin, ScreenFrames):
+class Game(ScreenFrames):
     """Приложение поверх матча: хотсит — оба игрока за одним компьютером."""
 
     KEY_ROWS = Menus.KEY_ROWS          # строки экрана «Клавиши» (A11-2f)
@@ -159,6 +159,10 @@ class Game(ScreensMixin, ScreenFrames):
     countdown = _facade("play_view", "countdown")
 
     # Текущий экран — в ScreenStack (duel/screen_stack.py); Game.state — адаптер (A5b/B3).
+    def __getattr__(self, name):
+        """Экранный метод по имени — в `duel/ui/` (A11 close)."""
+        return screen_methods(self, name)
+
     @property
     def state(self):
         return self.screen_stack.name
