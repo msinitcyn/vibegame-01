@@ -28,7 +28,6 @@ from ..config import (
     BOTTOM,
     GREY,
     HEIGHT,
-    HERO_EDGE,
     HERO_LAND,
     LANDSWAP_FADE,
     HUD_CENTER,
@@ -62,6 +61,44 @@ from .layout import inventory_rects as layout_inventory_rects
 
 
 
+
+
+RAGGED_STEP = 4                       # рваный край земель: шаг ступенек, пикс
+RAGGED_AMP = 7                        # и размах (рисунок отходит от настоящей границы не дальше)
+
+
+def ragged(length, seed):
+    """Смещения рваного края на каждые RAGGED_STEP пикселей длины: сумма синусов (одинаково у всех), ±RAGGED_AMP,
+    кратно 2 пикс."""
+    out = []
+    for i in range(length // RAGGED_STEP + 2):
+        t = i * RAGGED_STEP
+        v = (0.55 * math.sin(t / 31.0 + seed * 1.7) + 0.3 * math.sin(t / 13.0 + seed * 4.1)
+             + 0.15 * math.sin(t / 5.0 + seed * 2.3))
+        out.append(2 * round(v * RAGGED_AMP / 2))
+    return out
+
+
+def _steps(pts):
+    """Ломаная края — ступеньками (сначала по y, потом по x): пиксельный край без косых линий."""
+    out = []
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:] + pts[:1]):
+        out += [(x0, y0), (x0, y1)]
+    return out
+
+
+def _snap(pts):
+    return [(2 * round(x / 2), 2 * round(y / 2)) for x, y in pts]
+
+
+def masked(img, poly):
+    """Картинка, обрезанная по многоугольнику (вне — прозрачно)."""
+    out = pygame.Surface(img.get_size(), pygame.SRCALPHA)
+    out.blit(img, (0, 0))
+    mask = pygame.Surface(img.get_size(), pygame.SRCALPHA)
+    pygame.draw.polygon(mask, (255, 255, 255, 255), poly)
+    out.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MIN)
+    return out
 
 class PlayUI:
     """Отрисовка партии поверх `ScreenContext`; неизвестные поля читаются из контекста."""
@@ -427,40 +464,33 @@ class PlayUI:
                 if drawn_for != side:
                     img = pygame.transform.flip(img, True, False)
                 bg.blit(img, (x, 0))
-            # нейтральная полоса над и под ареной: серый камень, по краям — тонкие швы
+            # нейтральная полоса: края неровные (рваные, ступеньками в 4 пикс, как пиксель-арт), без швов-линий
             nx0 = int(F().arena[0] - F().neutral_half)
+            sw = int(2 * F().neutral_half)
+            pad = RAGGED_AMP + 4
             if has_tile("neutral"):
-                strip = tiled_image("neutral", (int(2 * F().neutral_half), h), (nx0, 0))
+                strip = tiled_image("neutral", (sw + 2 * pad, h), (nx0 - pad, 0)).copy()
             else:
-                strip = pygame.Surface((int(2 * F().neutral_half), h))
+                strip = pygame.Surface((sw + 2 * pad, h))
                 strip.fill((58, 58, 66))
-                for yy in range(0, h, 24):              # кладка: ряды плит со сдвигом
-                    off = 0 if (yy // 24) % 2 == 0 else 24
-                    pygame.draw.line(strip, (46, 46, 54), (0, yy), (strip.get_width(), yy), 2)
-                    for xx in range(-off, strip.get_width(), 48):
-                        pygame.draw.line(strip, (46, 46, 54), (xx, yy), (xx, yy + 24), 2)
-            bg.blit(strip, (nx0, 0))
-            for x in (nx0, nx0 + strip.get_width()):
-                pygame.draw.line(bg, (90, 90, 100), (x, 0), (x, h), 2)
-            # арена — овал: текстура (квадрат по ширине, без растяжки) по маске овала, потом кромка — левая дуга
-            # цветом левого героя, правая — правого
+            left, right = ragged(h, 1), ragged(h, 2)
+            pts = ([(pad + left[i], i * RAGGED_STEP) for i in range(len(left))]
+                   + [(pad + sw + right[i], i * RAGGED_STEP) for i in reversed(range(len(right)))])
+            bg.blit(masked(strip, _steps(pts)), (nx0 - pad, 0))
+            # арена — овал с рваным краем (рисунок; граница для правил — ровный овал посередине рваной кромки)
             r, ry = int(F().arena_r), int(F().ry)
             cx, cy = int(F().arena[0]), int(F().arena[1] - TOP)
-            d = 2 * r
-            tex = (tiled_image("arena", (d, d), (cx - r, cy - r)) if has_tile("arena")
+            d = 2 * (r + pad)
+            tex = (tiled_image("arena", (d, d), (cx - r - pad, cy - r - pad)) if has_tile("arena")
                    else sprite_image("bg_arena", (d, d)))
-            arena = pygame.Surface((d, 2 * ry), pygame.SRCALPHA)
-            arena.blit(tex, (0, ry - r))
-            mask = pygame.Surface((d, 2 * ry), pygame.SRCALPHA)
-            pygame.draw.ellipse(mask, (255, 255, 255, 255), mask.get_rect())
-            arena.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MIN)
-            bg.blit(arena, (cx - r, cy - ry))
-            ring = pygame.Rect(cx - r - 3, cy - ry - 3, 2 * r + 6, 2 * ry + 6)
-            for hero, start, stop in ((heroes[0], math.pi / 2, 3 * math.pi / 2),
-                                      (heroes[1], -math.pi / 2, math.pi / 2)):
-                light, dark = HERO_EDGE[hero]
-                pygame.draw.arc(bg, dark, ring.inflate(4, 4), start, stop, 5)
-                pygame.draw.arc(bg, light, ring, start, stop, 3)
+            n = int(2 * math.pi * math.sqrt((r * r + ry * ry) / 2)) // RAGGED_STEP   # по длине кромки — как у полосы
+            wob = ragged(n * RAGGED_STEP, 3)
+            pts = []
+            for i in range(n):
+                a = 2 * math.pi * i / n
+                k = wob[i] / max(1.0, min(r, ry))
+                pts.append((d / 2 + math.cos(a) * r * (1 + k), d / 2 + math.sin(a) * ry * (1 + k)))
+            bg.blit(masked(tex, _snap(pts)), (cx - d // 2, cy - d // 2))
             self._field_bg = cached = (heroes, bg)
         return cached[1]
 
