@@ -31,7 +31,7 @@ def _forward(name):
     return property(get, set_value, doc=f"Поле экрана {name} (B3c).")
 
 
-_SCREEN_METHODS = frozenset("""_bot_level_name _net_seat_row account_click account_key admin_key draw_account draw_admin draw_challenge_popup draw_crash_ask draw_demo draw_entering draw_entry draw_help draw_help_about draw_help_focus draw_help_full draw_help_list draw_help_rules draw_help_tabs draw_join draw_keys draw_lands draw_lang_pick draw_lobby draw_lobby_chat draw_lobby_screen draw_menu draw_net_notice draw_pick draw_replay_row draw_replays draw_settings draw_team_lobby draw_update draw_watch_banner entering_key entry_key game_line help_color help_demo_box help_icon help_key help_name help_tab_label help_text join_key land_color land_picture list_row lobby_key menu_key net_send own_addresses pick_key settings_click side_row small_button""".split())
+_SCREEN_METHODS = frozenset("""_bot_level_name _net_seat_row account_click account_key admin_key draw_account draw_admin draw_challenge_popup draw_recent draw_crash_ask draw_demo draw_entering draw_entry draw_help draw_help_about draw_help_focus draw_help_full draw_help_list draw_help_rules draw_help_tabs draw_join draw_keys draw_lands draw_lang_pick draw_lobby draw_lobby_chat draw_lobby_screen draw_menu draw_net_notice draw_pick draw_replay_row draw_replays draw_settings draw_team_lobby draw_update draw_watch_banner entering_key entry_key game_line help_color help_demo_box help_icon help_key help_name help_tab_label help_text join_key land_color land_picture list_row lobby_key menu_key net_send own_addresses movie_frame recent_key pick_key settings_click side_row small_button""".split())
 _SCREEN_STATIC_METHODS = frozenset(['_bot_level_name', 'land_color'])
 
 
@@ -260,6 +260,18 @@ class ScreenContext:
 
     def open_addons(self):
         self._game.addon_screens.open()
+
+    def background_play(self, dt):
+        return self._game.background_play(dt)
+
+    def poll_connecting(self):
+        return self._game.poll_connecting()
+
+    def join_autopick(self):
+        return self._game.join_autopick()
+
+    def lobby_frame(self):
+        return self._game.lobby_frame()
 
     def ensure_layout(self):
         return self._game.ensure_layout()

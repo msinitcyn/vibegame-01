@@ -28,7 +28,6 @@ from .client_admin import Admin
 from .client_recent import Recent
 from .client_seats import Seats
 from .client_away import Away
-from .screen_table import ScreenFrames
 from .client_chat import Chat, ChatContext
 from .demos import has_demo
 from .config import (
@@ -54,6 +53,7 @@ from .net import PORT
 from .render import DIR
 from .scene import Shake
 from .screens import screen_methods
+from .ui.screen_frame import ScreenRouter
 from .snapshot import player as snap_player
 from .client_common import MAX_STEPS_PER_FRAME, GO_FLASH, PLAYER_IDS, MENU_STATES
 from .client_input import Input, InputContext
@@ -84,7 +84,7 @@ def collect_garbage():
 _FACADE_NAMES = frozenset({"match", "snap", "paused", "settings", "net", "countdown"})
 
 # Объекты A11-2: их методы зовутся через Game, пока делегаты не сняты (A11 close).
-_OBJECT_ATTRS = ("menus", "input", "lobby", "net_client", "admin", "recent", "addon_screens", "chat")
+_OBJECT_ATTRS = ("menus", "input", "lobby", "net_client", "admin", "recent", "addon_screens", "chat", "screen_router")
 _ALIASES = {
     "draw_admin": ("admin", "draw"), "admin_key": ("admin", "key"),
     "draw_recent": ("recent", "draw"), "recent_key": ("recent", "key"),
@@ -153,7 +153,7 @@ def _lobby_field(field):
     return property(get, set_value, doc=f"Состояние Lobby.{field} (A11-2e).")
 
 
-class Game(ScreenFrames):
+class Game:
     """Приложение поверх матча: хотсит — оба игрока за одним компьютером."""
 
     KEY_ROWS = Menus.KEY_ROWS          # строки экрана «Клавиши» (A11-2f)
@@ -460,6 +460,7 @@ class Game(ScreenFrames):
         self.menu = self.base_menu()
         self.apply_keys()
         self.pick_spell = {}          # выбор артефакта на экране героев (Menus.open_pick)
+        self.screen_router = ScreenRouter(self.context)
         self.input = Input(InputContext(
             self.app, self.session, self.net_session, self.play_view, self.screen_stack,
             self.chat, self.settings_view, self.keys_view, self.pads, self.seat_ctl,
@@ -1018,7 +1019,7 @@ class Game(ScreenFrames):
             if self.update_frame():
                 return False
             self.draw_update()
-        elif not self.screen_frame(dt):
+        elif not self.screen_router.screen_frame(dt):
             self.play_frame(dt)
         return True
 
