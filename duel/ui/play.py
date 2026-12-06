@@ -453,43 +453,6 @@ class PlayUI:
                 light, dark = HERO_EDGE[hero]
                 pygame.draw.arc(bg, dark, ring.inflate(4, 4), start, stop, 5)
                 pygame.draw.arc(bg, light, ring, start, stop, 3)
-            # дорожки мобов и срезанные углы — тоже арена: та же текстура с той же раскладкой (шва нет),
-            # бортики — снаружи овала; у внутренней стенки дорожки бортик переходит в косую среза
-            def tiled(rect):
-                surf = pygame.Surface(rect.size, pygame.SRCALPHA)
-                ox, oy = (cx - r - rect.x) % d - d, (cy - r - rect.y) % d - d
-                for tx in range(ox, rect.w, d):
-                    for ty in range(oy, rect.h, d):
-                        surf.blit(tex, (tx, ty))
-                return surf
-
-            def rim(a, b):
-                pygame.draw.line(bg, (30, 20, 44), a, b, 4)
-                pygame.draw.line(bg, (150, 110, 210), a, b, 2)
-
-            chamfers = F().chamfers
-            for i, (x0, y0, x1, y1) in enumerate(F().lanes):
-                rect = pygame.Rect(int(x0), int(y0 - TOP), int(x1 - x0), int(y1 - y0))
-                bg.blit(tiled(rect), rect)
-                poly = [(int(px), int(py - TOP)) for px, py in chamfers[i]]
-                box = pygame.Rect(min(p[0] for p in poly), min(p[1] for p in poly), 1, 1)
-                box.width = max(p[0] for p in poly) - box.x + 1
-                box.height = max(p[1] for p in poly) - box.y + 1
-                fill = tiled(box)
-                mask = pygame.Surface(box.size, pygame.SRCALPHA)
-                pygame.draw.polygon(mask, (255, 255, 255, 255), [(px - box.x, py - box.y) for px, py in poly])
-                fill.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MIN)
-                bg.blit(fill, box)
-                inner = rect.right - 1 if i == 1 else rect.left
-                for x in (rect.left, rect.right - 1):
-                    half = ry * math.sqrt(max(0.0, 1 - ((x - cx) / r) ** 2))
-                    if x == inner:                     # внутренняя стенка — до начала косой
-                        ya, yb = (rect.top, poly[0][1]) if i == 0 else (poly[0][1], rect.bottom)
-                    else:
-                        ya, yb = (rect.top, int(cy - half)) if i == 0 else (int(cy + half), rect.bottom)
-                    if yb > ya:
-                        rim((x, ya), (x, yb))
-                rim(poly[0], poly[1])                  # косая среза
             self._field_bg = cached = (heroes, bg)
         return cached[1]
 

@@ -24,20 +24,7 @@ def in_arena(x, y, r=0.0):
 
 
 def push_out_of_arena(x, y, r, side=None):
-    """Вытолкнуть круг (x, y, r) из арены: с дорожки — вбок, к ближнему краю; из круга — по радиусу (в самом
-    центре — в сторону side)."""
-    for _ in range(3):
-        lane = F().in_lane(x, y, r)
-        if lane is None:
-            break
-        x0, _, x1, _ = F().lanes[lane]
-        x = x0 - r - 0.01 if x - x0 < x1 - x else x1 + r + 0.01
-    for _ in range(40):                       # срезанный угол у входа дорожки — прочь от середины арены
-        if not F().in_chamfer(x, y):
-            break
-        ux, uy = x - F().arena[0], y - F().arena[1]
-        u = math.hypot(ux, uy) or 1.0
-        x, y = x + ux / u * 3, y + uy / u * 3
+    """Вытолкнуть круг (x, y, r) из овала арены — по лучу из центра (в самом центре — в сторону side)."""
     dx, dy = x - F().arena[0], y - F().arena[1]
     k = F().oval(x, y, r)
     if k >= 1.0:

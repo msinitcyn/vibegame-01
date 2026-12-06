@@ -58,7 +58,7 @@ def test_mobs_appear_on_their_ring_slots_and_stand():
     for seed in range(5):
         match = new_match(seed=seed)
         mobs = spawn(match)
-        assert all(F().mob_land_has(m.x, m.y, m.radius) for m in mobs)                 # в арене (овал)
+        assert all(F().oval(m.x, m.y, -m.radius) <= 1 for m in mobs)                    # в арене (овал)
         assert all(abs(F().oval(m.x, m.y) - MOB_RING_RADIUS["outer"]) <= 0.05 for m in mobs)   # на внешнем кольце
         places.append(tuple((round(m.x), round(m.y)) for m in mobs))
     assert len(set(places)) > 1                 # слоты одни, но выбор и разброс разные
