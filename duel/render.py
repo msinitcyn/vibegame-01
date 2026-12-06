@@ -65,7 +65,7 @@ from .config import (CHARGE_FX, GUST_R,
 )
 from . import fx
 from .fx.summons import draw_summon
-from .fx import bullets as fx_bullets, earth as fx_earth, mage as fx_mage, spells as fx_spells, water as fx_water, wind as fx_wind
+from .fx import arts as fx_arts, bullets as fx_bullets, earth as fx_earth, mage as fx_mage, spells as fx_spells, water as fx_water, wind as fx_wind
 from .icons import draw_ammo_icon, draw_coin, draw_icon
 from .items import ITEMS
 from .sprites import SPRITE_TO_HITBOX, dir_count, dir_frame, display_factor, draw_unit, sheet_flag, sheet_value, frame_names, own_sheet, recolored_image, sprite, sprite_px, walk_frames
@@ -143,6 +143,7 @@ def draw_effects(surf, u, time=0.0):
     if "grow2" in effects:                        # «Соперник ×2»: разлетающееся кольцо
         fx_mage.draw_grow(surf, pos, u["r"], since_start("grow2", effects["grow2"]),
                           effects["grow2"], time)
+    fx_arts.draw_auras(surf, u, lambda e, left: since_start(e, left) if e in DURATION else None, time)
     clear = u.get("clear_fx", 0)
     if clear > 0:                                 # «Убрать пули соперника»: волна от мага
         fx_mage.draw_clearfoe(surf, pos, u["r"], 1 - clear / CLEAR_FX, time)
@@ -301,6 +302,12 @@ def foe_shop(snap, p):
     return None
 
 
+def nearest_foe(snap, p):
+    """Ближайший живой враг мага p в снимке (на кого пришлось заклинание) или None."""
+    foes = [q for q in snap["players"] if q.get("team", q["id"]) != p.get("team", p["id"]) and q.get("dead") is None]
+    return min(foes, key=lambda q: (q["x"] - p["x"]) ** 2 + (q["y"] - p["y"]) ** 2) if foes else None
+
+
 def draw_cast_fx(surf, snap, heroes, viewer=None):
     """Анимации кастов и срабатываний артефактов (поверх магов). Невидимого соперника не выдаём."""
     time = snap.get("time", 0)
@@ -326,13 +333,16 @@ def draw_cast_fx(surf, snap, heroes, viewer=None):
                 fx_wind.gust_release(surf, (fire["x"], fire["y"]), GUST_R, age, color)
             elif kind == "shopsteal":
                 fx_wind.shopsteal_release(surf, foe_shop(snap, p), pos, fire.get("item"), age, draw_icon)
+            else:
+                fx_arts.draw_release(surf, kind, age, fx_arts.RELEASE_TIME, (fire["x"], fire["y"]), p, nearest_foe(snap, p),
+                                     color, time, draw_icon, fire.get("item"))
 
 
 def draw_player(surf, p, heroes, viewer=None, time=0.0, font=None):
     """Маг. Невидимый: за одним компьютером (viewer None) и себе по сети — полупрозрачный,
     сопернику и зрителям по сети — не виден совсем."""
     if p.get("mirage") and viewer not in (None, p["id"]):
-        p = {**p, "x": p["mirage"][0], "y": p["mirage"][1]}
+        p = {**p, "x": p["mirage"][0], "y": p["mirage"][1], "mirage": None}   # сопернику — без подсказки, где маг
     sees = viewer is None or viewer == p["id"]
     if hidden_now(p):
         if invisible_now(p):

@@ -87,6 +87,8 @@ def _snapshot(match):
             "hit_flash": _t(p.hit_flash), "melee_flash": _t(p.melee_flash), "heal_fx": _t(p.heal_fx),
             "charge_fx": _t(getattr(p, "charge_fx", 0.0)),
             "dead": None if p.dead_at is None else _t(m.match_time - p.dead_at),
+            "evil_eye": bool(getattr(p, "evil_eye", False)),
+            "ash": _t(max(0.0, getattr(p, "ash_until", 0.0) - m.match_time)),
             "cleanse_fx": _t(p.cleanse_fx), "clear_fx": _t(p.clear_fx), "evade_flash": _t(p.evade_flash),
             "gear_fx": _t(p.gear_fx), "gear_fx_kind": p.gear_fx_kind,
             "moving": bool(p.moving or p.moving_x), "mx": p.moving_x, "my": p.moving, "shot": _t(p.shot_flash),
