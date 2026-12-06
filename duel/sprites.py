@@ -317,6 +317,20 @@ def sprite_image(name, size):
 
 
 TILE_SCALE = 2                        # тайл земли рисуется вдвое крупнее (пиксели как у магов)
+GROUND_SATURATION = 0.45              # нуар: цвет земель приглушён (1 — как в тайле, 0 — серый)
+GROUND_BRIGHTNESS = 0.8               # и темнее
+
+
+def noir(tile):
+    """Тайл земли в общей гамме: меньше цвета, темнее (по пикселю; тайл маленький, считается раз)."""
+    out = tile.copy()
+    for y in range(out.get_height()):
+        for x in range(out.get_width()):
+            r, g, b, a = out.get_at((x, y))
+            grey = 0.3 * r + 0.59 * g + 0.11 * b
+            out.set_at((x, y), tuple(max(0, min(255, round((grey + (c - grey) * GROUND_SATURATION) * GROUND_BRIGHTNESS)))
+                                     for c in (r, g, b)) + (a,))
+    return out
 
 
 def has_tile(name):
@@ -328,7 +342,7 @@ def has_tile(name):
 def tiled_image(name, size, origin=(0, 0)):
     """Земля из бесшовного тайла tile_<name>, уложенного повтором на size=(w, h); origin — точка поля, с которой
     начинается раскладка (соседние куски одной земли — без шва)."""
-    tile = pygame.image.load(SPRITES_DIR / f"tile_{name}.png")
+    tile = noir(pygame.image.load(SPRITES_DIR / f"tile_{name}.png"))
     tile = pygame.transform.scale(tile, (tile.get_width() * TILE_SCALE, tile.get_height() * TILE_SCALE))
     tw, th = tile.get_size()
     out = pygame.Surface(size)
