@@ -65,7 +65,7 @@ from .layout import inventory_rects as layout_inventory_rects
 
 RAGGED_STEP = 4                       # рваный край земель: шаг ступенек, пикс
 RAGGED_AMP = 10                       # и размах (рисунок отходит от настоящей границы не дальше)
-FEATHER = 40                          # мягкий переход земель: на столько пикс край тает в прозрачность
+FEATHER = 100                         # мягкий переход земель: на столько пикс край тает в прозрачность
 
 
 def ragged(length, seed):
