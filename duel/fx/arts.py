@@ -36,6 +36,12 @@ def _blit(surf, layer, pos):
     surf.blit(layer, layer.get_rect(center=(int(pos[0]), int(pos[1]))))
 
 
+def _above(pos, r, lift=0):
+    """Высота значка над магом: выше полоски жизней (она над шляпой)."""
+    from .mage import hp_bar_top
+    return hp_bar_top(pos[1], r) - 10 - lift
+
+
 def _appear(since, t=0.25):
     """0→1 за первые t секунд эффекта — значок вырастает, не возникает рывком."""
     return max(0.0, min(1.0, since / t)) if since is not None else 1.0
@@ -112,7 +118,7 @@ def aura_firewings(surf, pos, r, since, left, time):
 def aura_explosive(surf, pos, r, since, left, time):
     """«Взрывные пули»: над магом — бомбочка с искрящим фитилём."""
     k = _appear(since) * _fade(left)
-    x, y = int(pos[0]), int(pos[1] - r - 14)
+    x, y = int(pos[0]), int(_above(pos, r))
     pygame.draw.circle(surf, INK, (x, y), 7)
     pygame.draw.circle(surf, (70, 70, 80), (x, y), 6)
     pygame.draw.circle(surf, (150, 150, 160), (x - 2, y - 2), 2)
@@ -127,7 +133,7 @@ def aura_scorch(surf, pos, r, since, left, time):
     """«Опаление»: над головой — маленькое солнце с вращающимися лучами."""
     k = _appear(since) * _fade(left)
     col = _col("scorch", "color", (255, 210, 70))
-    x, y = int(pos[0]), int(pos[1] - r - 15)
+    x, y = int(pos[0]), int(_above(pos, r))
     from . import star
     star(surf, (x, y), 8, 10 * k + 1, 5, col, time * 2, 2)
     pygame.draw.circle(surf, INK, (x, y), 6)
@@ -156,7 +162,7 @@ def aura_redemption(surf, pos, r, since, left, time):
     """«Искупление»: золотой нимб над головой и мягкое сияние."""
     k = _appear(since) * _fade(left)
     col = _col("redemption", "color", (255, 220, 110))
-    x, y = int(pos[0]), int(pos[1] - r - 8)
+    x, y = int(pos[0]), int(_above(pos, r, -2))
     halo(surf, pos, r * 0.7, col, 0.25 * k, 3)
     rect = pygame.Rect(0, 0, int(r * 1.3), int(r * 0.45))
     rect.center = (x, y + int(math.sin(time * 3) * 2))
@@ -358,9 +364,9 @@ def aura_thorns(surf, pos, r, since, left, time):
     col = _col("thorns", "color", (170, 230, 220))
     for i in range(10):
         a = i * TAU / 10 + 0.1 * math.sin(time * 2)
-        ln = r * (1.15 + 0.4 * k)
-        base1 = (pos[0] + math.cos(a - 0.12) * r * 0.95, pos[1] + math.sin(a - 0.12) * r * 0.95)
-        base2 = (pos[0] + math.cos(a + 0.12) * r * 0.95, pos[1] + math.sin(a + 0.12) * r * 0.95)
+        ln = r * (1.45 + 0.5 * k)
+        base1 = (pos[0] + math.cos(a - 0.14) * r * 1.1, pos[1] + math.sin(a - 0.14) * r * 1.1)
+        base2 = (pos[0] + math.cos(a + 0.14) * r * 1.1, pos[1] + math.sin(a + 0.14) * r * 1.1)
         tip = (pos[0] + math.cos(a) * ln, pos[1] + math.sin(a) * ln)
         pygame.draw.polygon(surf, col, [base1, tip, base2])
         pygame.draw.polygon(surf, INK, [base1, tip, base2], 1)
@@ -398,16 +404,16 @@ def aura_pelts(surf, pos, r, since, left, time):
     for i in range(7):
         a = math.pi + 0.35 + i * (math.pi - 0.7) / 6
         x, y = pos[0] + math.cos(a) * r * 0.85, pos[1] + math.sin(a) * r * 0.35 - r * 0.1
-        ln = 5 + 2 * math.sin(time * 4 + i)
-        pygame.draw.line(surf, INK, (x, y), (x + math.cos(a) * ln * k, y + math.sin(a) * ln * k - 2), 4)
-        pygame.draw.line(surf, col, (x, y), (x + math.cos(a) * ln * k, y + math.sin(a) * ln * k - 2), 2)
+        ln = 8 + 2 * math.sin(time * 4 + i)
+        pygame.draw.line(surf, INK, (x, y), (x + math.cos(a) * ln * k, y + math.sin(a) * ln * k - 2), 6)
+        pygame.draw.line(surf, col, (x, y), (x + math.cos(a) * ln * k, y + math.sin(a) * ln * k - 2), 4)
 
 
 def aura_alpha(surf, pos, r, since, left, time):
     """«Вожак»: над головой — три когтистые полосы, от мага расходится рык-кольцо."""
     k = _appear(since) * _fade(left)
     col = _col("alpha", "color", (240, 200, 120))
-    x, y = int(pos[0]), int(pos[1] - r - 14)
+    x, y = int(pos[0]), int(_above(pos, r))
     for i in (-1, 0, 1):
         pygame.draw.line(surf, INK, (x + i * 5 - 3, y - 6), (x + i * 5 + 3, y + 6), 4)
         pygame.draw.line(surf, col, (x + i * 5 - 3, y - 6), (x + i * 5 + 3, y + 6), 2)
@@ -451,7 +457,7 @@ def aura_sealed(surf, pos, r, since, left, time):
     """«Печать на лавке»: над соперником — замок (магазин закрыт)."""
     k = _appear(since) * _fade(left)
     col = _col("sealed", "color", (230, 200, 120))
-    x, y = int(pos[0]), int(pos[1] - r - 14 + 3 * (1 - k))
+    x, y = int(pos[0]), int(_above(pos, r) + 3 * (1 - k))
     pygame.draw.rect(surf, INK, (x - 7, y - 3, 14, 11))
     pygame.draw.rect(surf, col, (x - 6, y - 2, 12, 9))
     pygame.draw.arc(surf, col, pygame.Rect(x - 5, y - 11, 10, 14), 0, math.pi, 2)
@@ -462,7 +468,7 @@ def aura_judgement(surf, pos, r, since, left, time):
     """«Суд»: над соперником качаются весы."""
     k = _appear(since) * _fade(left)
     col = _col("judgement", "color", (240, 210, 100))
-    x, y = int(pos[0]), int(pos[1] - r - 18)
+    x, y = int(pos[0]), int(_above(pos, r, 4))
     tilt = math.sin(time * 2.5) * 0.3 * k
     dx, dy = math.cos(tilt) * 10, math.sin(tilt) * 10
     pygame.draw.line(surf, col, (x, y), (x, y + 12), 2)
@@ -521,7 +527,7 @@ def aura_hexed(surf, pos, r, since, left, time):
     """«Порча»: над соперником медленно вращается пятиконечная звезда-знак."""
     k = _appear(since) * _fade(left)
     col = _col("hexed", "color", (170, 230, 120))
-    x, y = pos[0], pos[1] - r - 16
+    x, y = pos[0], _above(pos, r, 2)
     rad = 8 * k + 1
     pts = [(x + math.cos(time + i * 2 * TAU / 5 - math.pi / 2) * rad,
             y + math.sin(time + i * 2 * TAU / 5 - math.pi / 2) * rad) for i in range(5)]
@@ -595,7 +601,7 @@ def draw_auras(surf, u, since_start, time):
     if "mirage" in effects:
         aura_mirage(surf, pos, r, since_start("mirage", effects["mirage"]), effects["mirage"], time, u.get("mirage"))
     if u.get("evil_eye"):
-        _eye(surf, (u["x"], u["y"] - r - 16), 1.0, time)
+        _eye(surf, (u["x"], _above(pos, r, 18 if any(e in AURAS for e in effects) else 0)), 1.0, time)
     if u.get("ash", 0) > 0:
         _embers(surf, pos, r, time, min(1.0, u["ash"]))
 
