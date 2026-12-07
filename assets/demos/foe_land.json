@@ -21,6 +21,8 @@
     }
   },
   "script": [
+    {"t": 0.0, "do": "burn", "who": "blue"},
+    {"t": 0.0, "do": "burn", "who": "red"},
     {"t": 0.0, "do": "aim", "who": "blue", "at": [900, 140]},
     {"t": 0.0, "do": "aim", "who": "red", "at": [100, 190]},
     {"t": [0.4, 1.35], "do": "move", "who": "blue", "dir": [1, 0]},

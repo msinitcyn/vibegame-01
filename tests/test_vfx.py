@@ -166,6 +166,7 @@ def test_hits_and_burn_in_snapshot():
     for _ in range(int(HIT_SHOW * 60) + 2):
         m.step(1 / 60, {})
     assert not snapshot(m)["hits"]                       # вспышка видна недолго
+    m.red.land_burn = 1e9                                # «Жжение земли» красного включено
     m.blue.x, m.blue.y = 800, 200                        # синий на земле красного (Холода) — мёрзнет
     assert {p["id"]: p["burn"] for p in snapshot(m)["players"]}["blue"] == "frost"
     assert {p["id"]: p["burn"] for p in snapshot(m)["players"]}["red"] is None

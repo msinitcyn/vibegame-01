@@ -19,6 +19,8 @@ from ..config import (
     MOB_SHOT_R,
     MOB_SWING_TIME,
     MOB_TIERS,
+    MOB_RANGED_HP,
+    MOB_HOME_NEAR,
     MOB_WAVE_PLAN,
     SHIELD_GAP,
     TOP,
@@ -208,6 +210,8 @@ class MobsRules:
                     self.mob_go_home(m, dt)
                 m.nav = None
             self.mob_bash(m, self.push_body(m), dt)   # сквозь препятствия не пройти; упёрся в стенку — бьёт её
+            m.x = max(F().left + m.radius, min(F().right - m.radius, m.x))   # за край поля не уходит (стрелок пятится)
+            m.y = max(TOP + m.radius, min(F().bottom - m.radius, m.y))
             if m.swing == MOB_SWING_TIME:     # удар только что случился (попал или мимо) — звук
                 self.emit("mob_swing", m.x, m.y, m.swing_hit)
             if p and not p.shield_absorb(m.damage):   # щит гасит и удар моба; сильные бьют больнее
@@ -263,7 +267,7 @@ class MobsRules:
     def mob_slot_counts(self):
         """Слотов в кольцах: в 2×2 арена больше — слотов в 1.5 раза больше."""
         scale = field.FIELD_2V2 if self.mode == "2v2" else 1.0
-        return {ring: max(1, round(n * scale)) for ring, n in MOB_RING_SLOTS.items()}
+        return {ring: max(1, round(n * scale)) if n else 0 for ring, n in MOB_RING_SLOTS.items()}
 
     def mob_ring_point(self, ring, i, n):
         """Точка слота i из n на кольце (доля полуосей овала арены)."""
@@ -330,8 +334,9 @@ class MobsRules:
         hx, hy = m.home
         dx, dy = hx - m.x, hy - m.y
         dist = math.hypot(dx, dy)
-        if dist <= 1.0:
-            m.x, m.y = hx, hy
+        if dist <= MOB_HOME_NEAR:                 # дома (место могло оказаться впритык к камню — не дотянуться)
+            if dist <= 1.0:
+                m.x, m.y = hx, hy
             m.returning = False
             if m.hp < m.max_hp and MOB_HOME_REGEN > 0:    # по целой жизни раз в 1/MOB_HOME_REGEN с
                 m.regen_t += dt
@@ -375,7 +380,8 @@ class MobsRules:
         y += self.rng.uniform(-j, j)
         data = MOB_TIERS[tier]
         money = max(1, round(MONEY_DROP * data["money_mult"]))
-        m = Mob(x, y, hp=data["hp"], ranged=ranged, tier=tier, money=money, damage=data["damage"])
+        hp = max(1, round(data["hp"] * MOB_RANGED_HP)) if ranged else data["hp"]
+        m = Mob(x, y, hp=hp, ranged=ranged, tier=tier, money=money, damage=data["damage"])
         m.ring, m.slot = ring, i
         m.home = (x, y)
         self.mobs.append(m)
@@ -390,9 +396,8 @@ class MobsRules:
             extra = (k - len(MOB_WAVE_PLAN)) // 2 + 1      # прирост раз в две волны
             weak, medium, strong = 3 + extra, 7 + extra, 6 + extra
         caps = self.mob_slot_counts()
-        return {"weak": min(caps["outer"], weak * crowd),
-                "medium": min(caps["middle"], medium * crowd),
-                "strong": min(caps["inner"], strong * crowd)}
+        return {tier: min(caps[MOB_TIERS[tier]["ring"]], n * crowd)
+                for tier, n in (("weak", weak), ("medium", medium), ("strong", strong))}
 
     def spawn_mob_wave(self):
         """Волна k: состав из MOB_WAVE_PLAN, дальше +1 моб в каждое кольцо за волну до слотов."""

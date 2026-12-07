@@ -106,15 +106,15 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules, Obst
             self.players = (self.blue, self.red)
             self.team_lives = None
         self.by_id = {p.id: p for p in self.players}
-        # пять магазинов: два боковых, два в нейтральной полосе (верх-лево и низ-право)
+        # пять магазинов: два героев — в дальних углах своих земель (синих — левый нижний, красных — правый
+        # верхний; к ним — тропы, на которых чужой горит), два в нейтральной полосе (верх-лево и низ-право)
         # и один в центре арены мобов
-        side_y = (TOP + F().bottom) / 2
         edge = SHOP_SPRITE_SIZE // 2 + 4
         self.shops = [
-            Shop("blue", SHOP_X, side_y),
-            Shop("red", F().width - SHOP_X, side_y),
-            Shop("neutral_tl", F().arena[0] - F().neutral_half + edge, TOP + edge),
-            Shop("neutral_br", F().arena[0] + F().neutral_half - edge, F().bottom - SHOP_RADIUS),
+            Shop("blue", SHOP_X, F().bottom - SHOP_RADIUS),          # впритык в угол
+            Shop("red", F().width - SHOP_X, TOP + SHOP_RADIUS),       # (картинка не залезает под панель — render)
+            Shop("neutral_tl", F().arena[0] - F().neutral_half * 0.75, TOP + edge),
+            Shop("neutral_br", F().arena[0] + F().neutral_half * 0.75, F().bottom - edge),
             Shop("arena", F().arena[0], F().arena[1]),
         ]
         self.set_heroes(heroes)
@@ -258,6 +258,8 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules, Obst
                     self.fire(p)
                 if c.melee:
                     self.melee(p)
+                if c.burn:
+                    self.toggle_land_burn(p)
                 if c.swap:
                     p.inventory.swap(*c.swap)
                 if c.use_slot is not None:
@@ -325,9 +327,12 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules, Obst
         self.regrow_trees(dt)
         self.update_casts(dt)
         for p in self.players:
+            self.age_land_burn(p, dt)
             self.update_player(p, dt, moves.get(p.id, (0, 0)))
         self.update_specials(dt)
         self.update_mobs(dt)
+        self.burn_mobs(dt)
+        self.land_regen(dt)
         if not self.started and self.match_time >= self.start_at:
             self.start()
         self.pick_artifacts(dt)

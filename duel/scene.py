@@ -46,7 +46,7 @@ FIELD = (0, TOP, WIDTH, HEIGHT - TOP)         # поле без верхней �
 DIRS8 = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)]
 
 # методы Scene, которые может вызывать сценарий
-API = ("move", "walk_to", "aim", "fire", "melee", "cast", "use", "teleport", "appear", "vanish", "hero", "mob",
+API = ("move", "walk_to", "aim", "fire", "melee", "burn", "cast", "use", "teleport", "appear", "vanish", "hero", "mob",
        "drop", "gear", "buy", "camera", "follow", "shake", "speed")
 
 
@@ -202,6 +202,10 @@ class Scene:
 
     def melee(self, who, time=None):
         self.pending[who].melee = True
+
+    def burn(self, who, time=None):
+        """«Жжение земли» мага who."""
+        self.pending[who].burn = True
 
     def cast(self, who, item, at=None, time=None):
         """Применить артефакт (at — сначала прицелиться)."""

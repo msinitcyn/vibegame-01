@@ -89,6 +89,9 @@ class Mob:
         self.money = MONEY_DROP if money is None else money
         self.damage = MOB_DAMAGE if damage is None else damage   # сильные бьют больнее
         self.last_attacker = None     # кто нанёс последний удар (для правила «на чужой земле не роняет»)
+        self.land_t = 0.0             # жжение земли: время с последнего удара землёй
+        self.hit_ago = 1e9            # сколько секунд назад его били (не землёй): горящий бежит домой, битый — на обидчика
+        self.burning = False          # горит на жгущей земле (для картинки)
         self.shot_cd = MOB_SHOT_COOLDOWN
         self.detour = None            # обход стены: (стена, высота торца, куда проходить)
         self.radius = MOB_RADIUS
@@ -134,6 +137,7 @@ class Mob:
         """Попадание: моб злится на того, кто ударил (маг или двойник)."""
         self.hp -= damage
         self.flash = 0.12
+        self.hit_ago = 0.0
         hero = getattr(attacker, "owner", attacker)
         self.last_attacker = hero
         if "mobpeace" in hero.effects:        # «Мир с мобами» хозяина: не злит
@@ -159,6 +163,7 @@ class Mob:
         Ближний моб, дойдя до мага, замахивается и бьёт. Возвращает игрока, которого ударил
         в этом кадре, иначе None (промах виден по swing и swing_hit)."""
         self.flash = max(0.0, self.flash - dt)
+        self.hit_ago += dt
         self.hit_cd = max(0.0, self.hit_cd - dt)
         self.swing = max(0.0, self.swing - dt)
         self.swap = max(0.0, self.swap - dt)

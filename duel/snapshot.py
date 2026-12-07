@@ -93,6 +93,7 @@ def _snapshot(match):
             "gear_fx": _t(p.gear_fx), "gear_fx_kind": p.gear_fx_kind,
             "moving": bool(p.moving or p.moving_x), "mx": p.moving_x, "my": p.moving, "shot": _t(p.shot_flash),
             "burn": m.danger(p)[1] if p.dead_at is None else None,   # чья стихия жжёт; погибший (2×2 — лежит) не горит
+            "land_burn": _t(p.land_burn), "land_burn_cd": _t(p.land_burn_cd),   # «Жжение земли»: идёт / перезарядка, с
             "team": p.team, "lasso_by": _pid(getattr(p, "lasso_by", None)) if "lassoed" in p.effects else None,
             "out": bool(getattr(p, "out", False)),
             "in_shop": bool(shop_of[p.id]),
@@ -113,7 +114,7 @@ def _snapshot(match):
         "mobs": [{
             "id": x.id, "x": _xy(x.x), "y": _xy(x.y), "r": _xy(x.radius), "hp": x.hp,
             "max_hp": x.max_hp, "ranged": x.ranged, "tier": getattr(x, "tier", "weak"),
-            "facing": x.facing, "flash": _t(x.flash),
+            "facing": x.facing, "flash": _t(x.flash), "burning": bool(getattr(x, "burning", False)),
             "aim": None if getattr(x, "aim", None) is None else _t(x.aim),
             "windup": _t(x.windup), "swing": _t(x.swing), "swing_dir": _t(x.swing_dir), "swing_hit": x.swing_hit,
             "zombie": _pid(x.zombie_of), "zombie_life": _t(x.zombie_life), "heal_fx": _t(x.heal_fx),

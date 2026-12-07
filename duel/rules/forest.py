@@ -1,79 +1,53 @@
-"""Лес (примесь Match): по FOREST_TREES деревьев на землю синих, землю красных и нейтральную полосу.
+"""Лес (примесь Match): деревья и камни по фиксированному раскладу LAYOUT — одинаково каждую партию.
 
-Дерево — препятствие «tree» (duel/entities/obstacles.py, свойства в config.OBSTACLES): ствол держит всех и пули,
-рубится пулями, ножом и мобами. Срубленное оставляет пень и через TREE_REGROW отрастает, когда на пне никто не
-стоит. Расклад одинаковый каждую партию (FOREST_SEED) и честный: земли зеркальны, нейтральная полоса
-симметрична поворотом на 180° вокруг центра арены. Вид дерева — по земле (look: "blue", "red" или "neutral").
+LAYOUT — левая половина поля в координатах базового поля 1000×640 (от верха игровой части); правая — её поворот
+на 180° вокруг центра арены (как дороги, duel/roads.py): расклад честный. Препятствия стоят на изгибах дорог
+(с внутренней стороны — вдоль дороги поле не простреливается), на бездорожье (их больше) и в арене мобов.
+Вид: "tree2" — кривое дерево (RD Core), "tree" — простое, "rock" — камень. Земля дерева — по месту.
+
+Дерево — препятствие «tree»: ствол держит всех и пули, рубится пулями, ножом и мобами; срубленное оставляет пень
+и через TREE_REGROW отрастает, когда на пне никто не стоит. Камень — «rock»: не рубится.
 """
 import math
-import random
 
-from ..config import FOREST_GAP, FOREST_SEED, FOREST_TREES, SHOP_RADIUS, TOP, TREE_REGROW, TREE_TRUNK_R
+from ..config import TREE_REGROW, TREE_TRUNK_R
 from ..field import F
 
-EDGE = 18                             # от краёв поля
-ARENA_PAD = 40                        # от овала арены
-SPAWN_CLEAR = 90                      # от места появления мага
-SHOP_CLEAR = SHOP_RADIUS + 40         # от магазинов
+BASE_W, BASE_H = 1000.0, 640.0
+TREES_ON = False                      # деревья сейчас убраны — стоят только камни (расклад деревьев сохранён в LAYOUT)
+LAYOUT = (
+    (40, 478, "tree2"), (455, 356, "rock"), (207, 311, "tree2"), (575, 70, "tree2"),
+    (232, 500, "tree2"), (402, 297, "tree2"), (295, 412, "tree2"),
+    (385, 325, "rock"), (200, 340, "tree2"), (468, 546, "rock"), (330, 170, "tree2"),
+    (105, 322, "tree2"), (84, 92, "tree2"), (120, 120, "rock"), (60, 190, "tree"),
+    (125, 560, "tree2"), (175, 615, "rock"), (262, 508, "tree2"),
+    (250, 40, "tree2"), (480, 578, "rock"),
+    (228, 118, "rock"), (232, 318, "rock"), (222, 520, "rock"),     # земля мага: ближе к центру поля
+)
 
 
-def forest_spots(shops, spawns):
-    """[(x, y, look)] — места деревьев. shops и spawns — точки (x, y), рядом с которыми не сажать."""
+def forest_spots():
+    """[(x, y, look, kind)] — места деревьев и камней на текущем поле (look — земля, "/2" — кривое дерево)."""
     f = F()
-    rng = random.Random(FOREST_SEED)
     cx, cy = f.arena
-    top, bottom = TOP + EDGE + 10, f.bottom - EDGE
-    nx0 = cx - f.neutral_half
-    keep_out = [(x, y, SHOP_CLEAR) for x, y in shops] + [(x, y, SPAWN_CLEAR) for x, y in spawns]
-    placed = []
-
-    def ok(x, y):
-        if f.oval(x, y, ARENA_PAD) < 1:
-            return False
-        if any(math.hypot(x - kx, y - ky) < r for kx, ky, r in keep_out):
-            return False
-        return all(math.hypot(x - px, y - py) >= FOREST_GAP for px, py, _ in placed)
-
-    def plant(x0, x1, mirror, look, partner_look):
-        n = 0
-        for _ in range(4000):
-            if n >= FOREST_TREES:
-                return
-            x, y = rng.uniform(x0, x1), rng.uniform(top, bottom)
-            px, py = mirror(x, y)
-            if not (ok(x, y) and ok(px, py)) or math.hypot(x - px, y - py) < FOREST_GAP:
-                continue
-            placed.append((x, y, look))
-            placed.append((px, py, partner_look))
-            n += 1
-
-    # земли: дерево синих и его зеркало у красных
-    plant(f.left + EDGE, nx0 - 12, lambda x, y: (f.right - (x - f.left), y), "blue", "red")
-    # нейтральная полоса: половина деревьев — слева от центра, вторая — их поворот на 180°
-    half = FOREST_TREES // 2
-    count = [0]
-
-    def plant_neutral():
-        for _ in range(4000):
-            if count[0] >= half:
-                return
-            x, y = rng.uniform(nx0 + 10, cx - FOREST_GAP / 2), rng.uniform(top, bottom)
-            px, py = 2 * cx - x, 2 * cy - y
-            if not (ok(x, y) and ok(px, py)):
-                continue
-            placed.append((x, y, "neutral"))
-            placed.append((px, py, "neutral"))
-            count[0] += 1
-    plant_neutral()
-    return [(round(x), round(y), look) for x, y, look in placed]
+    out = []
+    for u, v, sort in LAYOUT:
+        if sort != "rock" and not TREES_ON:
+            continue
+        x = f.left + u / BASE_W * f.width
+        y = f.top + v / BASE_H * (f.bottom - f.top)
+        for px, py in ((x, y), (2 * cx - x, 2 * cy - y)):
+            zone = f.zone_at(px, py)
+            look = zone if zone in ("blue", "red") else "neutral"
+            kind = "rock" if sort == "rock" else "tree"
+            out.append((round(px), round(py), look + ("/2" if sort == "tree2" else ""), kind))
+    return out
 
 
 class ForestRules:
     def plant_forest(self):
-        spawns = [(p.x, p.y) for p in self.players]
-        shops = [(s.x, s.y) for s in self.shops]
-        for x, y, look in forest_spots(shops, spawns):
-            self.add_obstacle("tree", x, y, look=look)
+        for x, y, look, kind in forest_spots():
+            self.add_obstacle(kind, x, y, look=look)
 
     def fell_trees(self):
         """Срубленные деревья (до того, как age_obstacles их уберёт) — в пни."""

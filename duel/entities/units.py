@@ -222,6 +222,8 @@ class Player(Unit):
         self.dead_at = None           # когда погиб (время партии); None — жив
         self.bear_at = None           # …и где он превратился (туда вернётся маг)
         self.ring_t = 0.0             # сколько стоит у огненной стены с последнего урона
+        self.land_burn = 0.0          # «Жжение земли»: сколько ещё жжёт своя земля
+        self.land_burn_cd = 0.0       # …перезарядка после
         self.reset_effects()
         self.money = 0                 # подобранные деньги — на покупки в магазине
         self.inventory = Inventory()   # ячейки, очередь, снаряжение, кулдауны (duel/inventory.py)

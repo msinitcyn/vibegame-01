@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from duel.config import (ARENA, BOTTOM, GEAR_ITEMS, GEAR_STACK, ITEM_PRICES, MONEY_DROP, SHOP_RADIUS,
+from duel.config import (TOP, ARENA, BOTTOM, GEAR_ITEMS, GEAR_STACK, ITEM_PRICES, MONEY_DROP, SHOP_RADIUS,
                          SHOP_SPRITE_SIZE, SHOP_X, WIDTH)
 from duel.entities import Mob, Money
 from duel.items import HERO_ONLY_ITEMS, ITEMS, RETIRED_ITEMS, shop_items
@@ -137,8 +137,10 @@ def test_shop_buildings_stand_at_edges_neutral_corners_and_arena(match):
     assert shops["neutral_tl"].x < ARENA[0] and shops["neutral_tl"].y < ARENA[1]
     assert shops["neutral_br"].x > ARENA[0] and shops["neutral_br"].y > ARENA[1]
     assert (shops["arena"].x, shops["arena"].y) == ARENA
-    assert shops["blue"].y == shops["red"].y == ARENA[1]
-    assert shops["neutral_br"].y == BOTTOM - SHOP_RADIUS
+    assert shops["blue"].y == BOTTOM - SHOP_RADIUS and shops["red"].y == TOP + SHOP_RADIUS   # дальние углы
+    from duel.entities import zone_at
+    assert zone_at(shops["neutral_tl"].x, shops["neutral_tl"].y) == "neutral"
+    assert zone_at(shops["neutral_br"].x, shops["neutral_br"].y) == "neutral"
     assert SHOP_SPRITE_SIZE < 48
 
 

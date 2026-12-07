@@ -23,12 +23,36 @@ def test_drag_and_drop_builds_swap_command(game):
     game.draw()
     a = next(h for h in game.item_hits if h["side"] == "blue" and h["slot"] == 0)
     b = next(h for h in game.item_hits if h["side"] == "blue" and h["slot"] == 1)
-    game.on_mouse_button(1, a["rect"].center)
+    game.on_mouse_button(3, a["rect"].center)          # тянут правой кнопкой
     assert game.drag_item["kind"] == "triple"
     game.ui_mouse = b["rect"].center
-    game.on_mouse_up(1)
+    game.on_mouse_up(3)
     assert game.play_view.pending["blue"].swap == (0, 1)
     assert game.drag_item is None
+
+
+def test_left_click_on_slot_presses_it(game):
+    """ЛКМ по ячейке — как её клавиша: выбрать (второй щелчок — применить), без выстрела и переноса."""
+    game.start(heroes={"blue": "fire", "red": "frost"})
+    game.countdown = 0
+    game.match.blue.items[0] = "triple"
+    game.refresh_snap()
+    game.draw()
+    a = next(h for h in game.item_hits if h["side"] == "blue" and h["slot"] == 0)
+    game.on_mouse_button(1, a["rect"].center)
+    pending = game.play_view.pending.get("blue")
+    assert game.drag_item is None
+    assert not (pending and pending.fire)
+    assert game.armed_slot("blue") == 0 or (pending and pending.use_slot == 0)
+
+
+def test_left_click_on_burn_button(game):
+    game.start(heroes={"blue": "fire", "red": "frost"})
+    game.countdown = 0
+    game.refresh_snap()
+    game.draw()
+    game.on_mouse_button(1, game.ensure_layout().burn["blue"].center)
+    assert game.play_view.pending["blue"].burn
 
 
 def test_hud_has_item_and_status_hits(game):

@@ -3,13 +3,18 @@
 A12-2: код вынесен из `duel/screens.py`; `PlayUI` получает `ScreenContext` и не знает `Game`.
 Порядок слоёв и `ui.hit` сохранены дословно — сторож кадров `tests/test_ui_frames.py`."""
 import math
+import random
 
 import pygame
 
-from .. import field
+from .. import field, keys
 from ..field import F
+from ..roads import PLAZA_R, ROAD_W, ROADS_ON, TRAIL_W, road_lines, roads, trails
 from ..config import (
     BEAM_LENGTH,
+    LAND_BURN_COOLDOWN,
+    LAND_BURN_REGEN,
+    LAND_BURN_TIME,
     FIRE_RING_R,
     FIRE_RING_RANGE,
     LASSO_R,
@@ -64,8 +69,9 @@ from .layout import inventory_rects as layout_inventory_rects
 
 
 RAGGED_STEP = 4                       # рваный край земель: шаг ступенек, пикс
-RAGGED_AMP = 10                       # и размах (рисунок отходит от настоящей границы не дальше)
-FEATHER = 100                         # мягкий переход земель: на столько пикс край тает в прозрачность
+RAGGED_AMP = 0                        # и размах (рисунок отходит от настоящей границы не дальше)
+LAND_BURN_ALPHA = (35, 75)            # подсветка жгущей земли: прозрачность от и до (пульсирует)
+FEATHER = 16                          # мягкий переход земель: на столько пикс край тает в прозрачность
 
 
 def ragged(length, seed):
@@ -90,6 +96,112 @@ def _steps(pts):
 
 def _snap(pts):
     return [(2 * round(x / 2), 2 * round(y / 2)) for x, y in pts]
+
+
+NEUTRAL_COBBLE = True                 # нейтральная полоса замощена брусчаткой (иначе — тайл tile_neutral)
+COBBLE_GAP = (26, 24, 24)             # швы между камнями брусчатки
+CURB = (22, 20, 20, 200)              # тёмная кромка дороги
+
+
+def cobble_tile(size=64, seed=5):
+    """Бесшовный тайл брусчатки: ряды камней со сдвигом, приглушённо-серые, с бликом сверху и тенью снизу."""
+    rng = random.Random(seed)
+    tile = pygame.Surface((size, size))
+    tile.fill(COBBLE_GAP)
+    y = 0
+    heights = [8, 8, 8, 8, 8, 8, 8, 8]
+    for row, rh in enumerate(heights):
+        x = rng.randrange(0, 12)                          # сдвиг ряда; камни заворачивают через край — шва нет
+        widths, total = [], 0
+        while total < size:
+            w = rng.choice((9, 10, 11, 12, 13))
+            widths.append(w)
+            total += w
+        widths[-1] -= total - size
+        if widths[-1] < 6 and len(widths) > 1:
+            widths[-2] += widths.pop()
+        for w in widths:
+            g = rng.randint(-10, 10)
+            base = (74 + g, 70 + g, 66 + g)
+            for ox in (0, -size):                         # и обёрнутая часть
+                r = pygame.Rect(x + ox + 1, y + 1, w - 2, rh - 2)
+                pygame.draw.rect(tile, base, r, border_radius=2)
+                pygame.draw.line(tile, tuple(min(255, c + 16) for c in base), (r.left + 1, r.top), (r.right - 2, r.top))
+                pygame.draw.line(tile, tuple(max(0, c - 18) for c in base), (r.left + 1, r.bottom - 1),
+                                 (r.right - 2, r.bottom - 1))
+            x = (x + w) % size
+        y += rh
+    return tile
+
+
+TRAIL_LIGHTEN = (34, 30, 22)          # тропа — та же земля, но притоптанная: светлее и чуть теплее
+
+
+def draw_trails(bg, top, grounds):
+    """Тропы к магазинам героев — цвета своей земли (её тайл, светлее), края мягкие; извилистые."""
+    w, h = bg.get_size()
+    for line, ground in zip(trails(), grounds):
+        xs = [p[0] for p in line]
+        ys = [p[1] - top for p in line]
+        pad = TRAIL_W
+        x0, y0 = int(min(xs) - pad), int(min(ys) - pad)
+        size = (int(max(xs) - min(xs) + 2 * pad), int(max(ys) - min(ys) + 2 * pad))
+        if has_tile(ground):
+            tex = tiled_image(ground, size, (x0, y0)).copy()
+        else:
+            tex = pygame.Surface(size)
+            tex.fill((90, 80, 64))
+        tex.fill(TRAIL_LIGHTEN, special_flags=pygame.BLEND_RGB_ADD)
+        out = pygame.Surface(size, pygame.SRCALPHA)
+        out.blit(tex, (0, 0))
+        mask = pygame.Surface(size, pygame.SRCALPHA)
+        mask.fill((255, 255, 255, 0))
+        for x, y in line[::2]:
+            pygame.draw.circle(mask, (255, 255, 255, 255), (int(x - x0), int(y - top - y0)), TRAIL_W // 2)
+        small = pygame.transform.smoothscale(mask, (max(1, size[0] // 3), max(1, size[1] // 3)))
+        mask = pygame.transform.smoothscale(small, size)          # край тропы — мягкий
+        out.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
+        bg.blit(out, (x0, y0))
+
+
+def draw_road_paths(bg, top):
+    """Вместо дорог — тропы по их линиям, такие же, как к магазинам героев: земля под ними светлее, края мягкие.
+    Только рисунок: на правила не влияют."""
+    w, h = bg.get_size()
+    mask = pygame.Surface((w, h), pygame.SRCALPHA)
+    mask.fill((255, 255, 255, 0))
+    for line in road_lines():
+        for x, y in line[::2]:
+            pygame.draw.circle(mask, (255, 255, 255, 255), (int(x), int(y - top)), TRAIL_W // 2)
+    small = pygame.transform.smoothscale(mask, (max(1, w // 3), max(1, h // 3)))
+    mask = pygame.transform.smoothscale(small, (w, h))
+    out = bg.convert_alpha() if pygame.display.get_surface() else bg.copy().convert_alpha()
+    out.fill(TRAIL_LIGHTEN, special_flags=pygame.BLEND_RGB_ADD)
+    out.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
+    bg.blit(out, (0, 0))
+
+
+def draw_roads(bg, top):
+    """Дороги (duel/roads.py) — брусчатка по маске из кругов вдоль средних линий, с тёмной кромкой."""
+    w, h = bg.get_size()
+    half = ROAD_W // 2
+    mask = pygame.Surface((w, h), pygame.SRCALPHA)
+    curb = pygame.Surface((w, h), pygame.SRCALPHA)
+    cx, cy = F().arena[0], F().arena[1] - top
+    for line in roads():
+        for x, y in line[::2]:
+            pygame.draw.circle(curb, CURB, (int(x), int(y - top)), half + 3)
+            pygame.draw.circle(mask, (255, 255, 255, 255), (int(x), int(y - top)), half)
+    pygame.draw.circle(curb, CURB, (int(cx), int(cy)), PLAZA_R + 3)
+    pygame.draw.circle(mask, (255, 255, 255, 255), (int(cx), int(cy)), PLAZA_R)
+    tile = cobble_tile()
+    stones = pygame.Surface((w, h), pygame.SRCALPHA)
+    for x in range(0, w, tile.get_width()):
+        for y in range(0, h, tile.get_height()):
+            stones.blit(tile, (x, y))
+    stones.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MIN)
+    bg.blit(curb, (0, 0))
+    bg.blit(stones, (0, 0))
 
 
 def masked(img, poly, feather=0):
@@ -128,6 +240,48 @@ class PlayUI:
             return self.key_names["blue"][i] if pid == self.net_session.me else ""
         layout = self.pid_layout(pid)
         return self.key_names[layout][i] if layout else ""
+
+    def burn_key(self, pid):
+        """Подпись клавиши «Жжения земли» (как у ячеек: в сети — только у себя)."""
+        if self.net_session.net:
+            layout = "blue" if pid == self.net_session.me else None
+        else:
+            layout = self.pid_layout(pid)
+        ks = getattr(self.controls.get(layout), "burn", ()) if layout else ()
+        return keys.label(ks[0]) if ks and ks[0] is not None else ""
+
+    def draw_burn_button(self, p, rect, color):
+        """Кнопка «Жжение земли»: готова — рамка цвета игрока; жжёт — пылает и тает по времени;
+        перезарядка — шторка и секунды."""
+        s = self.app.screen
+        on, cd = p.get("land_burn", 0) or 0, p.get("land_burn_cd", 0) or 0
+        if on > 0:
+            k = 0.5 + 0.5 * math.sin(pygame.time.get_ticks() / 90)
+            pygame.draw.rect(s, (120 + int(60 * k), 40, 10), rect, border_radius=6)
+            left = rect.h * min(1.0, on / LAND_BURN_TIME)
+            pygame.draw.rect(s, (255, 150, 40), (rect.x, rect.bottom - left, rect.w, left), border_radius=6)
+            pygame.draw.rect(s, (255, 220, 120), rect.inflate(4, 4), 2, border_radius=8)
+        else:
+            pygame.draw.rect(s, (22, 24, 34), rect, border_radius=6)
+            pygame.draw.rect(s, GREY if cd > 0 else color, rect, 1, border_radius=6)
+        cx, cy, r = rect.centerx, rect.centery + 2, rect.w // 2 - 7      # язычок пламени
+        flame = [(cx, cy - r - 4), (cx + r * 0.75, cy), (cx + r * 0.45, cy + r * 0.7), (cx, cy + r * 0.85),
+                 (cx - r * 0.45, cy + r * 0.7), (cx - r * 0.75, cy)]
+        pygame.draw.polygon(s, (90, 80, 70) if cd > 0 else (255, 120, 30), flame)
+        inner = [(x * 0.55 + cx * 0.45, y * 0.55 + (cy + r * 0.4) * 0.45) for x, y in flame]
+        pygame.draw.polygon(s, (120, 110, 100) if cd > 0 else (255, 220, 90), inner)
+        if cd > 0:
+            fx_mage.draw_slot_cooldown(s, rect, cd / LAND_BURN_COOLDOWN)
+            num = self.app.small.render(str(math.ceil(cd)), True, WHITE)
+            s.blit(num, num.get_rect(center=rect.center))
+        label = self.burn_key(p["id"])
+        if label:
+            key = self.app.tiny.render(label, True, WHITE)
+            s.blit(key, (rect.right - key.get_width() - 3, rect.bottom - key.get_height() - 1))
+
+    def burn_at(self, pos):
+        """Кнопка «Жжение земли» под точкой: id игрока или None."""
+        return self.ensure_layout().burn_at(pos)
 
     def draw_countdown(self):
         """Отсчёт перед партией: крупная цифра 3 – 2 – 1 по центру поля, потом «В бой!»."""
@@ -242,6 +396,14 @@ class PlayUI:
                 self.draw_hit_tooltip(pos, hit["kind"], hit["rect"])
         else:
             self.item_hover = None
+        who = self.burn_at(pos)
+        if who is not None:                       # кнопка «Жжение земли»
+            p = snap_player(self.session.snap, who) or {}
+            on, cd = p.get("land_burn") or 0, p.get("land_burn_cd") or 0
+            state = (tr("burn.on", s=f"{on:.0f}") if on > 0 else tr("burn.cd", s=f"{cd:.0f}") if cd > 0
+                     else tr("burn.ready"))
+            text = tr("burn.help", time=f"{LAND_BURN_TIME:g}", regen=f"{LAND_BURN_REGEN:g}", cd=f"{LAND_BURN_COOLDOWN:g}")
+            self.draw_card(pos, tr("keys.burn"), (255, 140, 50), state + " " + text, self.ensure_layout().burn[who])
         sh = self.status_at(pos)
         if sh and sh.get("kind") not in (None, "+", "|", "money", "ammo"):
             kind = sh["kind"][6:] if sh["kind"].startswith("queue:") else sh["kind"]
@@ -252,8 +414,14 @@ class PlayUI:
         """Карточка подсказки, привязанная к значку в HUD (а не к центру поля)."""
         if pos is None or kind not in ITEMS:
             return
-        title = self.app.small.render(item_name(kind), True, ITEMS[kind][1])
-        lines = self.ui.wrap(item_help(kind), 250, self.app.tiny_text)[:5]
+        self.draw_card(pos, item_name(kind), ITEMS[kind][1], item_help(kind), anchor)
+
+    def draw_card(self, pos, name, color, help_text, anchor=None):
+        """Карточка подсказки: заголовок цвета color и текст (до 5 строк), рядом с anchor или курсором."""
+        if pos is None:
+            return
+        title = self.app.small.render(name, True, color)
+        lines = self.ui.wrap(help_text, 250, self.app.tiny_text)[:5]
         body = [self.app.tiny_text.render(line, True, WHITE) for line in lines]
         w = 270
         h = 12 + title.get_height() + 5 + len(body) * 15 + 8
@@ -273,7 +441,7 @@ class PlayUI:
         back = pygame.Surface(box.size, pygame.SRCALPHA)
         back.fill((8, 10, 17, 245))
         self.app.screen.blit(back, box)
-        pygame.draw.rect(self.app.screen, ITEMS[kind][1], box, 2, border_radius=6)
+        pygame.draw.rect(self.app.screen, color, box, 2, border_radius=6)
         self.app.screen.blit(title, (box.x + 8, box.y + 7))
         yy = box.y + 8 + title.get_height()
         for img in body:
@@ -426,6 +594,8 @@ class PlayUI:
                     if label:
                         key = self.app.tiny.render(label, True, WHITE)
                         s.blit(key, (rect.right - key.get_width() - 3, rect.bottom - key.get_height() - 1))
+            if pid in layout.burn:
+                self.draw_burn_button(p, layout.burn[pid], color)
             # имя и снаряжение; ниже — патроны, всё, что действует (с таймерами), и очередь артефактов.
             # Жизни — только полоской над магом.
             block = layout.status_blocks.get(pid)
@@ -477,14 +647,21 @@ class PlayUI:
             nx0 = int(F().arena[0] - F().neutral_half)
             sw = int(2 * F().neutral_half)
             pad = RAGGED_AMP + FEATHER + 4
-            if has_tile("neutral"):
+            if NEUTRAL_COBBLE:                      # нейтральная полоса — брусчатка
+                strip = pygame.Surface((sw + 2 * pad, h))
+                tile = cobble_tile()
+                for tx in range(-((nx0 - pad) % tile.get_width()), strip.get_width(), tile.get_width()):
+                    for ty in range(0, h, tile.get_height()):
+                        strip.blit(tile, (tx, ty))
+            elif has_tile("neutral"):
                 strip = tiled_image("neutral", (sw + 2 * pad, h), (nx0 - pad, 0)).copy()
             else:
                 strip = pygame.Surface((sw + 2 * pad, h))
                 strip.fill((58, 58, 66))
             left, right = ragged(h, 1), ragged(h, 2)
-            pts = ([(pad + left[i], i * RAGGED_STEP) for i in range(len(left))]
-                   + [(pad + sw + right[i], i * RAGGED_STEP) for i in reversed(range(len(right)))])
+            fil = [F().fillet_at(i * RAGGED_STEP + TOP) for i in range(len(left))]   # земли огибают арену
+            pts = ([(pad + left[i] + fil[i], i * RAGGED_STEP) for i in range(len(left))]
+                   + [(pad + sw + right[i] - fil[i], i * RAGGED_STEP) for i in reversed(range(len(right)))])
             bg.blit(masked(strip, _steps(pts), FEATHER), (nx0 - pad, 0))
             # арена — овал с рваным краем (рисунок; граница для правил — ровный овал посередине рваной кромки)
             r, ry = int(F().arena_r), int(F().ry)
@@ -500,6 +677,10 @@ class PlayUI:
                 k = wob[i] / max(1.0, min(r, ry))
                 pts.append((d / 2 + math.cos(a) * r * (1 + k), d / 2 + math.sin(a) * ry * (1 + k)))
             bg.blit(masked(tex, _snap(pts), FEATHER), (cx - d // 2, cy - d // 2))
+            grounds = [HERO_LAND[hero][0].removeprefix("bg_") for hero in heroes]
+            draw_trails(bg, TOP, grounds)
+            if ROADS_ON:
+                draw_roads(bg, TOP)
             self._field_bg = cached = (heroes, bg)
         return cached[1]
 
@@ -712,6 +893,35 @@ class PlayUI:
                 swapped.set_alpha(alpha)
                 surf.blit(swapped, (0, TOP))
                 swapped.set_alpha(None)
+
+    def draw_land_burn(self, surf, snap):
+        """«Жжение земли»: жгущая земля пульсирует оранжевым (арена в неё не входит)."""
+        players = (snap or {}).get("players", [])
+        teams = {p.get("team") or p["id"] for p in players if (p.get("land_burn") or 0) > 0}
+        if not teams:
+            return
+        swapped = any(p.get("effects", {}).get("landswap", 0) for p in players)
+        f = F()
+        k = 0.5 + 0.5 * math.sin(pygame.time.get_ticks() / 160)
+        for zone in ("blue", "red"):
+            owner = ({"blue": "red", "red": "blue"}[zone]) if swapped else zone
+            if owner not in teams:
+                continue
+            x0, x1 = (f.left, f.arena[0]) if zone == "blue" else (f.arena[0], f.right)
+            h = int(f.bottom - TOP)
+            over = pygame.Surface((int(x1 - x0), h), pygame.SRCALPHA)
+            ys = range(0, h + 4, 4)
+            if zone == "blue":
+                edge = [(f.arena[0] - f.neutral_half + f.fillet_at(y + TOP) - x0, y) for y in ys]
+                poly = [(0, 0), *edge, (0, h)]
+            else:
+                edge = [(f.arena[0] + f.neutral_half - f.fillet_at(y + TOP) - x0, y) for y in ys]
+                poly = [(x1 - x0, 0), *edge, (x1 - x0, h)]
+            pygame.draw.polygon(over, (255, 90, 20, int(LAND_BURN_ALPHA[0] + (LAND_BURN_ALPHA[1] - LAND_BURN_ALPHA[0]) * k)),
+                                poly)
+            ax, ay = f.arena[0] - x0, f.arena[1] - TOP
+            pygame.draw.ellipse(over, (0, 0, 0, 0), (ax - f.arena_r, ay - f.ry, 2 * f.arena_r, 2 * f.ry))
+            surf.blit(over, (x0, TOP))
 
     def scene_frame(self, snap, lands, view, size):
         """Кадр сцены (сценки «Обучения», ролика): поле и фигуры по снимку, участок view (x, y, w, h — уже
@@ -1001,6 +1211,7 @@ class PlayUI:
         """Поле партии со всем, что на нём (в координатах поля): земли, маги, слои аддонов, прицел, надписи."""
         s = self.app.screen
         self.blit_field(s, self.session.snap)
+        self.draw_land_burn(s, self.session.snap)
         # кто смотрит: None — за одним компьютером (видно всё), "" — зритель по сети
         viewer = (getattr(self.net_session, "me", None) or "") if (self.net_session.net or getattr(self.net_session, "warmup", False)) and not self.watching \
             else ("" if self.watching else None)

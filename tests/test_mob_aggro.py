@@ -200,7 +200,8 @@ def test_calm_mob_goes_home_and_heals_there(match):
     b.hp = b.max_hp = 999
     m.hp = 2
     step(match, 2 * MOB_AGGRO_TIME + 4.0)            # гнался, пока злился, потом вернулся
-    assert m.target is None and (m.x, m.y) == m.home
+    from duel.config import MOB_HOME_NEAR
+    assert m.target is None and math.hypot(m.x - m.home[0], m.y - m.home[1]) <= MOB_HOME_NEAR   # дома (с допуском)
     m.hp, m.regen_t = 2, 0.0                         # отсчёт лечения — с этого мгновения
     hp = m.hp
     step(match, 2.0 / MOB_HOME_REGEN + 0.05)

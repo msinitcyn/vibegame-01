@@ -33,6 +33,7 @@ class Controls:
     def __init__(self, k):
         self.up, self.down, self.left, self.right = k["up"], k["down"], k["left"], k["right"]
         self.fire, self.melee, self.walk, self.aim = k["fire"], k["melee"], k["walk"], k["aim"]
+        self.burn = k.get("burn", ())
         self.items = (k["item1"], k["item2"], k["item3"], k["item4"])
 
 

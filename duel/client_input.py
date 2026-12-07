@@ -51,7 +51,7 @@ class InputContext:
                  account_text, leave_room, end_movie, net_pick_control, net_pick_side,
                  net_pick_switch, send_ready, set_name, set_replay_dir, start_movie,
                  start_warmup, stop_warmup, sync_menu, restart, replay_key,
-                 pick_field_click, pick_field_key, popup, item_at, shop_at, shop_cursor,
+                 pick_field_click, pick_field_key, popup, item_at, burn_at, shop_at, shop_cursor,
                  shops_visible, human_pids, keys_key, lobby_chat_type, pop_memo, net_keys_mode,
                  screen_key, get_state, set_state):
         object.__setattr__(self, "_state_fields", self.STATE_FIELDS)
@@ -88,6 +88,7 @@ class InputContext:
         self.pick_field_key = pick_field_key
         self.popup = popup
         self.item_at = item_at
+        self.burn_at = burn_at
         self.shop_at = shop_at
         self.shop_cursor = shop_cursor
         self.shops_visible = shops_visible
@@ -206,6 +207,8 @@ class Input:
                     actions.append((who, "fire", None))
                 if sc in c.melee:
                     actions.append((who, "melee", None))
+                if sc in c.burn:
+                    actions.append((who, "burn", None))
                 for i, ks in enumerate(c.items):
                     if sc in ks:
                         actions.append((who, "slot", i))
@@ -458,6 +461,8 @@ class Input:
             cmd.fire = True
         elif action == "melee":
             cmd.melee = True
+        elif action == "burn":
+            cmd.burn = True
         elif action == "slot":
             self.slot_press(pid, slot)
 
@@ -678,7 +683,7 @@ class Input:
 
     def on_mouse_up(self, button):
         """Кнопка мыши отпущена — «клавиша» отпущена; закончить перенос артефакта."""
-        if button == 1 and getattr(self.ctx, "drag_item", None):
+        if getattr(self.ctx, "drag_item", None) and button == self.ctx.drag_item.get("button", 1):
             src = self.ctx.drag_item
             pos = self.ctx.mouse_pos if getattr(self.ctx, "mouse_captured", False) else getattr(self.ctx, "ui_mouse", None)
             dst = self.ctx.item_at(pos)
@@ -702,11 +707,23 @@ class Input:
         if self.ctx.state == "keys" and self.ctx.keys_view.wait and code is not None:
             self.ctx.keys_key(code)
             return
-        if button == 1 and self.ctx.state == "play" and not self.ctx.session.paused and not self.ctx.session.snap.get("winner"):
+        if button in (1, 3) and self.ctx.state == "play" and not self.ctx.session.paused \
+                and not self.ctx.session.snap.get("winner"):
+            # панель: ЛКМ по ячейке — как её клавиша (выбрать / применить), ПКМ — тянуть артефакт в другую ячейку;
+            # ЛКМ по кнопке «Жжение земли» — включить. Выстрел и удар при этом не срабатывают.
             hud = self.ctx.mouse_pos if getattr(self.ctx, "mouse_captured", False) else (pos or getattr(self.ctx, "ui_mouse", None))
+            who = self.ctx.burn_at(hud)
+            if who is not None and who in self.my_pids():
+                if button == 1:
+                    self.press(who, "burn")
+                return
             hit = self.ctx.item_at(hud)
-            if hit and hit.get("kind") and hit["side"] in self.my_pids():
-                self.ctx.drag_item = dict(hit)          # тянем артефакт, выстрел не срабатывает
+            if hit and hit["side"] in self.my_pids():
+                if hit.get("kind"):
+                    if button == 1:
+                        self.press(hit["side"], "slot", hit["slot"])
+                    else:
+                        self.ctx.drag_item = dict(hit, button=button)
                 return
         if self.in_ui():
             if button == 1:

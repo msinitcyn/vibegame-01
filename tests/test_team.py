@@ -161,6 +161,8 @@ def test_snapshot_burn_uses_2v2_field():
     from duel.snapshot import snapshot
     m = Match(seed=4, heroes={"blue": "fire", "red": "frost"}, mode="2v2")
     b = m.player("blue")
+    for q in m.players:
+        q.land_burn = 1e9 if q.team == "red" else 0.0         # «Жжение земли» красных включено
     b.x, b.y = 700, 140                                       # над ареной
     assert snapshot(m)["players"][0]["burn"] is None          # раньше: по полю 1×1 x=700 — чужая земля
     b.x = 1100                                                # за нейтральной полосой — земля красных
@@ -171,6 +173,8 @@ def test_dead_mage_on_enemy_land_does_not_burn():
     from duel.snapshot import snapshot
     m = Match(seed=4, heroes={"blue": "fire", "red": "frost"}, mode="2v2")
     b = m.player("blue")
+    for q in m.players:
+        q.land_burn = 1e9 if q.team == "red" else 0.0
     b.x, b.y = 1100, 140
     assert snapshot(m)["players"][0]["burn"] == "frost"
     b.hp = 0

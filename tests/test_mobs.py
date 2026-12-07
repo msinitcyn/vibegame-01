@@ -42,13 +42,27 @@ def shoot_mob(match, mob, shooter):
     step(match, 0.1)
 
 
+def tier_hp(m):
+    """Полные жизни моба его уровня: у стрелка — доля MOB_RANGED_HP."""
+    from duel.config import MOB_RANGED_HP
+    hp = MOB_TIERS[m.tier]["hp"]
+    return max(1, round(hp * MOB_RANGED_HP)) if m.ranged else hp
+
+
+def weak_hp(m):
+    """Жизни слабого моба: у стрелка — доля MOB_RANGED_HP."""
+    from duel.config import MOB_RANGED_HP
+    hp = MOB_TIERS["weak"]["hp"]
+    return max(1, round(hp * MOB_RANGED_HP)) if m.ranged else hp
+
+
 def test_first_wave_comes_after_mob_delay(match):
     match.next_wave = MOB_DELAY                  # как в настоящей игре: сначала тишина, потом первая волна
     step(match)
     assert match.mobs == []
     step(match, MOB_DELAY)
     assert len(match.mobs) == MOB_COUNT
-    assert all(m.tier == "weak" and m.hp == MOB_TIERS["weak"]["hp"] and
+    assert all(m.tier == "weak" and m.hp == weak_hp(m) and
                m.money == round(MONEY_DROP * MOB_TIERS["weak"]["money_mult"]) for m in match.mobs)
 
 
@@ -71,14 +85,14 @@ def test_waves_grow_and_fill_slots(match):
     """Волны идут по таблице: слабые всегда, потом средние и сильные; больше слотов не влезает."""
     match.spawn_mob_wave()
     first = list(match.mobs)
-    assert len(first) == MOB_COUNT and all(m.hp == MOB_TIERS["weak"]["hp"] for m in first)
+    assert len(first) == MOB_COUNT and all(m.hp == weak_hp(m) for m in first)
     match.spawn_mob_wave()
     assert len(match.mobs) == 10 and all(m.tier == "weak" for m in match.mobs)
-    assert all(m.hp == MOB_TIERS["weak"]["hp"] for m in first)   # старые не меняются
+    assert all(m.hp == weak_hp(m) for m in first)               # старые не меняются
     for _ in range(20):
         match.spawn_mob_wave()
         assert len(match.mobs) <= MOB_TOTAL_SLOTS
-        assert all(m.hp == MOB_TIERS[m.tier]["hp"] for m in match.mobs)
+        assert all(m.max_hp == tier_hp(m) for m in match.mobs)
         assert all(m.money == round(MONEY_DROP * MOB_TIERS[m.tier]["money_mult"]) for m in match.mobs)
     assert len(match.mobs) == MOB_TOTAL_SLOTS
 
@@ -114,8 +128,9 @@ def test_after_third_minute_adds_one_to_each_ring(match):
         match.mob_wave = wave
         match.spawn_mob_wave()
         return Counter(m.tier for m in match.mobs)
-    assert counts(12) == Counter({"weak": 3, "medium": 6, "strong": 6})     # 13-я волна, 3:00
-    assert counts(13) == Counter({"weak": 4, "medium": 6, "strong": 6})     # +1 слабый, средние у предела
+    # все мобы — на одном внешнем кольце (10 мест): сильным мест уже не остаётся
+    assert counts(12) == Counter({"weak": 3, "medium": 7})                  # 13-я волна, 3:00
+    assert counts(13) == Counter({"weak": 4, "medium": 6})                  # +1 слабый
     late = counts(21)
     assert late["weak"] <= 10 and late["medium"] <= 6 and late["strong"] <= 6
     assert counts(30)["weak"] <= 10 and counts(30)["medium"] <= 6 and counts(30)["strong"] <= 6
@@ -392,7 +407,7 @@ def test_mob_shot_speed_follows_slow_and_fast(match):
     from duel.entities import MobShot
     b, r = match.blue, match.red
 
-    def flown(seconds=0.3):
+    def flown(seconds=0.2):                       # быстрый снаряд за это время не долетает до MOB_RANGE
         s = MobShot(380, 100, b)
         match.mob_shots = [s]
         step(match, seconds)

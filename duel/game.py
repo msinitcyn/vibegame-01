@@ -484,6 +484,7 @@ class Game:
             pick_field_key=lambda *a, **k: self.pick_field_key(*a, **k),
             popup=lambda *a, **k: self.popup(*a, **k),
             item_at=lambda *a, **k: self.item_at(*a, **k),
+            burn_at=lambda *a, **k: self.burn_at(*a, **k),
             shop_at=lambda *a, **k: self.shop_at(*a, **k),
             shop_cursor=lambda *a, **k: self.shop_cursor(*a, **k),
             shops_visible=lambda *a, **k: self.shops_visible(*a, **k),

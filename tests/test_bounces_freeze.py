@@ -66,6 +66,7 @@ def test_land_burn_does_not_thaw_freeze():
     m = new_match()
     b, r = m.blue, m.red
     m.apply_item(r, "foe_freeze")
+    r.land_burn = 1e9                                    # «Жжение земли» красного включено
     b.x = 800                                            # заморожен на чужой земле — горит, но не тает
     step(m, DURATION["freeze"] - 0.2)
     assert b.hp < b.max_hp and "freeze" in b.effects

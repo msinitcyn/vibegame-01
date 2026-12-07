@@ -11,7 +11,7 @@ net (свой маг). Общие (common) — пауза и чат: одни и
 """
 import pygame
 
-ACTIONS = ("up", "down", "left", "right", "fire", "melee", "walk", "aim", "item1", "item2", "item3", "item4")
+ACTIONS = ("up", "down", "left", "right", "fire", "melee", "burn", "walk", "aim", "item1", "item2", "item3", "item4")
 COMMON_ACTIONS = ("pause", "chat")
 SLOTS = 2                         # клавиш на действие: основная и дополнительная
 
@@ -24,12 +24,12 @@ K = pygame
 _N = None
 DEFAULT_KEYS = {
     "blue": {"up": (K.KSCAN_W, _N), "down": (K.KSCAN_S, _N), "left": (K.KSCAN_A, _N), "right": (K.KSCAN_D, _N),
-             "fire": (K.KSCAN_SPACE, M_LEFT), "melee": (K.KSCAN_E, M_RIGHT),
+             "fire": (K.KSCAN_SPACE, M_LEFT), "melee": (K.KSCAN_E, M_RIGHT), "burn": (K.KSCAN_Q, _N),
              "walk": (_N, _N), "aim": (_N, M_MIDDLE),
              "item1": (K.KSCAN_1, _N), "item2": (K.KSCAN_2, _N), "item3": (K.KSCAN_3, _N), "item4": (K.KSCAN_4, _N)},
     "red": {"up": (K.KSCAN_UP, _N), "down": (K.KSCAN_DOWN, _N), "left": (K.KSCAN_LEFT, _N),
             "right": (K.KSCAN_RIGHT, _N),
-            "fire": (K.KSCAN_RETURN, K.KSCAN_KP_ENTER), "melee": (K.KSCAN_RSHIFT, _N),
+            "fire": (K.KSCAN_RETURN, K.KSCAN_KP_ENTER), "melee": (K.KSCAN_RSHIFT, _N), "burn": (K.KSCAN_RCTRL, _N),
             "walk": (_N, _N), "aim": (_N, _N),
             "item1": (K.KSCAN_9, _N), "item2": (K.KSCAN_0, _N), "item3": (K.KSCAN_MINUS, _N),
             "item4": (K.KSCAN_EQUALS, _N)},

@@ -2,7 +2,7 @@
 import math
 
 from duel.commands import Command
-from duel.config import ARENA, ARENA_DPS, ARENA_R, BULLET_SPEED, FOE_LAND_DPS, MAX_HP, MOB_RADIUS, TOP
+from duel.config import ARENA, ARENA_R, BULLET_SPEED, FOE_LAND_DPS, MAX_HP, MOB_RADIUS, TOP
 from duel.entities import Bullet, zone_at
 from tests.conftest import DT, new_match, step
 
@@ -20,8 +20,9 @@ def test_neutral_strip_does_not_burn_arena_does():
     step(m, 3.0)
     assert b.hp == MAX_HP                            # нейтральная полоса
     b.x, b.y = ARENA
-    assert m.danger(b) == (ARENA_DPS, "arena")       # арена жжёт, как чужая земля, но слабее
-    b.x, b.y = 900, TOP + 30                         # земля красного жжёт по-прежнему
+    assert m.danger(b) == (0, None)                  # арена мобов не жжёт
+    m.red.land_burn = 1e9                            # земля красного жжёт, пока включено «Жжение земли»
+    b.x, b.y = 900, TOP + 30
     step(m, 1.1)
     assert b.hp <= MAX_HP - FOE_LAND_DPS
 

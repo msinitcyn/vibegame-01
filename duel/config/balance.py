@@ -123,7 +123,11 @@ ITEM_PRICES = {'charges': 15,              # заряды посоха (AMMO_PAC
  'sword': 20}
 FOE_LAND_DPS = 2                 # на чужой земле — столько ударов в секунду (по LAND_DAMAGE жизней)
 LAND_DAMAGE = 2                  # жизней за удар чужой земли, арены и огненной стены
-ARENA_DPS = 1                    # в арене мобов — столько (тоже «чужая земля»: щит гасит, ледяная тропа спасает)
+ARENA_DPS = 0                    # в арене мобов земля не жжёт (было 1)
+LAND_BURN_TIME = 8.0             # «Жжение земли» (кнопка): столько секунд своя земля жжёт врагов и мобов
+LAND_BURN_COOLDOWN = 30.0        # …потом перезарядка
+LAND_BURN_REGEN = 1.0            # …а своих на ней лечит: жизней в секунду (магов и своих прирученных мобов)
+MOB_BURN_HIT_AGGRO = 3.0         # моб, горящий на чужой земле, уходит домой — если его не били так долго
 FOE_LAND_SLOW = 0.6              # на чужой земле маг идёт медленнее (множитель скорости)
 ARENA_SLOW = 0.6                 # в арене мобов — тоже
 # «Луч света» — артефакт только героя Свет
@@ -408,14 +412,15 @@ MOB_COUNT = 4                    # мобов в первой волне (все
 MOB_HP = 6                       # жизней у слабого моба (по умолчанию для Mob)
 MOB_TIERS = {                    # жизни ×1,5 к прежним (6/12/18): моба с поводком можно кайтить
     "weak": {"hp": 9, "damage": 1, "money_mult": 0.5, "ring": "outer"},
-    "medium": {"hp": 18, "damage": 2, "money_mult": 1.0, "ring": "middle"},
-    "strong": {"hp": 27, "damage": 3, "money_mult": 2.0, "ring": "inner"},
+    "medium": {"hp": 18, "damage": 2, "money_mult": 1.0, "ring": "outer"},
+    "strong": {"hp": 27, "damage": 3, "money_mult": 2.0, "ring": "outer"},
 }
-MOB_RING_SLOTS = {"outer": 10, "middle": 6, "inner": 6}    # 1×1; в 2×2 умножается на 1.5
+MOB_RING_SLOTS = {"outer": 10, "middle": 0, "inner": 0}    # 1×1; в 2×2 умножается на 1.5
+# Пока мобы — только на внешнем кольце (все тиры делят его 10 мест); среднее и внутреннее пустые.
 MOB_TOTAL_SLOTS = sum(MOB_RING_SLOTS.values())
 MOB_MAX = MOB_TOTAL_SLOTS         # больше мобов на поле не бывает
 MOB_MAX_HP = 27                   # больше жизней у моба не бывает
-MOB_RING_RADIUS = {"outer": 0.76, "middle": 0.50, "inner": 0.263}   # доля ARENA_R
+MOB_RING_RADIUS = {"outer": 0.64, "middle": 0.50, "inner": 0.263}   # доля ARENA_R
 # Состав волн: (слабые, средние, сильные). После последней волны +1 в каждое кольцо за волну.
 MOB_WAVE_PLAN = (
     (4, 0, 0), (6, 0, 0), (4, 2, 0), (2, 4, 0), (1, 5, 0), (1, 4, 1),
@@ -452,6 +457,8 @@ MOB_BEHAVIORS = {
 # Дальнобойные мобы: каждый MOB_RANGED_EVERY-й моб волны. Злой дальнобойный подходит к цели
 # на MOB_KEEP_DISTANCE от дальности и стреляет, когда цель не дальше MOB_RANGE.
 MOB_RANGED_EVERY = 3
+MOB_RANGED_HP = 0.6              # стрелок — хрупче ближнего того же тира (доля жизней)
+MOB_HOME_NEAR = 8                # моб «дома» (лечится), если от своего места не дальше, пикс
 NAV_CELL = 12                    # клетка сетки обхода препятствий мобами, px
 NAV_REPATH = 0.4                 # путь к сменившейся цели — пересчитывать не чаще, с
 MOB_RANGE = 160                  # дальность выстрела и сколько пролетает снаряд, пикс
@@ -487,27 +494,27 @@ OBSTACLES = {
     "tree": {"shape": "circle", "r": "TREE_TRUNK_R", "blocks": PHYSICAL, "opaque": True, "hidden": False,
              "bullet": "absorb", "weaken": 1.0, "material": "wood", "hp": "TREE_HP", "time": None,
              "grow": None, "fade": 0.0},
+    "rock": {"shape": "circle", "r": "ROCK_R", "blocks": PHYSICAL, "opaque": True, "hidden": False,
+             "bullet": "absorb", "weaken": 1.0, "material": "stone", "hp": None, "time": None,
+             "grow": None, "fade": 0.0},
     "wall_block": {"shape": "capsule", "w": "WALL_PACK_W", "blocks": PHYSICAL, "opaque": True, "hidden": False,
                    "bullet": "absorb", "weaken": 1.0, "material": "stone", "hp": "WALL_PACK_HP",
                    "time": "WALL_PACK_TIME", "grow": None, "fade": 0.0},
 }
-# Лес: на каждой территории (земля синих, земля красных, нейтральная полоса) по FOREST_TREES деревьев.
-# Ствол — препятствие «tree» (держит всех и пули), рубится; срубленное отрастает из пня через TREE_REGROW.
-# Расклад один и тот же каждую партию (FOREST_SEED), земли зеркальны, нейтральная полоса — поворот на 180°.
+# Лес: деревья и камни по фиксированному раскладу (duel/rules/forest.py, LAYOUT). Ствол — препятствие «tree»
+# (держит всех и пули), рубится; срубленное отрастает из пня через TREE_REGROW. Камень — «rock», не рубится.
 FOREST = True
-FOREST_TREES = 20
-FOREST_SEED = 7
-FOREST_GAP = 44                  # стволы не ближе, пикс
 TREE_TRUNK_R = unit(10)          # ствол
 TREE_HP = 8                      # 4 пули мага
 TREE_REGROW = 20.0               # сек от пня до нового дерева
+ROCK_R = 17                      # камень: не рубится, держит всех и пули
 # Множитель урона по препятствию: (материал, вид урона) -> множитель; нет записи — 1.
 # Виды урона: bullet — пули и снаряды, melee — ближний удар мага, mob — моб ломает препятствие.
 MATERIAL_DAMAGE = {
     ("stone", "melee"): 0.25,    # ножом камень берётся плохо
 }
 MOB_KEEP_DISTANCE = 0.8          # где останавливается: доля дальности
-MOB_SHOT_SPEED = 260             # скорость снаряда, пикс/сек
+MOB_SHOT_SPEED = 420             # скорость снаряда, пикс/сек (было 260: от него легко уходили)
 MOB_SHOT_COOLDOWN = 1.2          # пауза между выстрелами, сек (маг — 0,35, стреляет чаще)
 MOB_SHOT_R = unit(6)
 

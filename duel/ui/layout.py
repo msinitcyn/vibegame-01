@@ -60,6 +60,12 @@ class FrameLayout:
     panels: list[dict] = dc_field(default_factory=list)
     status_blocks: dict[str, dict] = dc_field(default_factory=dict)
     anchors: dict[tuple, pygame.Rect] = dc_field(default_factory=dict)
+    burn: dict[str, pygame.Rect] = dc_field(default_factory=dict)     # кнопка «Жжение земли» игрока
+
+    def burn_at(self, pos):
+        if pos is None:
+            return None
+        return next((pid for pid, r in self.burn.items() if r.collidepoint(pos)), None)
 
     def item_at(self, pos):
         if pos is None:
@@ -78,6 +84,8 @@ class FrameLayout:
 
 
 # ------------------------------------------------------------------ инвентарь
+
+BURN_BUTTON, BURN_GAP = 48, 22        # кнопка «Жжение земли» рядом с ячейками
 
 
 def inventory_rects(screen_size, left, pad):
@@ -320,10 +328,14 @@ def build_layout(snap, settings, screen_size=None, *, metrics=None, labels=None,
             pid = p["id"]
             left = (p.get("team") or pid) == "blue"
             has_pad = pid in pad
-            rects, _x0, inv_w = inventory_rects(screen_size, left, has_pad)
+            rects, x0, inv_w = inventory_rects(screen_size, left, has_pad)
             for i, (kind, r) in enumerate(zip(p["items"], rects)):
                 layout.items.append({"rect": r, "side": pid, "slot": i, "kind": kind})
                 layout.anchors[("item", pid, i)] = r
+            size = BURN_BUTTON                # «Жжение земли» — снаружи от ячеек
+            bx = x0 - BURN_GAP - size if left else x0 + inv_w + BURN_GAP
+            layout.burn[pid] = pygame.Rect(bx, (HUD_H - size) // 2, size, size)
+            inv_w += BURN_GAP + size
             if metrics is not None:
                 block, hits = status_block(p, snap, pid, inv_w, screen_size, metrics, labels)
                 layout.status_blocks[pid] = block

@@ -74,12 +74,12 @@ class Recorder:
         changed = {}
         for pid, c in commands.items():
             row = pack(c)
-            one_shot = (row["fire"] or row["melee"] or row["slot"] is not None
+            one_shot = (row["fire"] or row["melee"] or row.get("burn") or row["slot"] is not None
                         or row["buy"] or row["pick"] or row["swap"])
             if one_shot or self.last.get(pid) != row:
                 changed[pid] = row
             # разовые нажатия не «держатся»: в следующем такте остаются движение, прицел и reach
-            self.last[pid] = {**row, "fire": False, "melee": False, "slot": None,
+            self.last[pid] = {**row, "fire": False, "melee": False, "burn": False, "slot": None,
                               "buy": None, "pick": None, "swap": None}
         if changed:
             self.ticks.append([self.n, changed])

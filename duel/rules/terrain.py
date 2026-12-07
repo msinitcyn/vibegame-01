@@ -3,8 +3,10 @@
 Примесь к Match (duel/match.py): методы работают с состоянием партии self."""
 import math
 from ..field import F
+from ..roads import on_road
 from ..config import (DEFLECT_FX, ICE_STEP, ARENA_DPS, ARENA_SLOW, FOE_LAND_SLOW, FOE_LAND_DPS, TOP,
-                      WATER_DPS, ACID_DAMAGE, ACID_TICK)
+                      WATER_DPS, ACID_DAMAGE, ACID_TICK, LAND_BURN_TIME, LAND_BURN_COOLDOWN, LAND_DAMAGE,
+                      MOB_BURN_HIT_AGGRO, LAND_BURN_REGEN)
 from ..entities import IceTrail, in_arena, zone_at
 
 
@@ -50,6 +52,88 @@ class TerrainRules:
         ice = "icewalk" in p.effects or self.on_trail(p, p)         # тропа — земля Холода: и в арене как дома
         return ARENA_SLOW if zone == "arena" and not (firm or ice) else 1.0
 
+    def land_owner(self, zone):
+        """Чья команда хозяйка земли zone ("blue"/"red"; арена и нейтральная — ничья). «Смена земель» меняет хозяев."""
+        if zone not in ("blue", "red"):
+            return None
+        if self.lands_swapped():
+            return "red" if zone == "blue" else "blue"
+        return zone
+
+    def land_burning(self, team):
+        """У команды team включено «Жжение земли» (у кого-то из её магов)."""
+        return any(q.team == team and q.land_burn > 0 for q in self.players)
+
+    def toggle_land_burn(self, p):
+        """Кнопка «Жжение земли»: своя земля жжёт LAND_BURN_TIME, потом перезарядка LAND_BURN_COOLDOWN."""
+        if p.land_burn > 0 or p.land_burn_cd > 0:
+            return False
+        p.land_burn = LAND_BURN_TIME
+        self.emit("land_burn", p.id)
+        return True
+
+    def age_land_burn(self, p, dt):
+        if p.land_burn > 0:
+            p.land_burn -= dt
+            if p.land_burn <= 0:
+                p.land_burn = 0.0
+                p.land_burn_cd = LAND_BURN_COOLDOWN
+        elif p.land_burn_cd > 0:
+            p.land_burn_cd = max(0.0, p.land_burn_cd - dt)
+
+    def land_regen(self, dt):
+        """Жгущая земля лечит своих: магов её команды и их прирученных мобов — LAND_BURN_REGEN жизней в секунду."""
+        if LAND_BURN_REGEN <= 0:
+            return
+        for p in self.players:
+            if p.dead_at is not None or getattr(p, "out", False):
+                continue
+            own = self.land_owner(zone_at(p.x, p.y)) == p.team and self.land_burning(p.team)
+            if not own or p.hp >= p.max_hp:
+                p.land_regen_t = 0.0
+                continue
+            p.land_regen_t = getattr(p, "land_regen_t", 0.0) + dt
+            while p.land_regen_t >= 1 / LAND_BURN_REGEN and p.hp < p.max_hp:
+                p.land_regen_t -= 1 / LAND_BURN_REGEN
+                p.hp = min(p.max_hp, p.hp + 1)
+        for m in self.mobs:
+            if not m.alive or m.zombie_of is None:
+                continue
+            team = m.zombie_of.team
+            if self.land_owner(zone_at(m.x, m.y)) != team or not self.land_burning(team) or m.hp >= m.max_hp:
+                m.land_regen_t = 0.0
+                continue
+            m.land_regen_t = getattr(m, "land_regen_t", 0.0) + dt
+            while m.land_regen_t >= 1 / LAND_BURN_REGEN and m.hp < m.max_hp:
+                m.land_regen_t -= 1 / LAND_BURN_REGEN
+                m.hp = min(m.max_hp, m.hp + 1)
+
+    def burn_mobs(self, dt):
+        """Жгущая земля жжёт и мобов (кроме прирученных хозяевами земли). Удар землёй не злит моба: он уходит
+        домой; если его недавно били (MOB_BURN_HIT_AGGRO) — гонится за обидчиком дальше."""
+        for m in self.mobs:
+            owner = self.land_owner(zone_at(m.x, m.y))
+            tame = m.zombie_of is not None and m.zombie_of.team == owner
+            m.burning = owner is not None and not tame and self.land_burning(owner) and m.alive
+            if not m.burning:
+                m.land_t = 0.0
+                continue
+            m.land_t += dt
+            burner = next((q for q in self.players if q.team == owner and q.land_burn > 0), None)
+            while m.land_t >= 1 / FOE_LAND_DPS and m.alive:
+                m.land_t -= 1 / FOE_LAND_DPS
+                m.hp -= LAND_DAMAGE * m.armor
+                m.flash = 0.12
+                m.last_attacker = burner
+                if m.hp <= 0:
+                    if m.immortal and m.zombie_of is None:
+                        m.hp = m.max_hp
+                    else:
+                        m.alive = False
+            if m.alive and m.zombie_of is None and m.home is not None and m.hit_ago > MOB_BURN_HIT_AGGRO \
+                    and (m.target is not None or not m.returning):
+                self.mob_calm(m)              # горит — уходит с этой земли домой
+
     def danger(self, p):
         """Опасная земля под магом: (жизней в секунду, чья стихия жжёт — герой или "arena") или (0, None).
         Чужая земля и след соперника — FOE_LAND_DPS, арена мобов — ARENA_DPS; «Ледяная тропа» и свой
@@ -65,9 +149,16 @@ class TerrainRules:
                 return 0, None                # своя лужа перекрывает чужую землю под ней
             if "firmground" not in p.effects:
                 return (FOE_LAND_DPS if water.earth else WATER_DPS), ("earth" if water.earth else "water")
-        if zone_at(p.x, p.y) == self.foe_zone_of(p):
-            return FOE_LAND_DPS, foe.hero
-        if in_arena(p.x, p.y) and "firmground" not in p.effects:      # «Твёрдая почва»: арена не жжёт
+        if on_road(p.x, p.y):                 # брусчатка не жжёт — ни чужая земля под ней, ни арена
+            return 0, None
+        zone = zone_at(p.x, p.y)
+        if zone == self.foe_zone_of(p):       # чужая земля жжёт, только пока её хозяева включили «Жжение земли»
+            owner = self.land_owner(zone)
+            if owner is not None and owner != p.team and self.land_burning(owner):
+                burner = next(q for q in self.players if q.team == owner and q.land_burn > 0)
+                return FOE_LAND_DPS, burner.hero
+            return 0, None
+        if ARENA_DPS and in_arena(p.x, p.y) and "firmground" not in p.effects:      # «Твёрдая почва»: арена не жжёт
             return ARENA_DPS, "arena"
         return 0, None
 

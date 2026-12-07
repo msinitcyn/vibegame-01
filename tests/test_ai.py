@@ -125,6 +125,6 @@ def test_ai_shop_goal_reaches_shop_and_buys():
     m.blue.money = 100
     bot = AiBot(m, "blue", "normal", 1, policy=lambda obs, gm, im: (GOALS.index("shop"), 0))
     action = bot.act()
-    assert action[-1]                                  # решил купить — покупку делает шаг партии (и пишет в повтор)
+    assert action[6]                                   # решил купить — покупку делает шаг партии (и пишет в повтор)
     m.step(1 / 60, {"blue": Command(*action)})
     assert m.blue.money < 100 and any(m.blue.items)

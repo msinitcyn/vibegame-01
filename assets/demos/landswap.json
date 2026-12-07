@@ -22,6 +22,7 @@
     }
   },
   "script": [
+    {"t": 0.0, "do": "burn", "who": "blue"},
     {"t": 0.0, "do": "aim", "who": "blue", "at": "red"},
     {"t": 0.0, "do": "aim", "who": "red", "at": "blue"},
     {"t": 0.8, "do": "cast", "who": "blue", "item": "landswap"},

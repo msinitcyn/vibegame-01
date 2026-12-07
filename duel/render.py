@@ -7,7 +7,7 @@ import math
 
 import pygame
 
-from .config import (CHARGE_FX, GUST_R, HERO_LAND, 
+from .config import (CHARGE_FX, GUST_R, HERO_LAND, TOP, 
     BEAR_SHEET_SCALE,
     GROW_ON,
     DURATION,
@@ -409,10 +409,10 @@ def draw_player(surf, p, heroes, viewer=None, time=0.0, font=None):
                 if p.get("moving") and f"{dframe}_walk1" in frame_names(name):    # шаг — два кадра по очереди
                     dframe = f"{dframe}_walk{int(time * DIR_WALK_FPS) % 2 + 1}"
                 draw_unit(surf, name, (pos[0], pos[1] - bob * px), p["r"], 1,
-                          white=p["hit_flash"] > 0, frame=dframe)
+                          white=p["hit_flash"] > 0, frame=dframe, edge=True)
             else:
                 draw_unit(surf, name, (pos[0], pos[1] - bob * px), p["r"], facing,
-                          white=p["hit_flash"] > 0, frame=stage_frame(name, frame, p.get("grow", 0) + 1))
+                          white=p["hit_flash"] > 0, frame=stage_frame(name, frame, p.get("grow", 0) + 1), edge=True)
         if p["melee_flash"] > 0:                   # меч (у героя со своим ударом — только его кадры)
             name = HERO_SPRITE[heroes[pid]]
             k = 1 - p["melee_flash"] / MELEE_FLASH
@@ -878,10 +878,15 @@ def draw_obstacle_trees(surf, o, heroes):
 
 
 def tree_ground(look, heroes):
-    """Земля, на которой растёт дерево: нейтральная полоса или земля героя стороны."""
-    if look not in ("blue", "red"):
+    """Земля, на которой растёт дерево: нейтральная полоса или земля героя стороны (look — "blue", "red/2", …)."""
+    side = (look or "").split("/")[0]
+    if side not in ("blue", "red"):
         return "neutral"
-    return HERO_LAND.get(heroes.get(look), ("bg_neutral",))[0].removeprefix("bg_")
+    return HERO_LAND.get(heroes.get(side), ("bg_neutral",))[0].removeprefix("bg_")
+
+
+def tree_prefix(look):
+    return "tree2" if (look or "").endswith("/2") else "tree"
 
 
 TREE_SEE_THROUGH = 110                # крона над магом или мобом — полупрозрачная (видно, кто под деревом)
@@ -891,15 +896,22 @@ def draw_tree(surf, o, heroes, under=()):
     """Дерево: низ ствола — в центре препятствия; от удара вздрагивает. under — тела [(x, y, r)] — если кто-то
     под кроной, она полупрозрачная."""
     x, y = int(o["x"]), int(o["y"])
-    img, base = tree_image(tree_ground(o.get("look"), heroes))
+    ground, prefix = tree_ground(o.get("look"), heroes), tree_prefix(o.get("look"))
+    img, base = tree_image(ground, 255, prefix)
     rect = img.get_rect(midtop=(x, y + int(o["r"]) - base))
     if o.get("flash", 0) > 0:
         rect.x += 1 if int(o["flash"] * 60) % 2 else -1
     hidden = any(rect.left < bx + br and bx - br < rect.right and rect.top < by + br and by - br < y
                  for bx, by, br in under)
     if hidden:
-        img, _ = tree_image(tree_ground(o.get("look"), heroes), TREE_SEE_THROUGH)
+        img, _ = tree_image(ground, TREE_SEE_THROUGH, prefix)
     surf.blit(img, rect)
+
+
+def draw_rock(surf, o, heroes):
+    """Камень: низ картинки — чуть ниже центра препятствия (камень стоит на земле)."""
+    img, base = tree_image(tree_ground(o.get("look"), heroes), 255, "rock")
+    surf.blit(img, img.get_rect(midtop=(int(o["x"]), int(o["y"] + o["r"] * 0.7) - base)))
 
 
 def draw_stump(surf, s):
@@ -911,7 +923,7 @@ def draw_stump(surf, s):
 
 
 OBSTACLE_DRAW = {"column": draw_column, "trees": draw_obstacle_trees, "wall_block": draw_wall_block,
-                 "tree": lambda surf, o, heroes: draw_tree(surf, o, heroes)}
+                 "tree": lambda surf, o, heroes: draw_tree(surf, o, heroes), "rock": draw_rock}
 
 
 def draw_obstacle(surf, o, heroes):
@@ -926,7 +938,9 @@ def draw_shop(surf, shop, heroes):
     hero = shop.get("hero")
     accent = HERO_EDGE[hero][0] if hero else "#6a6a76"
     img = recolored_image("shop_building", (("#983e34", accent),), (SHOP_SPRITE_SIZE, SHOP_SPRITE_SIZE))
-    surf.blit(img, img.get_rect(midbottom=(int(shop["x"]), int(shop["y"] + shop["r"]))))
+    rect = img.get_rect(midbottom=(int(shop["x"]), int(shop["y"] + shop["r"])))
+    rect.top = max(rect.top, TOP)             # магазин в верхнем углу — картинка не под панелью
+    surf.blit(img, rect)
 
 
 def draw_field(surf, snap, font, viewer=None):

@@ -31,6 +31,17 @@ class Field:
     blue_land: tuple                    # (x_min, x_max) земли синих
     red_land: tuple                     # и красных
     arena_ry: float = 0.0               # полуось по вертикали (0 — круг: как arena_r)
+    neutral_oval: float = 0.0           # нейтральные полуовалы: глубина от края поля (0 — прямая полоса)
+
+    def fillet_at(self, y):
+        """Насколько земля мага заходит в нейтральную полосу на высоте y: полоса — два полуовала (у верхнего
+        и нижнего края поля), между ними — земли до самой арены."""
+        if self.neutral_oval <= 0:
+            return 0.0
+        e = min(y - self.top, self.bottom - y) / self.neutral_oval
+        if e >= 1:
+            return self.neutral_half
+        return self.neutral_half * (1 - math.sqrt(max(0.0, 1 - e * e)))
 
     @property
     def ry(self):
@@ -58,9 +69,10 @@ class Field:
         """Зона в точке: "arena" (круг мобов), "neutral" (полоса над и под ним), "blue" / "red" (земли)."""
         if self.in_arena(x, y):
             return "arena"
-        if abs(x - self.arena[0]) < self.neutral_half:
+        if abs(x - self.arena[0]) < self.neutral_half - self.fillet_at(y):
             return "neutral"
         return "blue" if x < self.arena[0] else "red"
+
 
 
 def from_config():
@@ -68,7 +80,8 @@ def from_config():
     c = config
     return Field(width=c.FIELD_WIDTH, top=c.TOP, bottom=c.BOTTOM, arena=tuple(c.ARENA), arena_r=c.ARENA_R,
                  neutral_half=c.NEUTRAL_HALF, left=c.FIELD_LEFT, right=c.FIELD_RIGHT,
-                 blue_land=tuple(c.BLUE_LAND), red_land=tuple(c.RED_LAND), arena_ry=c.ARENA_RY)
+                 blue_land=tuple(c.BLUE_LAND), red_land=tuple(c.RED_LAND), arena_ry=c.ARENA_RY,
+                 neutral_oval=c.NEUTRAL_OVAL)
 
 
 def for_mode(mode):
@@ -81,7 +94,8 @@ def for_mode(mode):
     bottom = base.top + round((base.bottom - base.top) * k)
     return Field(width=width, top=base.top, bottom=bottom, arena=(width / 2, (base.top + bottom) / 2),
                  arena_r=base.arena_r * k, neutral_half=base.neutral_half * k, left=0, right=width,
-                 blue_land=(0, width / 2), red_land=(width / 2, width), arena_ry=base.ry * k)
+                 blue_land=(0, width / 2), red_land=(width / 2, width), arena_ry=base.ry * k,
+                 neutral_oval=base.neutral_oval * k)
 
 
 _default = [None]                       # поле 1×1 из config — собирается заново после invalidate()

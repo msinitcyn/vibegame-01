@@ -3,6 +3,7 @@
 import array
 import json
 import random
+import time
 from .platform import MP3, OGG, WEB, media, media_mask
 from pathlib import Path
 
@@ -90,6 +91,7 @@ class Audio:
         self.kind = None              # какая музыка сейчас: menu / game
         self.loop_sounds = {}         # звук-цикл (шаги, чужая земля, ледяная тропа) -> Sound
         self.loops = {}               # (кто, звук) -> Channel: что сейчас звучит циклом
+        self.fading = {}              # Channel -> до какого времени (monotonic) он затухает сам; потом — заглушить
         self.channels = []            # все каналы микшера: циклы занимают их явно
         self.hit_sound = None
         self.death_sound = None
@@ -257,12 +259,43 @@ class Audio:
         channel = self._free_channel()
         if channel is None:
             return None
+        self.fading.pop(channel, None)
+        # громкость — ДО запуска: плавное нарастание SDL_mixer идёт к громкости канала на момент play
+        # (поставленная после — затиралась нарастанием, и шаги звучали громкостью прошлого звука канала)
+        self._set_channel_volume(channel, snd)
         try:
             channel.play(snd, loops=-1, fade_ms=0 if WEB else LOOP_FADE_MS)
         except pygame.error:
             return None
         self._set_channel_volume(channel, snd)
         return channel
+
+    def _fade_loop(self, channel):
+        """Плавно погасить цикл. SDL_mixer не гасит канал, у которого громкость ещё 0 (только начал нарастать), —
+        поэтому запоминаем срок: не затих к сроку — заглушит уборка в set_loops."""
+        channel.fadeout(LOOP_FADE_MS)
+        self.fading[channel] = time.monotonic() + LOOP_FADE_MS / 1000 + 0.1
+
+    def _sweep_loops(self):
+        """Уборка: канал играет звук-цикл, но ни одному ключу не принадлежит и не затухает — заглушить.
+        Так цикл не может «застрять» до конца игры (горение на чужой земле, шаги)."""
+        owned = {id(ch) for ch in self.loops.values()}
+        loop_snds = {id(s) for s in self.loop_sounds.values()}
+        now = time.monotonic()
+        for channel in self.channels:
+            if not channel.get_busy():
+                self.fading.pop(channel, None)
+                continue
+            if id(channel) in owned:
+                continue
+            snd = channel.get_sound()
+            if snd is None or id(snd) not in loop_snds:
+                continue
+            until = self.fading.get(channel)
+            if until is not None and now < until:
+                continue
+            channel.stop()
+            self.fading.pop(channel, None)
 
     def play(self, snd, **kw):
         """Проиграть звук с нужной громкостью. Громкость ставится и на канал: в браузере громкость
@@ -311,7 +344,7 @@ class Audio:
             if key not in wanted:
                 self.loops.pop(key)
                 if snd is not None and channel.get_sound() is snd:
-                    channel.fadeout(LOOP_FADE_MS)
+                    self._fade_loop(channel)
             elif snd is None or channel.get_sound() is not snd:
                 self.loops.pop(key)              # канал занял другой звук — не глушим его
             elif not channel.get_busy():
@@ -322,12 +355,14 @@ class Audio:
                 channel = self._start_loop(snd)
                 if channel is not None:
                     self.loops[key] = channel
+        self._sweep_loops()
 
     def stop_sounds(self):
         """Тишина: все звуки и циклы (музыка — своя). Сменили сценку в справке — старая не звучит."""
         if self.enabled:
             pygame.mixer.stop()
         self.loops = {}
+        self.fading = {}
 
     def melee(self):
         self.shoot("melee")

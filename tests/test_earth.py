@@ -4,7 +4,7 @@ import pytest
 
 from duel import demos
 from duel.commands import Command
-from duel.config import (ARENA, ARENA_DPS, BASE_SPEED, DURATION, FOE_LAND_DPS, HEROES, QUAKE_EVERY, QUAKE_PULSES,
+from duel.config import (ARENA, BASE_SPEED, DURATION, FOE_LAND_DPS, HEROES, QUAKE_EVERY, QUAKE_PULSES,
                          QUAKE_STUN, SPEEDSTEAL)
 from duel.entities import zone_at
 from tests.conftest import DT, new_match
@@ -29,6 +29,7 @@ def test_earth_is_a_hero_and_quake_duration_matches_pulses():
 def test_landswap_own_land_burns_until_it_ends():
     m = earth_match()
     b, r = m.blue, m.red
+    b.land_burn = r.land_burn = 1e9                      # «Жжение земли» у обоих
     b.x, b.y = 150, 300                                  # оба — на своей земле
     r.x, r.y = 850, 300
     assert m.danger(b) == (0, None) and m.danger(r) == (0, None)
@@ -47,7 +48,7 @@ def test_firmground_arena_does_not_burn():
     m = earth_match()
     b = m.blue
     b.x, b.y = ARENA
-    assert zone_at(b.x, b.y) == "arena" and m.danger(b) == (ARENA_DPS, "arena")
+    assert zone_at(b.x, b.y) == "arena" and m.danger(b) == (0, None)    # арена мобов теперь не жжёт
     m.apply_item(b, "firmground")
     assert m.danger(b) == (0, None)
     m.guardians = []                                     # колонны арены не бьют — не о том
@@ -206,6 +207,7 @@ def test_firmground_removes_foe_land_slow_but_not_burn():
     from duel.config import FOE_LAND_SLOW
     m = earth_match()
     b = m.blue
+    m.red.land_burn = 1e9                                # «Жжение земли» Огня включено
     b.x, b.y = 850, 150                                  # на земле Огня
     assert m.ground_slow(b) == FOE_LAND_SLOW
     m.apply_item(b, "firmground")

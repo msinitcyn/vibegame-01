@@ -515,6 +515,7 @@ def test_shield_absorbs_foe_land(match):
     from duel.config import ARENA, FOE_LAND_DPS, LAND_DAMAGE, TOP
     b = match.blue
     match.give(b, "shield")
+    match.red.land_burn = 1e9                            # «Жжение земли» красного включено
     b.x, b.y = ARENA[0] + 300, TOP + 80                  # земля красного
     step(match, (SHIELD_HP / LAND_DAMAGE - 0.5) / FOE_LAND_DPS)
     assert b.hp == MAX_HP and "shield" in b.effects

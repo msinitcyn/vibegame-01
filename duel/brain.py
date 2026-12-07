@@ -182,8 +182,21 @@ class SmartBot:
         """Решение на такт — с геометрией поля своей партии (2×2 — поле больше, duel/field.py)."""
         with field.use(getattr(self.match, "field", None)):
             action = self._act()
+            burn = self.want_land_burn()
         buy, self.buy_next = getattr(self, "buy_next", None), None
-        return (*action, buy)         # покупка — частью команды такта (попадает в повтор, как и всё остальное)
+        # покупка и «Жжение земли» — частью команды такта (попадают в повтор, как и всё остальное)
+        return (*action, buy, None, None, burn)
+
+    def want_land_burn(self):
+        """«Жжение земли»: готово, а враг стоит на нашей земле — включить."""
+        m = self.match
+        if self.mode != "play" or m is None:
+            return False
+        me = self.me()
+        if me.dead_at is not None or me.land_burn > 0 or me.land_burn_cd > 0:
+            return False
+        return any(q.team != me.team and q.dead_at is None and not getattr(q, "out", False)
+                   and m.land_owner(zone_at(q.x, q.y)) == me.team for q in m.players)
 
     def _act(self):
         """Решение на такт: (движение, выстрел, удар, ячейка, прицел, до курсора)."""
@@ -354,6 +367,9 @@ class SmartBot:
             shop = data[0]
             if self.match.shop_for(me) is shop:
                 self.move = (0, 0)                    # уже стоим на магазине — покупка идёт в _act
+            elif math.hypot(shop.x - me.x, shop.y - me.y) < 90:     # рядом (магазин в углу) — напрямую, без сетки пути
+                dx, dy = shop.x - me.x, shop.y - me.y
+                self.move = ((dx > 2) - (dx < -2), (dy > 2) - (dy < -2))
             else:
                 self.move = self.step_toward(me, (shop.x, shop.y), anywhere=True)
             self.pick_target(me, foe)

@@ -316,13 +316,14 @@ def sprite_image(name, size):
     return screen_ready(pygame.transform.scale(_base(name), size))
 
 
+TILE_PX = 128                         # тайл на экране — не мельче этого (32×32 — вчетверо)
 TILE_SCALE = 2                        # тайл земли рисуется вдвое крупнее (пиксели как у магов)
-GROUND_SATURATION = 0.45              # нуар: цвет земель приглушён (1 — как в тайле, 0 — серый)
-GROUND_BRIGHTNESS = 0.8               # и темнее
+GROUND_SATURATION = 0.8              # нуар: цвет земель приглушён (1 — как в тайле, 0 — серый)
+GROUND_BRIGHTNESS = 1.1               # и темнее
 
 
-TREE_SATURATION = 0.7                 # деревья — тоже приглушены, но не так, как земля (это предметы)
-TREE_BRIGHTNESS = 0.85
+TREE_SATURATION = 0.85                # деревья — тоже приглушены, но не так, как земля (это предметы)
+TREE_BRIGHTNESS = 0.95
 
 
 def noir(tile, saturation=None, brightness=None):
@@ -344,15 +345,15 @@ def has_tile(name):
     return (SPRITES_DIR / f"tile_{name}.png").exists()
 
 
-def tree_name(ground):
-    """Спрайт дерева земли (assets/sprites/tree_<земля>.png); нет своего — нейтральное."""
-    return ground if (SPRITES_DIR / f"tree_{ground}.png").exists() else "neutral"
+def tree_name(prefix, ground):
+    """Спрайт земли (assets/sprites/<prefix>_<земля>.png: tree, tree2, rock); нет своего — нейтральный."""
+    return f"{prefix}_{ground}" if (SPRITES_DIR / f"{prefix}_{ground}.png").exists() else f"{prefix}_neutral"
 
 
-@lru_cache(maxsize=32)
-def tree_image(ground, alpha=255):
-    """Дерево земли (приглушённое) и строка его основания (низ ствола) в картинке."""
-    img = noir(pygame.image.load(SPRITES_DIR / f"tree_{tree_name(ground)}.png"), TREE_SATURATION, TREE_BRIGHTNESS)
+@lru_cache(maxsize=64)
+def tree_image(ground, alpha=255, prefix="tree"):
+    """Дерево (или камень, prefix="rock") земли, приглушённое, и строка его основания (низ) в картинке."""
+    img = noir(pygame.image.load(SPRITES_DIR / f"{tree_name(prefix, ground)}.png"), TREE_SATURATION, TREE_BRIGHTNESS)
     img = screen_ready(img)
     rect = img.get_bounding_rect()
     if alpha < 255:
@@ -366,7 +367,8 @@ def tiled_image(name, size, origin=(0, 0)):
     """Земля из бесшовного тайла tile_<name>, уложенного повтором на size=(w, h); origin — точка поля, с которой
     начинается раскладка (соседние куски одной земли — без шва)."""
     tile = noir(pygame.image.load(SPRITES_DIR / f"tile_{name}.png"))
-    tile = pygame.transform.scale(tile, (tile.get_width() * TILE_SCALE, tile.get_height() * TILE_SCALE))
+    k = max(TILE_SCALE, TILE_PX // max(1, tile.get_width()))   # мелкий тайл (Block textures 32×32) — крупнее
+    tile = pygame.transform.scale(tile, (tile.get_width() * k, tile.get_height() * k))
     tw, th = tile.get_size()
     out = pygame.Surface(size)
     ox, oy = -(origin[0] % tw), -(origin[1] % th)
@@ -393,11 +395,29 @@ def sprite_px(radius, pixels=32):
     return radius * 2 * SPRITE_TO_HITBOX / pixels
 
 
-def draw_unit(surf, name, center, radius, facing, white=False, alpha=255, frame="idle"):
-    """Рисует спрайт (кадр frame) по центру круга попадания radius; facing=-1 — смотрит влево."""
+UNIT_EDGE = (12, 12, 18)              # тёмный контур мага: отделяет фигуру от пёстрой земли
+UNIT_SHADOW_ALPHA = 110               # тень под ногами мага
+
+
+@lru_cache(maxsize=32)
+def _shadow(w, h):
+    s = pygame.Surface((w, h), pygame.SRCALPHA)
+    pygame.draw.ellipse(s, (0, 0, 0, UNIT_SHADOW_ALPHA), s.get_rect())
+    return s
+
+
+def draw_unit(surf, name, center, radius, facing, white=False, alpha=255, frame="idle", edge=False):
+    """Рисует спрайт (кадр frame) по центру круга попадания radius; facing=-1 — смотрит влево.
+    edge — маг на поле: тень под ногами и тёмный контур (виден на любой земле)."""
     size = max(8, round(radius * 2 * SPRITE_TO_HITBOX))
     img = sprite(name, size, facing < 0, white, alpha, frame)
+    if edge and alpha == 255:
+        sh = _shadow(max(4, round(size * 0.6)), max(2, round(size * 0.2)))
+        surf.blit(sh, sh.get_rect(center=(center[0], center[1] + size * 0.42)))
     glow = SPRITE_GLOW.get(name)
+    if edge and not glow and not white:
+        ring = outline(name, size, facing < 0, frame, UNIT_EDGE)
+        surf.blit(ring, ring.get_rect(center=center))
     if glow and not white:                 # тёмный герой: цветной контур, чтобы не терялся на тёмной земле
         ring = outline(name, size, facing < 0, frame, glow)
         surf.blit(ring, ring.get_rect(center=center))

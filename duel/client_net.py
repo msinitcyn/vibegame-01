@@ -148,19 +148,19 @@ class NetClient:
         """Команда своего мага за такт: обе раскладки клавиатуры и геймпад вместе."""
         held = self.ctx.held | self.ctx.pad_held()
         dx = dy = 0
-        fire = melee = False
+        fire = melee = burn = False
         slot = None
         for pid in self.pending():            # обе раскладки и свой маг (2×2: геймпад — у blue2/red2)
             p = self.ctx.play_view.pending.get(pid) or Command()
             ax, ay = self.ctx.axis(pid, held)
             dx, dy = dx + ax, dy + ay
-            fire, melee = fire or p.fire, melee or p.melee
+            fire, melee, burn = fire or p.fire, melee or p.melee, burn or p.burn
             slot = p.use_slot if p.use_slot is not None else slot
         pick = (self.ctx.play_view.pending.get(self.ctx.net_session.me) or Command()).pick
         swap = (self.ctx.play_view.pending.get(self.ctx.net_session.me) or Command()).swap
         self.ctx.play_view.pending = self.pending()
         move = self.ctx.walk_move(self.ctx.net_session.me, (max(-1, min(1, dx)), max(-1, min(1, dy))))
-        command = Command(move=move, fire=fire, melee=melee, use_slot=slot,
+        command = Command(move=move, fire=fire, melee=melee, burn=burn, use_slot=slot,
                           aim=self.ctx.aim_for(self.ctx.net_session.me, move), reach=self.ctx.reach_for(self.ctx.net_session.me),
                           pick=pick, swap=swap)
         msg = encode_command(command, NETWORK_FIELDS)

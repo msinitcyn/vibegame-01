@@ -1,20 +1,19 @@
 """Поле: арена жжёт (раз в секунду по LAND_DAMAGE жизней), выпадение по месту — арена: снаряжение, полоса: общие, земля: стихия героя."""
 from duel.commands import Command
-from duel.config import ARENA, ARENA_DPS, BASE_SPEED, FIELD_LEFT, FIELD_RIGHT, LAND_DAMAGE, MAX_HP, MONEY_DROP
+from duel.config import ARENA, BASE_SPEED, FIELD_LEFT, FIELD_RIGHT, MAX_HP, MONEY_DROP
 from duel.match import Match
 
 
-def test_arena_burns_one_per_second_shield_and_icewalk_save():
+def test_arena_does_not_burn():
+    """Территория мобов не жжёт (только замедляет)."""
     m = Match(seed=1)
-    m.guardians, m.mobs, m.next_wave = [], [], 1e9     # только жжение арены, без колонн и мобов
+    m.guardians, m.mobs, m.next_wave = [], [], 1e9     # без колонн и мобов
     b = m.blue
     b.x, b.y = ARENA
     for _ in range(int(2.05 * 60)):
         m.step(1 / 60)
-    assert b.hp == MAX_HP - 2 * ARENA_DPS * LAND_DAMAGE
-    assert m.danger(b)[1] == "arena"
-    m.apply_item(b, "icewalk")
-    assert not m.in_danger(b)
+    assert b.hp == MAX_HP
+    assert m.danger(b) == (0, None)
 
 
 def test_mobs_leave_money_not_artifacts():
