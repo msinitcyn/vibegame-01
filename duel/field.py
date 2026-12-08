@@ -131,11 +131,22 @@ def from_config():
                  patches=() if c.ARENA_ON else land_patches(c.TOP), hole=0.0 if c.ARENA_ON else c.CENTER_HOLE)
 
 
+_by_mode = {}
+
+
 def for_mode(mode):
-    """Поле режима: "2v2" — в FIELD_2V2 раз больше поля 1×1, иначе — поле 1×1."""
+    """Поле режима: "2v2" — в FIELD_2V2 раз больше поля 1×1, иначе — поле 1×1. Одно и то же, пока не сменился
+    config (invalidate): отрисовка берёт его каждый кадр, а кэши картинок поля сверяют его по месту."""
     base = default()
     if mode != "2v2":
         return base
+    got = _by_mode.get(mode)
+    if got is None or got[0] is not base:
+        got = _by_mode[mode] = (base, _scaled(base))
+    return got[1]
+
+
+def _scaled(base):
     k = FIELD_2V2
     width = round(base.width * k)
     bottom = base.top + round((base.bottom - base.top) * k)

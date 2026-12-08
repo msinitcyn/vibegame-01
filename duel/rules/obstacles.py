@@ -60,11 +60,17 @@ class ObstaclesRules:
         (последнее), или None."""
         hit = None
         holding = self.holding(nature_of(body))
+        r = body.radius                       # свойство (эффекты размера) — считается раз
         for _ in range(PUSH_PASSES):
             moved = False
             for o in holding:
-                if o.overlaps(body.x, body.y, body.radius):
-                    body.x, body.y = o.push_out(body.x, body.y, body.radius)
+                x, y = body.x, body.y
+                if o.shape == "circle":           # дальний камень — без точной проверки
+                    k = o.thick + r
+                    if abs(o.x - x) >= k or abs(o.y - y) >= k:
+                        continue
+                if o.overlaps(x, y, r):
+                    body.x, body.y = o.push_out(x, y, r)
                     hit, moved = o, True
             if not moved:
                 break
@@ -99,8 +105,14 @@ class ObstaclesRules:
         пули ×weaken (раз на препятствие). Возвращает препятствие, в которое врезался, или None."""
         nature = nature_of(s)
         first, first_t = None, None
+        lx, hx = min(x0, s.x) - r, max(x0, s.x) + r          # габарит пути: дальние камни — без проверки
+        ly, hy = min(y0, s.y) - r, max(y0, s.y) + r
         for o in self.obstacles:
-            if not o.solid:
+            if o.shape == "circle":
+                k = o.thick
+                if o.x + k < lx or o.x - k > hx or o.y + k < ly or o.y - k > hy:
+                    continue
+            elif not o.solid:
                 continue
             t = o.sweep(x0, y0, s.x, s.y, r)
             if t is None:

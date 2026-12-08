@@ -152,7 +152,13 @@ class NavMixin:
             return True
         ux, uy = (x - m.x) / d, (y - m.y) / d
         r = m.radius
+        lx, hx = min(m.x, x) - r - 1, max(m.x, x) + r + 1    # габарит пути: дальние камни — без проверки
+        ly, hy = min(m.y, y) - r - 1, max(m.y, y) + r + 1
         for o in self.obstacles:
+            if o.shape == "circle":
+                k = o.thick
+                if o.x + k < lx or o.x - k > hx or o.y + k < ly or o.y - k > hy:
+                    continue
             if not (o.holds(PHYSICAL) and o.solid):
                 continue
             g = o.gap(m.x, m.y)

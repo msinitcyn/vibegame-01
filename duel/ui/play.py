@@ -316,17 +316,28 @@ def zone_mask_small(zone, k=4):
     """Маска зоны zone ("blue"/"red") текущего поля вчетверо меньше (белая там, где эта земля): по Field.zone_at,
     считается раз на поле."""
     f = F()
-    key = (f, zone, k)
-    if key not in _ZONE_MASKS:
+    key = (id(f), zone, k)
+    got = _ZONE_MASKS.get(key)
+    if got is None or got[0] is not f:
+        # как Field.zone_at: полоса, поверх — куски земель (свои — да, чужие — нет), поверх — нейтральный круг
         w, h = int(f.right - f.left), int(f.bottom - TOP)
         m = pygame.Surface((w // k + 1, h // k + 1), pygame.SRCALPHA)
         m.fill((0, 0, 0, 0))
-        for cy in range(m.get_height()):
-            for cx in range(m.get_width()):
-                if f.zone_at(f.left + cx * k + k / 2, TOP + cy * k + k / 2) == zone:
-                    m.set_at((cx, cy), (255, 255, 255, 255))
-        _ZONE_MASKS[key] = m
-    return _ZONE_MASKS[key]
+        white, clear = (255, 255, 255, 255), (0, 0, 0, 0)
+
+        def to(x, y):
+            return (x - f.left) / k, (y - TOP) / k
+        fill_poly(m, white, [to(x, y) for x, y in land_poly(zone)])
+        for owner, pts, _ in f.patches:
+            fill_poly(m, white if owner == zone else clear, [to(x, y) for x, y in pts])
+        if f.hole:
+            cx, cy = to(*f.arena)
+            pygame.draw.circle(m, clear, (round(cx), round(cy)), round(f.hole / k))
+        if f.arena_on:
+            ax, ay = to(*f.arena)
+            pygame.draw.ellipse(m, clear, (ax - f.arena_r / k, ay - f.ry / k, 2 * f.arena_r / k, 2 * f.ry / k))
+        got = _ZONE_MASKS[key] = (f, m)
+    return got[1]
 
 
 class PlayUI:
@@ -751,7 +762,8 @@ class PlayUI:
 
     def field_background_draw(self, heroes):
         cached = getattr(self, "_field_bg", None)
-        if cached is None or cached[0] != heroes or cached[1].get_size() != (F().width, F().bottom - TOP):
+        if cached is None or cached[0] != heroes or cached[2] is not F() \
+                or cached[1].get_size() != (F().width, F().bottom - TOP):
             h = F().bottom - TOP
             bg = pygame.Surface((F().width, h))
             bg.fill((26, 29, 40))
@@ -791,7 +803,7 @@ class PlayUI:
             bg.blit(strip_masked(strip, edges, FEATHER), (nx0 - pad, 0))
             if not F().arena_on:                    # карта без арены: куски земель и нейтральный круг в центре
                 self.draw_land_patches(bg, heroes, h)
-                self._field_bg = cached = (heroes, bg)
+                self._field_bg = cached = (heroes, bg, F())
                 return cached[1]
             # арена — овал с рваным краем (рисунок; граница для правил — ровный овал посередине рваной кромки)
             r, ry = int(F().arena_r), int(F().ry)
@@ -814,7 +826,7 @@ class PlayUI:
             draw_trails(bg, TOP, grounds)
             if ROADS_ON:
                 draw_roads(bg, TOP)
-            self._field_bg = cached = (heroes, bg)
+            self._field_bg = cached = (heroes, bg, F())
         return cached[1]
 
     def draw_land_patches(self, bg, heroes, h):
