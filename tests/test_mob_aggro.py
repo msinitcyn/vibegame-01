@@ -6,6 +6,9 @@ from duel.config import (BULLET_DAMAGE, MOB_AGGRO_R, MOB_AGGRO_R_RANGED, MOB_AGG
 from duel.entities.mobs import mob_behavior, mob_fight_range
 from duel.entities import Bullet
 from tests.conftest import step
+import pytest
+
+pytestmark = pytest.mark.arena_map          # прежняя карта: арена мобов и кольца волн
 
 
 def wave(match):

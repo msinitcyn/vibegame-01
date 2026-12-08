@@ -15,8 +15,8 @@ from ..config import (
     GEAR_ITEMS,
     TOP,
 )
-from ..entities import AmmoPack, Money, zone_at
-from ..items import AFTER_START, INSTANT_ITEMS, need_level, shop_items
+from ..entities import AmmoPack, Money
+from ..items import AFTER_START, FOG_ONLY, INSTANT_ITEMS, need_level, shop_items
 
 
 
@@ -43,6 +43,8 @@ class EconomyRules:
             return shop_items(self.player(shop.kind).hero)["land"]
         if shop.kind in ("neutral_tl", "neutral_br"):
             stock = shop_items(self.blue.hero)["neutral"]      # оба нейтральных — все общие товары
+            if not self.fog:
+                stock = tuple(k for k in stock if k not in FOG_ONLY)
             return stock if self.started else tuple(k for k in stock if k not in AFTER_START)
         return shop_items(self.blue.hero)["mob"]
 
@@ -136,13 +138,18 @@ class EconomyRules:
         return True
 
     def drop_money(self, mob):
-        """Погибший моб оставляет деньги. Убитый на земле противника — не оставляет."""
+        """Погибший моб: деньги — сразу добившему магу (где бы ни погиб); никто не добил — монета на земле."""
         self.emit("mob_dead", mob.x, mob.y)
         if not self.drops:                    # тестовая команда /drops off
             return
         killer = getattr(mob, "last_attacker", None)
-        if killer is not None and zone_at(mob.x, mob.y) == self.foe_zone_of(killer):
-            return                             # моб убит на чужой для убийцы земле
+        amount = getattr(mob, "money", MONEY_DROP)
+        if killer is not None and killer in self.players:
+            killer.money += amount
+            self.stats[killer.id]["earned"] += amount
+            self.emit("money", killer.id, amount, "kill")
+            self.emit("bounty", mob.x, mob.y, amount)     # монета взлетает с моба
+            return
         m = MONEY_RADIUS + 4
         x = max(F().left + m, min(F().right - m, mob.x))
         y = max(TOP + m, min(F().bottom - m, mob.y))

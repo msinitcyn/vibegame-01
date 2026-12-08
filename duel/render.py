@@ -289,6 +289,8 @@ def invisible_now(u):
 
 def hidden_now(u):
     """Скрыт от соперника: невидимость или туман; выстрел/удар/каст выдаёт."""
+    if u.get("hidden"):                       # туман войны: враг вне видимости
+        return True
     return bool({"invisible", "fog"} & set(u.get("effects", {}))) and not u.get("exposed", 0) > 0
 
 
@@ -312,7 +314,7 @@ def draw_cast_fx(surf, snap, heroes, viewer=None):
     """Анимации кастов и срабатываний артефактов (поверх магов). Невидимого соперника не выдаём."""
     time = snap.get("time", 0)
     for p in snap["players"]:
-        if p.get("dead") is not None or (hidden_now(p) and viewer not in (None, p["id"])):
+        if p.get("dead") is not None or p.get("hidden") or (hidden_now(p) and viewer not in (None, p["id"])):
             continue
         color, pos, r = side_color(heroes, p["id"]), (p["x"], p["y"]), p["r"]
         cast = p.get("cast")
@@ -1020,6 +1022,8 @@ def draw_field(surf, snap, font, viewer=None):
         if foes:                                 # ближайший живой противник — куда смотреть стоя
             f = min(foes, key=lambda q: (q["x"] - p["x"]) ** 2 + (q["y"] - p["y"]) ** 2)
             p["foe_at"] = (f["x"], f["y"])
+        if p.get("hidden"):                       # туман войны: враг вне видимости — не рисуем
+            continue
         draw_player(surf, p, heroes, viewer, snap.get("time", 0), font)
     under = [(b["x"], b["y"], b.get("r", 12)) for b in list(snap["players"]) + list(snap["mobs"])
              if b.get("dead") is None]

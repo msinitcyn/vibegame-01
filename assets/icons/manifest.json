@@ -410,6 +410,17 @@
       "hash": "c8f297b5d34cfdc59dc8e4e2f05963a03a93ffe6b3e4eb408af0b09fe7eb1f18"
     },
     {
+      "id": "flare",
+      "file": "assets/icons/flare.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/flare_v1.png",
+      "variant": "v1",
+      "hash": "d379a1318a533bae4298ee5c933326b6b163fa807b49fd0d1005ce479c9b2a92"
+    },
+    {
       "id": "flash",
       "file": "assets/icons/flash.png",
       "size": [

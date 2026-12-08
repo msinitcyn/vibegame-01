@@ -127,6 +127,7 @@ ARTIFACTS = {
     "shield": _art("self", (120, 200, 255), 2, "frost", steps=(_give("self", "shield"),)),
     "heal": _art("self", (255, 90, 120), steps=(_custom("heal"),), bot="escape"),
     "charges": _art("self", (170, 150, 255), steps=(_custom("charges"),), bot="any"),     # заряды посоха
+    "flare": _art("self", (255, 230, 120), steps=(_custom("flare"),), bot="any"),  # сигнальная ракета (туман)     # заряды посоха
     "clones": _art("self", (200, 200, 210), 3, "dark", steps=(_custom("clones"),), bot="fight"),
     "wavy": _art("self", (255, 140, 255), steps=(_give("self", "wavy"),)),
     "clearfoe": _art("self", (150, 255, 200), 1, "light", steps=(_custom("clearfoe"),), bot="fight"),
@@ -381,8 +382,9 @@ EFFECT_ICON.update({"holy": "holy_ground", "sealed": "seal_shop", "guard": "guar
                     "blessed": "blessed_blade", "vortex": "bulletvortex", "raise": "raise_mob",
                     "biome": "biome_wall"})
 INSTANT_ITEMS = ("charges",)                        # срабатывают при подборе или покупке, минуя инвентарь
-NEUTRAL_ONLY = ("charges",)                         # только в нейтральных магазинах (не в магазине героя)
-AFTER_START = ("charges",)                          # продаются только после старта (первой волны)
+NEUTRAL_ONLY = ("charges", "flare")                         # только в нейтральных магазинах (не в магазине героя)
+AFTER_START = ("charges",) 
+FOG_ONLY = ("flare",)                                # только когда есть туман войны                         # продаются только после старта (первой волны)
 # дебаффы: снимаются только временем или очищением, ничем другим
 
 

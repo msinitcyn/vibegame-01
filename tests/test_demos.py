@@ -1,3 +1,4 @@
+import pytest
 """Сценки в справке: сценарии из assets/demos/*.json идут и показывают то, что обещают."""
 import json
 
@@ -71,6 +72,7 @@ def test_frost_and_light_demos():
         assert check(d.match), kind
 
 
+@pytest.mark.arena_map
 def test_demos_on_neutral_strip_except_foe_land():
     from duel.entities import zone_at
     for f in sorted(demos.DEMO_DIR.glob("*.json")):

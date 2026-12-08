@@ -22,6 +22,8 @@ from ..config import (
     MOB_RANGED_HP,
     MOB_HOME_NEAR,
     MOB_WAVE_PLAN,
+    CAMP_SPOTS,
+    CAMP_SLOTS,
     SHIELD_GAP,
     TOP,
     PULL_TIME,
@@ -166,8 +168,22 @@ class MobsRules:
             s.y = max(TOP + s.radius, min(F().bottom - s.radius, s.y))
         self.summons = [s for s in self.summons if s.alive]
 
+    def camp_pack_aggro(self):
+        """Попал в моба лагеря — злится вся пачка (все мобы этого лагеря) на того же обидчика."""
+        for m in self.mobs:
+            if m.ring != "camp" or not m.alive or m.target is None or m.hit_ago > 0.05:
+                continue
+            for mate in self.mobs:
+                if mate is not m and mate.alive and mate.ring == "camp" and mate.slot[:2] == m.slot[:2] \
+                        and mate.target is None:
+                    mate.target = m.target
+                    mate.aggro_t = max(mate.aggro_t, m.aggro_t)
+                    mate.returning = False
+                    mate.seen_at = m.seen_at
+
     def update_mobs(self, dt):
         """Мобы: волнами в середину поля, идут на обидчика, бьют при касании."""
+        self.camp_pack_aggro()
         self.update_summons(dt)
         self.update_pull_zones(dt)
         self.update_zones(dt)
@@ -399,8 +415,44 @@ class MobsRules:
         return {tier: min(caps[MOB_TIERS[tier]["ring"]], n * crowd)
                 for tier, n in (("weak", weak), ("medium", medium), ("strong", strong))}
 
+    def camp_points(self, pair):
+        """Места мобов лагерей пары pair на текущем поле: [((x, y), ключ места), …]."""
+        f = F()
+        k = f.width / 1000
+        out = []
+        for ci, (sx, sy) in enumerate(CAMP_SPOTS[pair % len(CAMP_SPOTS)]):
+            sign = 1 if ci == 0 else -1                 # второй лагерь — поворот первого
+            for j, (ox, oy) in enumerate(CAMP_SLOTS):
+                out.append(((sx * k + sign * ox, f.top + sy * k + sign * oy), (pair % len(CAMP_SPOTS), ci, j)))
+        return out
+
+    def spawn_camp_wave(self):
+        """Волна k без арены: лагеря на паре мест k % 3; спокойные мобы прошлых лагерей уходят."""
+        k = self.mob_wave
+        self.mob_wave += 1
+        pair = k % len(CAMP_SPOTS)
+        self.mobs = [m for m in self.mobs if not (m.ring == "camp" and m.slot[0] != pair and m.target is None)]
+        tier = "weak" if k < 3 else "medium" if k < 7 else "strong"
+        data = MOB_TIERS[tier]
+        spawned = 0
+        for (x, y), key in self.camp_points(pair):
+            if any(m.alive and m.ring == "camp" and m.slot == key for m in self.mobs):
+                continue
+            ranged = key[2] == len(CAMP_SLOTS) - 1
+            hp = max(1, round(data["hp"] * MOB_RANGED_HP)) if ranged else data["hp"]
+            m = Mob(x, y, hp=hp, ranged=ranged, tier=tier, money=max(1, round(MONEY_DROP * data["money_mult"])),
+                    damage=data["damage"])
+            m.ring, m.slot = "camp", key
+            m.home = (x, y)
+            self.mobs.append(m)
+            spawned += 1
+        self.emit("wave", k + 1, spawned, data["hp"], data["hp"])
+        return spawned
+
     def spawn_mob_wave(self):
         """Волна k: состав из MOB_WAVE_PLAN, дальше +1 моб в каждое кольцо за волну до слотов."""
+        if not F().arena_on:
+            return self.spawn_camp_wave()
         k = self.mob_wave
         self.mob_wave += 1
         counts = self.wave_composition(k)

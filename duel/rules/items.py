@@ -48,6 +48,9 @@ FIRE_FX_TIME = 0.8                # сколько живёт метка сра�
 
 
 
+# туман войны: заклинания «на врага» на любое расстояние — только по видимому врагу (герои 6 основных и общие)
+SIGHT_ITEMS = ("foe_grow", "foe_freeze", "foe_nofire", "foe_invert", "foe_noitems", "speedsteal", "quake")
+
 class ItemsRules:
     def use_item(self, p, slot):
         inv = p.inventory
@@ -60,6 +63,10 @@ class ItemsRules:
             return                            # «Толчки»: пока земля уходит из-под ног — не колдует
         if p.busy or inv.cooldown(kind) > 0:
             return                            # кастует другое или у вида кулдаун — ячейка не тратится
+        if self.fog and kind in SIGHT_ITEMS and not any(
+                self.sees_player(p.team, q) for q in self.enemies(p) if q.dead_at is None):
+            self.emit("no_sight", p.id, kind)     # туман: заклинание на врага — только на видимого
+            return
         max_charges = CHARGE_ITEMS.get(kind)
         if max_charges is not None:           # зарядный артефакт: каст не тратит предмет целиком
             if kind == "watertrio" and p.cooldown > 0:

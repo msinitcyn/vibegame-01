@@ -61,8 +61,9 @@ def test_stage_script_fire_kills_mortal_mobs_and_drops():
                 "setup": {"blue": {"x": 400, "y": 150}, "red": {"x": 900, "y": 600},
                           "mobs": [{"x": 520, "y": 150, "hp": 1}]},
                 "script": [{"t": [0.1, 1.0], "every": 0.4, "do": "fire", "who": "blue", "at": [520, 150]}]})
+    before = st.match.blue.money
     run(st, 1.5)
-    assert not st.match.mobs and st.match.money                           # моб погиб, деньги выпали
+    assert not st.match.mobs and st.match.blue.money > before             # моб погиб, деньги — добившему
     st2 = Stage({"length": 3, "setup": {"blue": {"x": 400, "y": 150}, "mobs": [{"x": 520, "y": 150, "hp": 1}]},
                  "script": [{"t": [0.1, 1.0], "every": 0.4, "do": "fire", "who": "blue", "at": [520, 150]}]})
     run(st2, 1.5)
@@ -211,18 +212,18 @@ def test_intro_plays_background_tracks_shuffled(game, monkeypatch):
 
 
 def test_sword_demo_mob_dies_and_drops_money():
-    """Сценка «удар мечом»: удар — MELEE_DAMAGE жизней; моб гибнет и оставляет деньги (как в игре)."""
+    """Сценка «удар мечом»: удар — MELEE_DAMAGE жизней; моб гибнет, деньги — добившему (как в игре)."""
     from duel import demos
     d = demos.Demo(demos.load("melee"))
-    seen, dropped = [], False
+    seen = []
+    money = d.match.blue.money
     while d.t < d.length - 0.1:
         d.update(1 / 60)
         if d.match.mobs:
             hp = d.match.mobs[0].hp
             if not seen or seen[-1] != hp:
                 seen.append(hp)
-        dropped = dropped or bool(d.match.money)
-    assert seen[:3] == [12, 8, 4] and dropped and len(d.match.mobs) < 2
+    assert seen[:3] == [12, 8, 4] and d.match.blue.money > money and len(d.match.mobs) < 2   # добил — деньги сразу
 
 
 def test_scene_mage_can_die_and_spirit_flies():

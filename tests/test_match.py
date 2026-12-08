@@ -69,9 +69,11 @@ def test_match_runs_without_window():
 
 
 @pytest.mark.slow
-def test_fingerprint_matches_reference():
+def test_fingerprint_matches_reference(monkeypatch):
     """Поведение партии не изменилось: отпечаток совпадает с записанным эталоном.
     Если правила меняются намеренно — перезаписать: tools/fingerprint.py --save tests/data/fingerprint.json"""
+    from duel import config
+    monkeypatch.setattr(config, "FOREST", True)       # как у tools/fingerprint.py: с камнями (от них отскакивают пули)
     sys.path.insert(0, str(ROOT))
     from tools.fingerprint import fingerprint
     saved = json.loads((ROOT / "tests/data/fingerprint.json").read_text())

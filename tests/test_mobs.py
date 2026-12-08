@@ -22,6 +22,8 @@ from duel.entities import Bullet
 from duel.commands import Command
 from tests.conftest import DT, new_match, step
 
+pytestmark = pytest.mark.arena_map          # прежняя карта: арена мобов и кольца волн
+
 
 
 def spawn(match):
@@ -218,14 +220,13 @@ def kill_mob_at(match, killer, x, y):
     return m
 
 
-def test_drop_on_own_land_at_death_spot(match):
-    """Моб добит — деньги падают ровно на месте гибели, артефакт не появляется."""
-    r = match.red
-    x, y = r.land[0] + 150, 300
-    kill_mob_at(match, r, x, y)
-    assert len(match.money) == 1 and not match.artifacts
-    art = match.money[0]
-    assert (art.x, art.y) == (x, y)
+def test_last_hit_pays_killer_at_once(match):
+    """Моб добит — деньги сразу добившему (на любой земле, и на чужой), монета взлетает с моба; на земле ничего."""
+    for killer, x in ((match.red, match.red.land[0] + 150), (match.red, match.blue.land[0] + 150)):
+        before = killer.money
+        m = kill_mob_at(match, killer, x, 300)
+        assert killer.money == before + m.money
+        assert match.money == [] and not match.artifacts
 
 
 def test_money_lies_for_a_while_then_vanishes(match):
@@ -356,27 +357,43 @@ def test_calm_ranged_mob_does_not_shoot_or_move(match):
     assert match.mob_shots == [] and (m.x, m.y) == (500, 300)
 
 
-def test_ranged_mob_walks_while_far_and_holds_distance(match):
-    from duel.config import MOB_KEEP_DISTANCE, MOB_RANGE
+def test_ranged_mob_pokes_then_backs_off(match):
+    """Стрелок «ткнул и убежал»: далеко — идёт, не стреляя; выстрелил — пятится, пока перезаряжается."""
+    from duel.config import MOB_RANGE
     b = match.blue
     b.x, b.y = 60, 300
+    b.hp = 1000
     m = ranged_on(match, b, 560, 300)
     step(match, 0.5)
     assert m.x < 560 and match.mob_shots == []   # далеко — идёт и не стреляет
-    step(match, 5)
-    dist = math.hypot(m.x - b.x, m.y - b.y)
-    assert dist == pytest.approx(MOB_RANGE * MOB_KEEP_DISTANCE, abs=3)   # остановился на дистанции
+    for _ in range(600):
+        step(match)
+        if match.mob_shots:
+            break
+    assert match.mob_shots                        # подошёл на выстрел — выстрелил
+    near = math.hypot(m.x - b.x, m.y - b.y)
+    assert near <= MOB_RANGE
+    step(match, 0.6)
+    assert math.hypot(m.x - b.x, m.y - b.y) > near + 10   # и отходит
 
 
 def test_ranged_mob_shoots_on_cooldown(match):
     from duel.config import MOB_SHOT_COOLDOWN
     b = match.blue
     b.x, b.y = 200, 300
-    ranged_on(match, b, 400, 300)
+    ranged_on(match, b, 330, 300)
     b.hp = 1000
-    # выстрелы на 1,2 / 2,4 / 3,6 с, полёт 200 px ≈ 0,8 с — к 4,6 с долетают три, четвёртый ещё не выпущен
-    step(match, MOB_SHOT_COOLDOWN * 3 + 1.0)
-    assert b.hp == 1000 - 3
+    # первый выстрел — сразу; дальше не чаще MOB_SHOT_COOLDOWN (между ними отходит и снова подходит)
+    times, n, t = [], 0, 0.0
+    while t < 8:
+        step(match)
+        t += DT
+        if len(match.mob_shots) > n:
+            times.append(t)
+        n = len(match.mob_shots)
+    assert times[0] < 0.1 and len(times) >= 3
+    assert all(b2 - a2 >= MOB_SHOT_COOLDOWN - 0.05 for a2, b2 in zip(times, times[1:]))
+    assert b.hp < 1000
 
 
 def test_mob_shot_flies_limited_range(match):
@@ -516,8 +533,12 @@ def test_ammo_and_clones_outside_arena(match):
 # ------------------------------------------------------------------ артефакт — по месту гибели моба
 
 def test_drop_lies_where_mob_died(match):
+    """Моба никто не добил (сгорел на земле) — монета падает на месте гибели."""
     from duel.config import ARENA
-    kill_mob_at(match, match.red, ARENA[0] + 40, ARENA[1])   # в арене — деньги тоже в арене
+    m = spawn(match)[0]
+    m.x, m.y = ARENA[0] + 40, ARENA[1]
+    m.last_attacker = None
+    match.drop_money(m)
     coin = match.money[0]
     assert (coin.x, coin.y) == (ARENA[0] + 40, ARENA[1])
 

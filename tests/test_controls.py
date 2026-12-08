@@ -40,6 +40,7 @@ def test_diagonal_not_faster(game):
     assert dist == pytest.approx(b.speed * 0.1, rel=0.05)
 
 
+@pytest.mark.arena_map
 def test_mages_walk_everywhere_slower_on_foe_land_and_arena(game):
     """Маги заходят в арену и на чужую землю — там медленнее; на нейтральной полосе — как дома."""
     import math

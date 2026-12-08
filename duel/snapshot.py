@@ -41,10 +41,52 @@ def _pid(p):
     return getattr(p, "id", p) if p is not None else None      # маг — его цвет; "draw" — как есть
 
 
-def snapshot(match):
-    """Снимок партии — с геометрией её поля (2×2: горение на чужой земле, арена — по большому полю)."""
+def snapshot(match, team=None):
+    """Снимок партии — с геометрией её поля (2×2: горение на чужой земле, арена — по большому полю).
+    team — чьими глазами (туман войны, match.fog): чужое вне видимости вырезано, враги вне видимости
+    помечены "hidden"; в "fog" — что открыто команде (для отрисовки тумана)."""
     with field.use(getattr(match, "field", None)):
-        return _snapshot(match)
+        snap = _snapshot(match)
+        if team is not None and getattr(match, "fog", False):
+            _fog(match, snap, team)
+        return snap
+
+
+FOG_LISTS = ("zones", "pulls", "bullets", "deflects", "hits", "mobs", "mob_shots", "sentries", "artifacts",
+             "ammo_packs", "money", "ice", "water", "acid", "rings", "summons", "clones", "walls")
+
+
+def _fog(match, snap, team):
+    """Туман войны: оставить в снимке только то, что видит команда team."""
+    sources = match.vision_sources(team)
+    teams = {p.id: p.team for p in match.players}
+    seen = {}
+
+    def visible(x, y):
+        key = (x, y)
+        if key not in seen:
+            seen[key] = match.sees_point(team, x, y, sources)
+        return seen[key]
+
+    for p, q in zip(snap["players"], match.players):
+        if not match.sees_player(team, q, sources):
+            p["hidden"] = True
+    for name in FOG_LISTS:
+        keep = []
+        for item in snap.get(name, []):
+            own = teams.get(item.get("owner")) == team or teams.get(item.get("zombie")) == team
+            x = item.get("x")
+            y = item.get("y", item.get("y1"))
+            if own or x is None or y is None or visible(x, y):
+                keep.append(item)
+        snap[name] = keep
+    snap["beams"] = [b for b in snap.get("beams", []) if teams.get(b["owner"]) == team
+                     or any(visible(x, y) for x, y in b["pts"])]
+    snap["obstacles"] = [o for o in snap["obstacles"] if o["owner"] is None or teams.get(o["owner"]) == team
+                         or visible(o["x"], o["y"])]
+    snap["flares"] = [{"x": round(f["x"]), "y": round(f["y"]), "life": round(f["life"], 2), "total": f["total"]}
+                      for f in match.flares if f["team"] == team]
+    snap["fog"] = match.vision_shapes(team)
 
 
 def _snapshot(match):

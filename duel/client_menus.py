@@ -88,7 +88,7 @@ class MenusContext:
 
     STATE_FIELDS = frozenset("""menu menu_index menu_message help_page help_index help_full help_land
         land_index about_row replay_list replay_index replay_folders replay_folder_i replays_back
-        replays_opened settings_view keys_view lang_pick pick_ctl pick_hp pick_bot pick_spell
+        replays_opened settings_view keys_view lang_pick pick_ctl pick_hp pick_bot pick_spell picked_match
         _test_lineups common_keys controls key_names keys_net state heroes test_bot
         account_admin""".split())
 
@@ -571,7 +571,11 @@ class Menus:
         from .screen_keys import pick
         pick(self.ctx.context(), self.ctx.keys_view, col, row)
 
-    def open_pick(self, hp, bot=False, mode="1v1"):
+    def repick(self):
+        """«Ещё раз» после партии за одним компьютером: снова выбор игроков и героев — места как в прошлой партии."""
+        self.open_pick(self.ctx.pick_hp, self.ctx.pick_bot, getattr(self.ctx.seat_ctl, "mode", "1v1"), keep_seats=True)
+
+    def open_pick(self, hp, bot=False, mode="1v1", keep_seats=False):
         """Экран выбора героев перед партией за одним компьютером (duel/screen_pick.py, модель — duel/pick);
         последний выбор — просмотр по умолчанию. Сверху — кто играет (duel/client_seats.py). bot — тест: справа
         по умолчанию бот. mode="2v2" — команды по двое (героя команды выбирает её капитан)."""
@@ -580,7 +584,8 @@ class Menus:
         self.ctx.pick_hp = hp
         self.ctx.pick_bot = bot
         self.ctx._test_lineups = {}
-        self.ctx.seat_ctl.init_seats(mode, bot)
+        if not keep_seats or getattr(self.ctx.seat_ctl, "mode", None) != mode:
+            self.ctx.seat_ctl.init_seats(mode, bot)
         session = make_session("local", self.pick_pool(), preview=last)
         self.ctx.pick_ctl = LocalPick(session, self.pick_bot_sides, self.pick_start)
         self.ctx.pick_ctl.sync()
@@ -602,6 +607,7 @@ class Menus:
         seats, bots = self.ctx.seat_ctl.seat_args()
         self.ctx.start(self.ctx.pick_hp, heroes, bot="red" in bots and self.ctx.seat_ctl.mode == "1v1",
                    mode=self.ctx.seat_ctl.mode, seats=seats, seat_bots=bots)
+        self.ctx.picked_match = True          # «ещё раз» после неё — снова на экран выбора
 
     def pick_key(self, sc):
         """Каждый игрок — своими клавишами (по умолчанию левый A/D и Пробел, правый ←/→ и Enter): влево/вправо —

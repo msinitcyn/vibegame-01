@@ -507,6 +507,8 @@
  "item.shield": "shield",
  "item.heal": "heal +{heal}",
  "item.charges": "Staff charges",
+ "item.flare": "Signal flare",
+ "help.flare": "Fog of war: fire a flare where you aim (no farther than its range) — the area lights up for a few seconds and you see everything in it, even behind rocks. Sold in the neutral shops.",
  "item.clones": "clones",
  "item.wavy": "wave bullets",
  "item.clearfoe": "clear enemy bullets",

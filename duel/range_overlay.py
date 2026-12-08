@@ -110,7 +110,7 @@ def draw(surf, snap, conf, font=None, viewer=None):
     layers = enabled(conf)
     if not layers:
         return
-    players = [p for p in snap.get("players", []) if p.get("dead") is None and not p.get("out")]
+    players = [p for p in snap.get("players", []) if p.get("dead") is None and not p.get("out") and not p.get("hidden")]
     mobs = [m for m in snap.get("mobs", []) if not m.get("zombie")]
     if "show_aggro_range" in layers:
         for m in mobs:

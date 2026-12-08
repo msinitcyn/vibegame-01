@@ -124,7 +124,8 @@ def test_each_shop_sells_only_its_own_stock(match):
     shops = {s.kind: s for s in match.shops}
     assert match.shop_stock(shops["blue"]) == shop_items("frost")["land"]
     assert match.shop_stock(shops["red"]) == shop_items("fire")["land"]
-    neutral = shop_items("frost")["neutral"]
+    from duel.items import FOG_ONLY
+    neutral = tuple(k for k in shop_items("frost")["neutral"] if k not in FOG_ONLY)   # без тумана — без ракеты
     assert match.shop_stock(shops["neutral_tl"]) == neutral
     assert match.shop_stock(shops["neutral_br"]) == neutral
     assert match.shop_stock(shops["arena"]) == GEAR_ITEMS
@@ -216,7 +217,7 @@ def test_neutral_shop_panel_is_tall_vertical_list(game):
     game.refresh_snap()
     game.draw()
     blue = [h for h in game.shop_hits if h["side"] == "blue"]
-    assert len(blue) == len(shop_items("frost")["neutral"]) - 1 == 8      # до старта — без зарядов
+    assert len(blue) == len(shop_items("frost")["neutral"]) - 2 == 8      # до старта — без зарядов (и без ракеты)
     assert "charges" not in {h["kind"] for h in blue}
     assert len({h["rect"].x for h in blue}) == 1
     assert blue[-1]["rect"].bottom > blue[0]["rect"].bottom

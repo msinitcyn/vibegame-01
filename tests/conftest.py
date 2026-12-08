@@ -164,6 +164,21 @@ def classic_lives(request, monkeypatch):
         monkeypatch.setattr(duel.config, "LIVES", 1)
 
 
+@pytest.fixture(autouse=True)
+def arena_map(request, monkeypatch):
+    """Тесты с маркером arena_map — на прежней карте: арена мобов в центре, кольца волн, колонны."""
+    if request.node.get_closest_marker("arena_map") is None:
+        yield
+        return
+    from duel import field
+    monkeypatch.setattr(duel.config, "ARENA_ON", True)
+    monkeypatch.setattr(duel.config, "NEUTRAL_HALF", 200)
+    field.invalidate()
+    yield
+    monkeypatch.undo()
+    field.invalidate()
+
+
 @pytest.fixture
 def instant(monkeypatch):
     """Артефакты мгновенно и без кулдаунов (тесты не про каст)."""

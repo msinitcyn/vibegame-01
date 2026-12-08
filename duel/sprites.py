@@ -326,7 +326,14 @@ TREE_SATURATION = 0.85                # деревья — тоже приглу
 TREE_BRIGHTNESS = 0.95
 
 
-def noir(tile, saturation=None, brightness=None):
+# своя гамма отдельных земель: (насыщенность, яркость, оттенок — множители R, G, B)
+GROUND_TONE = {
+    "air": (1.5, 1.1, (0.9, 1.0, 1.12)),      # небесный камень — ярче и голубее, не серый
+    "ash": (0.9, 1.1, (0.95, 0.85, 1.2)),       # пепел Тьмы — с фиолетовым
+}
+
+
+def noir(tile, saturation=None, brightness=None, tint=(1.0, 1.0, 1.0)):
     """Тайл земли в общей гамме: меньше цвета, темнее (по пикселю; тайл маленький, считается раз)."""
     sat = GROUND_SATURATION if saturation is None else saturation
     bright = GROUND_BRIGHTNESS if brightness is None else brightness
@@ -335,8 +342,8 @@ def noir(tile, saturation=None, brightness=None):
         for x in range(out.get_width()):
             r, g, b, a = out.get_at((x, y))
             grey = 0.3 * r + 0.59 * g + 0.11 * b
-            out.set_at((x, y), tuple(max(0, min(255, round((grey + (c - grey) * sat) * bright)))
-                                     for c in (r, g, b)) + (a,))
+            out.set_at((x, y), tuple(max(0, min(255, round((grey + (c - grey) * sat) * bright * t)))
+                                     for c, t in zip((r, g, b), tint)) + (a,))
     return out
 
 
@@ -366,7 +373,7 @@ def tree_image(ground, alpha=255, prefix="tree"):
 def tiled_image(name, size, origin=(0, 0)):
     """Земля из бесшовного тайла tile_<name>, уложенного повтором на size=(w, h); origin — точка поля, с которой
     начинается раскладка (соседние куски одной земли — без шва)."""
-    tile = noir(pygame.image.load(SPRITES_DIR / f"tile_{name}.png"))
+    tile = noir(pygame.image.load(SPRITES_DIR / f"tile_{name}.png"), *GROUND_TONE.get(name, ()))
     k = max(TILE_SCALE, TILE_PX // max(1, tile.get_width()))   # мелкий тайл (Block textures 32×32) — крупнее
     tile = pygame.transform.scale(tile, (tile.get_width() * k, tile.get_height() * k))
     tw, th = tile.get_size()

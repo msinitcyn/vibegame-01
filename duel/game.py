@@ -39,6 +39,7 @@ from .config import (
     MOB_IDLE_COLOR,
     MONEY_COLOR,
     POPUP_TIME,
+    COIN_POPUP_TIME,
     TOP,
     WIDTH,
 )
@@ -480,6 +481,7 @@ class Game:
             sync_menu=lambda *a, **k: self.sync_menu(*a, **k),
             restart=lambda *a, **k: self.restart(*a, **k),
             replay_key=lambda *a, **k: self.replay_key(*a, **k),
+            repick=lambda: self.menus.repick(),
             pick_field_click=lambda *a, **k: self.pick_field_click(*a, **k),
             pick_field_key=lambda *a, **k: self.pick_field_key(*a, **k),
             popup=lambda *a, **k: self.popup(*a, **k),
@@ -781,6 +783,7 @@ class Game:
         (остальные маги — боты); без seats — люди за blue и red как раньше, напарники в 2×2 — боты.
         hp=None — жизни героев; lives — жизней у игрока в 1×1 (None — config.LIVES)."""
         self.start_hp = hp
+        self.picked_match = False             # партия с экрана выбора (ставит client_menus.pick_start после start)
         self.lives = config.LIVES if lives is None else lives
         self.mode = mode
         self.seats = seats
@@ -828,6 +831,9 @@ class Game:
         self.mates = {p.id: make_game_bot(self.session.match, p.id, self.level_of(p.id), 11 + i)
                       for i, p in enumerate(self.session.match.players)
                       if p.id not in humans and not (p.id == "red" and getattr(self, "test_bot", None))}
+        team = self.fog_team()                  # туман войны: только люди одной команды против ботов
+        self.session.match.fog = team is not None
+        self.session.fog_team = team
         self.play_view.death_seen = {}          # часы анимации гибели — с новой партией заново
         self.play_view.popups = []              # [текст, x, y, время, цвет]
         self.play_view.pending = self.fresh_pending()   # нажатия до следующего такта
@@ -921,6 +927,19 @@ class Game:
     def level_of(self, pid):
         """Уровень бота за мага pid: выбранный на экране выбора или из настроек."""
         return (getattr(self, "seat_bots", None) or {}).get(pid) or self.bot_level()
+
+    def fog_team(self):
+        """Команда, чьими глазами смотрит экран в тумане войны, или None (тумана нет): туман — только за одним
+        компьютером, когда все люди в одной команде, а против них — боты."""
+        if not config.FOG_OF_WAR or self.net_session.net or getattr(self.net_session, "warmup", False) \
+                or getattr(self.session, "replay", None):
+            return None
+        m = self.session.match
+        ids = {p.id: p.team for p in m.players}
+        humans = [pid for pid in self.human_pids()
+                  if pid in ids and not (pid == "red" and getattr(self, "test_bot", None))]
+        teams = {ids[pid] for pid in humans}
+        return teams.pop() if len(teams) == 1 and len(humans) < len(ids) else None
 
     def human_pids(self):
         """Маги, которыми управляют люди за этим компьютером: с экрана мест «2 vs 2» — севшие, иначе — оба."""
@@ -1114,7 +1133,7 @@ class Game:
 
     def tick_popups(self, dt):
         for pp in self.play_view.popups:
-            pp[2] -= 30 * dt
+            pp[2] -= (60 if len(pp) > 5 else 30) * dt      # монета взлетает быстрее надписи
             pp[3] -= dt
         self.play_view.popups = [pp for pp in self.play_view.popups if pp[3] > 0]
 
@@ -1158,8 +1177,10 @@ class Game:
                 self.popup(t("popup.ammo", n=ev[2]), ev[1], AMMO_COLOR)
             elif kind == "charged":           # старт: посох зарядился
                 self.popup(t("popup.charged"), ev[1], AMMO_COLOR)
-            elif kind == "money":
+            elif kind == "money" and len(ev) < 4:     # подобрал монету (за добивание — монета над мобом)
                 self.popup(t("popup.money", n=ev[2]), ev[1], MONEY_COLOR)
+            elif kind == "bounty":                    # добил моба: монета взлетает с него и тает
+                self.play_view.popups.append([f"+{ev[3]}", ev[1], ev[2] - 10, COIN_POPUP_TIME, MONEY_COLOR, "coin"])
             elif kind == "buy":
                 self.popup(t("popup.buy", item=item_name(ev[2])), ev[1], ITEMS[ev[2]][1])
             elif kind == "mob_dead":
@@ -1217,8 +1238,8 @@ class Game:
         want = set()
         for p in snap.get("players", []):
             effects = p.get("effects", {})
-            if "invisible" in effects:
-                continue                      # невидимку не слышно
+            if "invisible" in effects or p.get("hidden"):
+                continue                      # невидимку и врага в тумане не слышно
             if p.get("moving") and "freeze" not in effects:
                 want.add((scope, p["id"], "steps"))
             if p.get("burn"):

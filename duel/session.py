@@ -34,7 +34,7 @@ class Session:
 
     def refresh(self):
         """Переснять снимок с текущего матча; без матча — пустой снимок."""
-        self.snap = snapshot(self.match) if self.match is not None else {}
+        self.snap = snapshot(self.match, getattr(self, "fog_team", None)) if self.match is not None else {}
         return self.snap
 
     def step(self, commands, dt):

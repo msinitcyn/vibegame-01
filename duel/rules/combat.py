@@ -370,6 +370,8 @@ class CombatRules:
         if len(self.players) == 2:
             return self.other(p)
         foes = [q for q in self.enemies(p) if q.dead_at is None and not getattr(q, "out", False)] or self.enemies(p)
+        if self.fog:                          # туман: только видимые враги (если такие есть)
+            foes = [q for q in foes if self.sees_player(p.team, q)] or foes
         at = self.cursor_point(p)
         if at is not None:
             return min(foes, key=lambda u: math.hypot(u.x - at[0], u.y - at[1]))

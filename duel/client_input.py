@@ -43,14 +43,14 @@ class InputContext:
 
     STATE_FIELDS = frozenset("""_field_bg aim_reset aim_source armed common_keys controls drag_item
         entry_name entry_row focused held hits hover_from keys_net menu_index mouse_captured mouse_pos
-        lobby_typing mouse_quiet movie movie_back pad_index pause_index pick_ctl seats stick_aim
+        lobby_typing mouse_quiet movie movie_back pad_index pause_index pick_ctl picked_match seats stick_aim
         state test_bot ui_mouse walk_code walk_hold walk_pid walk_to watching""".split())
 
     def __init__(self, app, session, net_session, play_view, screen_stack, chat, settings_view,
                  keys_view, pads, seat_ctl, addon_screens, context,
                  account_text, leave_room, end_movie, net_pick_control, net_pick_side,
                  net_pick_switch, send_ready, set_name, set_replay_dir, start_movie,
-                 start_warmup, stop_warmup, sync_menu, restart, replay_key,
+                 start_warmup, stop_warmup, sync_menu, restart, replay_key, repick,
                  pick_field_click, pick_field_key, popup, item_at, burn_at, shop_at, shop_cursor,
                  shops_visible, human_pids, keys_key, lobby_chat_type, pop_memo, net_keys_mode,
                  screen_key, get_state, set_state):
@@ -73,6 +73,7 @@ class InputContext:
         self.leave_room = leave_room
         self.end_movie = end_movie
         self.net_pick_control = net_pick_control
+        self.repick = repick
         self.net_pick_side = net_pick_side
         self.net_pick_switch = net_pick_switch
         self.send_ready = send_ready
@@ -190,6 +191,8 @@ class Input:
                 self.ctx.start_warmup()       # разминка — ещё раз
             elif self.ctx.net_session.net:
                 self.ctx.send_ready(True)     # реванш — когда готовы оба
+            elif self.ctx.picked_match:
+                self.ctx.repick()             # партия с экрана выбора — снова выбор игроков и героев
             else:
                 self.ctx.restart()
                 self.ctx.play_view.countdown = float(config.COUNTDOWN)

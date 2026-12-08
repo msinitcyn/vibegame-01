@@ -114,7 +114,8 @@ class TerrainRules:
         for m in self.mobs:
             owner = self.land_owner(zone_at(m.x, m.y))
             tame = m.zombie_of is not None and m.zombie_of.team == owner
-            m.burning = owner is not None and not tame and self.land_burning(owner) and m.alive
+            camp = getattr(m, "ring", None) == "camp"          # лагерь стоит на земле мага — «Жжение» его не трогает
+            m.burning = owner is not None and not tame and not camp and self.land_burning(owner) and m.alive
             if not m.burning:
                 m.land_t = 0.0
                 continue

@@ -97,19 +97,16 @@ def test_slow_stacks_with_ground():
     assert r.speed < normal * (1 - WATER_SLOW) + 1
 
 
-def test_money_is_not_dropped_on_enemy_land():
+def test_last_hit_pays_on_any_land():
     m = new_match()
     b = m.blue
-    mob = Mob(800, TOP + 100, hp=1)          # правая земля — чужая для синего
-    m.mobs = [mob]
-    mob.hurt(b, 1)
-    m.bury_mobs()
-    assert m.money == []
-    mob = Mob(200, TOP + 100, hp=1)          # своя земля — деньги падают
-    m.mobs = [mob]
-    mob.hurt(b, 1)
-    m.bury_mobs()
-    assert m.money and m.money[0].amount == MONEY_DROP
+    for x in (800, 200):                     # чужая земля и своя — деньги сразу добившему
+        before = b.money
+        mob = Mob(x, TOP + 100, hp=1)
+        m.mobs = [mob]
+        mob.hurt(b, 1)
+        m.bury_mobs()
+        assert m.money == [] and b.money == before + MONEY_DROP
 
 
 def test_water_field_draws(game):

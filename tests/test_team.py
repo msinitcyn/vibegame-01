@@ -52,6 +52,7 @@ def test_respawn_then_team_elimination():
 
 
 @pytest.mark.slow
+@pytest.mark.arena_map                 # бот пока знает только прежнюю карту (арена в центре)
 def test_bots_finish_a_2v2_game():
     m = Match(seed=5, mode="2v2")
     bots = {p.id: SmartBot(m, p.id, "hard", i) for i, p in enumerate(m.players)}

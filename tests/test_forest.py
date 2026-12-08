@@ -40,7 +40,7 @@ def test_layout_is_fixed_and_symmetric():
 
 def test_obstacles_keep_off_mages_shops_and_mob_places():
     m = Match(seed=1)
-    slots = [m.mob_ring_point("outer", i, config.MOB_RING_SLOTS["outer"]) for i in range(config.MOB_RING_SLOTS["outer"])]
+    slots = [pt for pair in range(len(config.CAMP_SPOTS)) for pt, _ in m.camp_points(pair)]   # места мобов лагерей
     for o in m.obstacles:
         for p in m.players:
             assert math.hypot(o.x - p.x, o.y - p.y) > 60

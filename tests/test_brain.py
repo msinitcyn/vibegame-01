@@ -76,6 +76,7 @@ def test_bot_does_not_see_invisible_foe():
 
 
 @pytest.mark.slow
+@pytest.mark.arena_map
 def test_bot_keeps_off_foe_land_and_is_fast():
     """Минута партии двух ботов: на чужой земле почти не бывают; считается быстро."""
     m = Match(seed=11, heroes={"blue": "earth", "red": "nature"})
@@ -143,6 +144,7 @@ def test_icewalk_not_wasted_on_own_land():
     assert "icewalk" in m.blue.items                    # у себя тропа не нужна
 
 
+@pytest.mark.arena_map
 def test_bot_freezes_close_foe_and_punishes_it():
     m = Match(seed=5, heroes={"blue": "frost", "red": "fire"})
     m.mobs.clear()
@@ -155,6 +157,7 @@ def test_bot_freezes_close_foe_and_punishes_it():
     assert "foe_freeze" not in m.blue.items and m.red.hp < hp
 
 
+@pytest.mark.arena_map
 def test_empty_bot_goes_home():
     m = Match(seed=5, heroes={"blue": "frost", "red": "fire"})
     m.mobs.clear()
@@ -167,6 +170,7 @@ def test_empty_bot_goes_home():
     assert m.blue.x < 400                                # к себе — ближе к пачкам
 
 
+@pytest.mark.arena_map
 def test_icewalk_arena_neither_burns_nor_slows():
     from duel.config import ARENA, ARENA_SLOW
     m = Match(seed=5, heroes={"blue": "frost", "red": "fire"})
@@ -177,6 +181,7 @@ def test_icewalk_arena_neither_burns_nor_slows():
     assert m.ground_slow(p) == 1.0 and not m.in_danger(p)
 
 
+@pytest.mark.arena_map
 def test_earth_uses_firmground_to_loot_arena():
     """Земля с «Твёрдой почвой» и деньгами в арене — надевает почву и идёт в арену за ними."""
     from duel.config import ARENA

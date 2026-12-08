@@ -53,7 +53,7 @@ from ..fx import earth as fx_earth
 from ..fx import mage as fx_mage
 from ..icons import draw_ammo_icon, draw_coin, draw_icon
 from ..items import ALLY, FOE, ITEM_RANGE, ITEM_TARGETS, LAND, MOB
-from ..config import HERO_SPRITE, TARGET_RADIUS
+from ..config import FOG_ALPHA, HERO_SPRITE, TARGET_RADIUS, XP_LEVELS
 from ..items import ITEMS, item_help, item_name, need_level
 from .. import range_overlay
 from ..render import draw_field
@@ -295,6 +295,38 @@ def oval_masked(img, cx, cy, rx, ry, feather):
     out.blit(img, (0, 0))
     out.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
     return out
+
+
+def land_poly(zone):
+    """Земля мага zone ("blue"/"red") многоугольником в координатах экрана (с полуовалами у нейтральной
+    полосы; арена в него входит — вырезается отдельно)."""
+    f = F()
+    ys = range(int(TOP), int(f.bottom) + 4, 4)
+    if zone == "blue":
+        edge = [(f.arena[0] - f.neutral_half + f.fillet_at(y), y) for y in ys]
+        return [(f.left, TOP), *edge, (f.left, f.bottom)]
+    edge = [(f.arena[0] + f.neutral_half - f.fillet_at(y), y) for y in ys]
+    return [(f.right, TOP), *edge, (f.right, f.bottom)]
+
+
+_ZONE_MASKS = {}
+
+
+def zone_mask_small(zone, k=4):
+    """Маска зоны zone ("blue"/"red") текущего поля вчетверо меньше (белая там, где эта земля): по Field.zone_at,
+    считается раз на поле."""
+    f = F()
+    key = (f, zone, k)
+    if key not in _ZONE_MASKS:
+        w, h = int(f.right - f.left), int(f.bottom - TOP)
+        m = pygame.Surface((w // k + 1, h // k + 1), pygame.SRCALPHA)
+        m.fill((0, 0, 0, 0))
+        for cy in range(m.get_height()):
+            for cx in range(m.get_width()):
+                if f.zone_at(f.left + cx * k + k / 2, TOP + cy * k + k / 2) == zone:
+                    m.set_at((cx, cy), (255, 255, 255, 255))
+        _ZONE_MASKS[key] = m
+    return _ZONE_MASKS[key]
 
 
 class PlayUI:
@@ -684,6 +716,21 @@ class PlayUI:
                 if part["scaled"]:
                     line = pygame.transform.smoothscale(line, (part["rect"].w, line.get_height()))
                 s.blit(line, part["rect"].topleft)
+            self.draw_xp_bar(p, block, color)
+
+    def draw_xp_bar(self, p, block, color):
+        """Полоска опыта под статусом: сколько набрано от начала уровня до следующего (на последнем — полная)."""
+        nxt = p.get("xp_next")
+        lv = p.get("level", 1)
+        start = XP_LEVELS[lv - 1] if 0 < lv <= len(XP_LEVELS) else 0
+        k = 1.0 if nxt is None else max(0.0, min(1.0, (p.get("xp", 0) - start) / max(1, nxt - start)))
+        name, chips = block["name"]["rect"], block["chips"]["rect"]
+        x0, x1 = min(name.left, chips.left), max(name.right, chips.right)
+        y = min(HUD_H - 5, chips.bottom + 1)
+        s = self.app.screen
+        pygame.draw.rect(s, (16, 18, 26), (x0, y, x1 - x0, 4))
+        if k > 0:
+            pygame.draw.rect(s, (150, 120, 255), (x0, y, max(1, int((x1 - x0) * k)), 4))
 
     def field_background(self, heroes=None):
         """Поле: земли игроков — фонами их героев по половинам (кромками к центральной линии),
@@ -742,6 +789,10 @@ class PlayUI:
                 i = y // RAGGED_STEP
                 return pad + left[i] + fil, pad + sw + right[i] - fil
             bg.blit(strip_masked(strip, edges, FEATHER), (nx0 - pad, 0))
+            if not F().arena_on:                    # карта без арены: куски земель и нейтральный круг в центре
+                self.draw_land_patches(bg, heroes, h)
+                self._field_bg = cached = (heroes, bg)
+                return cached[1]
             # арена — овал с рваным краем (рисунок; граница для правил — ровный овал посередине рваной кромки)
             r, ry = int(F().arena_r), int(F().ry)
             cx, cy = int(F().arena[0]), int(F().arena[1] - TOP)
@@ -765,6 +816,37 @@ class PlayUI:
                 draw_roads(bg, TOP)
             self._field_bg = cached = (heroes, bg)
         return cached[1]
+
+    def draw_land_patches(self, bg, heroes, h):
+        """Куски земель магов поверх полос (их фоном) и нейтральный круг брусчатки в центре."""
+        grounds = {}
+        for team, hero in zip(("blue", "red"), heroes):
+            grounds[team] = HERO_LAND[hero][0].removeprefix("bg_")
+        for owner, pts, (x0, y0, x1, y1) in F().patches:
+            x0, y0 = int(x0), int(y0 - TOP)
+            w, hh = int(x1) - x0 + 2, int(y1 - TOP) - y0 + 2
+            ground = grounds[owner]
+            tex = (tiled_image(ground, (w, hh), (x0, y0)) if has_tile(ground)
+                   else sprite_image(HERO_LAND[heroes[0 if owner == "blue" else 1]][0], (w, hh)))
+            mask = pygame.Surface((w, hh), pygame.SRCALPHA)
+            mask.fill((255, 255, 255, 0))
+            fill_poly(mask, (255, 255, 255, 255), [(x - x0, y - TOP - y0) for x, y in pts])
+            piece = pygame.Surface((w, hh), pygame.SRCALPHA)
+            piece.blit(tex, (0, 0))
+            piece.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
+            bg.blit(piece, (x0, y0))
+        r = int(F().hole)
+        if r:
+            cx, cy = int(F().arena[0]), int(F().arena[1] - TOP)
+            tile = cobble_tile()
+            tw, th = tile.get_size()
+            d = 2 * r + 4
+            tex = pygame.Surface((d, d))
+            ox, oy = cx - d // 2, cy - d // 2
+            for tx in range(-(ox % tw), d, tw):
+                for ty in range(-(oy % th), d, th):
+                    tex.blit(tile, (tx, ty))
+            bg.blit(oval_masked(tex, d / 2, d / 2, r, r, 0), (ox, oy))
 
     def draw_team_hud(self):
         """2×2: у каждой стороны две строки — сверху ведущий (★), ниже напарник: имя, патроны и действующие
@@ -834,7 +916,7 @@ class PlayUI:
     def draw_leader_stars(self, s):
         """2×2: звезда над ведущим каждой команды."""
         for p in self.session.snap["players"]:
-            if p["id"] in ("blue", "red") and p.get("dead") is None and not p.get("out"):
+            if p["id"] in ("blue", "red") and p.get("dead") is None and not p.get("out") and not p.get("hidden"):
                 img = self.app.small.render("★", True, self.side_color(p["id"]))
                 s.blit(img, img.get_rect(midbottom=(int(p["x"]), int(p["y"] - p["r"] - 22))))
 
@@ -989,21 +1071,43 @@ class PlayUI:
             owner = ({"blue": "red", "red": "blue"}[zone]) if swapped else zone
             if owner not in teams:
                 continue
-            x0, x1 = (f.left, f.arena[0]) if zone == "blue" else (f.arena[0], f.right)
-            h = int(f.bottom - TOP)
-            over = pygame.Surface((int(x1 - x0), h), pygame.SRCALPHA)
-            ys = range(0, h + 4, 4)
-            if zone == "blue":
-                edge = [(f.arena[0] - f.neutral_half + f.fillet_at(y + TOP) - x0, y) for y in ys]
-                poly = [(0, 0), *edge, (0, h)]
-            else:
-                edge = [(f.arena[0] + f.neutral_half - f.fillet_at(y + TOP) - x0, y) for y in ys]
-                poly = [(x1 - x0, 0), *edge, (x1 - x0, h)]
-            pygame.draw.polygon(over, (255, 90, 20, int(LAND_BURN_ALPHA[0] + (LAND_BURN_ALPHA[1] - LAND_BURN_ALPHA[0]) * k)),
-                                poly)
-            ax, ay = f.arena[0] - x0, f.arena[1] - TOP
-            pygame.draw.ellipse(over, (0, 0, 0, 0), (ax - f.arena_r, ay - f.ry, 2 * f.arena_r, 2 * f.ry))
-            surf.blit(over, (x0, TOP))
+            small = zone_mask_small(zone).copy()
+            small.fill((255, 90, 20, int(LAND_BURN_ALPHA[0] + (LAND_BURN_ALPHA[1] - LAND_BURN_ALPHA[0]) * k)),
+                       special_flags=pygame.BLEND_RGBA_MULT)
+            w, h = int(f.right - f.left), int(f.bottom - TOP)
+            big = pygame.transform.scale(small, (small.get_width() * 4, small.get_height() * 4))
+            surf.blit(big, (f.left, TOP), (0, 0, w, h))
+
+    def draw_fog(self, surf, snap):
+        """Туман войны: всё, чего команда не видит, затемнено (мягкий край: маска вчетверо меньше и
+        растянута). Ракеты — светящиеся точки."""
+        fog = (snap or {}).get("fog")
+        if not fog:
+            return
+        f = F()
+        k = 4
+        x0, w, h = f.left, int(f.right - f.left), int(f.bottom - TOP)
+        small = pygame.Surface((w // k + 1, h // k + 1), pygame.SRCALPHA)
+        small.fill((6, 8, 16, FOG_ALPHA))
+        clear = (0, 0, 0, 0)
+
+        def to(x, y):
+            return ((x - x0) / k, (y - TOP) / k)
+        for zone in fog.get("lands", ()):
+            small.blit(zone_mask_small(zone, k), (0, 0), special_flags=pygame.BLEND_RGBA_SUB)
+        if fog.get("arena") and f.arena_on:                    # на земле мобов тумана нет
+            ax, ay = to(*f.arena)
+            pygame.draw.ellipse(small, clear, (ax - f.arena_r / k, ay - f.ry / k, 2 * f.arena_r / k, 2 * f.ry / k))
+        for poly in fog.get("polys", ()):
+            pygame.draw.polygon(small, clear, [to(x, y) for x, y in poly])
+        for x, y, r in fog.get("circles", ()):
+            pygame.draw.circle(small, clear, to(x, y), r / k)
+        surf.blit(pygame.transform.smoothscale(small, (w, h)), (x0, TOP))
+        pulse = 0.5 + 0.5 * math.sin(pygame.time.get_ticks() / 120)
+        for fl in snap.get("flares", ()):
+            c = (int(fl["x"]), int(fl["y"]))
+            pygame.draw.circle(surf, (255, 200, 80), c, int(5 + 3 * pulse))
+            pygame.draw.circle(surf, (255, 250, 220), c, 3)
 
     def scene_frame(self, snap, lands, view, size):
         """Кадр сцены (сценки «Обучения», ролика): поле и фигуры по снимку, участок view (x, y, w, h — уже
@@ -1075,7 +1179,7 @@ class PlayUI:
         out = []
         for q in self.session.snap["players"]:
             mine = (q.get("team") or q["id"]) == team
-            if q.get("dead") is None and not q.get("out") and ((FOE in flags and not mine) or (ALLY in flags and mine)):
+            if q.get("dead") is None and not q.get("out") and not q.get("hidden") and ((FOE in flags and not mine) or (ALLY in flags and mine)):
                 out.append(q)
         for c in self.session.snap.get("clones", []):
             owner = next((q for q in self.session.snap["players"] if q["id"] == c.get("owner")), None)
@@ -1298,9 +1402,13 @@ class PlayUI:
         viewer = (getattr(self.net_session, "me", None) or "") if (self.net_session.net or getattr(self.net_session, "warmup", False)) and not self.watching \
             else ("" if self.watching else None)
         draw_field(s, self.death_clock(self.session.snap), self.app.tiny, viewer)   # погибший — тело и вылетающий дух
+        self.draw_fog(s, self.session.snap)            # туман войны (только против ботов за одним компьютером)
         range_overlay.draw(s, self.session.snap, self.app.settings, self.app.tiny, viewer or None)   # радиусы (настройки)
         if getattr(self, "addons", None):                # слои аддонов — поверх поля, под интерфейсом
-            self.addons.draw_field(s, self.session.snap, viewer or None, self.app.tiny)
+            snap = self.session.snap
+            if snap.get("fog"):                          # туман: аддоны не видят спрятанных врагов
+                snap = dict(snap, players=[p for p in snap["players"] if not p.get("hidden")])
+            self.addons.draw_field(s, snap, viewer or None, self.app.tiny)
         self.draw_armed_previews(s)
         if len(self.session.snap["players"]) > 2:
             self.draw_leader_stars(s)
@@ -1310,8 +1418,14 @@ class PlayUI:
             pts = [(x, y - 6), (x + 9, y), (x, y + 6), (x - 9, y)]
             pygame.draw.polygon(s, (16, 12, 20), pts, 4)
             pygame.draw.polygon(s, self.side_color(self.mouse_button_side() or "blue"), pts, 2)
-        for text, x, y, t, color in self.play_view.popups:
+        for pp in self.play_view.popups:
+            text, x, y, t, color = pp[:5]
             img = self.app.font.render(text, True, color)
+            if len(pp) > 5:                            # монета за добивание: значок и сумма, тают
+                coin = pygame.Surface((img.get_width() + 22, max(20, img.get_height())), pygame.SRCALPHA)
+                draw_coin(coin, (9, coin.get_height() // 2), 8)
+                coin.blit(img, (20, (coin.get_height() - img.get_height()) // 2))
+                img = coin
             img.set_alpha(int(255 * min(1, t / 0.5)))
             rect = img.get_rect(center=(int(x), int(y)))
             rect.clamp_ip(pygame.Rect(0, TOP, F().width, F().bottom - TOP))

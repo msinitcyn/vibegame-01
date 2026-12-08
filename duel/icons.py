@@ -522,6 +522,14 @@ def _draw_icon(surf, kind, center, r):
                              P(0.45 + 0.26 * math.cos(a), -0.5 + 0.26 * math.sin(a)), max(1, w))
         return
 
+    if kind == "flare":                           # сигнальная ракета: хвост и вспышка
+        pygame.draw.line(surf, (200, 120, 60), P(-0.45, 0.55), P(0.05, -0.05), max(2, w))
+        pygame.draw.circle(surf, color, P(0.15, -0.2), r * 0.22)
+        for k in range(8):
+            a = k * math.pi / 4
+            pygame.draw.line(surf, (255, 250, 220), P(0.15 + 0.3 * math.cos(a), -0.2 + 0.3 * math.sin(a)),
+                             P(0.15 + 0.45 * math.cos(a), -0.2 + 0.45 * math.sin(a)), max(1, w // 2))
+        return
     if kind == "triple":
         for v in (-0.5, 0, 0.5):
             pygame.draw.line(surf, color, P(-0.5, 0), P(0.55, v), w)

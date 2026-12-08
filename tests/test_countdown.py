@@ -55,6 +55,20 @@ def test_rematch_counts_down_again(game, three):
     assert game.countdown == 3.0 and not game.snap["winner"]
 
 
+def test_again_after_picked_match_opens_pick_screen(game):
+    """Партия с экрана выбора: R после итога — снова выбор игроков и героев (места — как были)."""
+    game.menus.open_pick(None, bot=True)
+    game.menus.pick_start({"blue": "fire", "red": "frost"})
+    game.countdown = 0
+    game.match.red.hp = 0
+    from duel.config import DEATH_TIME
+    for _ in range(round(DEATH_TIME / STEP) + 2):
+        game.update(STEP)
+    assert game.snap["winner"]
+    game.on_key(pygame.KSCAN_R)
+    assert game.state == "pick"
+
+
 def test_server_countdown_phase(three):
     srv = make_server()
     try:

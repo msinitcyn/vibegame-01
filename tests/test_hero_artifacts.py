@@ -405,6 +405,7 @@ def sentry_match():
     return m, b, r
 
 
+@pytest.mark.arena_map
 def test_sentries_grow_on_foe_land():
     from duel.config import SENTRY_COUNT
     m, b, r = sentry_match()

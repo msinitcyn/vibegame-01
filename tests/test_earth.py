@@ -44,6 +44,7 @@ def test_landswap_own_land_burns_until_it_ends():
     assert m.danger(r) == (0, None)                      # кончилось — земли снова свои
 
 
+@pytest.mark.arena_map
 def test_firmground_arena_does_not_burn():
     m = earth_match()
     b = m.blue
@@ -214,6 +215,7 @@ def test_firmground_removes_foe_land_slow_but_not_burn():
     assert m.ground_slow(b) == 1.0 and m.danger(b)[0] == FOE_LAND_DPS    # не замедляет, но жжёт
 
 
+@pytest.mark.arena_map
 def test_firmground_removes_arena_slow_too():
     from duel.config import ARENA_SLOW
     m = earth_match()

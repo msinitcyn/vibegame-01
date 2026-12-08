@@ -5,6 +5,9 @@ from duel.commands import Command
 from duel.config import ARENA, ARENA_R, BULLET_SPEED, FOE_LAND_DPS, MAX_HP, MOB_RADIUS, TOP
 from duel.entities import Bullet, zone_at
 from tests.conftest import DT, new_match, step
+import pytest
+
+pytestmark = pytest.mark.arena_map          # прежняя карта: арена мобов и кольца волн
 
 
 def test_zones():

@@ -16,7 +16,7 @@ from ..config import (
     MOB_HIT_COOLDOWN,
     MOB_HP,
     MOB_KEEP_DISTANCE,
-    MOB_KITE_R,
+    MOB_POKE_RETREAT,
     MOB_KITE_SPEED,
     MOB_RADIUS,
     MOB_RANGE,
@@ -92,7 +92,7 @@ class Mob:
         self.land_t = 0.0             # жжение земли: время с последнего удара землёй
         self.hit_ago = 1e9            # сколько секунд назад его били (не землёй): горящий бежит домой, битый — на обидчика
         self.burning = False          # горит на жгущей земле (для картинки)
-        self.shot_cd = MOB_SHOT_COOLDOWN
+        self.shot_cd = 0.0               # первый выстрел — сразу, как разозлился
         self.detour = None            # обход стены: (стена, высота торца, куда проходить)
         self.radius = MOB_RADIUS
         self.target = None            # игрок, на которого злится
@@ -196,9 +196,9 @@ class Mob:
             self.swing_hit = math.hypot(p.x - self.x, p.y - self.y) <= reach + MOB_REACH_EXTRA
             return p if self.swing_hit else None
         if self.ranged:
-            # дальнобойный: маг ближе MOB_KITE_R — отходит; иначе идёт к цели, пока она дальше части дальности
+            # дальнобойный «ткнул и убежал»: выстрелил — отходит, пока перезаряжается; готов — идёт на выстрел
             dx, dy = p.x - self.x, p.y - self.y
-            if math.hypot(dx, dy) < MOB_KITE_R:
+            if self.shot_cd > 0 and math.hypot(dx, dy) < MOB_RANGE * MOB_POKE_RETREAT:
                 self.kite(p, MOB_SPEED * MOB_KITE_SPEED * speed * dt, walls)
                 self.facing = 1 if p.x >= self.x else -1      # пятится, но лицом к магу
                 return None

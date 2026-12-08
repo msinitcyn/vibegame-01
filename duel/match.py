@@ -62,12 +62,13 @@ from .rules.nav import NavMixin
 from .rules.obstacles import ObstaclesRules
 from .rules.forest import ForestRules
 from .rules.terrain import TerrainRules
+from .rules.vision import VisionRules
 
 
 STEP, NO_AMMO_EVERY, ALLY_PICK = common.STEP, common.NO_AMMO_EVERY, common.ALLY_PICK   # duel.match.STEP — как раньше
 
 
-class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules, ObstaclesRules, ForestRules, NavMixin):
+class Match(CombatRules, ItemsRules, TerrainRules, VisionRules, EconomyRules, MobsRules, ObstaclesRules, ForestRules, NavMixin):
     """Партия: состояние и шаг. Правила по системам — в примесях duel/rules/ (бой, артефакты, земля,
     экономика, мобы); здесь — создание партии, игроки и команды, шаг и его порядок, возрождения, итог."""
     def __init__(self, hp=None, seed=None, heroes=None, mode="1v1", lives=1, hero_pool=None,
@@ -113,8 +114,8 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules, Obst
         self.shops = [
             Shop("blue", SHOP_X, F().bottom - SHOP_RADIUS),          # впритык в угол
             Shop("red", F().width - SHOP_X, TOP + SHOP_RADIUS),       # (картинка не залезает под панель — render)
-            Shop("neutral_tl", F().arena[0] - F().neutral_half * 0.75, TOP + edge),
-            Shop("neutral_br", F().arena[0] + F().neutral_half * 0.75, F().bottom - edge),
+            Shop("neutral_tl", F().arena[0] - F().neutral_half * 0.85, TOP + edge),     # верхний — слева,
+            Shop("neutral_br", F().arena[0] + F().neutral_half * 0.85, F().bottom - edge),  # нижний — справа
             Shop("arena", F().arena[0], F().arena[1]),
         ]
         self.set_heroes(heroes)
@@ -144,6 +145,8 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules, Obst
         self.hits = []                # попадания пуль для анимации: [x, y, чья пуля, во что, сколько прошло]
         self.deflects = []            # «Дубовая кора» отбила: [артефакт, откуда x, y, в кого, сколько прошло] (картинка)
         self.rings = []               # «Огненный круг»
+        self.flares = []              # «Сигнальные ракеты» (туман войны)
+        self.reveals = []             # выстрел/каст врага выдал стрелявшего (туман войны)
         self.sentries = []            # «Лесные стражи»
         self.obstacles = []           # препятствия (duel/rules/obstacles.py): колонны, деревья, стенки
         self.obstacles_version = 0    # растёт, когда препятствия появились или исчезли (сетка обхода)
@@ -333,6 +336,7 @@ class Match(CombatRules, ItemsRules, TerrainRules, EconomyRules, MobsRules, Obst
         self.update_mobs(dt)
         self.burn_mobs(dt)
         self.land_regen(dt)
+        self.age_vision(dt)
         if not self.started and self.match_time >= self.start_at:
             self.start()
         self.pick_artifacts(dt)

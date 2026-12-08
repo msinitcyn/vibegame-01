@@ -91,8 +91,10 @@ def test_lab_replay_command_picks_games(tmp_path, capsys):
 
 
 @pytest.mark.slow
-def test_lab_run_saves_every_game_replay_with_index(tmp_path, capsys):
+def test_lab_run_saves_every_game_replay_with_index(tmp_path, capsys, monkeypatch):
+    from duel import config
     from duel.replay import Player, load, read_index
+    monkeypatch.setattr(config, "FOREST", True)   # партии лаборатории (свои процессы) — с камнями; повтор — тоже
     out = tmp_path / "run"
     rs = lab.main(["report", "--games", "4", "--workers", "2", "--limit", "60", "--replays", str(out)])
     files = sorted(out.glob("*.json.gz"))
