@@ -86,13 +86,6 @@ def ragged(length, seed):
     return out
 
 
-def _steps(pts):
-    """Ломаная края — ступеньками (сначала по y, потом по x): пиксельный край без косых линий."""
-    out = []
-    for (x0, y0), (x1, y1) in zip(pts, pts[1:] + pts[:1]):
-        out += [(x0, y0), (x0, y1)]
-    return out
-
 
 def _snap(pts):
     return [(2 * round(x / 2), 2 * round(y / 2)) for x, y in pts]
@@ -221,6 +214,89 @@ def masked(img, poly, feather=0):
     out.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
     return out
 
+def fill_poly(surf, color, pts):
+    """Залитый многоугольник своей построчной заливкой (пиксель закрашен, если его центр внутри): у
+    pygame.draw.polygon края в 2.5 и 2.6 разные, а кадры должны совпадать на любой версии."""
+    ys = [y for _, y in pts]
+    for y in range(math.floor(min(ys)), math.ceil(max(ys))):
+        yc = y + 0.5
+        xs = []
+        for (x0, y0), (x1, y1) in zip(pts, pts[1:] + pts[:1]):
+            if (y0 <= yc < y1) or (y1 <= yc < y0):
+                xs.append(x0 + (yc - y0) * (x1 - x0) / (y1 - y0))
+        xs.sort()
+        for xa, xb in zip(xs[::2], xs[1::2]):
+            a, b = math.ceil(xa - 0.5), math.ceil(xb - 0.5)
+            if b > a:
+                surf.fill(color, (a, y, b - a, 1))
+
+
+def _ramp(d, feather):
+    """Прозрачность края: d — расстояние внутрь от границы (снаружи — меньше 0), край тает на feather пикселей."""
+    if feather <= 0:
+        return 255 if d >= 0 else 0
+    return max(0, min(255, round((d / feather + 0.5) * 255)))
+
+
+def strip_masked(img, edges, feather):
+    """Картинка внутри полосы: в строке y — между edges(y) = (левый x, правый x); край тает на feather пикс.
+    Считается по пикселям (не через сглаживание pygame): кадр одинаков на любой версии pygame и любом процессоре."""
+    w, h = img.get_size()
+    mask = pygame.Surface((w, h), pygame.SRCALPHA)
+    mask.fill((255, 255, 255, 0))
+    half = feather / 2
+    for y in range(h):
+        xl, xr = edges(y)
+        a, b = max(0, math.ceil(xl + half)), min(w, math.floor(xr - half))
+        if b > a:
+            mask.fill((255, 255, 255, 255), (a, y, b - a, 1))
+        for x in range(max(0, math.floor(xl - half)), min(w, math.ceil(xl + half) + 1)):
+            mask.set_at((x, y), (255, 255, 255, _ramp(min(x + 0.5 - xl, xr - x - 0.5), feather)))
+        for x in range(max(0, math.floor(xr - half) - 1), min(w, math.ceil(xr + half))):
+            mask.set_at((x, y), (255, 255, 255, _ramp(min(x + 0.5 - xl, xr - x - 0.5), feather)))
+    out = pygame.Surface((w, h), pygame.SRCALPHA)
+    out.blit(img, (0, 0))
+    out.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
+    return out
+
+
+def oval_masked(img, cx, cy, rx, ry, feather):
+    """Картинка внутри овала (центр cx, cy, полуоси rx, ry); край тает на feather пикс. По пикселям — как strip_masked."""
+    w, h = img.get_size()
+    mask = pygame.Surface((w, h), pygame.SRCALPHA)
+    mask.fill((255, 255, 255, 0))
+    half = feather / 2
+
+    def span(y, grow):                         # x-края овала, раздутого на grow, в строке y (или None)
+        a, b = rx + grow, ry + grow
+        t = 1 - ((y + 0.5 - cy) / b) ** 2 if b > 0 else -1
+        return None if t <= 0 or a <= 0 else (cx - a * math.sqrt(t), cx + a * math.sqrt(t))
+
+    for y in range(h):
+        outer = span(y, half)
+        if outer is None:
+            continue
+        inner = span(y, -half)
+        if inner is not None and inner[1] - inner[0] > 1:
+            a, b = max(0, math.ceil(inner[0])), min(w, math.floor(inner[1]))
+            if b > a:
+                mask.fill((255, 255, 255, 255), (a, y, b - a, 1))
+            ranges = ((outer[0], inner[0] + 1), (inner[1] - 1, outer[1]))
+        else:
+            ranges = ((outer[0], outer[1]),)
+        dy = y + 0.5 - cy
+        for x0, x1 in ranges:
+            for x in range(max(0, math.floor(x0)), min(w, math.ceil(x1))):
+                dx = x + 0.5 - cx
+                f = (dx / rx) ** 2 + (dy / ry) ** 2 - 1
+                g = 2 * math.hypot(dx / rx ** 2, dy / ry ** 2) or 1.0
+                mask.set_at((x, y), (255, 255, 255, _ramp(-f / g, feather)))
+    out = pygame.Surface((w, h), pygame.SRCALPHA)
+    out.blit(img, (0, 0))
+    out.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
+    return out
+
+
 class PlayUI:
     """Отрисовка партии поверх `ScreenContext`; неизвестные поля читаются из контекста."""
 
@@ -267,9 +343,10 @@ class PlayUI:
         cx, cy, r = rect.centerx, rect.centery + 2, rect.w // 2 - 7      # язычок пламени
         flame = [(cx, cy - r - 4), (cx + r * 0.75, cy), (cx + r * 0.45, cy + r * 0.7), (cx, cy + r * 0.85),
                  (cx - r * 0.45, cy + r * 0.7), (cx - r * 0.75, cy)]
-        pygame.draw.polygon(s, (90, 80, 70) if cd > 0 else (255, 120, 30), flame)
-        inner = [(x * 0.55 + cx * 0.45, y * 0.55 + (cy + r * 0.4) * 0.45) for x, y in flame]
-        pygame.draw.polygon(s, (120, 110, 100) if cd > 0 else (255, 220, 90), inner)
+        fill_poly(s, (90, 80, 70) if cd > 0 else (255, 120, 30), flame)
+        inner = [(round(x * 0.55 + cx * 0.45), round(y * 0.55 + (cy + r * 0.4) * 0.45)) for x, y in flame]
+        flame = [(round(x), round(y)) for x, y in flame]    # целые точки: заливка одинакова на любой версии pygame
+        fill_poly(s, (120, 110, 100) if cd > 0 else (255, 220, 90), inner)
         if cd > 0:
             fx_mage.draw_slot_cooldown(s, rect, cd / LAND_BURN_COOLDOWN)
             num = self.app.small.render(str(math.ceil(cd)), True, WHITE)
@@ -659,24 +736,29 @@ class PlayUI:
                 strip = pygame.Surface((sw + 2 * pad, h))
                 strip.fill((58, 58, 66))
             left, right = ragged(h, 1), ragged(h, 2)
-            fil = [F().fillet_at(i * RAGGED_STEP + TOP) for i in range(len(left))]   # земли огибают арену
-            pts = ([(pad + left[i] + fil[i], i * RAGGED_STEP) for i in range(len(left))]
-                   + [(pad + sw + right[i] - fil[i], i * RAGGED_STEP) for i in reversed(range(len(right)))])
-            bg.blit(masked(strip, _steps(pts), FEATHER), (nx0 - pad, 0))
+
+            def edges(y):                           # края полосы в строке y: земли огибают арену (полуовалы)
+                fil = F().fillet_at(y + 0.5 + TOP)
+                i = y // RAGGED_STEP
+                return pad + left[i] + fil, pad + sw + right[i] - fil
+            bg.blit(strip_masked(strip, edges, FEATHER), (nx0 - pad, 0))
             # арена — овал с рваным краем (рисунок; граница для правил — ровный овал посередине рваной кромки)
             r, ry = int(F().arena_r), int(F().ry)
             cx, cy = int(F().arena[0]), int(F().arena[1] - TOP)
             d = 2 * (r + pad)
             tex = (tiled_image("arena", (d, d), (cx - r - pad, cy - r - pad)) if has_tile("arena")
                    else sprite_image("bg_arena", (d, d)))
-            n = int(2 * math.pi * math.sqrt((r * r + ry * ry) / 2)) // RAGGED_STEP   # по длине кромки — как у полосы
-            wob = ragged(n * RAGGED_STEP, 3)
-            pts = []
-            for i in range(n):
-                a = 2 * math.pi * i / n
-                k = wob[i] / max(1.0, min(r, ry))
-                pts.append((d / 2 + math.cos(a) * r * (1 + k), d / 2 + math.sin(a) * ry * (1 + k)))
-            bg.blit(masked(tex, _snap(pts), FEATHER), (cx - d // 2, cy - d // 2))
+            if RAGGED_AMP:                          # рваная кромка — многоугольником
+                n = int(2 * math.pi * math.sqrt((r * r + ry * ry) / 2)) // RAGGED_STEP   # по длине кромки — как у полосы
+                wob = ragged(n * RAGGED_STEP, 3)
+                pts = []
+                for i in range(n):
+                    a = 2 * math.pi * i / n
+                    k = wob[i] / max(1.0, min(r, ry))
+                    pts.append((d / 2 + math.cos(a) * r * (1 + k), d / 2 + math.sin(a) * ry * (1 + k)))
+                bg.blit(masked(tex, _snap(pts), FEATHER), (cx - d // 2, cy - d // 2))
+            else:                                   # ровный овал — по пикселям, край мягкий
+                bg.blit(oval_masked(tex, d / 2, d / 2, r, ry, FEATHER), (cx - d // 2, cy - d // 2))
             grounds = [HERO_LAND[hero][0].removeprefix("bg_") for hero in heroes]
             draw_trails(bg, TOP, grounds)
             if ROADS_ON:
