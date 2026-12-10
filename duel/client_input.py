@@ -723,7 +723,9 @@ class Input:
             hit = self.ctx.item_at(hud)
             if hit and hit["side"] in self.my_pids():
                 if hit.get("kind"):
-                    if button == 1:
+                    if button == 1 and self.ctx.get_state("sell_offer")(hit["side"], hit["slot"]) is not None:
+                        self.buy_item(hit["side"], f"sell:{hit['slot']}")    # в своём магазине щелчок — продажа
+                    elif button == 1:
                         self.press(hit["side"], "slot", hit["slot"])
                     else:
                         self.ctx.drag_item = dict(hit, button=button)

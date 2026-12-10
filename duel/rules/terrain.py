@@ -4,10 +4,13 @@
 import math
 from ..field import F
 from ..roads import on_road
-from ..config import (DEFLECT_FX, ICE_STEP, ARENA_DPS, ARENA_SLOW, FOE_LAND_SLOW, FOE_LAND_DPS, TOP,
+from ..config import (
+    ROCKET_DAMAGE,
+    CALM_DELAY, CALM_REGEN, FOUNTAIN_POS, FOUNTAIN_R, FOUNTAIN_REGEN,
+    MANA_REGEN, INCOME, HEAL_FX, DEFLECT_FX, ICE_STEP, ARENA_DPS, ARENA_SLOW, FOE_LAND_SLOW, FOE_LAND_DPS, TOP,
                       WATER_DPS, ACID_DAMAGE, ACID_TICK, LAND_BURN_TIME, LAND_BURN_COOLDOWN, LAND_DAMAGE,
                       MOB_BURN_HIT_AGGRO, LAND_BURN_REGEN)
-from ..entities import IceTrail, in_arena, zone_at
+from ..entities import Blast, IceTrail, in_arena, zone_at
 
 
 
@@ -60,6 +63,13 @@ class TerrainRules:
             return "red" if zone == "blue" else "blue"
         return zone
 
+    def land_owners(self, zone):
+        """Команды-хозяйки земли zone: своя земля — одна, смешанный круг в центре — обе, остальное — никто."""
+        if zone == "mixed":
+            return ("blue", "red")
+        owner = self.land_owner(zone)
+        return (owner,) if owner else ()
+
     def land_burning(self, team):
         """У команды team включено «Жжение земли» (у кого-то из её магов)."""
         return any(q.team == team and q.land_burn > 0 for q in self.players)
@@ -81,39 +91,96 @@ class TerrainRules:
         elif p.land_burn_cd > 0:
             p.land_burn_cd = max(0.0, p.land_burn_cd - dt)
 
-    def land_regen(self, dt):
-        """Жгущая земля лечит своих: магов её команды и их прирученных мобов — LAND_BURN_REGEN жизней в секунду."""
-        if LAND_BURN_REGEN <= 0:
-            return
+    def fountains(self):
+        """{команда: (x, y)} — свой фонтан: синий в левом верхнем углу поля, красный — поворот на 180°."""
+        f = F()
+        x, y = f.left + FOUNTAIN_POS[0], f.top + FOUNTAIN_POS[1]
+        cx, cy = f.arena
+        return {"blue": (x, y), "red": (2 * cx - x, 2 * cy - y)}
+
+    def foe_fountain_at(self, p):
+        """Хозяин чужого фонтана, в котором стоит маг p, или None."""
+        for team, (x, y) in self.fountains().items():
+            if team != p.team and math.hypot(p.x - x, p.y - y) <= FOUNTAIN_R:
+                return next((q for q in self.players if q.team == team), None)
+        return None
+
+    def in_fountain(self, p):
+        spot = self.fountains().get(p.team)
+        return spot is not None and math.hypot(p.x - spot[0], p.y - spot[1]) <= FOUNTAIN_R
+
+    def hp_regen(self, dt):
+        """Жизни магов: в своём фонтане — FOUNTAIN_REGEN/с; не получал урона CALM_DELAY с — CALM_REGEN/с;
+        своя горящая земля — LAND_BURN_REGEN/с. Из нескольких — самое быстрое."""
+        burn = FOE_LAND_DPS * LAND_DAMAGE if LAND_BURN_REGEN is None else LAND_BURN_REGEN
         for p in self.players:
             if p.dead_at is not None or getattr(p, "out", False):
+                p.calm_t = 0.0
                 continue
-            own = self.land_owner(zone_at(p.x, p.y)) == p.team and self.land_burning(p.team)
-            if not own or p.hp >= p.max_hp:
+            if p.hp < getattr(p, "hp_seen", p.hp):
+                p.calm_t = 0.0                    # получил урон — восстановление вне боя заново
+            else:
+                p.calm_t = getattr(p, "calm_t", 0.0) + dt
+            rate = 0.0
+            if self.in_fountain(p):
+                rate = FOUNTAIN_REGEN
+            if p.calm_t >= CALM_DELAY:
+                rate = max(rate, CALM_REGEN)
+            if burn > 0 and p.team in self.land_owners(zone_at(p.x, p.y)) and self.land_burning(p.team):
+                rate = max(rate, burn)
+            if rate <= 0 or p.hp >= p.max_hp:
                 p.land_regen_t = 0.0
-                continue
-            p.land_regen_t = getattr(p, "land_regen_t", 0.0) + dt
-            while p.land_regen_t >= 1 / LAND_BURN_REGEN and p.hp < p.max_hp:
-                p.land_regen_t -= 1 / LAND_BURN_REGEN
-                p.hp = min(p.max_hp, p.hp + 1)
+            else:
+                p.land_regen_t = getattr(p, "land_regen_t", 0.0) + dt
+                while p.land_regen_t >= 1 / rate and p.hp < p.max_hp:
+                    p.land_regen_t -= 1 / rate
+                    p.hp = min(p.max_hp, p.hp + 1)
+                    if rate > CALM_REGEN and p.heal_fx <= 0:
+                        p.heal_fx = HEAL_FX   # фонтан и земля — со вспышкой; тихое восстановление — без
+            p.hp_seen = p.hp
+
+    def land_regen(self, dt):
+        """Жгущая земля лечит своих: магов её команды и их прирученных мобов — LAND_BURN_REGEN жизней в секунду
+        (None — столько же, сколько она жжёт чужих)."""
+        self.hp_regen(dt)
+        rate = FOE_LAND_DPS * LAND_DAMAGE if LAND_BURN_REGEN is None else LAND_BURN_REGEN
+        if rate <= 0:
+            return
         for m in self.mobs:
             if not m.alive or m.zombie_of is None:
                 continue
             team = m.zombie_of.team
-            if self.land_owner(zone_at(m.x, m.y)) != team or not self.land_burning(team) or m.hp >= m.max_hp:
+            if team not in self.land_owners(zone_at(m.x, m.y)) or not self.land_burning(team) or m.hp >= m.max_hp:
                 m.land_regen_t = 0.0
                 continue
             m.land_regen_t = getattr(m, "land_regen_t", 0.0) + dt
-            while m.land_regen_t >= 1 / LAND_BURN_REGEN and m.hp < m.max_hp:
-                m.land_regen_t -= 1 / LAND_BURN_REGEN
+            while m.land_regen_t >= 1 / rate and m.hp < m.max_hp:
+                m.land_regen_t -= 1 / rate
                 m.hp = min(m.max_hp, m.hp + 1)
+
+    def mana_regen(self, dt):
+        """Мана копится на своей земле и в смешанном центре (MANA_REGEN в секунду); на чужой и нейтральной — нет.
+        Здесь же родной каст героя возвращается в ячейку (новый герой после гибели, сценки)."""
+        for p in self.players:
+            self.ensure_native(p)
+            if INCOME > 0 and self.started and p.dead_at is None and not getattr(p, "out", False):
+                p.income_t = getattr(p, "income_t", 0.0) + dt     # пассивный доход: монета раз в 1/INCOME с
+                while p.income_t >= 1 / INCOME:
+                    p.income_t -= 1 / INCOME
+                    p.money += 1
+            if p.dead_at is not None or getattr(p, "out", False) or p.mana >= p.max_mana:
+                continue
+            if p.team in self.land_owners(zone_at(p.x, p.y)):
+                p.mana = min(p.max_mana, p.mana + MANA_REGEN * dt)
 
     def burn_mobs(self, dt):
         """Жгущая земля жжёт и мобов (кроме прирученных хозяевами земли). Удар землёй не злит моба: он уходит
         домой; если его недавно били (MOB_BURN_HIT_AGGRO) — гонится за обидчиком дальше."""
         for m in self.mobs:
-            owner = self.land_owner(zone_at(m.x, m.y))
-            tame = m.zombie_of is not None and m.zombie_of.team == owner
+            owners = [t for t in self.land_owners(zone_at(m.x, m.y)) if self.land_burning(t)
+                      and not (m.zombie_of is not None and m.zombie_of.team == t)]
+            owner = owners[0] if owners else None
+            tame = False
             camp = getattr(m, "ring", None) == "camp"          # лагерь стоит на земле мага — «Жжение» его не трогает
             m.burning = owner is not None and not tame and not camp and self.land_burning(owner) and m.alive
             if not m.burning:
@@ -142,6 +209,12 @@ class TerrainRules:
         foe = self.other(p)
         if self.on_trail(p, foe):
             return FOE_LAND_DPS, foe.hero
+        burner = next((t.owner for t in self.fire_trail if t.owner.team != p.team and t.under(p.x, p.y)), None)
+        if burner is not None:                # горящий след «Огненных крыльев» врага
+            return FOE_LAND_DPS, burner.hero
+        owner = self.foe_fountain_at(p)
+        if owner is not None:                 # чужой фонтан жжёт всегда — без «Жжения», и тропа не спасает
+            return FOE_LAND_DPS, owner.hero
         if "icewalk" in p.effects or self.on_trail(p, p):
             return 0, None
         water = self.water_at(p)
@@ -153,6 +226,12 @@ class TerrainRules:
         if on_road(p.x, p.y):                 # брусчатка не жжёт — ни чужая земля под ней, ни арена
             return 0, None
         zone = zone_at(p.x, p.y)
+        if zone == "mixed":                   # центр — земля обоих: жжёт, пока соперник включил «Жжение»
+            foe_team = next((t for t in self.land_owners(zone) if t != p.team and self.land_burning(t)), None)
+            if foe_team is not None:
+                burner = next(q for q in self.players if q.team == foe_team and q.land_burn > 0)
+                return FOE_LAND_DPS, burner.hero
+            return 0, None
         if zone == self.foe_zone_of(p):       # чужая земля жжёт, только пока её хозяева включили «Жжение земли»
             owner = self.land_owner(zone)
             if owner is not None and owner != p.team and self.land_burning(owner):
@@ -173,11 +252,13 @@ class TerrainRules:
         """Круг (x, y, r) физической природы упирается в препятствие (duel/rules/obstacles.py)."""
         return self.blocked_at(x, y, r) is not None
 
-    def constrain(self, p):
-        """Маг: в пределах поля, не в препятствиях, не сквозь огненную стену."""
+    def constrain(self, p, flying=False):
+        """Маг: в пределах поля, не в препятствиях, не сквозь огненную стену. Летящий — только в пределах поля."""
         r = p.radius
         p.x = max(F().left + r, min(F().right - r, p.x))
         p.y = max(TOP + r, min(F().bottom - r, p.y))
+        if flying:
+            return
         self.push_body(p)                     # препятствия держат всех — и своих
         p.x = max(F().left + r, min(F().right - r, p.x))
         p.y = max(TOP + r, min(F().bottom - r, p.y))
@@ -195,16 +276,41 @@ class TerrainRules:
             self.trail_last[p] = (p.x, p.y)
 
     def acid_damage(self, rain):
-        """Один тик кислоты: всем героям, двойникам и мобам под облаком."""
+        """Один тик кислоты: врагам, их двойникам и мобам под облаком (своих — хозяина, союзника,
+        своих двойников и прирученных мобов — не трогает)."""
+        team = rain.owner.team
         for q in list(self.players) + list(self.clones):
             if getattr(q, "dead_at", None) is not None or getattr(q, "out", False):
+                continue
+            if getattr(q, "team", None) == team or getattr(getattr(q, "owner", None), "team", None) == team:
                 continue
             if math.hypot(q.x - rain.x, q.y - rain.y) <= rain.r + q.radius:
                 if not q.shield_absorb(ACID_DAMAGE):
                     self.hurt_unit(q, ACID_DAMAGE)
         for m in self.mobs:
+            if m.zombie_of is not None and m.zombie_of.team == team:
+                continue
             if m.alive and math.hypot(m.x - rain.x, m.y - rain.y) <= rain.r + m.radius:
                 m.hurt(rain.owner, ACID_DAMAGE)
+
+    def rocket_blast(self, rk):
+        """Ракета упала: урон всем врагам в круге (магам, двойникам, мобам), огонь — анимация."""
+        team = rk.owner.team
+        x, y, r = rk.tx, rk.ty, rk.r
+        for q in list(self.players) + list(self.clones):
+            if getattr(q, "dead_at", None) is not None or getattr(q, "out", False):
+                continue
+            if getattr(q, "team", None) == team or getattr(getattr(q, "owner", None), "team", None) == team:
+                continue
+            if math.hypot(q.x - x, q.y - y) <= r + q.radius and not q.shield_absorb(ROCKET_DAMAGE):
+                self.hurt_unit(q, ROCKET_DAMAGE)
+        for m in self.mobs:
+            if not m.alive or (m.zombie_of is not None and m.zombie_of.team == team):
+                continue
+            if math.hypot(m.x - x, m.y - y) <= r + m.radius:
+                m.hurt(rk.owner, ROCKET_DAMAGE)
+        self.blasts.append(Blast(rk.owner, x, y, r))
+        self.emit("rocket_blast", rk.owner.id)
 
     def age_terrain(self, dt):
         """Лёд тает, огненные круги догорают (стена деревьев — препятствие, age_obstacles)."""
@@ -217,6 +323,20 @@ class TerrainRules:
         for w in self.water:
             w.life -= dt
         self.water = [w for w in self.water if w.life > 0]
+        for rk in self.rockets:
+            rk.t += dt
+            if rk.t >= rk.flight:
+                self.rocket_blast(rk)
+        self.rockets = [rk for rk in self.rockets if rk.t < rk.flight]
+        for ft in self.fire_trail:
+            ft.life -= dt
+        self.fire_trail = [ft for ft in self.fire_trail if ft.life > 0]
+        for sm in self.smokes:
+            sm.life -= dt
+        self.smokes = [sm for sm in self.smokes if sm.life > 0]
+        for b in self.blasts:
+            b.life -= dt
+        self.blasts = [b for b in self.blasts if b.life > 0]
         for a in self.acid:
             a.life -= dt
             a.tick -= dt

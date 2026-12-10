@@ -99,7 +99,11 @@ def test_draw_uses_one_layout_for_hits(game):
     blue = next(p for p in game.snap["players"] if p["id"] == "blue")
     block = game.layout.status_blocks["blue"]
     assert block["name"]["rect"].w == game.name_line(blue, game.side_color("blue")).get_width()
-    assert block["chips"]["rect"].w == game.status_chips(blue, game.snap).get_width()
+    chips_w = game.status_chips(blue, game.snap).get_width()
+    if block["chips"]["scaled"]:                      # не влезла — сжата в своё место
+        assert block["chips"]["rect"].w < chips_w
+    else:
+        assert block["chips"]["rect"].w == chips_w
     for hit in game.status_hits:
         assert game.status_at(hit["rect"].center) is not None
     for hit in game.item_hits:

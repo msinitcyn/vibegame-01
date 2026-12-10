@@ -1,5 +1,5 @@
 """Полный набор артефактов фракций: данные, магазин, применение и тексты."""
-from duel.config import GEAR_ITEMS, HERO_SHOP_SIZE, ITEM_PRICES, WALL_PACK_COUNT
+from duel.config import GEAR_ITEMS, HERO_CASTS, HERO_SHOP_SIZE, ITEM_PRICES, WALL_PACK_COUNT
 from duel.heroes import HERO_FACTION, HERO_TIMING
 from duel.entities import Mob
 from duel.field import F
@@ -10,8 +10,9 @@ from tests.conftest import new_match
 def test_every_hero_has_full_shop_and_every_artifact_is_priced():
     for hero in HERO_FACTION:
         own = [k for k, h in HERO_ONLY_ITEMS.items() if h == hero]
-        assert len(own) == HERO_SHOP_SIZE, (hero, own)
-        assert set(shop_items(hero)["land"]) == set(own)
+        assert len(own) >= HERO_SHOP_SIZE, (hero, own)       # у Огня ещё и «Дым» (касты героя — HERO_CASTS)
+        want = HERO_CASTS[hero] if hero in HERO_CASTS else own    # основные 6 — свои 8 кастов
+        assert set(shop_items(hero)["land"]) == set(want), hero
     assert set(ITEM_PRICES) == set(ITEMS)
     assert ITEMS["walls"][0] == "self" and ARTIFACTS["walls"].charges == WALL_PACK_COUNT
 
@@ -59,4 +60,5 @@ def test_bot_readies_every_new_artifact():
         if kind in GEAR_ITEMS or art.hero is None or art.hero in old_heroes or kind == "walls":
             continue
         b.items[0] = kind
+        b.hp = b.max_hp // 4 if kind == "ash" else b.max_hp    # «Из пепла» — когда почти убили
         assert bot.ready_items(b, (r.x, r.y)), kind

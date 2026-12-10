@@ -56,6 +56,7 @@ def draw_icon(surf, kind, center, r, level=False):
     _draw_icon(surf, kind, center, r)
 
 
+ICON_ALIAS = {}                      # вид -> чья картинка (своей пока нет)
 USE_ASSETS = True                    # False — рисовать процедурно (экспорт PNG)
 _asset_cache = {}
 
@@ -65,7 +66,7 @@ def icon_asset(kind):
     if not USE_ASSETS:
         return None
     if kind not in _asset_cache:
-        path = ICON_ART_DIR / f"{kind}.png"
+        path = ICON_ART_DIR / f"{ICON_ALIAS.get(kind, kind)}.png"
         try:
             img = pygame.image.load(str(path)) if path.exists() else None
             if img is not None and pygame.display.get_surface() is not None:
@@ -94,6 +95,12 @@ def _draw_icon(surf, kind, center, r):
     pygame.draw.circle(surf, ICON_BG, center, r)
     pygame.draw.circle(surf, ring, center, r, 2)
 
+    if kind == "mana":                            # банка маны: круглая колба с горлышком (без многоугольников)
+        pygame.draw.rect(surf, (200, 210, 230), (int(cx - r * 0.18), int(cy - r * 0.72), int(r * 0.36) + 1, int(r * 0.4) + 1))
+        pygame.draw.circle(surf, (200, 210, 230), (int(cx), int(cy + r * 0.12)), int(r * 0.52))
+        pygame.draw.circle(surf, color, (int(cx), int(cy + r * 0.12)), max(1, int(r * 0.42)))
+        pygame.draw.circle(surf, (220, 235, 255), (int(cx - r * 0.15), int(cy - r * 0.02)), max(1, int(r * 0.1)))
+        return
     if kind == "bloodrage":                       # сердце в огне: ярость крови
         pygame.draw.circle(surf, (45, 8, 16), P(-0.24, -0.17), r * 0.32)
         pygame.draw.circle(surf, (45, 8, 16), P(0.24, -0.17), r * 0.32)

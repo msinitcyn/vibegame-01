@@ -365,8 +365,12 @@ class NetScreens:
         s.fill(BG)
         img = self.app.font.render(tr("net.rooms_title", name=self.net_session.lobby_server or ""), True, WHITE)
         s.blit(img, img.get_rect(midleft=(110, 30)))
-        img = self.app.small.render(self.net_session.lobby_addr or "", True, GREY)
-        s.blit(img, img.get_rect(midleft=(110 + img.get_width() * 0 + 0, 56)))
+        info = getattr(self, "server_info", None) or {}
+        addr = self.net_session.lobby_addr or ""
+        if info.get("version"):                       # версия сервера — рядом с адресом
+            addr += "  ·  " + tr("net.server_version", v=info["version"])
+        img = self.app.small.render(addr, True, GREY)
+        s.blit(img, img.get_rect(midleft=(110, 56)))
         compat = self.server_compat()                 # сервер старее или новее игры — что не будет работать
         if compat:
             for i, line in enumerate(self.ui.wrap(compat, WIDTH - 130, self.app.tiny_text)[:2]):

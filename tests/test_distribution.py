@@ -47,7 +47,7 @@ def test_settings_defaults_have_address(monkeypatch, tmp_path):
                                "accounts": {}, "recent_servers": [], "music_volume": 5, "sfx_volume": 5,
                                "keys": {}, "crash_reports": "ask", "last_update_check": None,
                                "bot_level": "normal", "quick_items": True, "save_replays": True, "replay_dir": "",
-                               "intro_on_start": True, "lang_chosen": False, "dev_mode": False,
+                               "intro_on_start": True, "lang_chosen": False,
                                "show_cast_range": False, "show_attack_range": False, "show_aggro_range": False}
 
 

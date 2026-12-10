@@ -254,6 +254,7 @@ def test_command_moves_and_fires(server):
     assert any(x["owner"] == "blue" for x in snap["bullets"])
 
 
+@pytest.mark.consumables      # механика расходников (артефакт тратится)
 def test_shop_buy_over_network(server):
     a, b = Client(server), Client(server)
     playing(server, a, b)

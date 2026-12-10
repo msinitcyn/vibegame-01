@@ -49,7 +49,7 @@ def test_bot_dodges_incoming_bullet():
         bot.walk, bot.shoot = walk, False
         run(m, {"blue": bot, "red": Idle()}, 0.3)
         hp = me.hp
-        m.bullets.append(Bullet(me.x + 470, me.y, -520, 0, foe))
+        m.bullets.append(Bullet(me.x + 400, me.y, -520, 0, foe))   # ближе дальности пули (BULLET_RANGE)
         run(m, {"blue": bot, "red": Idle()}, 1.4)
         return hp - me.hp
     assert shot(walk=False) > 0
@@ -145,6 +145,7 @@ def test_icewalk_not_wasted_on_own_land():
 
 
 @pytest.mark.arena_map
+@pytest.mark.consumables      # механика расходников (артефакт тратится)
 def test_bot_freezes_close_foe_and_punishes_it():
     m = Match(seed=5, heroes={"blue": "frost", "red": "fire"})
     m.mobs.clear()
@@ -214,6 +215,7 @@ def test_bot_collects_money_and_buys_in_own_shop():
     assert m.blue.money < 30 and m.stats["blue"]["bought"]
 
 
+@pytest.mark.consumables      # механика расходников (артефакт тратится)
 def test_bot_buys_from_enemy_shop_and_ignores_short_money():
     m = Match(seed=5, heroes={"blue": "frost", "red": "fire"})
     m.mobs.clear()

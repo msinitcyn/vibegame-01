@@ -74,10 +74,20 @@ class VisionRules:
                 return True
         return False
 
+    def smoke_hides(self, x, y, team):
+        """Точка в дыму, где нет никого из команды team (как кусты: внутри одного облака видят друг друга)."""
+        for sm in self.smokes:
+            if sm.under(x, y) and not any(q.team == team and q.dead_at is None and sm.under(q.x, q.y)
+                                          for q in self.players):
+                return True
+        return False
+
     def sees_player(self, team, q, sources=None):
-        """Видит ли команда мага q (свои — всегда; невидимка — нет, пока не выдал себя)."""
+        """Видит ли команда мага q (свои — всегда; невидимка — нет, пока не выдал себя; в дыму — нет)."""
         if q.team == team:
             return True
+        if self.smoke_hides(q.x, q.y, team):
+            return False
         if "invisible" in q.effects and getattr(q, "exposed", 0) <= 0:
             return False
         return self.sees_point(team, q.x, q.y, sources)

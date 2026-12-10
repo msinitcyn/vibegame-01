@@ -10,6 +10,7 @@ from ..config import (
     BULLET_R,
     BULLET_SPEED,
     BULLET_WALL_BOUNCES,
+    BULLET_WALL_BOUNCE,
     TOP,
     WAVE_AMP,
     WAVE_FREQ,
@@ -29,15 +30,22 @@ __all__ = [
 ]
 
 
+def staff_tip(x, y, radius, angle):
+    """Где навершие посоха мага в (x, y), развёрнутого по прицелу angle (кадр — ближайшее из 4 направлений)."""
+    from ..config import STAFF_TIP
+    dx, dy = STAFF_TIP[round(math.degrees(angle) % 360 / 90) % 4]
+    return x + dx * radius, y + dy * radius
+
+
 def make_bullets(owner, x, y, angle, radius, offsets, wavy=False):
     """Пули из края мага в точке (x, y) по направлению angle (радианы: 0 — вправо, π — влево,
     ось Y — вниз) со смещениями offsets (веер — ±45°). Волна — поперёк направления полёта."""
     bullets = []
+    tx, ty = staff_tip(x, y, radius, angle)       # вылетают из навершия посоха
     for off in offsets:
         ang = angle + off
         cos, sin = math.cos(ang), math.sin(ang)
-        edge = radius + BULLET_R + 2
-        b = Bullet(x + cos * edge, y + sin * edge, BULLET_SPEED * cos, BULLET_SPEED * sin, owner)
+        b = Bullet(tx + cos * BULLET_R, ty + sin * BULLET_R, BULLET_SPEED * cos, BULLET_SPEED * sin, owner)
         b.wave_nx, b.wave_ny = -sin, cos
         b.range, b.damage, b.splash = stat_of(owner, "range"), stat_of(owner, "damage"), stat_of(owner, "splash")
         if has_flag(owner, "explosive"):
@@ -99,6 +107,11 @@ class Bullet:
             return
         if self.travelled >= self.range:     # путь кончился — пуля гаснет
             self.alive = False
+            return
+        if not BULLET_WALL_BOUNCE:            # о стенку поля пуля гаснет
+            if (self.y - BULLET_R < TOP or self.y + BULLET_R > F().bottom
+                    or self.x - BULLET_R < F().left or self.x + BULLET_R > F().right):
+                self.alive = False
             return
         # отскок от всех четырёх стенок поля
         if self.y - BULLET_R < TOP:

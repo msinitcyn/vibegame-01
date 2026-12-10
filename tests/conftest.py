@@ -107,7 +107,6 @@ def game(_game):
     _game.net_session.discovery_port = None             # и не отвечает на поиск в настоящей сети
     _game.pads.pads = []
     _game.settings["keys"] = {}             # клавиши и кнопки мыши — по умолчанию (прошлый тест мог поменять)
-    _game.settings["dev_mode"] = False      # новый выбор героев — только в тесте dev-режима
     _game.mouse_captured = False            # курсор из прошлой партии не должен ломать меню
     _game.drag_item = None
     _game.item_hover = None
@@ -177,6 +176,14 @@ def arena_map(request, monkeypatch):
     yield
     monkeypatch.undo()
     field.invalidate()
+
+
+@pytest.fixture(autouse=True)
+def consumables(request, monkeypatch):
+    """Тесты с маркером consumables — старая механика: артефакт в ячейке — расходник, тратится при применении
+    (в игре касты навсегда — CASTS_PERMANENT; расходники остались в коде и проверяются здесь)."""
+    if request.node.get_closest_marker("consumables") is not None:
+        monkeypatch.setattr(duel.config, "CASTS_PERMANENT", False)
 
 
 @pytest.fixture

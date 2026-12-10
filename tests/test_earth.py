@@ -192,16 +192,16 @@ def test_quake_pulses_come_often():
 
 
 def test_speed_is_retired_and_gear_is_in_mob_shop(game):
-    from duel.config import GEAR_ITEMS, HELP_TABS
+    from duel.config import CONSUMABLES, GEAR_ITEMS, HELP_TABS, HERO_CASTS
     from duel.items import shop_items
-    assert "speed" not in shop_items("earth")["neutral"] and "heal" in shop_items("earth")["neutral"]
+    assert "speed" not in shop_items("earth")["neutral"] and set(shop_items("earth")["neutral"]) == set(CONSUMABLES)
     game.help_page = HELP_TABS.index("artifacts")
     game.open_land("neutral")
     assert "speed" not in game.help_kinds() and not set(GEAR_ITEMS) & set(game.help_kinds())
     game.open_land("arena")                                              # «Земля мобов» — снаряжение
     assert game.help_kinds() == list(GEAR_ITEMS)
     game.open_land("earth")
-    assert game.help_kinds() == ["landswap", "firmground", "speedsteal", "quake"]
+    assert set(game.help_kinds()) == set(HERO_CASTS["earth"])            # 8 кастов Земли
 
 
 def test_firmground_removes_foe_land_slow_but_not_burn():

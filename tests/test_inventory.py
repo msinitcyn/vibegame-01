@@ -200,6 +200,7 @@ def test_queue_waits_for_free_slot_in_match():
     assert p.items[0] == "cleanse" and p.queue == []
 
 
+@pytest.mark.consumables      # механика расходников (артефакт тратится)
 def test_charge_is_spent_by_use_item():
     m = make_match()
     p = m.blue
@@ -210,6 +211,7 @@ def test_charge_is_spent_by_use_item():
     assert p.items[0] == "watertrio"           # пачка не потрачена целиком
 
 
+@pytest.mark.consumables      # механика расходников (артефакт тратится)
 def test_last_charge_removes_pack():
     m = make_match()
     p = m.blue
@@ -220,6 +222,7 @@ def test_last_charge_removes_pack():
     assert 0 not in p.item_charges
 
 
+@pytest.mark.consumables      # механика расходников (артефакт тратится)
 def test_sell_out_pays_for_stacks_queue_and_gear():
     m = make_match()
     p = m.blue

@@ -12,11 +12,11 @@ import math
 
 import pygame
 
-from .config import AMMO_COLOR, HEIGHT, HERO_COLOR, HERO_SPRITE, WHITE, WIDTH
+from .config import AMMO_COLOR, HEIGHT, HERO_COLOR, HERO_SPRITE, SPELL_TEXT, WHITE, WIDTH
 from .demos import has_demo
 from .i18n import t as tr
 from .icons import draw_icon
-from .items import ITEMS, item_help, item_name
+from .items import ITEMS, hero_casts, item_help, item_name
 from .pick import PREVIEW
 from .pick_control import neighbour, primary
 from .sprites import draw_unit, own_sheet, sprite_size
@@ -29,6 +29,7 @@ BUTTONS_Y = HEIGHT - 22               # центр строки кнопок
 BUTTON_W, BUTTON_H = 150, 28
 CARD_BOTTOM = HEIGHT - 44
 LOCKED_TEXT = (230, 160, 160)
+SPELLS_PER_ROW = 4                   # касты на карточке: рядами по столько
 SPELL_R = 24                          # иконка артефакта на карточке; квадрат под щелчок — 2·R + 8
 
 
@@ -133,13 +134,21 @@ def draw_card(ctx, ctl, side, card, interactive):
     ses = ctl.session
     hero = ses.current(side)
     color = HERO_COLOR[hero]
-    spells = ctx.land_items(hero)
-    view = pygame.Rect(card.x, card.y, card.w, max(60, min(card.w // 2, card.h - 95)))
-    icon_r, icon_gap = SPELL_R, 16
+    spells = list(hero_casts(hero) or ctx.land_items(hero))     # набор кастов героя (8) — двумя рядами по 4
+    per_row = SPELLS_PER_ROW
+    rows = max(1, math.ceil(len(spells) / per_row))
+    icon_r, icon_gap, row_gap = SPELL_R, 16, 10
+    rows_h = rows * 2 * icon_r + (rows - 1) * row_gap
+    view = pygame.Rect(card.x, card.y, card.w, max(60, min(card.w // 2, card.h - 95 - (rows_h - 2 * icon_r))))
     icons_y = view.bottom + 8
-    ix0 = card.centerx - (len(spells) * 2 * icon_r + (len(spells) - 1) * icon_gap) // 2 + icon_r
-    rects = [(kind, pygame.Rect(ix0 + j * (2 * icon_r + icon_gap) - icon_r - 4, icons_y - icon_r - 4,
-                                2 * icon_r + 8, 2 * icon_r + 8)) for j, kind in enumerate(spells)]
+    rects = []
+    for j, kind in enumerate(spells):
+        row, col = divmod(j, per_row)
+        n = min(per_row, len(spells) - row * per_row)
+        ix0 = card.centerx - (n * 2 * icon_r + (n - 1) * icon_gap) // 2 + icon_r
+        cx, cy = ix0 + col * (2 * icon_r + icon_gap), icons_y + row * (2 * icon_r + row_gap)
+        rects.append((kind, pygame.Rect(cx - icon_r - 4, cy - icon_r - 4, 2 * icon_r + 8, 2 * icon_r + 8)))
+    icons_y += (rows - 1) * (2 * icon_r + row_gap)          # подпись и описание — под последним рядом
     if interactive:                           # щелчок по артефакту — его сценка (ещё раз — снова маг)
         for kind, r in rects:
             ctx.ui.hit(r, lambda side=side, k=kind: ctx.pick_spell.__setitem__(
@@ -173,16 +182,25 @@ def draw_card(ctx, ctl, side, card, interactive):
         pygame.draw.circle(s, (20, 22, 30), r.center, icon_r + 4)
         draw_icon(s, kind, r.center, icon_r)
         pygame.draw.circle(s, ITEMS[kind][1] if sel else (70, 74, 92), r.center, icon_r + 4, 3 if sel else 1)
-    if focus:
-        img = ctx.app.font.render(item_name(focus), True, ITEMS[focus][1])
+    if focus:                                 # название и описание: на светлой земле — тёмным, на тёмной — светлым
+        top = icons_y + icon_r + 6
+        area = pygame.Rect(card.x, top, card.w, max(1, card.bottom - top)).clip(s.get_rect())
+        bg = pygame.transform.average_color(s, area) if area.w and area.h else (0, 0, 0)
+        light = 0.299 * bg[0] + 0.587 * bg[1] + 0.114 * bg[2] > 140
+        title_col, text_col = ((95, 50, 10), (22, 22, 30)) if light else (SPELL_TEXT, WHITE)
+        lines = ctx.wrap(item_help(focus), card.w - 36, ctx.app.small)
+        lines = lines[:max(0, (card.bottom - (icons_y + icon_r + 38)) // 18)]
+        plate = pygame.Rect(card.x + 6, top + 2, card.w - 12, 30 + 18 * len(lines))
+        back = pygame.Surface(plate.size, pygame.SRCALPHA)       # подложка: пёстрая земля не мешает читать
+        pygame.draw.rect(back, (250, 246, 232, 170) if light else (8, 8, 14, 160), back.get_rect(), border_radius=8)
+        s.blit(back, plate)
+        img = ctx.app.font.render(item_name(focus), True, title_col)
         s.blit(img, img.get_rect(center=(card.centerx, icons_y + icon_r + 18)))
-        y = icons_y + icon_r + 36
-        for line in ctx.wrap(item_help(focus), card.w - 30, ctx.app.tiny_text)[:3]:
-            if y > card.bottom:
-                break
-            img = ctx.app.tiny_text.render(line, True, WHITE)
+        y = icons_y + icon_r + 38
+        for line in lines:
+            img = ctx.app.small.render(line, True, text_col)
             s.blit(img, img.get_rect(center=(card.centerx, y)))
-            y += 15
+            y += 18
     if ses.held(side):
         pygame.draw.rect(s, color, card, 3, border_radius=10)
 

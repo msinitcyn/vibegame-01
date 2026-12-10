@@ -15,13 +15,13 @@ from collections import deque
 
 from .field import F
 from .config import (
+    ROCKET_RANGE,
     BULLET_R,
     BULLET_SPEED,
     FIRE_RING_RANGE,
     ACID_RANGE,
     GEAR_ITEMS,
     GEAR_STACK,
-    ITEM_PRICES,
     MOB_SHOT_R,
     MOB_SHOT_SPEED,
     TOP,
@@ -31,7 +31,7 @@ from .config import (
 from . import field
 from .entities import in_arena, zone_at
 from .heroes import stat_of
-from .items import ARTIFACTS, BAD_EFFECTS, ITEMS, cast_spec, need_level
+from .items import ARTIFACTS, BAD_EFFECTS, ITEMS, cast_spec, is_cast, item_price, mana_cost, need_level
 
 STEP = 1 / 60
 DIRS = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)]
@@ -110,6 +110,8 @@ ARENA_LOOT_RANGE = 520            # «Твёрдая почва» — когда
 
 CAST_DANGER = 220                 # пули соперника ближе — бот не начинает каст, который сбивается уроном
 
+BOT_MANA_RESERVE = 30            # вне своей земли бот не тратит ману ниже этого (кроме ближнего боя)
+
 class SmartBot:
     def __init__(self, match=None, pid="red", level="normal", seed=7, strategy="hero"):
         self.match, self.pid = match, pid
@@ -153,7 +155,8 @@ class SmartBot:
         """Что видно сейчас — в память; бот решает по тому, что было «реакцию» назад."""
         m, me = self.match, self.me()
         foe = self.foe()
-        visible = not ({"invisible", "fog"} & set(foe.effects)) and foe.dead_at is None and not foe.offstage
+        visible = not ({"invisible", "fog"} & set(foe.effects)) and foe.dead_at is None and not foe.offstage \
+            and not m.smoke_hides(foe.x, foe.y, me.team)            # в дыму (а нас там нет) — не видно
         bullets = [(b.x, b.y, b.vx, b.vy) for b in m.bullets if b.alive and b.owner.team != me.team]
         shots = [(s.x, s.y, s.dx * MOB_SHOT_SPEED, s.dy * MOB_SHOT_SPEED) for s in m.mob_shots
                  if s.alive and (s.owner is None or s.owner.team != me.team)]
@@ -188,15 +191,20 @@ class SmartBot:
         return (*action, buy, None, None, burn)
 
     def want_land_burn(self):
-        """«Жжение земли»: готово, а враг стоит на нашей земле — включить."""
+        """«Жжение земли»: готово, а враг стоит на нашей земле (или в общем центре) — включить; или сам ранен и
+        стоит на своей земле — включить, чтобы лечиться."""
         m = self.match
         if self.mode != "play" or m is None:
             return False
         me = self.me()
         if me.dead_at is not None or me.land_burn > 0 or me.land_burn_cd > 0:
             return False
+        if me.team in m.land_owners(zone_at(me.x, me.y)) and me.hp <= me.max_hp - 12:
+            return True
+        if "landswap" in me.effects:          # земли поменялись — жечь сразу, иначе обмен впустую
+            return True
         return any(q.team != me.team and q.dead_at is None and not getattr(q, "out", False)
-                   and m.land_owner(zone_at(q.x, q.y)) == me.team for q in m.players)
+                   and me.team in m.land_owners(zone_at(q.x, q.y)) for q in m.players)
 
     def _act(self):
         """Решение на такт: (движение, выстрел, удар, ячейка, прицел, до курсора)."""
@@ -350,6 +358,12 @@ class SmartBot:
         if foe is not None:
             unarmed = me.ammo == 0 and math.hypot(foe[0] - me.x, foe[1] - me.y) > 160   # с пустыми руками — не лезет
             options.append((0.5 + st["aggro"] * 0.7 - (0.5 if low else 0.0) - (0.8 if unarmed else 0.0), "duel", foe))
+        fountain = m.fountains().get(me.team)
+        if fountain is not None and me.hp < me.max_hp:
+            hurt = 1.0 - me.hp / me.max_hp               # ранен — к своему фонтану (лечение только там)
+            healing = m.in_fountain(me) and self.goal == "home"
+            if hurt >= 0.4 or (healing and hurt > 0.05):
+                options.append((0.9 + 1.4 * hurt + (0.6 if healing else 0.0), "home", fountain))
         if not options:
             options.append((0.1, "home", self.home_point(me)))
         return options
@@ -421,7 +435,7 @@ class SmartBot:
     def safe_spot(self, me, x, y):
         """Можно ли туда идти: своя земля и нейтральная полоса — да; арена и чужая земля — только под защитой."""
         z = zone_at(x, y)
-        if z in (me.team, "neutral"):
+        if z in (me.team, "neutral", "mixed"):
             return True
         if z == "arena":
             return "firmground" in me.effects or "icewalk" in me.effects    # тропа: арена — как своя земля
@@ -436,7 +450,7 @@ class SmartBot:
     def hot_for(me, x, y):
         """Жжёт ли там мага без «Ледяной тропы»: чужая земля, арена (если нет твёрдой почвы)."""
         z = zone_at(x, y)
-        return (z == "arena" and "firmground" not in me.effects) or z not in (me.team, "neutral", "arena")
+        return (z == "arena" and "firmground" not in me.effects) or z not in (me.team, "neutral", "mixed", "arena")
 
     def wants_hot_ground(self, me, foe):
         """Есть ли зачем на жгучую землю: соперник, деньги или артефакт рядом."""
@@ -471,12 +485,22 @@ class SmartBot:
         for kind in self.match.shop_stock(shop):
             if kind in have or (self.match.level_gate and me.level < need_level(kind)):
                 continue
+            if is_cast(kind) and self.match.team_has_cast(me, kind):
+                continue                      # уже у нас или у напарника
+            if is_cast(kind) and shop.kind in ("blue", "red") and shop.kind != me.team:
+                continue                          # касты — только в своём магазине
+            if kind == "heal" and me.hp > me.max_hp - 8:
+                continue                          # расходники — когда нужны
+            if kind == "mana" and me.mana > me.max_mana * 0.5:
+                continue
+            if kind == "charges" and me.ammo >= 20:
+                continue
             if kind in GEAR_ITEMS:
                 if me.inventory.gear.count(kind) >= GEAR_STACK:
                     continue
             elif not self.match.can_carry(me, kind):
                 continue
-            price = ITEM_PRICES.get(kind)
+            price = item_price(kind, me.inventory.gear)
             if price is not None and price <= me.money:
                 out.append(kind)
         return out
@@ -499,7 +523,7 @@ class SmartBot:
             want = self.shop_want(me, shop)
             if not want:
                 continue
-            value = max(self.item_value(me, shop, kind) for kind in want)
+            value = max(self.buy_value(me, shop, kind) for kind in want)
             d = math.hypot(shop.x - me.x, shop.y - me.y)
             score = value - d / 1400
             if best is None or score > best_score:
@@ -515,7 +539,17 @@ class SmartBot:
         want = self.shop_want(me, shop)
         if not want:
             return None
-        return max(want, key=lambda k: self.item_value(me, shop, k))
+        return max(want, key=lambda k: self.buy_value(me, shop, k))
+
+    def buy_value(self, me, shop, kind):
+        """Ценность товара + свой вкус бота (случайный на партию): касты одной цены берутся разные, а не первые
+        по списку — и в партиях встречаются все касты героя (ИИ учится на всех)."""
+        taste = getattr(self, "_taste", None)
+        if taste is None:
+            taste = self._taste = {}
+        if kind not in taste:
+            taste[kind] = self.rng.random() * 0.4 if is_cast(kind) else 0.0
+        return self.item_value(me, shop, kind) + taste[kind]
 
     def steal_target(self, me, foe):
         """Пачка на чужой земле у самой границы (не глубже STEAL_DEPTH), путь — не через арену, соперник не рядом,
@@ -713,10 +747,15 @@ class SmartBot:
         angry = [x for x in self.match.mobs if x.alive and x.target is me and x.zombie_of is None]
         near_mobs = [x for x in self.match.mobs if x.alive and x.zombie_of is None
                      and math.hypot(x.x - me.x, x.y - me.y) < ZOMBIE_RADIUS]
+        own_land = me.team in self.match.land_owners(zone_at(me.x, me.y))
         for i, slot in enumerate(me.inventory.slots):
             kind = slot.kind
             if kind is None or me.inventory.cooldown(kind) > 0:
                 continue
+            if is_cast(kind):                 # мана: хватает ли; вне своей земли — держать запас
+                left = me.mana - mana_cost(kind)
+                if left < 0 or (not own_land and left < BOT_MANA_RESERVE and fd > 200):
+                    continue
             cast, _, _, interrupt, _ = cast_spec(kind)
             if cast > 0 and "damage" in interrupt and under_fire:
                 continue                  # каст собьют пули — не начинать
@@ -750,12 +789,23 @@ class SmartBot:
                                   for x in self.match.mobs) if foe else False
                 ok = foe is not None and ((fd < 280 and me.ammo >= 4) or fd < 140 or
                                           (fd < 420 and mobs_on_foe) or ("bear" in foe_p.effects and fd < 300))
+            elif kind == "rocket":                # ракета — под соперника (летит к точке, не дальше ROCKET_RANGE)
+                ok = foe is not None and fd < ROCKET_RANGE
+                reach = fd
+            elif kind == "smoke":                 # дым — на себя: побит или под огнём вблизи
+                ok = fight and (me.hp <= me.max_hp * 0.5 or (under_fire and fd < 320))
+                reach = 0
+            elif kind == "ash":                   # «Из пепла» — когда почти убили
+                ok = fight and me.hp <= me.max_hp * 0.35
+            elif kind == "firewings":             # крылья: побит — улететь; цел и соперник рядом — пролететь сквозь
+                ok = foe is not None and (me.hp <= me.max_hp * 0.4 and fd < 400 or fd < 170)
             elif kind == "napalm":                # Напалм — когда в арене есть мобы
                 ok = any(x.alive for x in self.match.mobs) and me.level >= 1
             elif kind in ARTIFACTS and ARTIFACTS[kind].bot == "farm":
                 ok = any(x.alive for x in self.match.mobs)
-            elif kind == "landswap":
-                ok = foe is not None and zone_at(*foe) == self.foe().team   # соперник у себя — земля станет чужой
+            elif kind == "landswap":              # без «Жжения» обмен бесполезен: только когда оно горит или готово
+                burn_ok = me.land_burn > 0 or me.land_burn_cd <= 0
+                ok = burn_ok and foe is not None and zone_at(*foe) == self.foe().team   # соперник у себя — земля станет чужой
             elif kind in FOE_TARGETED:
                 ok = foe is not None and fd < 420
             elif kind in SELF_COMBAT:
@@ -773,7 +823,9 @@ class SmartBot:
         if self.item_cd > 0 or "noitems" in me.effects or me.stunned:
             return []
         return [i for i, slot in enumerate(me.inventory.slots)
-                if slot.kind is not None and ITEMS.get(slot.kind, ("self",))[0] != "gear"]
+                if slot.kind is not None and ITEMS.get(slot.kind, ("self",))[0] != "gear"
+                and me.inventory.cooldown(slot.kind) <= 0
+                and (not is_cast(slot.kind) or me.mana >= mana_cost(slot.kind))]
 
     def use_slot(self, me, foe, slot, reach=None):
         """Применить ячейку: пауза перед следующим (как человек); заклинание на область — «до курсора» в соперника."""
@@ -783,6 +835,10 @@ class SmartBot:
             reach = self.item_reach(kind, me, foe)
         if reach is not None and foe is not None:
             self.aim = math.atan2(foe[1] - me.y, foe[0] - me.x)
+        if kind == "firewings" and foe is not None:   # полёт — по прицелу: побит — от соперника, иначе — сквозь него
+            to_foe = math.atan2(foe[1] - me.y, foe[0] - me.x)
+            self.aim = to_foe + math.pi if me.hp <= me.max_hp * 0.4 else to_foe
+            me.aim = self.aim
         return slot, reach
 
     def item_reach(self, kind, me, foe):
@@ -790,8 +846,10 @@ class SmartBot:
         if foe is None:
             return None
         fd = math.hypot(foe[0] - me.x, foe[1] - me.y)
-        if kind in ("firering", "lasso", "acidrain"):   # область — под соперника
+        if kind in ("firering", "lasso", "acidrain", "rocket"):   # область — под соперника
             return fd
+        if kind == "smoke":                             # дым — на себя
+            return 0
         if kind == "wall":
             return min(WALL_RANGE, max(90, fd * 0.4))
         return None

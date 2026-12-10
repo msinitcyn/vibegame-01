@@ -46,7 +46,7 @@ FIELD = (0, TOP, WIDTH, HEIGHT - TOP)         # поле без верхней �
 DIRS8 = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)]
 
 # методы Scene, которые может вызывать сценарий
-API = ("move", "walk_to", "aim", "fire", "melee", "burn", "cast", "use", "teleport", "appear", "vanish", "hero", "mob",
+API = ("view", "move", "walk_to", "aim", "fire", "melee", "burn", "cast", "use", "teleport", "appear", "vanish", "hero", "mob",
        "drop", "gear", "buy", "camera", "follow", "shake", "speed")
 
 
@@ -164,6 +164,7 @@ class Scene:
         self.following = None                 # (кто, ширина участка)
         self.shaker = Shake(clock=lambda: self.t)
         self.script = list(d.get("script") or [])
+        self.view_team = d.get("view_team")    # чьими глазами (сценарий меняет: "do": "view")
         self.done = set()
 
     # ------------------------------------------------------------------ API сцены
@@ -181,6 +182,10 @@ class Scene:
         """Идти в направлении dir ([dx, dy], каждое -1/0/1) time секунд."""
         self.walks.pop(who, None)
         self.moves[who] = (int(dir[0]), int(dir[1]), self.t + time)
+
+    def view(self, team=None, time=None):
+        """Смотреть глазами команды team (дым прячет от неё врагов); None — общий взгляд."""
+        self.view_team = team
 
     def walk_to(self, who, x, y, time=10.0):
         """Идти к точке (по 8 направлениям, как игрок), пока не дойдёт (или time секунд)."""
@@ -421,7 +426,7 @@ class Scene:
 
     def snapshot(self):
         """Снимок для рисования: спрятанных магов нет, исчезающие тают; герои сторон — отдельно (для цветов)."""
-        snap = snapshot(self.match)
+        snap = snapshot(self.match, getattr(self, "view_team", self.data.get("view_team")))   # глазами команды
         snap["heroes"] = {p.id: p.hero for p in self.match.players}
         players = []
         for p in snap["players"]:

@@ -5,6 +5,8 @@ import math
 from .. import field
 from ..field import F
 from ..config import (
+    MOB_WAVE_DAMAGE,
+    MOB_WAVE_HP,
     XP_MOB,
     SENTRY_DAMAGE,
     FAST_BULLET_FACTOR,
@@ -191,6 +193,9 @@ class MobsRules:
         if self.match_time >= self.next_wave:
             self.spawn_mob_wave()
             self.next_wave += MOB_EVERY       # интервал постоянный, волны не ускоряются
+        elif not F().arena_on and self.mob_wave > 0 and not any(m.alive and m.ring == "camp" for m in self.mobs):
+            self.spawn_camp_wave()            # оба лагеря пары зачищены — сразу следующая пара (по часовой)
+            self.next_wave = self.match_time + MOB_EVERY
         for m in self.mobs:
             if not m.alive:
                 continue                      # добит ударом между тактами — уберётся ниже
@@ -427,13 +432,26 @@ class MobsRules:
         return out
 
     def spawn_camp_wave(self):
-        """Волна k без арены: лагеря на паре мест k % 3; спокойные мобы прошлых лагерей уходят."""
+        """Волна k без арены. Живые мобы лагерей не пропадают. Пара лагерей (два друг напротив друга) стоит, пока
+        в ней есть живые: если никто из них не дерётся — волна дополняет оба лагеря до полных; дерутся — ждёт.
+        Пара вычищена — новые лагеря на следующей паре мест."""
         k = self.mob_wave
         self.mob_wave += 1
-        pair = k % len(CAMP_SPOTS)
-        self.mobs = [m for m in self.mobs if not (m.ring == "camp" and m.slot[0] != pair and m.target is None)]
+        camp = [m for m in self.mobs if m.alive and m.ring == "camp"]
+        pair = getattr(self, "camp_pair", None)
+        if not camp:                              # прошлая пара вычищена (или первая волна) — следующая пара мест
+            pair = 0 if pair is None else (pair + 1) % len(CAMP_SPOTS)
+            self.camp_pair = pair
+        else:
+            pair = camp[0].slot[0]
+            if any(m.target is not None for m in camp):
+                self.emit("wave", k + 1, 0)       # в лагерях дерутся — не дополняем
+                return 0
         tier = "weak" if k < 3 else "medium" if k < 7 else "strong"
-        data = MOB_TIERS[tier]
+        data = dict(MOB_TIERS[tier])
+        extra = max(0, k - 7)                     # сильные уже были — дальше каждая волна крепче (поздний фарм — работа)
+        data["hp"] = round(data["hp"] * (1 + MOB_WAVE_HP * extra))
+        data["damage"] = round(data["damage"] * (1 + MOB_WAVE_DAMAGE * extra))
         spawned = 0
         for (x, y), key in self.camp_points(pair):
             if any(m.alive and m.ring == "camp" and m.slot == key for m in self.mobs):

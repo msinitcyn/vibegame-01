@@ -36,7 +36,6 @@ DEFAULTS = {"lang": "en", "name": "", "last_address": "localhost",
             "bot_level": "normal",                # сложность бота: easy / normal / hard
             "quick_items": True,                  # «Дополнительно»: артефакт применяется сразу, без выбора
             "save_replays": True,                 # «Дополнительно»: писать повторы партий
-            "dev_mode": False,                    # «Дополнительно»: новый выбор всех 24 героев
             "show_cast_range": False,             # «Дополнительно»: радиусы на поле (duel/range_overlay.py) — касты,
             "show_attack_range": False,           #   удары и выстрелы,
             "show_aggro_range": False,            #   обзор и агр мобов

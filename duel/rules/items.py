@@ -5,7 +5,13 @@ import math
 from ..field import F
 from .. import config as _config
 from ..config import (
+    SMOKE_RANGE,
+    ROCKET_RANGE,
     AMMO_PACK,
+    CAST_BREAK_COOLDOWN,
+    CAST_COOLDOWN,
+    DURATION,
+    MANA_FLASK,
     WALL_PACK_LEN,
     WALL_RANGE,
     CHARGE_ITEMS,
@@ -40,9 +46,9 @@ from ..config import (
     MOB_SWING_TIME,
     TOP,
 )
-from ..entities import AcidRain, Beam, Clone, FireRing, Mob, Sentry, Summon, Wall, in_arena, zone_at
+from ..entities import AcidRain, Beam, Rocket, Smoke, Clone, FireRing, Mob, Sentry, Summon, Wall, in_arena, zone_at
 from ..entities.zones import tree_line
-from ..items import ARTIFACTS, BAD_EFFECTS, cast_spec
+from ..items import ARTIFACTS, BAD_EFFECTS, cast_spec, is_cast, mana_cost
 
 FIRE_FX_TIME = 0.8                # сколько живёт метка срабатывания артефакта (анимация)
 
@@ -66,6 +72,19 @@ class ItemsRules:
         if self.fog and kind in SIGHT_ITEMS and not any(
                 self.sees_player(p.team, q) for q in self.enemies(p) if q.dead_at is None):
             self.emit("no_sight", p.id, kind)     # туман: заклинание на врага — только на видимого
+            return
+        if is_cast(kind):                     # каст навсегда: тратит ману, ячейка остаётся
+            cost = mana_cost(kind)
+            if p.mana < cost:
+                self.emit("no_mana", p.id, kind)
+                return
+            p.mana -= cost
+            self.begin_cast(p, kind)
+            inv.set_cooldown(kind, max(inv.cooldown(kind), CAST_COOLDOWN + DURATION.get(kind, 0.0)))
+            used = self.stats[p.id]["used"]
+            used[kind] = used.get(kind, 0) + 1
+            if kind != "invisible":
+                p.expose(EXPOSE_CAST)
             return
         max_charges = CHARGE_ITEMS.get(kind)
         if max_charges is not None:           # зарядный артефакт: каст не тратит предмет целиком
@@ -156,6 +175,8 @@ class ItemsRules:
         if c is None or cause not in c["interrupt"]:
             return
         p.casting = None
+        if not c["fired"] and is_cast(c["kind"]):  # сбили до срабатывания: мана пропала, но каст — снова скоро
+            p.inventory.set_cooldown(c["kind"], CAST_BREAK_COOLDOWN)
         if c["bound"] and c["fired"]:
             for e in c["effects"]:
                 p.effects.pop(e, None)
@@ -286,6 +307,7 @@ class ItemsRules:
             from ..entities import PullZone
             self.pull_zones.append(PullZone(p, p.x, p.y, radius, force, push=(kind == "push")))
         elif kind == "teleport":
+            self.release_lasso(p)
             if step[1] == "behind":
                 x = foe.x - foe.dir * (foe.radius + p.radius + 12)
                 y = foe.y
@@ -296,6 +318,7 @@ class ItemsRules:
                 x, y = foe.x, foe.y
             p.x, p.y = self.safe_spot(x, y, p.radius)
         elif kind == "dash":
+            self.release_lasso(p)
             p.x, p.y = self.safe_spot(p.x + math.cos(p.aim) * self._num(step[1]),
                                       p.y + math.sin(p.aim) * self._num(step[1]), p.radius)
         elif kind == "clear_bullets":
@@ -313,8 +336,13 @@ class ItemsRules:
                 if math.hypot(q.x - (p.x + vx * t), q.y - (p.y + vy * t)) <= width + q.radius:
                     if not q.shield_absorb(n):
                         self.hurt_player(q, n)
-            for m in self.mobs:
-                if m.alive:
+            for m in self.mobs:                # мобы в полосе волны: урон и толчок (свои прирученные — нет)
+                if not m.alive or (m.zombie_of is not None and m.zombie_of.team == p.team):
+                    continue
+                vx, vy = x2 - p.x, y2 - p.y
+                t = max(0.0, min(1.0, ((m.x - p.x) * vx + (m.y - p.y) * vy) / (vx * vx + vy * vy or 1)))
+                if math.hypot(m.x - (p.x + vx * t), m.y - (p.y + vy * t)) <= width + m.radius:
+                    m.hurt(p, n)
                     m.x += math.cos(p.aim) * 40
                     m.y += math.sin(p.aim) * 40
         elif kind == "chain":
@@ -331,6 +359,33 @@ class ItemsRules:
 
     # ------------------------------------------------------------------ обработчики артефактов (ITEM_HANDLERS)
 
+    def use_firewings(self, p, foe):      # полёт — по прицелу (Match.fly); лассо отпускает пойманного
+        self.release_lasso(p)
+        p.wings_dir = p.aim
+        p.wings_run = 0.0
+
+    def release_lasso(self, p):
+        """Хозяин лассо рванул (рывок, телепорт, полёт) — лассо рвётся: пойманные свободны."""
+        for u in list(self.players) + list(self.clones):
+            if getattr(u, "lasso_by", None) is p and "lassoed" in u.effects:
+                u.effects.pop("lassoed", None)
+                u.lasso_by = None
+                self.emit("lasso_break", u.id if hasattr(u, "id") else None)
+
+    def use_smoke(self, p, foe):          # облако пепла — в точку прицела (не дальше SMOKE_RANGE)
+        d = SMOKE_RANGE if p.reach is None else min(SMOKE_RANGE, p.reach)
+        f = F()
+        x = max(f.left + 20, min(f.right - 20, p.x + math.cos(p.aim) * d))
+        y = max(TOP + 20, min(f.bottom - 20, p.y + math.sin(p.aim) * d))
+        self.smokes.append(Smoke(p, x, y))
+
+    def use_rocket(self, p, foe):         # ракета — к точке прицела (не дальше ROCKET_RANGE), летит по дуге
+        d = ROCKET_RANGE if p.reach is None else min(ROCKET_RANGE, p.reach)
+        f = F()
+        tx = max(f.left + 10, min(f.right - 10, p.x + math.cos(p.aim) * d))
+        ty = max(TOP + 10, min(f.bottom - 10, p.y + math.sin(p.aim) * d))
+        self.rockets.append(Rocket(p, p.x, p.y, tx, ty))
+
     def use_heal(self, p, foe):           # себя или союзника под курсором (свой зомби, двойник)
         u = self.ally_at_cursor(p) or p
         u.hp = min(u.max_hp, u.hp + HEAL_AMOUNT)
@@ -338,6 +393,9 @@ class ItemsRules:
 
     def use_wall(self, p, foe):           # зеркало — под курсор, лицом от мага
         self.walls.append(Wall(p, self.wall_spot(p)))
+
+    def use_mana(self, p, foe):           # банка маны из магазина
+        p.mana = min(p.max_mana, p.mana + MANA_FLASK)
 
     def use_charges(self, p, foe):        # заряды посоха из магазина
         p.ammo += AMMO_PACK

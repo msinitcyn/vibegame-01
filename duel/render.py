@@ -65,7 +65,7 @@ from .config import (CHARGE_FX, GUST_R, HERO_LAND, TOP,
 )
 from . import fx
 from .fx.summons import draw_summon
-from .fx import arts as fx_arts, bullets as fx_bullets, earth as fx_earth, mage as fx_mage, spells as fx_spells, water as fx_water, wind as fx_wind
+from .fx import arts as fx_arts, bullets as fx_bullets, earth as fx_earth, mage as fx_mage, rocket as fx_rocket, smoke as fx_smoke, wings as fx_wings, ash as fx_ash, spells as fx_spells, water as fx_water, wind as fx_wind
 from .icons import draw_ammo_icon, draw_coin, draw_icon
 from .items import ITEMS
 from .sprites import tree_image, SPRITE_TO_HITBOX, dir_count, dir_frame, display_factor, draw_unit, sheet_flag, sheet_value, frame_names, own_sheet, recolored_image, sprite, sprite_px, walk_frames
@@ -159,8 +159,10 @@ def draw_hp(surf, u, color, font, hp=None, max_hp=None, shield=None, scale=1.0):
     hp = u.get("hp", 0) if hp is None else hp
     max_hp = u.get("max_hp") or max(hp, 1) if max_hp is None else max_hp
     shield = u.get("shield_hits", 0) if shield is None else shield
-    fx_mage.draw_hp_bar(surf, u["x"], fx_mage.hp_bar_top(u["y"], u["r"] * scale), hp, max_hp, shield,
-                          color, u.get("hit_flash", 0) > 0, font)
+    top = fx_mage.hp_bar_top(u["y"], u["r"] * scale)
+    fx_mage.draw_hp_bar(surf, u["x"], top, hp, max_hp, shield, color, u.get("hit_flash", 0) > 0, font)
+    if u.get("max_mana"):                         # мана — тонкая полоска под жизнями
+        fx_mage.draw_mana_bar(surf, u["x"], top, u.get("mana", 0), u["max_mana"])
 
 
 def bear_frame(p, time, name="bear"):
@@ -424,13 +426,12 @@ def draw_player(surf, p, heroes, viewer=None, time=0.0, font=None):
                 fx_mage.draw_sword(surf, pos, p["r"], facing, aim, k)
         else:
             shot = p.get("shot", 0) / SHOT_FLASH
-            if "triple" in p["effects"]:           # три ствола веером
-                fx_mage.draw_triple(surf, (pos[0], pos[1] - bob * px), p["r"], facing, triple_open(p), shot)
             if "rapid" in p["effects"]:            # скорострельность: раскалённый ствол, огненные дуги
                 fx_mage.draw_rapid(surf, (pos[0], pos[1] - bob * px), p["r"], facing,
                                    since_start("rapid", p["effects"]["rapid"]), time, shot)
             if shot > 0:                           # вспышка из ствола
-                fx_mage.draw_muzzle(surf, pos, p["r"], facing, shot)
+                fx_mage.draw_muzzle(surf, pos, p["r"], facing, shot,
+                                    aim if not bear and dir_count(HERO_SPRITE[heroes[pid]]) else None)
     if p.get("burn"):                             # горит на чужой земле — стихией хозяина земли
         fx_bullets.draw_burn(surf, pos, p["r"], p["burn"], time)
     if "icewalk" in p["effects"]:                 # «Ледяная тропа»: снежинки у ног
@@ -532,8 +533,6 @@ def draw_clone(surf, c, heroes, owner_p=None, font=None, time=0.0, viewer=None):
         draw_unit(surf, HERO_SPRITE[heroes[owner]], (pos[0], pos[1] - bob * px), c["r"], facing,
                   white=c.get("hit_flash", 0) > 0, alpha=alpha, frame=frame)
     shot = c.get("shot", 0) / SHOT_FLASH
-    if "triple" in c["effects"]:
-        fx_mage.draw_triple(surf, (pos[0], pos[1] - bob * px), c["r"], facing, triple_open(c), shot)
     if "rapid" in c["effects"]:
         fx_mage.draw_rapid(surf, (pos[0], pos[1] - bob * px), c["r"], facing,
                            since_start("rapid", c["effects"]["rapid"]), time, shot)
@@ -945,6 +944,23 @@ def draw_shop(surf, shop, heroes):
     surf.blit(img, rect)
 
 
+def draw_fountain(surf, f, heroes, now):
+    """Фонтан команды: светлая вода с кольцом в цвет героя и белым крестом лечения (крест — не цветом: видно всем)."""
+    import math
+    r = int(f["r"])
+    accent = HERO_EDGE[f["hero"]][0] if f.get("hero") in HERO_EDGE else "#9aa0b0"
+    pool = pygame.Surface((2 * r + 4, 2 * r + 4), pygame.SRCALPHA)
+    c = (r + 2, r + 2)
+    pulse = 0.5 + 0.5 * math.sin(now * 2.0)
+    pygame.draw.circle(pool, (150, 210, 255, 60 + int(30 * pulse)), c, r)
+    pygame.draw.circle(pool, pygame.Color(accent), c, r, 3)
+    pygame.draw.circle(pool, (235, 245, 255, 140), c, r - 7, 1)
+    arm, w = r // 3, max(4, r // 8)
+    pygame.draw.rect(pool, (245, 250, 255, 200), (c[0] - w // 2, c[1] - arm, w, 2 * arm))
+    pygame.draw.rect(pool, (245, 250, 255, 200), (c[0] - arm, c[1] - w // 2, 2 * arm, w))
+    surf.blit(pool, (int(f["x"]) - r - 2, int(f["y"]) - r - 2))
+
+
 def draw_field(surf, snap, font, viewer=None):
     """Все объекты поля в порядке слоёв: стены, артефакты, пачки, двойники, мобы,
     снаряды, пули, маги. Цвета и маги — по героям сторон."""
@@ -957,6 +973,10 @@ def draw_field(surf, snap, font, viewer=None):
         fx_arts.draw_pull(surf, z, side_color(heroes, z["owner"]), snap.get("time", 0))
     for w in snap.get("water", []):
         fx_water.draw_puddle(surf, w, snap.get("time", 0))
+    for rk in snap.get("rockets", []):            # куда упадёт ракета — метка на земле (видно заранее)
+        fx_rocket.draw_mark(surf, rk, snap.get("time", 0))
+    for f in snap.get("fountains", []):
+        draw_fountain(surf, f, heroes, snap.get("time", 0))
     for shop in snap.get("shops", []):
         draw_shop(surf, shop, heroes)
     for w in snap["walls"]:
@@ -1016,6 +1036,10 @@ def draw_field(surf, snap, font, viewer=None):
     for b in snap.get("beams", []):
         draw_beam(surf, b, heroes, snap.get("time", 0))
     rings = {r["owner"] for r in snap.get("rings", [])}
+    for t in snap.get("fire_trail", []):          # горящий след «Огненных крыльев»
+        fx_wings.draw_trail(surf, t, snap.get("time", 0))
+    for sm in snap.get("smokes", []):             # дым — под магами: себя в нём видно; спрятанных врагов в снимке нет
+        fx_smoke.draw_smoke(surf, sm, snap.get("time", 0))
     for p in snap["players"]:
         p["grow"] = grow_stage(p, rings)
         foes = [q for q in snap["players"] if q["id"].rstrip("2") != p["id"].rstrip("2") and q.get("dead") is None]
@@ -1024,6 +1048,14 @@ def draw_field(surf, snap, font, viewer=None):
             p["foe_at"] = (f["x"], f["y"])
         if p.get("hidden"):                       # туман войны: враг вне видимости — не рисуем
             continue
+        if p.get("ash", 0) > 0 and p.get("dead") is None:          # «Из пепла»: свечение — за магом
+            fx_ash.draw_ward_back(surf, (p["x"], p["y"]), p.get("r", 12), snap.get("time", 0))
+        if p.get("ash_rise") is not None:                          # возрождение: взрыв, костёр, крылья — за магом
+            fx_ash.draw_rise(surf, (p["x"], p["y"]), p.get("r", 12), p["ash_rise"])
+            if p["ash_rise"] < fx_ash.APPEAR:                     # ещё в огне — мага не видно
+                continue
+        if p.get("wings") is not None and p.get("dead") is None:   # «Огненные крылья»: крылья и шлейф — за магом
+            fx_wings.draw_flight(surf, (p["x"], p["y"]), p.get("r", 12), p["wings"], snap.get("time", 0))
         draw_player(surf, p, heroes, viewer, snap.get("time", 0), font)
     under = [(b["x"], b["y"], b.get("r", 12)) for b in list(snap["players"]) + list(snap["mobs"])
              if b.get("dead") is None]
@@ -1032,6 +1064,10 @@ def draw_field(surf, snap, font, viewer=None):
     draw_cast_fx(surf, snap, heroes, viewer)
     for a in snap.get("acid", []):
         fx_water.draw_acid(surf, a, snap.get("time", 0))
+    for b in snap.get("blasts", []):              # взрыв ракеты — огонь по кругу
+        fx_rocket.draw_blast(surf, b, snap.get("time", 0))
+    for rk in snap.get("rockets", []):            # ракета в полёте — над всеми
+        fx_rocket.draw_rocket(surf, rk, snap.get("time", 0))
     cast = float(fx.params("beam").get("cast_time", 0.55))
     for b in snap.get("beams", []):               # каст луча — поверх мага
         owner = by_id.get(b["owner"])

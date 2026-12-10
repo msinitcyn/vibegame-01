@@ -5,6 +5,12 @@ from .config import (
     FREEZE_BREAK_DAMAGE,
     QUAKE_EVERY,
     QUAKE_PULSES,
+    ROCKET_DAMAGE,
+    ROCKET_R,
+    ROCKET_RANGE,
+    SMOKE_R,
+    SMOKE_RANGE,
+    SMOKE_TIME,
     QUAKE_STUN,
     SPEEDSTEAL,
     BEAM_DAMAGE,
@@ -127,6 +133,7 @@ ARTIFACTS = {
     "shield": _art("self", (120, 200, 255), 2, "frost", steps=(_give("self", "shield"),)),
     "heal": _art("self", (255, 90, 120), steps=(_custom("heal"),), bot="escape"),
     "charges": _art("self", (170, 150, 255), steps=(_custom("charges"),), bot="any"),     # заряды посоха
+    "mana": _art("self", (90, 150, 255), steps=(_custom("mana"),), bot="any"),           # банка маны
     "flare": _art("self", (255, 230, 120), steps=(_custom("flare"),), bot="any"),  # сигнальная ракета (туман)     # заряды посоха
     "clones": _art("self", (200, 200, 210), 3, "dark", steps=(_custom("clones"),), bot="fight"),
     "wavy": _art("self", (255, 140, 255), steps=(_give("self", "wavy"),)),
@@ -170,11 +177,12 @@ ARTIFACTS = {
     # Огонь
     "bloodrage": _art("self", (220, 70, 55), 4, "phoenix", steps=(_give("self", "bloodrage"),), bot="fight"),
     "ash": _art("self", (190, 80, 45), 4, "phoenix", steps=(_custom("ash"),), bot="escape"),
-    "firewings": _art("self", (255, 120, 40), 3, "phoenix", steps=(("dash", "FIREWINGS_DIST"), _give("self", "firewings")), bot="escape"),
+    "firewings": _art("self", (255, 120, 40), 3, "phoenix", steps=(_custom("firewings"), _give("self", "firewings")), bot="escape"),
     "heat": _art("self", (240, 90, 40), 3, "phoenix", steps=(("damage_area", "all", "self", "HEAT_R", "HEAT_DAMAGE"),), bot="fight"),
     "explosive": _art("self", (240, 120, 40), 2, "bomber", steps=(_give("self", "explosive"),), bot="fight"),
     "mine": _art("self", (200, 170, 60), 2, "bomber", steps=(("summon", "mine", "mine"),), bot="fight"),
-    "rocket": _art("foe", (240, 90, 30), 3, "bomber", steps=(("damage_area", "all", "foe", "ROCKET_R", "ROCKET_DAMAGE"),), bot="fight"),
+    "smoke": _art("self", (150, 140, 135), 3, "fire", steps=(_custom("smoke"),), bot="escape"),
+    "rocket": _art("foe", (240, 90, 30), 3, "bomber", steps=(_custom("rocket"),), bot="fight"),
     "burnstrip": _art("land", (250, 110, 30), 2, "sun",
                        steps=(("zone", "neutral", "BURNSTRIP_R", "BURNSTRIP_TIME", None, None,
                                "BURNSTRIP_DAMAGE", False),), bot="farm"),
@@ -284,9 +292,57 @@ def item_level(kind):
 
 
 def need_level(kind):
-    """Уровень героя, с которого артефакт можно купить (по уровню артефакта; снаряжение — всегда)."""
+    """Уровень героя, с которого артефакт можно купить (по уровню артефакта; снаряжение — всегда).
+    Касты навсегда — без уровней: их порядок задают цена, мана и перезарядка."""
     from . import config
+    if config.CASTS_PERMANENT:
+        return 1
     return 1 if kind in config.GEAR_ITEMS else config.ITEM_HERO_LEVEL.get(item_level(kind), 1)
+
+
+def _cfg_ash():
+    from . import config
+    return config.ASH_TIME, round(config.ASH_HP_SHARE * 100)
+
+
+def hero_casts(hero):
+    """Набор кастов героя (первый — родной) или () — у героя нет набора (старые магазины)."""
+    from . import config
+    return tuple(config.HERO_CASTS.get(hero, ())) if config.CASTS_PERMANENT else ()
+
+
+def native_cast(hero):
+    """Родной каст героя: с начала в ячейке, бесплатный, не продаётся (None — нет набора)."""
+    from . import config
+    casts = hero_casts(hero)
+    return casts[0] if casts and config.NATIVE_CASTS else None
+
+
+def is_cast(kind):
+    """Каст навсегда (не расходник и не снаряжение) — при наборах кастов."""
+    from . import config
+    return (config.CASTS_PERMANENT and kind is not None and kind not in config.GEAR_ITEMS
+            and kind not in INSTANT_ITEMS)
+
+
+def item_price(kind, gear=None):
+    """Цена в магазине: касты навсегда — дороже (CAST_PRICE_MULT), снаряжение — дорожает с каждым стаком
+    (GEAR_PRICES; gear — уже надетое снаряжение покупателя), остальное — ITEM_PRICES."""
+    from . import config
+    if kind in config.GEAR_ITEMS and gear is not None and config.GEAR_PRICES:
+        return config.GEAR_PRICES[min(list(gear).count(kind), len(config.GEAR_PRICES) - 1)]
+    price = config.ITEM_PRICES.get(kind)
+    if price is not None and is_cast(kind):
+        price = int(price * config.CAST_PRICE_MULT)
+    return price
+
+
+def mana_cost(kind):
+    """Сколько маны тратит каст: MANA_COST или цена ITEM_PRICES × MANA_COST_MULT."""
+    from . import config
+    if kind in config.MANA_COST:
+        return config.MANA_COST[kind]
+    return round(config.ITEM_PRICES.get(kind, 20) * config.MANA_COST_MULT)
 
 
 @lru_cache(maxsize=None)
@@ -303,6 +359,11 @@ def shop_items(hero):
     extra = (tuple(kind for kind in available if HERO_ONLY_ITEMS.get(kind) == founder)
              if founder else tuple(kind for kind in neutral if kind not in NEUTRAL_ONLY))
     land = tuple(dict.fromkeys(own + extra))[:HERO_SHOP_SIZE]
+    casts = hero_casts(hero)
+    if casts:                         # касты навсегда: свой магазин — набор героя, нейтральные — расходники
+        from . import config
+        return {"mob": tuple(kind for kind in GEAR_ITEMS if kind in available),
+                "neutral": tuple(config.CONSUMABLES), "land": casts[1:] if config.NATIVE_CASTS else casts}
     return {
         "mob": tuple(kind for kind in GEAR_ITEMS if kind in available),
         "neutral": neutral,
@@ -339,17 +400,17 @@ def item_help(kind):
         acid_r=ACID_R, acid_range=ACID_RANGE, acid_dmg=ACID_DAMAGE, acid_time=f"{ACID_TIME:g}",
         acid_tick=f"{ACID_TICK:g}",
         miss_pct=round(MISS_CHANCE * 100), evasion=f"{d['evasion']:g}", water_slow=round(WATER_SLOW * 100), slow_time=f"{DURATION['slow']:g}",
-        gear_speed=GEAR_SPEED, gear_hp=GEAR_HP, gear_fire=f"{GEAR_FIRE:g}".replace(".", t("decimal")),
+        gear_speed=GEAR_SPEED, gear_hp=GEAR_HP, gear_fire=round(GEAR_FIRE * 100),
         gear_reach=GEAR_REACH, gear_stack=GEAR_STACK,
         hexed=f"{HEX_TAKEN:g}".replace(".", t("decimal")), hex_time=f"{d['hexed']:g}",
         pull_r=PULL_RADIUS, pull_force=PULL_FORCE,
-        pack=_config.AMMO_PACK,
+        pack=_config.AMMO_PACK, flask=_config.MANA_FLASK,
         napalm_r=NAPALM_RADIUS, napalm_dmg=NAPALM_DAMAGE,
         wolf_time=f"{SUMMONS['wolf']['time']:g}", wolf_dmg=SUMMONS['wolf']['damage'],
         cloud_time=f"{SUMMONS['cloud']['time']:g}", cloud_range=SUMMONS['cloud']['range'],
         cloud_dmg=SUMMONS['cloud']['damage'],
         landswap=f"{d['landswap']:g}", firmground=f"{d['firmground']:g}", steal=round(SPEEDSTEAL * 100),
-        speedsteal=f"{d['sapped']:g}", quakes=QUAKE_PULSES, quake_every=f"{QUAKE_EVERY:g}".replace(".", t("decimal")),
+        speedsteal=f"{d['sapped']:g}", quakes=QUAKE_PULSES, rocket_range=ROCKET_RANGE, rocket_damage=ROCKET_DAMAGE, rocket_r=ROCKET_R, smoke_range=SMOKE_RANGE, smoke_r=SMOKE_R, smoke_time=f"{SMOKE_TIME:g}", ash_time=f"{_cfg_ash()[0]:g}", ash_hp=_cfg_ash()[1], quake_every=f"{QUAKE_EVERY:g}".replace(".", t("decimal")),
         quake_stun=f"{QUAKE_STUN:g}".replace(".", t("decimal")),
     )
     return t(f"help.{kind}", **numbers) + cast_help(kind)
@@ -373,7 +434,7 @@ ATTACK_ITEMS = WEAPON_ITEMS + ("clones", "wall", "fastshots", "beam", "trees", "
 EFFECT_ICON = {"lassoed": "lasso", "raising": "zombies", "cloning": "clones", "grow2": "foe_grow", "freeze": "foe_freeze", "nofire": "foe_nofire",
                "invert": "foe_invert", "noitems": "foe_noitems", "quickstep": "speedsteal", "sapped": "speedsteal",
                "slow": "foe_slow", "evasion": "evasion", "watertrio": "watertrio", "hexed": "hex",
-               "slowshot": "ratesteal"}
+               "slowshot": "ratesteal", "rebirth": "ash"}
 # у каждого нового эффекта есть свой артефакт с тем же именем — его значок и показываем
 for _effect in DURATION:
     if _effect not in EFFECT_ICON and _effect in ITEMS:
@@ -381,8 +442,8 @@ for _effect in DURATION:
 EFFECT_ICON.update({"holy": "holy_ground", "sealed": "seal_shop", "guard": "guard_aura",
                     "blessed": "blessed_blade", "vortex": "bulletvortex", "raise": "raise_mob",
                     "biome": "biome_wall"})
-INSTANT_ITEMS = ("charges",)                        # срабатывают при подборе или покупке, минуя инвентарь
-NEUTRAL_ONLY = ("charges", "flare")                         # только в нейтральных магазинах (не в магазине героя)
+INSTANT_ITEMS = ("charges", "heal", "mana")                        # срабатывают при подборе или покупке, минуя инвентарь
+NEUTRAL_ONLY = ("charges", "flare", "mana")                         # только в нейтральных магазинах (не в магазине героя)
 AFTER_START = ("charges",) 
 FOG_ONLY = ("flare",)                                # только когда есть туман войны                         # продаются только после старта (первой волны)
 # дебаффы: снимаются только временем или очищением, ничем другим

@@ -1,5 +1,6 @@
 """Действие каждого артефакта нового героя: не «эффект есть», а мир изменился."""
 import math
+
 import pytest
 
 from duel import config
@@ -59,7 +60,10 @@ def test_artifact_actions(kind):
         assert b.dead_at is None and b.lives == lives and b.hp > 0
     elif kind == "firewings":
         old = (b.x, b.y); m.apply_item(b, "firewings")
-        assert (b.x, b.y) != old and "firewings" in b.effects
+        assert "firewings" in b.effects
+        for _ in range(10):                   # полёт — не мгновенно
+            m.step(DT)
+        assert (b.x, b.y) != old and m.fire_trail
     elif kind == "heat":
         hp = r.hp; m.apply_item(b, "heat"); assert r.hp < hp
     elif kind == "explosive":
@@ -68,7 +72,11 @@ def test_artifact_actions(kind):
         m.apply_item(b, "mine"); mine = m.summons[0]; hp = r.hp
         m.update_summons(0.1); assert not mine.alive and r.hp < hp
     elif kind == "rocket":
-        hp = r.hp; m.apply_item(b, "rocket"); assert r.hp < hp
+        hp = r.hp; b.aim = math.atan2(r.y - b.y, r.x - b.x); b.reach = math.hypot(r.x - b.x, r.y - b.y)
+        m.apply_item(b, "rocket")
+        for _ in range(int((config.ROCKET_FLIGHT + 0.2) / DT)):   # летит по дуге, взрыв — по прилёте
+            m.step(DT)
+        assert r.hp < hp
     elif kind == "burnstrip":
         r.x, r.y = F().arena[0], b.y; hp = r.hp
         m.apply_item(b, "burnstrip"); m.update_zones(0.5); assert r.hp < hp

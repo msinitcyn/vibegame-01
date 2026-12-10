@@ -26,7 +26,12 @@ def draw(ctx):
     s.blit(img, img.get_rect(center=(WIDTH // 2, 50)))
     folders = ctx.replay_folders or [ctx.replay_folder()]
     i = ctx.replay_folder_i
-    name = tr("replays.game_folder") if i == 0 else tr("replays.lab_folder", name=folders[i].name)
+    if i == 0:
+        name = tr("replays.game_folder")
+    elif folders[i].parent.name == "eval":            # проверка тренировки ИИ (ai_runs/<прогон>/eval/…)
+        name = tr("replays.ai_folder", name=folders[i].name)
+    else:
+        name = tr("replays.lab_folder", name=folders[i].name)
     rows = ctx.replay_list
     label = f"◀  {name}  ({len(rows)})  ▶" if len(folders) > 1 else f"{name}  ({len(rows)})"
     rect = pygame.Rect(0, 0, 620, 30)

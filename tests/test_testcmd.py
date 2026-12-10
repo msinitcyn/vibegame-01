@@ -1,4 +1,5 @@
 """Тестовые команды игры с ботом: /give, /bot — в тестовом режиме, разминке и по сети против бота."""
+import pytest
 import math
 
 import pygame
@@ -38,9 +39,6 @@ def test_run_gives_and_checks():
     assert "lasso" in m.blue.items
     assert testcmd.run(m, bot, "blue", {"do": "give", "kind": "beam", "to": "foe"})
     assert "beam" in m.red.items
-    m.blue.hp = 5
-    testcmd.run(m, bot, "blue", {"do": "give", "kind": "heal"})   # лечение — в инвентарь, как при подборе
-    assert m.blue.hp == 5 and "heal" in m.blue.items
     assert not testcmd.run(m, bot, "blue", {"do": "give", "kind": "nuke"})
     assert not testcmd.run(m, bot, "blue", {"do": "bot", "mode": "dance"})
     assert not testcmd.run(m, bot, "blue", {"do": "bot", "use": 7})
@@ -85,6 +83,7 @@ def command(game, text):
     game.on_key(pygame.KSCAN_RETURN)
 
 
+@pytest.mark.consumables      # механика расходников (артефакт тратится)
 def test_local_test_mode_bot_and_commands(game):
     set_lang("en")
     game.start(config.TEST_HP, {"blue": "fire", "red": "frost"}, bot=True)

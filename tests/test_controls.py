@@ -65,6 +65,7 @@ def test_invert_swaps_both_axes(game):
     assert b.x < 200 and b.y > 300
 
 
+@pytest.mark.consumables      # механика расходников (артефакт тратится)
 def test_keyboard_fire_and_items(game, monkeypatch, instant):
     monkeypatch.setitem(game.settings, "quick_items", False)   # старый режим: выбрать, потом применить
     b, r = game.match.blue, game.match.red
@@ -144,6 +145,7 @@ def test_pads_move_players(game):
     assert b.x > xb and r.x < xr
 
 
+@pytest.mark.consumables      # механика расходников (артефакт тратится)
 def test_pads_fire_and_items(game, instant):
     with_pads(game)
     b, r = game.match.blue, game.match.red
@@ -330,6 +332,7 @@ def test_fullscreen_on_pygame_25_recreates_window_first(game, monkeypatch):
     assert game.app.fullscreen != was and len(calls) == 1 and not switched
 
 
+@pytest.mark.consumables      # механика расходников (артефакт тратится)
 def test_quick_item_use_is_default(game):
     assert game.settings.get("quick_items", True) is True
     r = game.match.red

@@ -21,16 +21,49 @@ from .config import DURATION, GEAR_ITEMS, GEAR_STACK, HEIGHT, HEROES, RETIRED_IT
 # Раскладка наблюдения до Воды: старые сети (obs=230) читают этот префикс без изменений.
 LEGACY_HEROES = tuple(h for h in HEROES if h != "water")
 from .entities import zone_at
-from .items import ITEMS, item_level
+from .heroes import PLAYABLE_HEROES
+from .items import ITEMS, is_cast, item_level, mana_cost
 from .match import STEP, Match
 
 GOALS = ("duel", "farm", "defend", "pickup", "ammo", "steal", "home", "punish", "money", "shop")
 SLOT_KINDS = tuple(sorted(k for k in ITEMS if k not in GEAR_ITEMS and k not in RETIRED_ITEMS))
 EFFECTS = tuple(sorted(k for k in DURATION if k not in RETIRED_ITEMS))
+# Входы сети — порядок заморожен (сеть fire-1 учена на нём): новые эффекты и предметы НЕ вставляются
+# в середину, а дописываются в конец наблюдения (OBS_EXTRA_*), и сеть при --resume получает для них
+# нулевые веса (tools/ai_train.py). Иначе все входы сдвигаются и обученного бота пришлось бы учить заново.
+OBS_EFFECTS = (
+    "airpit", "alpha", "anchor", "backstab", "bear", "biome", "blessed", "bloodrage", "bone_cage", "burnstrip",
+    "cauldron", "chain", "cloning", "cloudwall", "damage_steal", "dive", "dome", "druze", "ebb", "evasion",
+    "evil_eye", "explosive", "firewings", "firmground", "fog", "freeze", "grow2", "guard", "harvest", "hawk",
+    "haze", "heal_mobs", "hexed", "homing", "icewalk", "immune", "invert", "invisible", "judgement", "landswap",
+    "lassoed", "lens", "mark", "mine", "mirage", "mobpeace", "nofire", "noitems", "oath", "overclock", "pelts",
+    "pressure", "quake", "quickstep", "raise", "raising", "rapid", "redemption", "regen", "sapped", "scorch",
+    "sealed", "shards", "shield", "shopsteal", "shrink", "slow", "slowfoe", "slowshot", "spellsteal", "static",
+    "teleport", "tentacle", "thorns", "tornado", "trial", "triple", "updraft", "vortex", "watertrio", "wave",
+    "wrath",
+)
+OBS_SLOT_KINDS = (
+    "acidrain", "airpit", "alpha", "anchor", "ash", "backstab", "beam", "bear", "biome_wall", "blessed_blade",
+    "blessing", "bloodrage", "bone_cage", "bulletvortex", "burnstrip", "cauldron", "chain", "charges", "cleanse",
+    "clearfoe", "clones", "cloud", "cloudwall", "damage_steal", "dive", "dome", "druze", "ebb", "evasion",
+    "evil_eye", "explosive", "firering", "firewings", "firmground", "flare", "flash", "foe_freeze", "foe_grow",
+    "foe_invert", "foe_nofire", "foe_noitems", "foe_slow", "fog", "guard_aura", "gust", "harvest", "hawk", "haze",
+    "heal", "heal_mobs", "heat", "hex", "holy_ground", "homing", "icewalk", "immune", "invisible", "judgement",
+    "landswap", "lasso", "lens", "mana", "mark", "mine", "mirage", "mobpeace", "mobswap", "napalm", "oath",
+    "overclock", "pelts", "pressure", "quake", "raise_mob", "rapid", "ratesteal", "redemption", "regen", "rocket",
+    "scorch", "seal_shop", "sentries", "shadowstep", "shards", "shield", "shopsteal", "shrink", "slowfoe",
+    "speedsteal", "spellsteal", "static", "teleport", "tentacle", "thorns", "tornado", "trees", "trial", "triple",
+    "updraft", "wall", "walls", "watertrio", "wave", "whirlpool", "wolf", "wrath", "zombies",
+)
+OBS_EXTRA_EFFECTS = tuple(e for e in EFFECTS if e not in OBS_EFFECTS)          # новые — в хвост наблюдения
+OBS_EXTRA_SLOTS = tuple(k for k in SLOT_KINDS if k not in OBS_SLOT_KINDS)
 GEARS = tuple(GEAR_ITEMS)
 N_ITEMS = 5                                   # 0 — не применять, 1–4 — ячейка
 REWARD_DAMAGE = 0.02                          # награда за каждую жизнь урона (сопернику +, себе −)
-MAX_TIME = 180.0                              # партия дольше — ничья (обучение)
+REWARD_MONEY = 0.0005                         # за каждую заработанную монету: 1000 монет — полпобеды (--money)
+MAX_TIME = 300.0                              # партия дольше — ничья (обучение; tools/ai_train.py --max-time)
+OBS_TIME = 180.0                              # время партии во входах сети — в этих единицах (не трогать: сеть привыкла)
+DRAW_REWARD = -0.5                            # ничья — хуже, чем ничего: отсидеться невыгодно (--draw)
 NEAR_MOBS, NEAR_ARTS, NEAR_PACKS, NEAR_MONEY = 3, 3, 2, 3
 
 
@@ -48,16 +81,19 @@ def observe(bot, me, foe, threats, goal_mask):
     foe_p = m.other(me)
     zone = zone_at(me.x, me.y)
     own = me.id
-    zones = ("own", "neutral", "arena", "foe")
-    z = "own" if zone == own else zone if zone in ("neutral", "arena") else "foe"
+    zones = ("own", "neutral", "arena", "foe", "mixed")
+    z = "own" if zone == own else zone if zone in ("neutral", "arena", "mixed") else "foe"
     out = [_clip(me.hp / 30), _clip(me.max_hp / 30), _clip(me.ammo / 60), _clip(me.money / 100),
            me.x / F().width * 2 - 1, (me.y - TOP) / (F().bottom - TOP) * 2 - 1, _clip(me.speed / 300),
            *_one_hot(z, zones), 1.0 if m.danger(me)[0] > 0 else 0.0,
            _clip(bot.threat_score(me.x, me.y, threats)), 1.0 if bot.item_cd > 0 else 0.0,
-           _clip(m.match_time / MAX_TIME)]
-    out += [_clip(me.effects.get(e, 0.0) / 8) for e in EFFECTS]
-    for kind in me.inventory.kinds():                       # ячейки: что лежит
-        out += _one_hot(kind, SLOT_KINDS)
+           _clip(m.match_time / OBS_TIME)]
+    out += [_clip(me.effects.get(e, 0.0) / 8) for e in OBS_EFFECTS]
+    out += [_clip(getattr(me, "mana", 0) / 100), _clip(getattr(foe_p, "mana", 0) / 100)]
+    for kind in me.inventory.kinds():                       # ячейки: что лежит, готова ли, хватает ли маны
+        out += _one_hot(kind, OBS_SLOT_KINDS)
+        out += [_clip(me.inventory.cooldown(kind) / 10) if kind else 0.0,
+                1.0 if kind and is_cast(kind) and getattr(me, "mana", 0) >= mana_cost(kind) else 0.0]
     out += [me.inventory.gear.count(g) / GEAR_STACK for g in GEARS]
     out += _one_hot(me.hero, LEGACY_HEROES) + _one_hot(foe_p.hero, LEGACY_HEROES)
     if foe is not None:                                    # соперник — как видно (с задержкой реакции)
@@ -66,9 +102,9 @@ def observe(bot, me, foe, threats, goal_mask):
     else:
         out += [0.0, 0.0, 0.0, 0.0]
     out += [_clip(foe_p.hp / 30), _clip(foe_p.ammo / 60), 1.0 if zone_at(foe_p.x, foe_p.y) == foe_p.id else 0.0]
-    out += [_clip(foe_p.effects.get(e, 0.0) / 8) for e in EFFECTS]
+    out += [_clip(foe_p.effects.get(e, 0.0) / 8) for e in OBS_EFFECTS]
     foe_items = [k for k in foe_p.inventory.kinds() if k]   # что у соперника в ячейках (видно на панели)
-    out += [1.0 if k in foe_items else 0.0 for k in SLOT_KINDS]
+    out += [1.0 if k in foe_items else 0.0 for k in OBS_SLOT_KINDS]
     mobs = sorted((x for x in m.mobs if x.alive and x.zombie_of is None),
                   key=lambda x: math.hypot(x.x - me.x, x.y - me.y))[:NEAR_MOBS]
     for i in range(NEAR_MOBS):
@@ -111,6 +147,12 @@ def observe(bot, me, foe, threats, goal_mask):
     out += _one_hot(bot.goal, GOALS + ("dodge", "retreat"))      # чем занят сейчас и сколько уже
     out += [_clip((m.match_time - getattr(bot, "goal_since", 0.0)) / 3)]
     out += [1.0 if me.hero == "water" else 0.0, 1.0 if foe_p.hero == "water" else 0.0]
+    # ---- хвост: всё, что появилось после заморозки порядка (дописывать только сюда)
+    out += [_clip(me.effects.get(e, 0.0) / 8) for e in OBS_EXTRA_EFFECTS]
+    out += [_clip(foe_p.effects.get(e, 0.0) / 8) for e in OBS_EXTRA_EFFECTS]
+    for kind in me.inventory.kinds():
+        out += _one_hot(kind, OBS_EXTRA_SLOTS)
+    out += [1.0 if k in foe_items else 0.0 for k in OBS_EXTRA_SLOTS]
     return out
 
 
@@ -212,9 +254,9 @@ class Env:
     def reset(self):
         self.seed += 1
         side = self.rng.choice(("blue", "red"))
-        hero = self.hero or self.rng.choice(HEROES)
+        hero = self.hero or self.rng.choice(PLAYABLE_HEROES)
         foe_hero = self.foe_hero if self.foe_hero and self.foe_hero != hero else \
-            self.rng.choice([h for h in HEROES if h != hero])
+            self.rng.choice([h for h in PLAYABLE_HEROES if h != hero])
         other = "red" if side == "blue" else "blue"
         self.match = m = Match(seed=self.seed, heroes={side: hero, other: foe_hero})
         self.side, self.other = side, other
@@ -255,13 +297,13 @@ class Env:
         taken = max(0, self.hp[0] - me.hp)
         self.hp = (me.hp, foe.hp)
         earned = m.stats[self.side]["earned"]
-        reward = REWARD_DAMAGE * (dealt - taken) + 0.003 * max(0, earned - self.earned)
+        reward = REWARD_DAMAGE * (dealt - taken) + REWARD_MONEY * max(0, earned - self.earned)
         self.earned = earned
         result = None
         if done:
             w = getattr(m.winner, "id", m.winner)
             result = "win" if w == self.side else "loss" if w == self.other else "draw"
-            reward += {"win": 1.0, "loss": -1.0, "draw": 0.0}[result]
+            reward += {"win": 1.0, "loss": -1.0, "draw": DRAW_REWARD}[result]
             obs, gm, im = [0.0] * self.obs_len, [True] * len(GOALS), [True] + [False] * 4
         else:
             obs, gm, im = self.bot.observation()

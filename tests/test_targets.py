@@ -17,11 +17,13 @@ def test_carry_limit_leaves_artifact_on_ground():
     m.artifacts = [a]
     step(m, 0.1)
     assert not a.taken and a in m.artifacts                  # мест нет — лежит
-    b.queue.pop()
+    if b.queue:
+        b.queue.pop()
+    else:                                                     # без очереди (CARRY_MAX 4) — освободить ячейку
+        b.items[3] = None
     step(m, 0.1)
     assert a.taken                                            # место появилось — подобрал
     g = Artifact(b.x, "boots", b.y)                           # снаряжение — всегда
-    b.queue.append("speed")
     m.artifacts = [g]
     step(m, 0.1)
     assert g.taken

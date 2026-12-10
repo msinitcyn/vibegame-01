@@ -13,6 +13,7 @@
 import argparse
 import json
 import os
+import signal
 import sys
 import time
 from collections import deque
@@ -31,6 +32,8 @@ import torch.nn as nn  # noqa: E402
 
 from duel.ai_env import GOALS, N_ITEMS, Env, obs_size  # noqa: E402
 from duel.ai_policy import AI_DIR, FORMAT  # noqa: E402
+from duel import ai_runs, tuning  # noqa: E402
+from duel.heroes import PLAYABLE_HEROES  # noqa: E402
 
 RUNS = ROOT / "ai_runs"
 LEVELS = ("easy", "normal", "hard")
@@ -58,6 +61,20 @@ class Net(nn.Module):
 
 def masked(logits, mask):
     return logits.masked_fill(~mask, -1e9)
+
+
+def widen_input(sd, n_obs):
+    """Сеть учена на более коротком наблюдении: новые входы дописаны в конец (duel/ai_env.py, OBS_EXTRA_*) —
+    первому слою добавляются нулевые веса под них, выученное не трогается. True — расширили."""
+    w = sd["trunk.0.weight"]
+    old = w.shape[1]
+    if old == n_obs:
+        return False
+    if old > n_obs:
+        raise SystemExit(f"сеть ждёт {old} входов, а игра даёт {n_obs} — входы убывать не должны")
+    sd["trunk.0.weight"] = torch.cat([w, torch.zeros(w.shape[0], n_obs - old, dtype=w.dtype)], dim=1)
+    print(f"входов стало больше: {old} → {n_obs}; новым — нулевые веса, обучение продолжается")
+    return True
 
 
 def export(net, n_obs, name, info):
@@ -98,7 +115,15 @@ class NumpyPolicy:
 
 # ------------------------------------------------------------------ рабочие процессы
 
+def _log_crash(where):
+    """Ошибка в партии рабочего: трасса — в ai_runs/errors.log (обучение не останавливается)."""
+    import traceback
+    with open(RUNS / "errors.log", "a", encoding="utf-8") as f:
+        f.write(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] {where}\n{traceback.format_exc()}\n")
+
+
 def worker(conn, n_envs, seed, hero):
+    signal.signal(signal.SIGINT, signal.SIG_IGN)   # Ctrl+C — главному процессу: он сам остановит рабочих
     torch.set_num_threads(1)
     envs = [Env(seed=seed * 1000 + k * 17, hero=hero) for k in range(n_envs)]
     snapshots = {}
@@ -118,7 +143,13 @@ def worker(conn, n_envs, seed, hero):
         elif cmd == "step":
             out = []
             for env, a in zip(envs, arg):
-                obs, gm, im, r, done, result = env.step(a)
+                try:
+                    obs, gm, im, r, done, result = env.step(a)
+                except Exception:                 # noqa: BLE001 — ошибка правил в одной партии: в журнал, партия заново
+                    _log_crash("партия ИИ")
+                    obs, gm, im = env.reset()
+                    out.append((obs, gm, im, 0.0, True, ("error", 0.0, "error")))
+                    continue
                 info = None
                 if done:
                     info = (result, env.match.match_time, env.opponent[0] if env.opponent[0] != "policy" else "self")
@@ -129,8 +160,13 @@ def worker(conn, n_envs, seed, hero):
             want, out = arg, []
             while len(out) < want:
                 for env in envs:
-                    obs, gm, im = env.bot.observation()
-                    *_, done, _, action = env.rule_step()
+                    try:
+                        obs, gm, im = env.bot.observation()
+                        *_, done, _, action = env.rule_step()
+                    except Exception:             # noqa: BLE001
+                        _log_crash("подражание")
+                        env.reset()
+                        continue
                     out.append((obs, gm, im, action[0], action[1]))
                     if done:
                         env.reset()
@@ -162,17 +198,25 @@ class Pool:
 
     def close(self):
         for c in self.conns:
-            c.send(("close", None))
+            try:
+                c.send(("close", None))
+            except OSError:
+                pass
 
 
 # ------------------------------------------------------------------ обучение
 
-def imitate(net, opt, pool, n):
+def imitate(net, opt, pool, n, progress=lambda share: None, stop=lambda: False, epochs=6):
     """Подражание: сеть учится выбирать то же дело и ячейку, что бот на правилах (с учителем, быстро) —
     PPO стартует с его уровня, а не со случайного."""
     t0 = time.time()
-    per = max(1, n // len(pool.conns))
-    data = pool.call("imitate", per)
+    chunk = 4000 * len(pool.conns)
+    data = []
+    while len(data) < n and not stop():       # частями — чтобы был виден прогресс и работала остановка
+        data += pool.call("imitate", max(1, min(chunk, n - len(data)) // len(pool.conns)))
+        progress(min(1.0, len(data) / n))
+    if not data:
+        return
     obs = torch.tensor(np.array([d[0] for d in data]), dtype=torch.float32)
     gm = torch.tensor(np.array([d[1] for d in data]), dtype=torch.bool)
     im = torch.tensor(np.array([d[2] for d in data]), dtype=torch.bool)
@@ -180,7 +224,7 @@ def imitate(net, opt, pool, n):
     it = torch.tensor([d[4] for d in data])
     print(f"подражание: {len(data)} решений бота на правилах за {time.time() - t0:.0f} с", flush=True)
     ce = nn.CrossEntropyLoss()
-    for epoch in range(6):
+    for epoch in range(epochs):
         perm = torch.randperm(len(data))
         total = right = 0.0
         for s in range(0, len(data), 1024):
@@ -216,24 +260,75 @@ def main(argv=None):
     ap.add_argument("--promote", type=float, default=0.6, help="доля побед, после которой — соперник сильнее")
     ap.add_argument("--snapshot", type=int, default=25, help="раз в столько обновлений — снимок для самоигры")
     ap.add_argument("--resume", action="store_true")
-    ap.add_argument("--imitate", type=int, default=150000,
+    ap.add_argument("--refresh", type=int, default=0,
+                    help="с --resume: перед обучением освежить подражание боту на столько решений (2 эпохи) —"
+                         " вспомнить покупки и т. п., не теряя выученного")
+    ap.add_argument("--from", dest="init_from", default=None,
+                    help="начать с сети другого прогона (например общей за всех героев) — без подражания")
+    ap.add_argument("--imitate", type=int, default=60000,
                     help="сначала — решений бота на правилах для подражания (0 — учиться с нуля)")
     ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--set", action="append", default=[], help="подменить число на весь прогон: ИМЯ=знач")
+    ap.add_argument("--eval-every", type=int, default=20, help="раз в столько обновлений — проверка против бота")
+    ap.add_argument("--eval-games", type=int, default=6, help="проверочных партий на каждого соперника")
+    ap.add_argument("--save-games", type=int, default=4,
+                    help="сколько проверочных партий сохранять повторами (0 — не сохранять)")
+    ap.add_argument("--save-every", type=float, default=60,
+                    help="повторы проверки — не чаще чем раз в столько минут (первая и итоговая — всегда)")
+    ap.add_argument("--eval-level", default="hard", help="бот в проверке")
+    ap.add_argument("--max-time", type=float, default=300.0, help="предел партии, с: дольше — ничья")
+    ap.add_argument("--draw", type=float, default=-0.5, help="награда за ничью (0 — как раньше)")
+    ap.add_argument("--money", type=float, default=0.0005, help="награда за монету (было 0.003 — копил, не тратил)")
     a = ap.parse_args(argv)
     torch.manual_seed(a.seed)
     torch.set_num_threads(1)
+    tuning.apply(tuning.parse(a.set))        # до рабочих процессов: они наследуют подменённые числа
+    import duel.ai_env as ai_env_module
+    ai_env_module.MAX_TIME, ai_env_module.DRAW_REWARD = a.max_time, a.draw
+    ai_env_module.REWARD_MONEY = a.money
     run = RUNS / a.name
     run.mkdir(parents=True, exist_ok=True)
+    (run / "STOP").unlink(missing_ok=True)
+    from duel.logs import version
+    passport = ai_runs.read_json(run / "run.json", {}) or {}
+    passport.update({"name": a.name, "hero": a.hero, "set": a.set, "args": vars(a), "pid": os.getpid(),
+                     "version": version(), "commit": ai_runs.git_commit(), "dirty": ai_runs.git_dirty(),
+                     "eval_minutes": 10})
+    passport.setdefault("started", time.time())
+    ai_runs.write_json(run / "run.json", passport)
+
+    def phase(text, share=None):
+        """Состояние до обучения (подражание, проверка): аддон показывает этап сразу, а не нули."""
+        old = ai_runs.read_json(run / "status.json", {}) or {}
+        old.update({"state": "running", "at": time.time(), "phase": text, "phase_share": share})
+        ai_runs.write_json(run / "status.json", old)
+        print(f"[{time.strftime('%H:%M:%S')}] {text}" + (f" — {100 * share:.0f}%" if share is not None else ""),
+              flush=True)
+
+    print(f"прогон {a.name}: герой {a.hero or 'любой'}, {a.minutes:g} мин обучения, {a.workers} процесса; "
+          f"папка {run}", flush=True)
+    phase("запуск процессов")
     n_obs = obs_size()
     net = Net(n_obs, [int(x) for x in a.hidden.split(",")])
     opt = torch.optim.Adam(net.parameters(), lr=a.lr)
     state = {"level": 0, "updates": 0, "decisions": 0, "games": 0, "seconds": 0.0, "snapshots": []}
     if a.resume and (run / "ckpt.pt").exists():
         ck = torch.load(run / "ckpt.pt", weights_only=False)
-        net.load_state_dict(ck["net"])
-        opt.load_state_dict(ck["opt"])
+        if widen_input(ck["net"], n_obs):                   # у игры появились новые входы (хвост наблюдения)
+            net.load_state_dict(ck["net"])                  # оптимизатор — заново: у первого слоя другая форма
+        else:
+            net.load_state_dict(ck["net"])
+            opt.load_state_dict(ck["opt"])
         state.update(ck["state"])
         print(f"продолжаю: обновлений {state['updates']}, решений {state['decisions']}, соперник {LEVELS[state['level']]}")
+    elif a.init_from:
+        src = RUNS / a.init_from / "ckpt.pt"
+        ck = torch.load(src, weights_only=False)
+        widen_input(ck["net"], n_obs)
+        net.load_state_dict(ck["net"])
+        state["level"] = ck["state"].get("level", 0)       # соперник — с того же уровня, что у исходной сети
+        a.imitate = 0                                       # уже умеет — подражание не нужно
+        print(f"начинаю с сети прогона {a.init_from} (соперник {LEVELS[min(state['level'], len(LEVELS) - 1)]})")
     pool = Pool(a.workers, a.envs, a.hero, a.seed + state["updates"])
     recent = deque(maxlen=200)            # итоги последних партий: (итог, у кого)
     log = open(run / "log.csv", "a", encoding="utf-8")
@@ -253,13 +348,91 @@ def main(argv=None):
 
     pool.call("opponents", opponents())
     obs_list = pool.call("reset")
-    if a.imitate and not state["updates"]:
-        imitate(net, opt, pool, a.imitate)
+    refresh = bool(a.refresh and state["updates"])
+    if (a.imitate and not state["updates"]) or refresh:
+        phase("подражание боту", 0.0)
+        t_im = time.time()
+
+        def im_progress(share):
+            left = (time.time() - t_im) * (1 - share) / max(share, 1e-6)
+            phase(f"подражание боту, осталось ~{left / 60:.0f} мин", share)
+        imitate(net, opt, pool, a.refresh if refresh else a.imitate, im_progress,
+                lambda: ai_runs.stop_requested(a.name), epochs=2 if refresh else 6)
         obs_list = pool.call("reset")
     t_end = time.time() + a.minutes * 60
     t0 = time.time()
+    last = {"win": 0.0, "level": LEVELS[min(state["level"], len(LEVELS) - 1)]}
+
+    def status(kind, text="обучение"):
+        ai_runs.write_json(run / "status.json", {
+            "state": kind, "at": time.time(), "phase": text, "updates": state["updates"], "games": state["games"],
+            "decisions": state["decisions"], "minutes": round((time.time() - t0) / 60 + state["seconds"] / 60, 1),
+            "opponent": last["level"], "win": round(last["win"], 3), "ends_at": t_end})
+
+    saved_at = [None]                         # когда последний раз сохраняли повторы проверки
+
+    def evaluate(final=False):
+        """Проверка, которая не роняет обучение: ошибка — в журнал, обучение идёт дальше."""
+        try:
+            run_eval(final)
+        except KeyboardInterrupt:
+            raise
+        except Exception:                     # noqa: BLE001 — ночной прогон не должен падать из-за проверки
+            import traceback
+            msg = traceback.format_exc()
+            with open(run / "errors.log", "a", encoding="utf-8") as f:
+                f.write(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] проверка после {state['updates']} обновлений\n{msg}\n")
+            print(f"  проверка упала (подробности — {run / 'errors.log'}), обучение продолжается", flush=True)
+
+    def run_eval(final=False):
+        """Проверка: сеть без случайности против бота на каждого соперника — итоги и статистика в eval.jsonl,
+        повторы (--save-games штук, не чаще --save-every минут) — в eval/<имя>-uNNNN/."""
+        status("running", "проверка против бота")
+        print(f"[{time.strftime('%H:%M:%S')}] проверка против {a.eval_level} после {state['updates']} обновлений…",
+              flush=True)
+        info = {k: state[k] for k in ("updates", "decisions", "games")}
+        info.update(hero=a.hero)
+        path = export(net, n_obs, a.name, info)
+        net_copy = run / "net.json"
+        net_copy.write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
+        save_dir = run / "eval" / f"{a.name}-u{state['updates']:04d}"
+        save = a.save_games > 0 and (final or saved_at[0] is None or time.time() - saved_at[0] >= a.save_every * 60)
+        heroes = [a.hero] if a.hero else list(PLAYABLE_HEROES)
+        jobs, k = [], 0
+        for h in heroes:
+            for f in PLAYABLE_HEROES:
+                if f == h:
+                    continue
+                for g in range(a.eval_games):
+                    k += 1
+                    jobs.append({"run": a.name, "update": state["updates"], "net": str(net_copy), "hero": h, "foe": f,
+                                 "side": "blue" if g % 2 == 0 else "red", "seed": 900000 + k, "level": a.eval_level,
+                                 "set": a.set, "save_dir": None, "max_time": a.max_time})
+        if save:                              # повторы — у save_games партий, вразброс по соперникам
+            saved_at[0] = time.time()
+            step = max(1, len(jobs) // a.save_games)
+            for job in jobs[::step][:a.save_games]:
+                job["save_dir"] = str(save_dir)
+        from multiprocessing import get_context
+        from duel.lab import lower_priority, save_index
+        t = time.time()
+        with get_context("spawn").Pool(a.workers, initializer=lower_priority) as ep:
+            results = list(ep.imap_unordered(ai_runs.play_eval, jobs, chunksize=2))
+        if save:
+            save_index(save_dir, [r for r in results if "entry" in r])
+        with open(run / "eval.jsonl", "a", encoding="utf-8") as f:
+            for r in results:
+                r.pop("entry", None)
+                f.write(json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n")
+        wins = sum(r["result"] == "win" for r in results)
+        print(f"  проверка против {a.eval_level}: побед {wins} из {len(results)} за {time.time() - t:.0f} с", flush=True)
+
+    status("running")
+    if a.eval_every and not state["updates"] and not ai_runs.stop_requested(a.name):
+        evaluate()                            # нулевая проверка: с чего начали (после подражания)
+        status("running")
     try:
-        while time.time() < t_end:
+        while time.time() < t_end and not ai_runs.stop_requested(a.name):
             buf = {k: [] for k in ("obs", "gm", "im", "g", "it", "logp", "val", "rew", "done")}
             ep_lengths = []
             for _ in range(a.rollout):
@@ -280,6 +453,8 @@ def main(argv=None):
                 for o in out:
                     if o[5] is not None:
                         result, length, who = o[5]
+                        if result == "error":         # партия упала (errors.log) — в счёт не идёт
+                            continue
                         recent.append((result, who))
                         ep_lengths.append(length)
                         state["games"] += 1
@@ -337,10 +512,14 @@ def main(argv=None):
                     f"{ent_sum / steps:.3f},{vloss_sum / steps:.4f}")
             log.write(line + "\n")
             log.flush()
+            last.update(win=win, level=level)
+            status("running")
+            if a.eval_every and state["updates"] % a.eval_every == 0:
+                evaluate()
             print(f"обн. {state['updates']:4}  решений {state['decisions']:>9}  партий {state['games']:>6}  "
                   f"{minutes:5.1f} мин  против {level:6}  побед {100 * win:3.0f}%  энтропия {ent_sum / steps:.2f}",
                   flush=True)
-            if len(vs_rule) >= 150 and win > a.promote and state["level"] < len(LEVELS):
+            if len(vs_rule) >= 150 and win + draw / 2 > a.promote and state["level"] < len(LEVELS):
                 state["level"] += 1
                 recent.clear()
                 print(f"  → соперник сильнее: {LEVELS[min(state['level'], len(LEVELS) - 1)]}"
@@ -357,6 +536,9 @@ def main(argv=None):
                     pool.call("opponents", opponents())
                 torch.save({"net": net.state_dict(), "opt": opt.state_dict(),
                             "state": {**state, "seconds": minutes * 60}}, run / "ckpt.pt")
+    except KeyboardInterrupt:                 # Ctrl+C: сохранить, проверить и выйти (как кнопка «Остановить»)
+        print("\nостановка: сохраняю сеть и делаю итоговую проверку (ещё раз Ctrl+C — без проверки)…", flush=True)
+        (run / "STOP").touch()
     finally:
         minutes = (time.time() - t0) / 60 + state["seconds"] / 60
         info = {k: state[k] for k in ("updates", "decisions", "games")}
@@ -366,6 +548,14 @@ def main(argv=None):
                    run / "ckpt.pt")
         pool.close()
         log.close()
+        stopped = ai_runs.stop_requested(a.name)
+        try:
+            if state["updates"] and (not a.eval_every or state["updates"] % a.eval_every):
+                evaluate(final=True)          # итоговая проверка — по последней сети
+        except KeyboardInterrupt:
+            print("итоговая проверка пропущена", flush=True)
+        status("stopped" if stopped else "finished")
+        (run / "STOP").unlink(missing_ok=True)
         print(f"\nсеть: {path}\nпроверить: .venv/bin/python tools/lab.py report --games 600 --blue ai:{a.name} --red hard")
 
 

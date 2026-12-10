@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from duel.config import (TOP, ARENA, BOTTOM, GEAR_ITEMS, GEAR_STACK, ITEM_PRICES, MONEY_DROP, SHOP_RADIUS,
+from duel.config import (TOP, ARENA, BOTTOM, CONSUMABLES, GEAR_ITEMS, HERO_CASTS, GEAR_STACK, ITEM_PRICES, MONEY_DROP, SHOP_RADIUS,
                          SHOP_SPRITE_SIZE, SHOP_X, WIDTH)
 from duel.entities import Mob, Money
 from duel.items import HERO_ONLY_ITEMS, ITEMS, RETIRED_ITEMS, shop_items
@@ -13,8 +13,10 @@ from tests.conftest import DT
 
 
 @pytest.fixture
-def match(match):
+def match(match, monkeypatch):
+    from duel.rules import economy
     match.level_gate = False                  # здесь — механика магазина; уровень героя — test_hero_stats
+    monkeypatch.setattr(economy, "CARRY_MAX", 6)     # очередь вещей — старые правила (в игре 4, без очереди)
     return match
 
 
@@ -57,12 +59,15 @@ def test_shop_catalog_is_deterministic_and_priced():
         assert catalog["mob"] == GEAR_ITEMS
         assert not (set(catalog["neutral"]) & set(GEAR_ITEMS))
         assert not (set(catalog["neutral"]) & set(HERO_ONLY_ITEMS))
-        assert all(HERO_ONLY_ITEMS[k] == hero for k in catalog["land"])
+        if hero in HERO_CASTS:                                          # основные герои — касты навсегда
+            assert set(catalog["neutral"]) == set(CONSUMABLES)          # нейтральные — расходники
+            assert catalog["land"] == tuple(HERO_CASTS[hero])           # свой — 8 кастов героя
         assert all(k in ITEM_PRICES for kinds in catalog.values() for k in kinds)
     all_shop = set(shop_items("frost")["mob"] + shop_items("frost")["neutral"] + shop_items("frost")["land"])
     assert all_shop <= set(ITEMS) and not (all_shop & set(RETIRED_ITEMS))
 
 
+@pytest.mark.consumables      # механика расходников (артефакт тратится)
 def test_buy_spends_money_and_uses_normal_inventory(match):
     p = match.blue
     stand(match, p)
@@ -97,6 +102,7 @@ def test_buy_rejects_full_gear_stack_and_dead_mage(match):
     assert not match.buy(p, "shield") and p.money == 100
 
 
+@pytest.mark.consumables      # старые магазины: артефакты-расходники в любом магазине
 def test_buy_uses_queue_and_gear_slot(match):
     p = match.blue
     stand(match, p)
@@ -110,6 +116,7 @@ def test_buy_uses_queue_and_gear_slot(match):
     assert p.gear == ["boots"] and all(k != "boots" for k in p.items)
 
 
+@pytest.mark.consumables      # механика расходников (артефакт тратится)
 def test_buy_requires_standing_on_shop(match):
     p = match.blue
     p.money = 100
@@ -145,14 +152,13 @@ def test_shop_buildings_stand_at_edges_neutral_corners_and_arena(match):
     assert SHOP_SPRITE_SIZE < 48
 
 
-def test_any_player_can_buy_from_enemy_and_neutral_shops(match):
+def test_casts_only_in_own_shop_neutral_sells_consumables(match):
     p = match.blue
     p.money = 100
-    stand(match, p, "red")                           # чужой магазин
-    assert match.buy(p, "triple") and "triple" in p.items
-    p.money = 100
-    stand(match, p, "neutral_tl")                    # нейтральный магазин
-    assert match.buy(p, "heal") and "heal" in p.items
+    stand(match, p, "red")                           # чужой магазин: касты — только в своём
+    assert not match.buy(p, "triple") and p.money == 100
+    stand(match, p, "neutral_tl")                    # нейтральный магазин — банка маны
+    assert match.buy(p, "mana") and p.money < 100
     p.money = 100
     stand(match, p, "arena")                         # магазин в арене
     assert match.buy(p, "boots") and p.gear == ["boots"]
@@ -165,6 +171,7 @@ def shop_hit(game, side, kind):
     return next(h for h in game.shop_hits if h["side"] == side and h["kind"] == kind)
 
 
+@pytest.mark.consumables      # механика расходников (артефакт тратится)
 def test_shop_ui_draws_both_catalogs_with_prices(game):
     game.start()
     game.countdown = 0
@@ -185,6 +192,7 @@ def test_shop_ui_draws_both_catalogs_with_prices(game):
     assert len({h["rect"].x for h in game.shop_hits if h["side"] == "blue"}) == 1   # список вертикальный
 
 
+@pytest.mark.consumables      # механика расходников (артефакт тратится)
 def test_shop_click_buys_for_the_strip_side_only(game):
     game.start()
     game.countdown = 0
@@ -209,7 +217,7 @@ def test_shop_click_buys_for_the_strip_side_only(game):
     assert game.match.blue.money == 80
 
 
-def test_neutral_shop_panel_is_tall_vertical_list(game):
+def test_neutral_shop_panel_lists_consumables(game):
     game.start()
     game.countdown = 0
     game.mouse_captured = False
@@ -217,13 +225,11 @@ def test_neutral_shop_panel_is_tall_vertical_list(game):
     game.refresh_snap()
     game.draw()
     blue = [h for h in game.shop_hits if h["side"] == "blue"]
-    assert len(blue) == len(shop_items("frost")["neutral"]) - 2 == 8      # до старта — без зарядов (и без ракеты)
-    assert "charges" not in {h["kind"] for h in blue}
+    assert {h["kind"] for h in blue} == {"mana"}         # до старта — без зарядов
     assert len({h["rect"].x for h in blue}) == 1
-    assert blue[-1]["rect"].bottom > blue[0]["rect"].bottom
 
 
-def test_enemy_shop_panel_shows_enemy_stock_for_blue(game):
+def test_enemy_shop_sells_nothing_to_blue(game):
     game.start()
     game.countdown = 0
     game.mouse_captured = False
@@ -232,12 +238,8 @@ def test_enemy_shop_panel_shows_enemy_stock_for_blue(game):
     game.refresh_snap()
     game.draw()
     blue = {h["kind"]: h for h in game.shop_hits if h["side"] == "blue"}
-    assert "triple" in blue and "shield" not in blue
-    hit = blue["triple"]
-    game.on_mouse_move(hit["rect"].center)
-    game.on_mouse_button(1, hit["rect"].center)
-    game.update()
-    assert "triple" in game.match.blue.items and game.match.blue.money == 80
+    assert "triple" not in blue                          # касты соперника синему не продаются
+    assert game.match.blue.money == 100
 
 
 def test_panel_closes_when_leaving_shop(game):
@@ -331,7 +333,7 @@ def test_shop_row_is_highlighted_under_cursor(game):
     hit = next(h for h in game.shop_hits if h["side"] == "blue")
     game.ui_mouse = hit["rect"].center
     game.draw()
-    assert game.shop_hover == {"side": "blue", "kind": hit["kind"]}
+    assert {k: game.shop_hover[k] for k in ("side", "kind")} == {"side": "blue", "kind": hit["kind"]}
     game.ui_mouse = (hit["rect"].centerx, hit["rect"].centery + 500)
     game.draw()
     assert game.shop_hover is None

@@ -32,8 +32,8 @@ def test_boots_gun_sword_armor():
     assert b.gear.count("gun") == config.GEAR_STACK and not m.artifacts
     b.cooldown = 0
     b.shoot()
-    assert b.cooldown == pytest.approx(max(config.MIN_SHOT_COOLDOWN,
-                                           config.SHOT_COOLDOWN - config.GEAR_STACK * config.GEAR_FIRE))
+    assert b.cooldown == pytest.approx(max(config.MIN_SHOT_COOLDOWN,       # автомат: +GEAR_FIRE скорострельности
+                                           config.SHOT_COOLDOWN / (1 + config.GEAR_STACK * config.GEAR_FIRE)))
     pick(m, b, "sword")
     r = m.red
     r.x, r.y = b.x + b.radius + r.radius + config.MELEE_RANGE + config.GEAR_REACH - 1, b.y

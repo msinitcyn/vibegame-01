@@ -101,9 +101,13 @@ def draw_sword(surf, pos, r, facing, aim, k):
     surf.blit(layer, (int(ox), int(oy)))
 
 
-def draw_muzzle(surf, pos, r, facing, k):
-    """Вспышка из ствола автомата (у кончика ствола на спрайте); k — 1 в момент выстрела, гаснет к 0."""
+def draw_muzzle(surf, pos, r, facing, k, aim=None):
+    """Вспышка выстрела; k — 1 в момент выстрела, гаснет к 0. aim — у навершия посоха (модель 3D), иначе у ствола."""
     size = r * float(params("shot").get("size", 0.9)) * (0.5 + 0.5 * k)
+    if aim is not None:
+        from ..entities.projectiles import staff_tip
+        flash(surf, staff_tip(pos[0], pos[1], r, aim), aim, size)
+        return
     px = sprite_px(r)
     flash(surf, (pos[0] + facing * 16 * px, pos[1] + 4 * px), 0 if facing > 0 else math.pi, size)
 
@@ -191,6 +195,21 @@ def draw_hp_bar(surf, cx, top, hp, max_hp, shield, color, flash, font=None):
     if font is not None:                                       # число — внутри, белое с тёмной обводкой
         img = _hp_text(font, str(int(math.ceil(hp - 1e-6))))   # зона ранит по долям — показываем целые
         surf.blit(img, img.get_rect(center=(x0 + width // 2, top + h // 2 + int(P.get("text_dy", 0)))))
+
+
+MANA_COLOR = (90, 150, 255)
+
+
+def draw_mana_bar(surf, cx, hp_top, mana, max_mana):
+    """Мана — тонкая полоска сразу под полоской жизней, той же ширины."""
+    P = params("hpbar")
+    width, h = int(P.get("width", 40)), int(P.get("height", 10))
+    x0, top = int(cx - width / 2), hp_top + h + 2
+    pygame.draw.rect(surf, INK, (x0 - 1, top - 1, width + 2, 5))
+    pygame.draw.rect(surf, (24, 28, 48), (x0, top, width, 3))
+    fw = round(width * max(0.0, min(1.0, mana / max(1, max_mana))))
+    if fw > 0:
+        pygame.draw.rect(surf, MANA_COLOR, (x0, top, fw, 3))
 
 
 _HP_TEXT = {}

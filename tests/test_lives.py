@@ -1,4 +1,5 @@
 """1×1 на жизни: выбор нового героя после гибели, пауза и перенос выжившего."""
+import pytest
 from duel import config
 from duel.commands import Command
 from duel.match import Match
@@ -22,6 +23,7 @@ def lives_match():
     return Match(seed=3, lives=3, heroes={"blue": "frost", "red": "fire"})
 
 
+@pytest.mark.consumables      # механика расходников (артефакт тратится)
 def test_death_pauses_and_sells_but_keeps_money():
     m = lives_match(); r = m.red
     r.money, r.items[0], r.gear = 5, "triple", ["boots"]

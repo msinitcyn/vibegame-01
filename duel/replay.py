@@ -55,13 +55,44 @@ def unpack(row):
                    buy=buy, pick=pick, swap=swap)
 
 
+def config_snapshot():
+    """Все числа и таблицы конфига как текст ({имя: repr}) — повтор играет с ними, даже если с тех пор их поменяли."""
+    import ast
+    from . import config
+    out = {}
+    for k, v in vars(config).items():
+        if not k.isupper() or callable(v) or k.startswith("_"):
+            continue
+        r = repr(v)
+        try:
+            if ast.literal_eval(r) == v:
+                out[k] = r
+        except (ValueError, SyntaxError, TypeError, MemoryError, RecursionError):
+            pass
+    return out
+
+
+def config_overrides(snapshot):
+    """Что подменить, чтобы конфиг стал как в записи: {имя: значение} — только отличающиеся."""
+    import ast
+    from . import config
+    out = {}
+    for k, r in (snapshot or {}).items():
+        if hasattr(config, k) and repr(getattr(config, k)) != r:
+            try:
+                out[k] = ast.literal_eval(r)
+            except (ValueError, SyntaxError):
+                pass
+    return out
+
+
 class Recorder:
     """Пишет партию: start() в первом такте, tick(commands) — каждый такт, action() — тестовые команды."""
 
     def __init__(self, match, mode, **extra):
         self.head = {"format": FORMAT, "mode": mode, "seed": match.seed,
                      "hp": match.start_hp, "heroes": {p.id: p.hero for p in match.players},
-                     **extra}
+                     "config": config_snapshot(), **extra}
         if match.lives > 1:
             self.head["lives"] = match.lives
         if match.mode != "1v1":
@@ -139,8 +170,13 @@ def lab_root():
 
 
 def folders(cfg=None):
-    """Папки для экрана «Повторы»: повторы игры, потом прогоны лаборатории (новые первыми)."""
+    """Папки для экрана «Повторы»: повторы игры, потом проверки тренировок ИИ и прогоны лаборатории (новые первыми)."""
     out = [folder(cfg)]
+    try:
+        from .ai_runs import eval_folders
+        out += eval_folders()
+    except (ImportError, OSError):
+        pass
     try:
         out += sorted((p for p in lab_root().iterdir() if p.is_dir()), reverse=True)
     except OSError:
@@ -205,8 +241,18 @@ class Player:
 
     def restart(self):
         d = self.data
-        if self.undo is None:                 # числа партии (лаборатория) — до создания матча
-            self.undo = tuning.apply(tuning.parse(d.get("tuning") or []))
+        if self.undo is None:                 # числа партии (как были при записи; лаборатория) — до создания матча
+            undo_cfg = tuning.apply(config_overrides(d.get("config")))
+            try:
+                undo_set = tuning.apply(tuning.parse(d.get("tuning") or []))
+            except (KeyError, ValueError):
+                undo_cfg()
+                raise
+
+            def undo():
+                undo_set()
+                undo_cfg()
+            self.undo = undo
         hp = d.get("hp", 10)                  # None — жизни героев (новые записи)
         self.match = Match(None if hp is None else int(hp), int(d["seed"]), d.get("heroes"), d.get("team", "1v1"),
                            lives=int(d.get("lives", 1)))

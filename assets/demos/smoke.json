@@ -1,0 +1,18 @@
+{
+  "heroes": {"blue": "fire", "red": "frost"},
+  "view": [220, 130, 600, 300],
+  "view_team": "red",
+  "length": 6.4,
+  "setup": {
+    "blue": {"x": 520, "y": 260},
+    "red": {"x": 660, "y": 260}
+  },
+  "script": [
+    {"t": 0.0, "do": "aim", "who": "red", "at": "blue"},
+    {"t": 0.5, "do": "cast", "who": "blue", "item": "smoke", "at": [520, 260]},
+    {"t": 1.2, "do": "walk_to", "who": "red", "x": 580, "y": 260},
+    {"t": 1.0, "do": "walk_to", "who": "blue", "x": 450, "y": 260},
+    {"t": 2.6, "do": "view", "team": "blue"},
+    {"t": 3.1, "do": "walk_to", "who": "blue", "x": 300, "y": 260}
+  ]
+}

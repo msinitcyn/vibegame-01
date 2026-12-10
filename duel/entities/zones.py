@@ -15,6 +15,14 @@ from ..config import (
     ICE_R,
     MOB_SHOT_R,
     PULL_TIME,
+    ROCKET_ARC,
+    ROCKET_BLAST,
+    ROCKET_FLIGHT,
+    ROCKET_R,
+    SMOKE_R,
+    FIRE_TRAIL_LIFE,
+    FIRE_TRAIL_R,
+    SMOKE_TIME,
     TOP,
     TREE_LENGTH,
     TREE_W,
@@ -148,6 +156,68 @@ class AcidRain:
 
     def under(self, x, y, r=0.0):
         return math.hypot(x - self.x, y - self.y) <= self.r + r
+
+
+class Rocket:
+    """«Ракета»: летит по дуге от мага к точке прицела (над всем — не сбивается), там взрывается."""
+
+    def __init__(self, owner, x, y, tx, ty):
+        self.id = None
+        self.owner = owner
+        self.x0, self.y0, self.tx, self.ty = x, y, tx, ty
+        self.t = 0.0
+        self.flight = ROCKET_FLIGHT
+        self.r = ROCKET_R
+
+    @property
+    def share(self):
+        return min(1.0, self.t / self.flight)
+
+    def ground(self):
+        """Точка на земле под ракетой (тень)."""
+        k = self.share
+        return self.x0 + (self.tx - self.x0) * k, self.y0 + (self.ty - self.y0) * k
+
+    def height(self):
+        k = self.share
+        return 4 * k * (1 - k) * ROCKET_ARC * math.hypot(self.tx - self.x0, self.ty - self.y0)
+
+
+class FireTrail:
+    """Кусок горящего следа «Огненных крыльев»: жжёт врагов хозяина, гаснет через FIRE_TRAIL_LIFE."""
+
+    def __init__(self, owner, x, y):
+        self.id = None
+        self.owner = owner
+        self.x, self.y = x, y
+        self.r = FIRE_TRAIL_R
+        self.life = FIRE_TRAIL_LIFE
+
+    def under(self, x, y):
+        return math.hypot(x - self.x, y - self.y) <= self.r
+
+
+class Smoke:
+    """«Дым»: облако пепла — кто внутри, того не видно снаружи (как кусты)."""
+
+    def __init__(self, owner, x, y):
+        self.id = None
+        self.owner = owner
+        self.x, self.y, self.r = x, y, SMOKE_R
+        self.life = SMOKE_TIME
+
+    def under(self, x, y):
+        return math.hypot(x - self.x, y - self.y) <= self.r
+
+
+class Blast:
+    """Взрыв ракеты: огонь по кругу (только анимация; урон — в момент взрыва)."""
+
+    def __init__(self, owner, x, y, r):
+        self.id = None
+        self.owner = owner
+        self.x, self.y, self.r = x, y, r
+        self.life = ROCKET_BLAST
 
 
 def tree_line(owner):

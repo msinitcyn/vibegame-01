@@ -34,7 +34,7 @@ class Field:
     neutral_oval: float = 0.0           # нейтральные полуовалы: глубина от края поля (0 — прямая полоса)
     arena_on: bool = True               # есть ли арена мобов (нет — zone_at никогда не "arena")
     patches: tuple = ()                 # куски земель поверх полос: ((хозяин, точки многоугольника, рамка), …)
-    hole: float = 0.0                   # нейтральный круг в центре (радиус; поверх кусков)
+    hole: float = 0.0                   # смешанный круг в центре — земля обоих (радиус; поверх кусков)
 
     def fillet_at(self, y):
         """Насколько земля мага заходит в нейтральную полосу на высоте y: полоса — два полуовала (у верхнего
@@ -69,11 +69,12 @@ class Field:
         return self.arena_on and self.oval(x, y, r) < 1.0
 
     def zone_at(self, x, y):
-        """Зона в точке: "arena" (круг мобов), "neutral" (полоса и круг в центре), "blue" / "red" (земли и их куски)."""
+        """Зона в точке: "arena" (круг мобов), "neutral" (полоса), "mixed" (круг в центре — земля
+        обоих магов), "blue" / "red" (земли и их куски)."""
         if self.in_arena(x, y):
             return "arena"
         if self.hole and (x - self.arena[0]) ** 2 + (y - self.arena[1]) ** 2 < self.hole * self.hole:
-            return "neutral"
+            return "mixed"
         for owner, pts, (x0, y0, x1, y1) in self.patches:
             if x0 <= x <= x1 and y0 <= y <= y1 and _inside(pts, x, y):
                 return owner

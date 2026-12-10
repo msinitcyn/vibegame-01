@@ -5,10 +5,10 @@ import math
 from ..field import F
 from ..config import (
     CARRY_MAX,
+    CAST_SELL_SHARE,
     AMMO_PACK,
     AMMO_SPAWN,
     ARTIFACT_R,
-    ITEM_PRICES,
     MONEY_DROP,
     MONEY_RADIUS,
     GEAR_STACK,
@@ -16,7 +16,7 @@ from ..config import (
     TOP,
 )
 from ..entities import AmmoPack, Money
-from ..items import AFTER_START, FOG_ONLY, INSTANT_ITEMS, need_level, shop_items
+from ..items import AFTER_START, FOG_ONLY, INSTANT_ITEMS, is_cast, item_price, native_cast, need_level, shop_items
 
 
 
@@ -82,7 +82,11 @@ class EconomyRules:
             self.ammo_timer[p] -= dt
             if self.ammo_timer[p] <= 0:
                 self.ammo_timer[p] = self.rng.uniform(*AMMO_SPAWN)
-                self.ammo_packs.append(AmmoPack(*p.random_spot(ARTIFACT_R + 5)))
+                for _ in range(20):           # мимо камней и деревьев: под препятствием пачку не взять
+                    x, y = p.random_spot(ARTIFACT_R + 5)
+                    if not self.blocked(x, y, ARTIFACT_R + 5):
+                        break
+                self.ammo_packs.append(AmmoPack(x, y))
         for a in self.ammo_packs:
             a.life -= dt
             for p in self.players:
@@ -114,19 +118,67 @@ class EconomyRules:
         self.receive_item(p, a.kind)
         a.taken = True
 
+    def ensure_native(self, p):
+        """Родной каст героя — в ячейке всегда (первая свободная, лучше первая ячейка)."""
+        kind = native_cast(p.hero)
+        if kind is None or p.dead_at is not None:
+            return
+        inv = p.inventory
+        if kind in inv.kinds():
+            return
+        free = [i for i, s in enumerate(inv.slots) if s.kind is None]
+        if not free:
+            return
+        inv.set_kind(free[0], kind)
+        if free[0] != 0:
+            inv.swap(0, free[0])
+
+    def team_has_cast(self, p, kind):
+        """Каст уже есть у мага или у его напарника (2×2: напарники собирают разные касты)."""
+        return any(q.team == p.team and kind in q.inventory.kinds() for q in self.players)
+
+    def sell_price(self, p, kind):
+        """Сколько дадут за каст в своём магазине (родной — не продаётся: None)."""
+        if kind is None or kind == native_cast(p.hero) or not is_cast(kind):
+            return None
+        return int((item_price(kind) or 0) * CAST_SELL_SHARE)
+
+    def sell(self, p, slot):
+        """Продать каст из ячейки slot в своём магазине за CAST_SELL_SHARE цены. True — продан."""
+        shop = self.shop_for(p)
+        if shop is None or shop.kind != p.team or not (0 <= slot < len(p.inventory.slots)):
+            return False
+        kind = p.inventory.slots[slot].kind
+        gain = self.sell_price(p, kind)
+        if gain is None or (p.casting and p.casting["kind"] == kind):
+            return False
+        p.inventory.set_kind(slot, None)
+        p.money += gain
+        self.emit("sold_cast", p.id, kind, gain)
+        return True
+
     def buy(self, p, kind):
         """Купить kind для мага p: проверить ассортимент, цену и место, списать деньги и выдать предмет.
-        p — Player или его id. Возвращает True, только если покупка состоялась."""
+        p — Player или его id. Возвращает True, только если покупка состоялась. "sell:N" — продать ячейку N
+        (продажа едет тем же полем команды, что и покупка)."""
         if isinstance(p, str):
             p = self.player(p)
+        if kind.startswith("sell:"):
+            try:
+                return p.dead_at is None and self.sell(p, int(kind[5:]))
+            except ValueError:
+                return False
         shop = self.shop_for(p)
         if p.dead_at is not None or "sealed" in p.effects or shop is None or kind not in self.shop_stock(shop):
             return False
+        if is_cast(kind) and shop.kind in ("blue", "red"):
+            if shop.kind != p.team or self.team_has_cast(p, kind):
+                return False                  # касты — только в своём магазине и по одному на команду (2×2)
         if kind in GEAR_ITEMS and p.inventory.gear.count(kind) >= GEAR_STACK:
             return False                      # снаряжение уже на максимуме — деньги не тратим
         if self.level_gate and p.level < need_level(kind):
             return False                      # герой ещё слаб для этого артефакта
-        price = ITEM_PRICES.get(kind)
+        price = item_price(kind, p.inventory.gear)
         if price is None or p.money < price or not self.can_carry(p, kind):
             return False
         p.money -= price

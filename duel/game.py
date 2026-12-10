@@ -336,7 +336,7 @@ class Game:
             main_rows = [r for r in main_rows
                          if r not in ("aim_mode", "updates", "check_now", "crash_reports", "advanced")]
         self.settings_view = SettingsView(
-            main_rows, ["quick_items", "save_replays", "dev_mode", "show_cast_range", "show_attack_range", "show_aggro_range",
+            main_rows, ["quick_items", "save_replays", "show_cast_range", "show_attack_range", "show_aggro_range",
              "replay_dir", "replays", "addons", "back"])
         self.keys_view = KeysView()
         self.addons = None            # аддоны (duel/addons.py) — только настольная игра
@@ -833,7 +833,7 @@ class Game:
                       if p.id not in humans and not (p.id == "red" and getattr(self, "test_bot", None))}
         team = self.fog_team()                  # туман войны: только люди одной команды против ботов
         self.session.match.fog = team is not None
-        self.session.fog_team = team
+        self.session.fog_team = team or self.view_team()   # чьими глазами экран (дым — и без тумана)
         self.play_view.death_seen = {}          # часы анимации гибели — с новой партией заново
         self.play_view.popups = []              # [текст, x, y, время, цвет]
         self.play_view.pending = self.fresh_pending()   # нажатия до следующего такта
@@ -909,7 +909,12 @@ class Game:
     def rec(self):
         """Запись партии за этим компьютером (повтор): новая — для каждого нового матча."""
         if getattr(self.session, "recorder", None) is None or self.session.rec_match is not self.session.match:
-            self.session.recorder, self.session.rec_match = Recorder(self.session.match, self.local_mode()), self.session.match
+            extra = {}
+            if self.test_bot is not None:     # кто за кого: человек и уровень бота (ai:… — сеть) — для статистики ИИ
+                extra["players"] = {p.id: (f"bot {self.level_of(p.id)}" if p.id == "red" else "human")
+                                    for p in self.session.match.players}
+            self.session.recorder = Recorder(self.session.match, self.local_mode(), **extra)
+            self.session.rec_match = self.session.match
         return self.session.recorder
 
     def record_local(self):
@@ -927,6 +932,18 @@ class Game:
     def level_of(self, pid):
         """Уровень бота за мага pid: выбранный на экране выбора или из настроек."""
         return (getattr(self, "seat_bots", None) or {}).get(pid) or self.bot_level()
+
+    def view_team(self):
+        """Чьими глазами смотрит экран за одним компьютером: все люди в одной команде, а против них боты —
+        эта команда (дым прячет от неё врагов); иначе None — экран общий, прятать не от кого."""
+        if self.net_session.net or getattr(self.session, "replay", None):
+            return None
+        m = self.session.match
+        ids = {p.id: p.team for p in m.players}
+        humans = [pid for pid in self.human_pids()
+                  if pid in ids and not (pid == "red" and getattr(self, "test_bot", None))]
+        teams = {ids[pid] for pid in humans}
+        return teams.pop() if len(teams) == 1 and len(humans) < len(ids) else None
 
     def fog_team(self):
         """Команда, чьими глазами смотрит экран в тумане войны, или None (тумана нет): туман — только за одним

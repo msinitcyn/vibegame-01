@@ -96,7 +96,8 @@ def aura_bloodrage(surf, pos, r, since, left, time):
 
 
 def aura_firewings(surf, pos, r, since, left, time):
-    """«Огненные крылья»: два пламенных крыла по бокам, машут."""
+    """«Огненные крылья»: старая аура — не рисуется (полёт рисует duel/fx/wings.py по направлению)."""
+    return
     k = _appear(since, 0.15) * _fade(left, 0.3)
     col = _col("firewings", "color", (255, 150, 40))
     tip = _col("firewings", "tip", (255, 230, 120))
@@ -602,8 +603,13 @@ def draw_auras(surf, u, since_start, time):
         aura_mirage(surf, pos, r, since_start("mirage", effects["mirage"]), effects["mirage"], time, u.get("mirage"))
     if u.get("evil_eye"):
         _eye(surf, (u["x"], _above(pos, r, 18 if any(e in AURAS for e in effects) else 0)), 1.0, time)
-    if u.get("ash", 0) > 0:
-        _embers(surf, pos, r, time, min(1.0, u["ash"]))
+    if u.get("ash", 0) > 0:                       # «Из пепла»: ореол, пока окно открыто
+        from .. import config
+        from .ash import draw_ward
+        draw_ward(surf, pos, r, u["ash"], config.ASH_TIME, time)
+    if u.get("ash_rise") is not None:             # вышел из огня: вспышка поверх мага
+        from .ash import draw_flash
+        draw_flash(surf, pos, r, u["ash_rise"])
 
 
 def _eye(surf, pos, k, time):
@@ -843,7 +849,7 @@ def draw_release(surf, kind, age, total, origin, me, foe, col, time, draw_icon=N
                     _stream(surf, (foe["x"], foe["y"]), (me["x"], me["y"]), k, col, 3)
             elif name == "evil_eye" and foe:
                 _stream(surf, (me["x"], me["y"]), (foe["x"], foe["y"]), k, (190, 90, 210), 3)
-            elif name in ("ash", "redemption", "cleanse"):
+            elif name in ("redemption", "cleanse"):
                 _ring(surf, (me["x"], me["y"]), 60, col, k, 3)
                 halo(surf, (me["x"], me["y"]), 18, col, 0.5 * (1 - k), 3)
             elif name == "mirage":

@@ -379,19 +379,7 @@
           "t": 2.2,
           "do": "buy",
           "who": "blue",
-          "kind": "heal"
-        },
-        {
-          "t": 2.7,
-          "do": "buy",
-          "who": "blue",
-          "kind": "cleanse"
-        },
-        {
-          "t": 3.2,
-          "do": "buy",
-          "who": "blue",
-          "kind": "shrink"
+          "kind": "mana"
         }
       ]
     },

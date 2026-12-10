@@ -3,6 +3,7 @@
 import math
 
 from ..config import (
+    MANA_START,
     PHYSICAL,
     ARENA_SLOW,
     BASE_RADIUS,
@@ -224,6 +225,8 @@ class Player(Unit):
         self.ring_t = 0.0             # сколько стоит у огненной стены с последнего урона
         self.land_burn = 0.0          # «Жжение земли»: сколько ещё жжёт своя земля
         self.land_burn_cd = 0.0       # …перезарядка после
+        self.max_mana = stat(self.hero, "mana")    # мана: тратят касты, копится на своей земле (Match.mana_regen)
+        self.mana = float(self.max_mana if MANA_START is None else MANA_START)
         self.reset_effects()
         self.money = 0                 # подобранные деньги — на покупки в магазине
         self.inventory = Inventory()   # ячейки, очередь, снаряжение, кулдауны (duel/inventory.py)
@@ -387,8 +390,7 @@ class Player(Unit):
         if not self.can_fire or self.cooldown > 0 or self.ammo <= 0:
             return []
         self.ammo -= 1                # веер тоже тратит один патрон
-        cd_mult = mult(self, "shot_cd")
-        base = stat_of(self, "shot_cd") - GEAR_FIRE * self.inventory.gear.count("gun") * cd_mult  # автомат: минус до множителя
+        base = stat_of(self, "shot_cd") / (1 + GEAR_FIRE * self.inventory.gear.count("gun"))  # автомат: +% скорострельности
         self.cooldown = max(MIN_SHOT_COOLDOWN, base)
         self.shot_flash = SHOT_FLASH
         # пуля летит по прицелу; движение на направление не влияет

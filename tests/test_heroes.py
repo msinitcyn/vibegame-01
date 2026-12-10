@@ -169,8 +169,8 @@ def test_full_roster_24_factions_and_tables():
 def test_new_hero_shop_uses_faction_founder_or_common():
     from duel.items import shop_items
     assert set(shop_items("phoenix")["land"]) == {"bloodrage", "ash", "firewings", "heat"}
-    wind = shop_items("wind")["land"]
-    assert len(wind) == 4 and set(wind) == {"teleport", "shopsteal", "overclock", "gust"}
+    wind = shop_items("wind")["land"]                     # основной герой — 8 своих кастов
+    assert len(wind) == 8 and {"teleport", "overclock", "gust"} <= set(wind)
 
 
 def test_hero_timing_has_early_and_carry_in_every_faction():
@@ -181,38 +181,8 @@ def test_hero_timing_has_early_and_carry_in_every_faction():
         assert "early" in roles and "carry" in roles, faction
 
 
-def test_dev_mode_opens_grid_with_all_heroes(game):
-    from tests.test_heroes import open_pick
-    from duel.screen_pick import grid_layout
-    from duel.config import WIDTH as W
-
-    def cells(n):
-        size = grid_layout(n, W // 2)[2]
-        game.hits = []
-        game.draw_pick()
-        return [h for h in game.hits if h[0].w == size and h[0].h == size and h[0].x < W // 2]
-
-    open_pick(game)
-    assert len(cells(6)) == 6                                                 # основные герои
-    game.settings["dev_mode"] = True
-    game.open_pick(100)
-    assert len(cells(24)) == 24                                               # все герои в сетке
-
 
 def test_playable_roster_is_six_founders():
     from duel.heroes import FACTIONS, HERO_FACTION, PLAYABLE_HEROES
     assert len(PLAYABLE_HEROES) == 6
     assert {HERO_FACTION[h] for h in PLAYABLE_HEROES} == set(FACTIONS)
-
-
-def test_dev_mode_roster_and_start(game):
-    from duel.config import HEROES
-    from tests.test_heroes import open_pick, pick_lineup
-    game.settings["dev_mode"] = True
-    open_pick(game)
-    pick_lineup(game, "blue", ["abyss"], ready=False)
-    pick_lineup(game, "red", ["fire"], ready=True)
-    pick_lineup(game, "blue", [], ready=True)
-    assert game.state == "play"
-    assert game.match.blue.hero == "abyss"
-    assert set(game.match.hero_pool) == set(HEROES)

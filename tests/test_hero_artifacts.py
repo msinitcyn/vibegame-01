@@ -3,6 +3,7 @@ import math
 
 import pytest
 
+from duel import config
 from duel.commands import Command
 from duel.config import (BULLET_DAMAGE, FIELD_RIGHT, FOE_LAND_DPS, HERO_FADE, MAX_HP, TOP, TREE_LENGTH,
                          TREE_TIME, TREE_W)
@@ -319,6 +320,7 @@ def test_hero_items_are_only_in_their_own_shop():
 
 # ------------------------------------------------------------------ звуки
 
+@pytest.mark.consumables      # механика расходников (артефакт тратится)
 def test_hero_items_have_sounds(game, instant):
     """У луча, огненного круга и медведя — свой звук: файл есть, звучит при применении."""
     from duel.config import ITEM_SOUNDS, SOUNDS_DIR
@@ -400,12 +402,14 @@ def sentry_match():
     b.add_item("sentries")
     slot = b.items.index("sentries")
     b.aim, b.reach = 0.0, 700
-    for _ in range(3):                       # три заряда — три стража
+    for _ in range(3):                       # три заряда — три стража (каждый — свой каст)
         m.use_item(b, slot)
+        step(m, config.CAST_TIME.get("sentries", 0) + 0.05)
     return m, b, r
 
 
 @pytest.mark.arena_map
+@pytest.mark.consumables      # заряды стражей — механика расходников
 def test_sentries_grow_on_foe_land():
     from duel.config import SENTRY_COUNT
     m, b, r = sentry_match()
@@ -413,6 +417,7 @@ def test_sentries_grow_on_foe_land():
     assert all(r.in_land(st.x, st.y) for st in m.sentries)
 
 
+@pytest.mark.consumables      # заряды стражей — механика расходников
 def test_sentry_shoots_foe_in_range_only():
     from duel.config import SENTRY_RANGE
     m, b, r = sentry_match()
@@ -430,6 +435,7 @@ def test_sentry_shoots_foe_in_range_only():
     assert st.update(DT, near) is not None
 
 
+@pytest.mark.consumables      # заряды стражей — механика расходников
 def test_sentry_seed_does_not_hurt_nature_and_bullets_chop_it():
     from duel.entities import MobShot
     m, b, r = sentry_match()
@@ -444,6 +450,7 @@ def test_sentry_seed_does_not_hurt_nature_and_bullets_chop_it():
     assert st not in m.sentries
 
 
+@pytest.mark.consumables      # заряды стражей — механика расходников
 def test_sentries_wither():
     from duel.config import SENTRY_TIME
     m, b, r = sentry_match()
@@ -676,6 +683,7 @@ def test_fire_mage_leaves_fire_ring_others_do_not():
     assert r.y > 150 and abs(math.hypot(r.x - 500, r.y - 300) - (FIRE_RING_R - r.radius)) < 1
 
 
+@pytest.mark.consumables      # заряды стражей — механика расходников
 def test_sentries_have_three_charges_and_follow_aim():
     from duel.config import SENTRY_COUNT
     from duel.snapshot import snapshot
@@ -687,10 +695,13 @@ def test_sentries_have_three_charges_and_follow_aim():
     slot = b.items.index("sentries")
     assert snapshot(m)["players"][0]["charges"][slot] == SENTRY_COUNT
     b.aim, b.reach = 0.0, 500
+    cast = config.CAST_TIME.get("sentries", 0) + 0.05      # каждый страж — свой каст
     m.use_item(b, slot)
+    step(m, cast)
     first = (m.sentries[-1].x, m.sentries[-1].y)
     b.reach = 650
     m.use_item(b, slot)
+    step(m, cast)
     second = (m.sentries[-1].x, m.sentries[-1].y)
     assert first != second                          # природный сам выбирает точку
     assert b.item_charges[slot] == SENTRY_COUNT - 2

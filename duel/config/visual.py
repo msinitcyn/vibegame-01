@@ -62,6 +62,7 @@ HERO_COLOR = {
     "dark": (185, 120, 245), "shadow": (110, 80, 150), "necro": (150, 90, 180), "witch": (205, 90, 200),
     "earth": (72, 168, 96), "nature": (110, 225, 100), "crystal": (130, 200, 220), "beastmaster": (160, 120, 70),
 }
+SPELL_TEXT = (255, 222, 140)     # названия заклинаний (выбор, магазин, подсказки, справка) — у всех один цвет
 HERO_SPRITE = {h: f"mage_{h}" for h in HEROES}
 HERO_LAND = {
     "fire": ("bg_lava", "right"), "phoenix": ("bg_lava", "right"), "bomber": ("bg_lava", "right"),

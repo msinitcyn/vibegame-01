@@ -10,6 +10,7 @@ MONEY_LIFETIME = 20.0
 SHOP_RADIUS = unit(18)        # радиус постройки: герой «встал на магазин», когда коснулся её
 # Экспериментальный баланс магазина: обычный предмет — после двух первых мобов.
 ITEM_PRICES = {'flare': 15,
+ 'mana': 15,                 # банка маны (MANA_FLASK) — в нейтральных магазинах
  'charges': 15,              # заряды посоха (AMMO_PACK) — в нейтральном магазине, после старта
  'triple': 20,
  'shrink': 20,
@@ -61,6 +62,7 @@ ITEM_PRICES = {'flare': 15,
  'firewings': 35,
  'heat': 35,
  'explosive': 30,
+ 'smoke': 30,
  'mine': 30,
  'rocket': 35,
  'burnstrip': 30,
@@ -127,7 +129,7 @@ LAND_DAMAGE = 2                  # жизней за удар чужой зем�
 ARENA_DPS = 0                    # в арене мобов земля не жжёт (было 1)
 LAND_BURN_TIME = 8.0             # «Жжение земли» (кнопка): столько секунд своя земля жжёт врагов и мобов
 LAND_BURN_COOLDOWN = 30.0        # …потом перезарядка
-LAND_BURN_REGEN = 1.0            # …а своих на ней лечит: жизней в секунду (магов и своих прирученных мобов)
+LAND_BURN_REGEN = 0             # …а своих на ней лечит: жизней в секунду; None — столько же, сколько жжёт чужих (FOE_LAND_DPS × LAND_DAMAGE)
 # туман войны (только за одним компьютером против ботов)
 FOG_OF_WAR = False               # включён ли вообще (пока выключен)
 VISION_R = 230                   # круг обзора мага и его двойников, px (камни и стены заслоняют)
@@ -184,13 +186,14 @@ DEATH_BONUS = 10                 # …и погибшему ещё стольк�
 TEAM_LIVES = 5                   # 2×2: возрождений у команды
 RESPAWN_TIME = 3.0               # 2×2: погибший появляется на своей земле через столько секунд
 BULLET_WALL_BOUNCES = 2          # луч Света отскакивает от стенок поля не больше стольких раз
-BULLET_RANGE = 2000              # путь пули, пикс: отскоки от стенок тратят его; зеркало начинает путь заново
+BULLET_RANGE = 450               # путь пули, пикс; зеркало начинает путь заново
+BULLET_WALL_BOUNCE = True        # пуля отскакивает от стенок поля (False — гаснет о стенку)
 BULLET_SPLASH = 0                # радиус сплеша пули, пикс (0 — без сплеша); у героя — HERO_STATS
 # характеристики героев: герой -> {характеристика: число}; чего нет — общая константа (duel/heroes.py STATS)
 # опыт и уровни: опыт — за убитых мобов (по тиру); уровень растит характеристики героя на прирост за уровень
 XP_MOB = {"weak": 1, "medium": 2, "strong": 4}
 XP_LEVELS = (0, 3, 7, 12, 18, 25, 33, 42, 52, 63)    # опыт, с которого начинается уровень 1, 2, 3…
-GROWTH = {"hp": 3, "speed": 2, "damage": 0.25, "melee_damage": 0.5}     # прирост за уровень у всех героев
+GROWTH = {"hp": 3, "speed": 2, "damage": 0.25, "melee_damage": 0.5, "mana": 10}     # прирост за уровень у всех героев
 HERO_GROWTH = {h: {} for h in (
     "fire", "phoenix", "bomber", "sun", "light", "priest", "warden", "paladin",
     "wind", "storm", "tornado", "mist", "frost", "water", "tide", "abyss",
@@ -201,19 +204,19 @@ HERO_STATS = {h: {} for h in HERO_GROWTH}
 HERO_STATS.update({
     "phoenix": {"hp": 24},
     "bomber": {"splash": 40, "shot_cd": 0.45},
-    "sun": {"range": 2400},
+    "sun": {"range": 540},
     "tide": {"hp": 36, "speed": 118},
     "abyss": {"melee_range": 30},
     "crystal": {"hp": 38, "speed": 112},
     "beastmaster": {"ammo": 16},
     "priest": {"hp": 34, "speed": 120},
-    "warden": {"hp": 40, "speed": 110, "range": 1600},
-    "paladin": {"hp": 40, "melee_damage": 6, "melee_range": 30, "range": 1200},
+    "warden": {"hp": 40, "speed": 110, "range": 360},
+    "paladin": {"hp": 40, "melee_damage": 6, "melee_range": 30, "range": 270},
     "shadow": {"hp": 24, "speed": 145, "melee_damage": 6},
     "necro": {"ammo": 24},
-    "witch": {"range": 1800},
+    "witch": {"range": 405},
     "wind": {"speed": 150, "hp": 26},
-    "storm": {"range": 2600, "shot_cd": 0.4},
+    "storm": {"range": 585, "shot_cd": 0.4},
     "tornado": {"hp": 32},
     "mist": {"hp": 28, "speed": 135},
 })
@@ -359,7 +362,7 @@ ITEM_HERO_LEVEL = {1: 1, 2: 3, 3: 5, 4: 7}           # купить артефа
 LEVEL_WEIGHT = {1: 1.0, 2: 0.7, 3: 0.4, 4: 0.2}      # относительная частота выпадения
 LEVEL_MIN_MOB_HP = {1: 0, 2: 0, 3: 10, 4: 12}         # из моба с меньшим запасом жизней — не выпадает
 # артефакт -> герой: выпадает только ему (подобрать может любой)
-HERO_ONLY_ITEMS = {"beam": "light", "clearfoe": "light", "mobpeace": "light", "invisible": "light",
+HERO_ONLY_ITEMS = {"smoke": "fire", "beam": "light", "clearfoe": "light", "mobpeace": "light", "invisible": "light",
                    "icewalk": "frost", "foe_freeze": "frost", "shield": "frost", "slowfoe": "frost",
                    "trees": "nature", "bear": "nature", "immune": "nature", "sentries": "nature",
                    "lasso": "fire", "firering": "fire", "triple": "fire", "rapid": "fire",
@@ -386,7 +389,7 @@ HEROES = (
 DEFAULT_HERO = {"blue": "frost", "red": "fire"}      # с кого начинается выбор у каждой стороны
 BASE_RADIUS = unit(18)
 BASE_SPEED = 126                 # пикс/сек — медленнее мобов (MOB_SPEED); в ботинках — быстрее
-BULLET_SPEED = 495
+BULLET_SPEED = 460
 BULLET_R = unit(5)
 SHOT_COOLDOWN = 0.35             # минимальная пауза между выстрелами; автомат — минус GEAR_FIRE за стак
 MAX_HP = 30                      # жизней в начале партии
@@ -401,18 +404,18 @@ WEAPON_MAX = 3
 
 INVENTORY_SIZE = 4
 TARGET_RADIUS = 70                # зона целевого артефакта: круг вокруг курсора (duel/items.py, ITEM_TARGETS)
-CARRY_MAX = 6                    # артефактов при себе (ячейки + очередь) не больше — новый остаётся лежать
-QUEUE_SHOWN = 3                  # сколько следующих артефактов из очереди видно рядом с ячейками
+CARRY_MAX = 4                    # артефактов при себе (ячейки + очередь) не больше — новый остаётся лежать (4 — без очереди)
+QUEUE_SHOWN = 0                  # сколько следующих артефактов из очереди видно рядом с ячейками
 ARTIFACT_R = unit(16)
 ARTIFACT_LIFETIME = 20.0         # сколько лежит на земле, потом пропадает (рядом — таймер)
 # Артефакты покупаются в боковом магазине; обычные артефакты на поле больше не выпадают.
 # ARTIFACT_LIFETIME остаётся для артефактов, поставленных сценками и тестами.
 
-START_AMMO = 20                  # зарядов посоха («патронов») у героя на старте партии, верхнего лимита нет
+START_AMMO = 40                  # зарядов посоха («патронов») у героя на старте партии, верхнего лимита нет
 START_MONEY = 40                 # денег у мага в начале партии (до старта — купить и расставиться)
 CHARGE_FX = 1.2                  # сколько светится посох, когда пришли заряды (только картинка)
 AMMO_PACK = 20                   # патронов в пачке
-AMMO_SPAWN = (10.0, 16.7)        # пачка раз в 10–16,7 с (в среднем 13,3 с ≈ 90 патронов в минуту)
+AMMO_SPAWN = (6.0, 10.0)         # пачка раз в 6–10 с (в среднем 8 с ≈ 150 патронов в минуту)
 AMMO_LIFETIME = 10.0             # сколько пачка лежит на поле
 
 # Мобы приходят волнами в трёх виртуальных кольцах арены: внешнее — слабые, среднее —
@@ -443,6 +446,8 @@ MOB_WAVE_PLAN = (
 MOB_RADIUS = unit(16)
 MOB_SLOT_CLEAR = MOB_RADIUS * 2 + 6   # ближе этого к слоту моб считается стоящим на нём
 MOB_SPEED = 115                  # пикс/сек, когда идёт на обидчика (маг 120, в ботинках 140)
+MOB_WAVE_HP = 0.15               # лагеря: после первой волны сильных каждая следующая — +15 % жизней
+MOB_WAVE_DAMAGE = 0.10           # … и +10 % урона (округляется: у сильных 3 → 4 через две волны)
 MOB_DAMAGE = 1                   # урон при касании и снарядом (крипы — урон не удвоен)
 BULLET_DAMAGE = 2                # урон пули мага (и двойника) — всем: магам, мобам, деревьям (колонны отражают пулю)
 SENTRY_DAMAGE = 2                # урон семени лесного стража (заклинание Природы, не крип)
@@ -558,7 +563,8 @@ RETIRED_ITEMS = ("speed", "fastshots", "wavy")   # убраны из игры: �
 GEAR_STACK = 5
 GEAR_SPEED = 11                  # ботинки: +11 пикс/с за стак (126 -> 137: уже быстрее мобов; 5 — 181)
 GEAR_HP = 6                      # броня: +6 к запасу жизней за стак (и сразу +6 жизней)
-GEAR_FIRE = 0.05                 # автомат: пауза между выстрелами −0,05 с за стак (0,35 -> 0,30 … 0,10)
+GEAR_FIRE = 0.15                 # автомат: +15 % скорострельности за стак от исходной (5 стаков — +75 %)
+GEAR_PRICES = (20, 30, 45, 65, 90)   # снаряжение: цена 1-го, 2-го … стака (каждый дороже); пусто — ITEM_PRICES
 GEAR_SWORD_FROM = 1              # меч: начиная с этого стака каждый — ещё +1 к урону удара (1 — с первого)
 GEAR_REACH = 8                   # меч: удар дальше на 8 px за стак (22 -> 30: уже дальше мобов; 5 — 62)
 MIN_SHOT_COOLDOWN = 0.07         # быстрее этого не стреляет никто (автомат + скорострельность)
@@ -607,9 +613,24 @@ RATESTEAL_TIME = 6
 # числа шагов артефактов фракций (steps хранят имена, а не значения)
 HEAT_R = 180
 HEAT_DAMAGE = 2
-FIREWINGS_DIST = 180
-ROCKET_R = 150
-ROCKET_DAMAGE = 8
+# Навершие посоха мага (модель mage3d) по направлению кадра: вправо, вниз, влево, вверх — смещение от центра
+# в радиусах мага (x, y; ось Y вниз). Пули вылетают отсюда. Пересчёт после смены спрайта: tools/staff_tips.py
+STAFF_TIP = ((0.93, -0.71), (-1.23, -0.73), (-1.3, -0.95), (1.07, -0.7))
+FIREWINGS_DIST = 200             # «Огненные крылья»: полёт вперёд по прицелу, пикс (не мгновенно — FIREWINGS_TIME)
+FIREWINGS_TIME = 0.55            # сек полёта: управление не слушается, о камень — остановка
+FIRE_TRAIL_R = 20                # горящий след крыльев: радиус куска
+FIRE_TRAIL_LIFE = 3.0            # сек горит (враг на нём горит, как на чужой горящей земле)
+FIRE_TRAIL_STEP = 22             # кусок следа — через столько пикс полёта
+ROCKET_R = 110                   # «Ракета»: радиус взрыва
+ROCKET_DAMAGE = 8                # урон всем врагам в круге: магам, двойникам, мобам (своим — нет)
+ROCKET_RANGE = 520               # дальше прицела не летит
+ROCKET_FLIGHT = 1.3              # сек полёта по дуге (метка падения видна всё это время — можно уйти)
+ROCKET_ARC = 0.45                # высота дуги — доля пути
+ROCKET_BLAST = 0.9
+SMOKE_R = 120                    # «Дым»: облако пепла — радиус
+SMOKE_TIME = 5.0                 # сколько держится
+SMOKE_RANGE = 420                # дальше прицела не бросить
+# Дым как кусты: кто в облаке, того не видно снаружи (сервер не шлёт); внутри одного облака видят друг друга.               # сек горит взрыв (анимация)
 BURNSTRIP_R = 160
 BURNSTRIP_DAMAGE = 3
 LENS_LENGTH = 900
@@ -633,18 +654,31 @@ EXPLOSIVE_SPLASH = 40
 JUDGEMENT_DPS = 3
 PRESSURE_HP = 6
 SEAL_TIME = 5
-ASH_TIME = 10
+ASH_TIME = 4                     # «Из пепла»: окно после каста (над магом угли — соперник видит), сек
 # Каст артефактов (по видам; нет в таблице — мгновенно, без кулдауна, как раньше). Значения крутит лаборатория.
+# Лёгкие касты (усилить себя, уйти) — мгновенные, сбить нельзя: в таблице их нет. Тяжёлые (площадь, контроль,
+# призыв, земля) — кастуются заметно, попадание сбивает (CAST_INTERRUPT_DEFAULT): соперник видит и может ответить.
 CAST_TIME = {                    # вид -> время каста, с (маг всё это время ничего не делает)
-    "foe_freeze": 0.5, "lasso": 0.4, "quake": 0.6, "foe_nofire": 0.4, "foe_noitems": 0.4, "foe_invert": 0.4,
-    "foe_grow": 0.3, "firering": 0.6, "beam": 0.5, "landswap": 1.0, "clones": 0.5, "zombies": 0.6,
-    "teleport": 0.3, "gust": 0.2, "shopsteal": 1.0, "speedsteal": 0.4,
+    # огонь
+    "firering": 1.0, "lasso": 0.8, "rocket": 0.7, "napalm": 0.8,
+    # свет
+    "dome": 0.7, "holy_ground": 0.8, "foe_noitems": 0.8, "judgement": 0.8,
+    # ветер
+    "chain": 0.6, "tornado": 0.8, "cloud": 0.8, "foe_nofire": 0.8,
+    # мороз
+    "foe_freeze": 0.8, "acidrain": 1.0, "whirlpool": 0.8, "wave": 0.6,
+    # тьма
+    "clones": 0.8, "zombies": 0.8, "hex": 0.6, "bone_cage": 0.8,
+    # земля
+    "landswap": 1.2, "quake": 0.8, "speedsteal": 0.6, "sentries": 0.6, "druze": 0.6,
+    # вне наборов (dev-герои)
+    "foe_invert": 0.4, "foe_grow": 0.3, "shopsteal": 1.0,
 }
 CAST_RELEASE = {}                # вид -> момент срабатывания от начала каста, с (нет — в конце каста)
 ITEM_COOLDOWN = {                # вид -> кулдаун у мага, с (с начала каста; и между зарядами пачки)
     "foe_freeze": 8, "lasso": 8, "quake": 8, "foe_nofire": 8, "foe_noitems": 8, "foe_invert": 8,
     "foe_grow": 6, "firering": 8, "beam": 8, "landswap": 15, "clones": 10, "zombies": 10,
-    "heal": 3, "teleport": 5, "gust": 4, "shopsteal": 10, "speedsteal": 8,
+    "heal": 3, "ash": 45, "teleport": 5, "gust": 4, "shopsteal": 10, "speedsteal": 8,
     "triple": 2, "shrink": 2, "speed": 2, "wall": 3, "rapid": 2, "slowfoe": 2, "fastshots": 2, "shield": 3,
     "wavy": 2, "clearfoe": 3, "cleanse": 3, "mobpeace": 4, "invisible": 4, "mobswap": 4, "icewalk": 3,
     "firmground": 3, "overclock": 3, "walls": 0.5,
@@ -677,5 +711,37 @@ CAULDRON_R = 150
 BURNSTRIP_TIME = 5
 WALL_HOLE_TIME = 4
 BIOME_WALL_HP = 30
+
+# Касты навсегда (notes/casts.md). Купленный каст остаётся в ячейке до конца жизни героя и тратит ману;
+# первый в наборе — родной: лежит в ячейке с начала, бесплатный, не продаётся. Касты продаёт только свой магазин.
+CASTS_PERMANENT = True
+NATIVE_CASTS = False             # True — первый каст набора родной (с начала в ячейке); False — все 8 продаются
+HERO_CASTS = {
+    "fire": ("rapid", "firering", "triple", "lasso", "rocket", "ash", "firewings", "smoke"),
+    "light": ("beam", "clearfoe", "dome", "holy_ground", "blessing", "foe_noitems", "judgement", "mobpeace"),
+    "wind": ("gust", "teleport", "overclock", "homing", "chain", "tornado", "cloud", "foe_nofire"),
+    "frost": ("slowfoe", "shield", "icewalk", "foe_freeze", "acidrain", "whirlpool", "wave", "evasion"),
+    "dark": ("wall", "clones", "mobswap", "zombies", "shadowstep", "hex", "bone_cage", "invisible"),
+    "earth": ("trees", "landswap", "quake", "speedsteal", "sentries", "immune", "druze", "shards"),
+}
+CAST_PRICE_MULT = 2              # каст навсегда стоит ITEM_PRICES × это
+CAST_SELL_SHARE = 0.6            # продажа каста в своём магазине — за такую долю цены
+CAST_BREAK_COOLDOWN = 2.0        # сбитый до срабатывания каст: мана потрачена, перезарядка — только эта, сек
+CAST_COOLDOWN = 4.0              # перезарядка каста после применения, сек (плюс время действия эффекта)
+CONSUMABLES = ("charges", "mana")    # лечения в магазинах нет — фонтан и восстановление вне боя    # нейтральные магазины: срабатывают сразу при покупке
+# Мана: тратят касты; копится на своей земле и в смешанном центре, на чужой и нейтральной — нет.
+MANA_MAX = 130                   # запас маны на 1-м уровне (≈ три средних каста); растёт с уровнем — GROWTH["mana"]
+MANA_START = None                # в начале партии; None — полный запас
+MANA_REGEN = 2.0                 # маны в секунду на своей земле
+MANA_FLASK = 50                  # банка маны
+MANA_COST = {}                   # каст -> маны; нет — цена (ITEM_PRICES) × MANA_COST_MULT
+MANA_COST_MULT = 1.5             # 20–45 монет → 30–68 маны
+FOUNTAIN_POS = (62, 62)          # фонтан синего: от левого верхнего угла поля, пикс; красного — поворот на 180°
+FOUNTAIN_R = 58                  # радиус фонтана
+FOUNTAIN_REGEN = 3.0             # жизней в секунду в своём фонтане (лечение — только тут; банок нет)
+CALM_DELAY = 5.0                 # сколько секунд без урона, чтобы пошло медленное восстановление
+CALM_REGEN = 0.5                 # жизней в секунду вне боя (везде)
+INCOME = 1.0                     # пассивный доход: монет в секунду каждому живому магу (после старта)
+
 
 __all__ = [n for n in list(globals()) if n.isupper()]

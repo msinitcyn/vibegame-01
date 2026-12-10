@@ -110,6 +110,10 @@ KNOB_NAMES = """\
     CHARGE_FX ETHEREAL MOB_KITE_R MOB_KITE_SPEED NAV_CELL NAV_REPATH PHYSICAL START_MONEY WALL_PACK_LEN WALL_PACK_W
     AMMO_VISION_R BULLET_VISION_R MOB_VISION_R VISION_R VISION_RAYS FOG_ALPHA REVEAL_R FLARE_R FLARE_RANGE FLARE_TIME
     CENTER_HOLE LAND_BAND_PAD LAND_BAND_W COIN_POPUP_TIME MOB_POKE_RETREAT
+    CALM_DELAY CALM_REGEN CAST_BREAK_COOLDOWN CAST_COOLDOWN CAST_PRICE_MULT CAST_SELL_SHARE INCOME
+    FOUNTAIN_R FOUNTAIN_REGEN MANA_COST_MULT MANA_FLASK MANA_MAX MANA_REGEN MOB_WAVE_DAMAGE MOB_WAVE_HP
+    FIREWINGS_TIME FIRE_TRAIL_LIFE FIRE_TRAIL_R FIRE_TRAIL_STEP ROCKET_ARC ROCKET_BLAST ROCKET_FLIGHT ROCKET_RANGE
+    SMOKE_R SMOKE_RANGE SMOKE_TIME
 """.split()
 
 # Снимок таблиц лаборатории до разбиения: набор не должен меняться.
@@ -154,13 +158,13 @@ def test_tuning_changes_shot_cooldown_and_restores():
 
 
 def test_tuning_changes_cast_time_table_and_restores():
-    old = config.CAST_TIME["beam"]
-    undo = tuning.apply(tuning.parse(["CAST_TIME.beam=1.25"]))
+    old = config.CAST_TIME["firering"]
+    undo = tuning.apply(tuning.parse(["CAST_TIME.firering=1.25"]))
     try:
-        assert cast_spec("beam")[0] == pytest.approx(1.25)
+        assert cast_spec("firering")[0] == pytest.approx(1.25)
     finally:
         undo()
-    assert cast_spec("beam")[0] == pytest.approx(old)
+    assert cast_spec("firering")[0] == pytest.approx(old)
 
 
 def test_config_imports_without_cycles():

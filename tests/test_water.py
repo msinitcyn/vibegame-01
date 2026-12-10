@@ -1,4 +1,5 @@
 """Водяной герой: лужи, кислотный дождь, промахи и замедление."""
+import pytest
 from duel.commands import Command
 from duel.config import ACID_TICK, FOE_LAND_SLOW, MONEY_DROP, TOP, WATER_DPS, WATER_SLOW
 from duel.entities import Bullet, Mob, WaterPuddle
@@ -15,6 +16,7 @@ def test_water_hero_and_items_exist():
     assert {"watertrio", "acidrain", "evasion", "foe_slow"} <= set(shop_items("water")["land"])
 
 
+@pytest.mark.consumables      # механика расходников (артефакт тратится)
 def test_water_shot_leaves_a_puddle():
     m = new_match()
     b, r = m.blue, m.red
@@ -122,6 +124,7 @@ def test_water_field_draws(game):
     g.start()
 
 
+@pytest.mark.consumables      # механика расходников (артефакт тратится)
 def test_water_lmb_uses_three_charges_without_ammo():
     m = new_match()
     b, r = m.blue, m.red

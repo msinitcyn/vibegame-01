@@ -365,7 +365,7 @@ def test_intro_has_shop_scene_with_purchases():
     st = Scene(data, movie.ASPECT)
     for _ in range(int(3.3 / (1 / 60))):
         st.step()
-    assert set(st.bought) == {"heal", "cleanse", "shrink"}
+    assert set(st.bought) == {"mana"}                       # нейтральный магазин — банки маны
 
 
 def test_intro_second_scene_is_hero_pick_with_subtitle():

@@ -76,7 +76,8 @@ EFFECTS = {
     "hexed": Effect({"taken": mul("HEX_TAKEN")}, bad=True, duration=5),
     "slowshot": Effect({"shot_cd": mul("RATESTEAL_CD")}, bad=True, duration="RATESTEAL_TIME"),
     "bloodrage": Effect({"shot_cd": mul(0.7)}, duration=6),
-    "firewings": Effect({"speed": mul(1.3)}, duration=2),
+    "rebirth": Effect(flags=("invuln", "nofire", "stun", "noitems"), duration=1.0),   # «Из пепла»: в огне, встаёт
+    "firewings": Effect(flags=("flying",), duration=0.55),     # полёт (Match.update_player); = FIREWINGS_TIME
     "explosive": Effect(flags=("explosive",), duration=6),
     "burnstrip": Effect(flags=("burnstrip",), duration=5),
     "lens": Effect(flags=("lens",), duration=2),

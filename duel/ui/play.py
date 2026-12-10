@@ -14,6 +14,8 @@ from ..config import (
     BEAM_LENGTH,
     LAND_BURN_COOLDOWN,
     LAND_BURN_REGEN,
+    FOE_LAND_DPS,
+    LAND_DAMAGE,
     LAND_BURN_TIME,
     FIRE_RING_R,
     FIRE_RING_RANGE,
@@ -37,7 +39,6 @@ from ..config import (
     LANDSWAP_FADE,
     HUD_CENTER,
     HUD_H,
-    ITEM_PRICES,
     MONEY_COLOR,
     SHOP_PAD,
     SHOP_ROW_H,
@@ -53,8 +54,8 @@ from ..fx import earth as fx_earth
 from ..fx import mage as fx_mage
 from ..icons import draw_ammo_icon, draw_coin, draw_icon
 from ..items import ALLY, FOE, ITEM_RANGE, ITEM_TARGETS, LAND, MOB
-from ..config import FOG_ALPHA, HERO_SPRITE, TARGET_RADIUS, XP_LEVELS
-from ..items import ITEMS, item_help, item_name, need_level
+from ..config import FOG_ALPHA, HERO_SPRITE, SPELL_TEXT, TARGET_RADIUS, XP_LEVELS
+from ..items import ITEMS, item_help, item_name, item_price, need_level
 from .. import range_overlay
 from ..render import draw_field
 from ..snapshot import player as snap_player
@@ -297,6 +298,65 @@ def oval_masked(img, cx, cy, rx, ry, feather):
     return out
 
 
+def convex_masked(img, pts, feather):
+    """Картинка внутри выпуклого многоугольника pts (координаты картинки); край тает на feather пикс — как у
+    strip_masked (расстояние до ближайшей стороны, по пикселям: кадр одинаков на любой версии pygame)."""
+    w, h = img.get_size()
+    cx = sum(x for x, _ in pts) / len(pts)
+    cy = sum(y for _, y in pts) / len(pts)
+    planes = []                                # сторона: nx·x + ny·y <= c, нормаль наружу, единичная
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:] + pts[:1]):
+        nx, ny = y1 - y0, x0 - x1
+        d = math.hypot(nx, ny)
+        if d < 1e-9:
+            continue
+        nx, ny = nx / d, ny / d
+        c = nx * x0 + ny * y0
+        if nx * cx + ny * cy > c:              # нормаль смотрит внутрь — развернуть
+            nx, ny, c = -nx, -ny, -c
+        planes.append((nx, ny, c))
+    half = feather / 2
+
+    def span(py, t):                           # x-отрезок строки, где до всех сторон не меньше t (или None)
+        lo, hi = -1e9, 1e9
+        for nx, ny, c in planes:
+            rest = c - t - ny * py
+            if abs(nx) < 1e-12:
+                if rest < 0:
+                    return None
+            elif nx > 0:
+                hi = min(hi, rest / nx)
+            else:
+                lo = max(lo, rest / nx)
+        return (lo, hi) if hi > lo else None
+
+    def inside(px, py):
+        return min(c - nx * px - ny * py for nx, ny, c in planes)
+
+    mask = pygame.Surface((w, h), pygame.SRCALPHA)
+    mask.fill((255, 255, 255, 0))
+    for y in range(h):
+        py = y + 0.5
+        outer = span(py, -half)
+        if outer is None:
+            continue
+        inner = span(py, half) if feather > 0 else outer
+        if inner is not None:
+            a, b = max(0, math.ceil(inner[0])), min(w, math.floor(inner[1]))
+            if b > a:
+                mask.fill((255, 255, 255, 255), (a, y, b - a, 1))
+            ranges = ((outer[0], inner[0] + 1), (inner[1] - 1, outer[1]))
+        else:
+            ranges = ((outer[0], outer[1]),)
+        for x0, x1 in ranges:
+            for x in range(max(0, math.floor(x0)), min(w, math.ceil(x1))):
+                mask.set_at((x, y), (255, 255, 255, _ramp(inside(x + 0.5, py), feather)))
+    out = pygame.Surface((w, h), pygame.SRCALPHA)
+    out.blit(img, (0, 0))
+    out.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
+    return out
+
+
 def land_poly(zone):
     """Земля мага zone ("blue"/"red") многоугольником в координатах экрана (с полуовалами у нейтральной
     полосы; арена в него входит — вырезается отдельно)."""
@@ -310,6 +370,16 @@ def land_poly(zone):
 
 
 _ZONE_MASKS = {}
+MIXED_LOOK = "stripes"                  # центр — земля обоих: "blend" (наложение) или "stripes" (полосы)
+MIXED_STRIPE = 14
+
+
+def draw_lock(surf, center):
+    """Замочек в углу ячейки: родной каст героя — не продаётся."""
+    x, y = center
+    pygame.draw.circle(surf, (230, 220, 190), (x, y - 2), 3, 1)
+    pygame.draw.rect(surf, (230, 220, 190), (x - 4, y - 1, 9, 6))
+    pygame.draw.rect(surf, (40, 34, 20), (x, y + 1, 1, 2))
 
 
 def zone_mask_small(zone, k=4):
@@ -319,7 +389,7 @@ def zone_mask_small(zone, k=4):
     key = (id(f), zone, k)
     got = _ZONE_MASKS.get(key)
     if got is None or got[0] is not f:
-        # как Field.zone_at: полоса, поверх — куски земель (свои — да, чужие — нет), поверх — нейтральный круг
+        # как Field.zone_at: полоса, поверх — куски земель (свои — да, чужие — нет), поверх — смешанный круг (земля обоих)
         w, h = int(f.right - f.left), int(f.bottom - TOP)
         m = pygame.Surface((w // k + 1, h // k + 1), pygame.SRCALPHA)
         m.fill((0, 0, 0, 0))
@@ -332,7 +402,7 @@ def zone_mask_small(zone, k=4):
             fill_poly(m, white if owner == zone else clear, [to(x, y) for x, y in pts])
         if f.hole:
             cx, cy = to(*f.arena)
-            pygame.draw.circle(m, clear, (round(cx), round(cy)), round(f.hole / k))
+            pygame.draw.circle(m, white, (round(cx), round(cy)), round(f.hole / k))
         if f.arena_on:
             ax, ay = to(*f.arena)
             pygame.draw.ellipse(m, clear, (ax - f.arena_r / k, ay - f.ry / k, 2 * f.arena_r / k, 2 * f.ry / k))
@@ -484,6 +554,23 @@ class PlayUI:
         mine = [p for p in players if p.get("id") in self.my_pids()]
         return any(p.get("in_shop") for p in mine)
 
+    def own_shop_player(self, pid):
+        """Маг pid из снимка, если он стоит в своём магазине (там продают касты); иначе None."""
+        if not self.shops_visible():
+            return None
+        p = next((q for q in self.session.snap.get("players", []) if q.get("id") == pid), None)
+        if p is None or p.get("shop") != p.get("team", pid):
+            return None
+        return p
+
+    def sell_offer(self, pid, slot):
+        """Цена продажи каста из ячейки slot, если маг pid стоит в своём магазине; иначе None."""
+        p = self.own_shop_player(pid)
+        if p is None:
+            return None
+        sells = p.get("item_sell") or []
+        return sells[slot] if slot < len(sells) else None
+
     def item_at(self, pos):
         """Ячейка инвентаря под точкой — по текущей геометрии кадра (не прошлого)."""
         return self.ensure_layout().item_at(pos)
@@ -522,7 +609,7 @@ class PlayUI:
             on, cd = p.get("land_burn") or 0, p.get("land_burn_cd") or 0
             state = (tr("burn.on", s=f"{on:.0f}") if on > 0 else tr("burn.cd", s=f"{cd:.0f}") if cd > 0
                      else tr("burn.ready"))
-            text = tr("burn.help", time=f"{LAND_BURN_TIME:g}", regen=f"{LAND_BURN_REGEN:g}", cd=f"{LAND_BURN_COOLDOWN:g}")
+            text = tr("burn.help", time=f"{LAND_BURN_TIME:g}", regen=f"{(FOE_LAND_DPS * LAND_DAMAGE if LAND_BURN_REGEN is None else LAND_BURN_REGEN):g}", cd=f"{LAND_BURN_COOLDOWN:g}")
             self.draw_card(pos, tr("keys.burn"), (255, 140, 50), state + " " + text, self.ensure_layout().burn[who])
         sh = self.status_at(pos)
         if sh and sh.get("kind") not in (None, "+", "|", "money", "ammo"):
@@ -534,7 +621,7 @@ class PlayUI:
         """Карточка подсказки, привязанная к значку в HUD (а не к центру поля)."""
         if pos is None or kind not in ITEMS:
             return
-        self.draw_card(pos, item_name(kind), ITEMS[kind][1], item_help(kind), anchor)
+        self.draw_card(pos, item_name(kind), SPELL_TEXT, item_help(kind), anchor)
 
     def draw_card(self, pos, name, color, help_text, anchor=None):
         """Карточка подсказки: заголовок цвета color и текст (до 5 строк), рядом с anchor или курсором."""
@@ -612,7 +699,7 @@ class PlayUI:
                 if hovered:
                     pygame.draw.rect(s, (42, 48, 68), rect, border_radius=3)
                     pygame.draw.rect(s, accent, rect, 1, border_radius=3)
-                    self.shop_hover = {"side": side, "kind": kind}
+                    self.shop_hover = {"side": side, "kind": kind, "price": hit["price"]}
                 draw_icon(s, kind, (panel_rect.x + 26, cy), 18, level=False)
                 price = hit["price"]
                 need = need_level(kind)
@@ -624,17 +711,18 @@ class PlayUI:
                     txt = self.app.small.render(str(price), True, WHITE if hovered else MONEY_COLOR)
                 s.blit(txt, txt.get_rect(midleft=(panel_rect.x + 48, cy)))
         if self.shop_hover:
-            self.draw_shop_tooltip(cursor, self.shop_hover["kind"])
+            self.draw_shop_tooltip(cursor, self.shop_hover["kind"], self.shop_hover.get("price"))
         if self.mouse_captured and self.shop_at(cursor):
             self.draw_shop_cursor(cursor)
 
-    def draw_shop_tooltip(self, cursor, kind):
+    def draw_shop_tooltip(self, cursor, kind, price_now=None):
         """Подсказка к товару: имя, описание каста и цена; следует за курсором."""
         s = self.app.screen
-        title = self.app.small.render(item_name(kind), True, ITEMS[kind][1])
+        title = self.app.small.render(item_name(kind), True, SPELL_TEXT)
         lines = self.ui.wrap(item_help(kind), 260, self.app.tiny_text)[:5]
         body = [self.app.tiny_text.render(line, True, WHITE) for line in lines]
-        price = self.app.tiny_text.render(f"{ITEM_PRICES[kind]}", True, MONEY_COLOR)
+        price = self.app.tiny_text.render(f"{price_now if price_now is not None else item_price(kind)}", True,
+                                          MONEY_COLOR)
         w = 280
         h = 12 + title.get_height() + 6 + len(body) * 15 + 8 + price.get_height() + 10
         x = min(WIDTH - w - 6, max(6, cursor[0] + 16))
@@ -698,6 +786,25 @@ class PlayUI:
                     cds = p.get("item_cd") or []
                     if i < len(cds) and cds[i]:            # кулдаун — тёмная шторка
                         fx_mage.draw_slot_cooldown(s, rect, cds[i])
+                    costs = p.get("item_mana") or []
+                    if i < len(costs) and costs[i] and p.get("mana", 0) < costs[i]:     # не хватает маны
+                        shade = pygame.Surface(rect.size, pygame.SRCALPHA)
+                        shade.fill((10, 20, 60, 150))
+                        s.blit(shade, rect)
+                        need = self.app.tiny.render(str(costs[i]), True, (140, 180, 255))
+                        s.blit(need, need.get_rect(center=rect.center))
+                    at_shop = pid in self.my_pids() and self.own_shop_player(pid) is not None
+                    offer = self.sell_offer(pid, i) if at_shop else None
+                    if offer is not None:                  # в своём магазине: щелчок — продать
+                        tag = self.app.tiny.render(f"+{offer}", True, (20, 14, 4))
+                        box = tag.get_rect(midbottom=(rect.centerx, rect.bottom - 1)).inflate(4, 0)
+                        pygame.draw.rect(s, MONEY_COLOR, box, border_radius=3)
+                        s.blit(tag, tag.get_rect(center=box.center))
+                    elif at_shop and i < len(costs) and costs[i]:      # родной каст — на месте цены замок
+                        box = pygame.Rect(0, 0, 14, 11)
+                        box.midbottom = (rect.centerx, rect.bottom - 1)
+                        pygame.draw.rect(s, (70, 66, 80), box, border_radius=3)
+                        draw_lock(s, (box.centerx, box.centery + 1))
                     if "noitems" in p["effects"] and kind != "cleanse":
                         pygame.draw.line(s, ITEMS["foe_noitems"][1], rect.bottomleft, rect.topright, 2)
                 if has_pad:
@@ -830,35 +937,41 @@ class PlayUI:
         return cached[1]
 
     def draw_land_patches(self, bg, heroes, h):
-        """Куски земель магов поверх полос (их фоном) и нейтральный круг брусчатки в центре."""
+        """Куски земель магов поверх полос (их фоном) и смешанный круг в центре: левая половина — земля синих,
+        правая — красных (симметрично при повороте на 180°)."""
         grounds = {}
         for team, hero in zip(("blue", "red"), heroes):
             grounds[team] = HERO_LAND[hero][0].removeprefix("bg_")
+        pad = FEATHER                                # край тает и наружу — картинка с запасом
         for owner, pts, (x0, y0, x1, y1) in F().patches:
-            x0, y0 = int(x0), int(y0 - TOP)
-            w, hh = int(x1) - x0 + 2, int(y1 - TOP) - y0 + 2
+            x0, y0 = int(x0) - pad, int(y0 - TOP) - pad
+            w, hh = int(x1) - x0 + pad + 2, int(y1 - TOP) - y0 + pad + 2
             ground = grounds[owner]
             tex = (tiled_image(ground, (w, hh), (x0, y0)) if has_tile(ground)
                    else sprite_image(HERO_LAND[heroes[0 if owner == "blue" else 1]][0], (w, hh)))
-            mask = pygame.Surface((w, hh), pygame.SRCALPHA)
-            mask.fill((255, 255, 255, 0))
-            fill_poly(mask, (255, 255, 255, 255), [(x - x0, y - TOP - y0) for x, y in pts])
-            piece = pygame.Surface((w, hh), pygame.SRCALPHA)
-            piece.blit(tex, (0, 0))
-            piece.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
-            bg.blit(piece, (x0, y0))
+            bg.blit(convex_masked(tex, [(x - x0, y - TOP - y0) for x, y in pts], FEATHER), (x0, y0))
         r = int(F().hole)
         if r:
             cx, cy = int(F().arena[0]), int(F().arena[1] - TOP)
-            tile = cobble_tile()
-            tw, th = tile.get_size()
-            d = 2 * r + 4
-            tex = pygame.Surface((d, d))
+            d = 2 * (r + FEATHER) + 4
             ox, oy = cx - d // 2, cy - d // 2
-            for tx in range(-(ox % tw), d, tw):
-                for ty in range(-(oy % th), d, th):
-                    tex.blit(tile, (tx, ty))
-            bg.blit(oval_masked(tex, d / 2, d / 2, r, r, 0), (ox, oy))
+            layers = []
+            for i, team in enumerate(("blue", "red")):
+                ground = grounds[team]
+                layers.append(tiled_image(ground, (d, d), (ox, oy)) if has_tile(ground)
+                              else sprite_image(HERO_LAND[heroes[i]][0], (d, d)))
+            tex = layers[0].copy()
+            if MIXED_LOOK == "blend":                # обе земли наложены одна на другую
+                top = layers[1].copy()
+                top.set_alpha(128)
+                tex.blit(top, (0, 0))
+            else:                                    # косые полосы обеих земель
+                for x in range(-d, d, 2 * MIXED_STRIPE):
+                    for y in range(d):
+                        x0 = x + y
+                        if x0 + MIXED_STRIPE > 0 and x0 < d:
+                            tex.blit(layers[1], (max(0, x0), y), (max(0, x0), y, min(d, x0 + MIXED_STRIPE) - max(0, x0), 1))
+            bg.blit(oval_masked(tex, d / 2, d / 2, r, r, FEATHER), (ox, oy))
 
     def draw_team_hud(self):
         """2×2: у каждой стороны две строки — сверху ведущий (★), ниже напарник: имя, патроны и действующие

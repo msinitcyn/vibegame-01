@@ -20,7 +20,6 @@ from ..config import (
     HUD_CENTER,
     HUD_H,
     INVENTORY_SIZE,
-    ITEM_PRICES,
     MONEY_COLOR,
     QUEUE_SHOWN,
     SHOP_PAD,
@@ -31,7 +30,7 @@ from ..config import (
     WIDTH,
 )
 from ..gamepad import PAD_ITEM_LAYOUT
-from ..items import EFFECT_ICON, ITEMS, WEAPON_ITEMS
+from ..items import EFFECT_ICON, ITEMS, WEAPON_ITEMS, is_cast, item_price
 
 Measure = Callable[[str], tuple[int, int]]
 
@@ -134,6 +133,8 @@ def chips_for(p, snap):
         ("money", str(p.get("money", 0)), MONEY_COLOR),
         ("ammo", str(ammo), AMMO_COLOR if ammo > 0 else BAD_TEXT),
     ]
+    if p.get("max_mana"):
+        chips.append(("mana", str(p.get("mana", 0)), (120, 170, 255)))
     effects = sorted(p["effects"].items(), key=lambda e: (e[0] not in WEAPON_ITEMS, -e[1]))
     for name, t in effects:
         kind = EFFECT_ICON.get(name, name)
@@ -231,10 +232,10 @@ def status_block(p, snap, pid, inv_w, screen_size, metrics, labels):
     chips_rect = _place(avail if chips_scaled else chip_total, 2 * CHIP_R + 2,
                         HUD_H // 2 + 14, left, width_screen)
     chip_hits = []
-    if not chips_scaled:
-        for kind, chip_label, _color, r in chip_rows:
-            chip_hits.append({"rect": r.move(chips_rect.x, chips_rect.y), "side": pid,
-                              "kind": kind, "label": chip_label})
+    k = chips_rect.w / chip_total if chips_scaled and chip_total else 1.0   # сжаты по ширине — и места наведения
+    for kind, chip_label, _color, r in chip_rows:
+        rect = pygame.Rect(chips_rect.x + round(r.x * k), chips_rect.y + r.y, max(1, round(r.w * k)), r.h)
+        chip_hits.append({"rect": rect, "side": pid, "kind": kind, "label": chip_label})
     block = {
         "name": {"rect": name_rect, "scaled": name_scaled, "hits": name_hits},
         "chips": {"rect": chips_rect, "scaled": chips_scaled, "hits": chip_hits},
@@ -258,7 +259,14 @@ def shop_panels(snap, shop_pids, screen_size):
         shop = shops.get(p.get("shop"))
         if shop is None:
             continue
-        stock = shop.get("stock", [])
+        team = p.get("team", side)
+        mates = {k for q in players.values() if q.get("team") == team for k in (q.get("items") or ()) if is_cast(k)}
+        owned = set(p.get("items") or ()) | mates
+        stock = [k for k in shop.get("stock", []) if k not in owned]     # купленное (и напарником) — не предлагаем
+        if p.get("max_mana") and shop["kind"] in ("blue", "red") and shop["kind"] != p.get("team", side):
+            stock = []                    # касты продаёт только свой магазин
+        if not stock:
+            continue
         x0 = 0 if side.startswith("blue") else width_screen - SHOP_WIDTH
         y0 = TOP
         panel = pygame.Rect(x0, y0, SHOP_WIDTH, 2 * SHOP_PAD + SHOP_ROW_H * len(stock))
@@ -266,7 +274,7 @@ def shop_panels(snap, shop_pids, screen_size):
         for i, kind in enumerate(stock):
             rows.append({"rect": pygame.Rect(x0 + 1, y0 + SHOP_PAD + i * SHOP_ROW_H,
                                              SHOP_WIDTH - 2, SHOP_ROW_H),
-                         "side": side, "kind": kind, "price": ITEM_PRICES[kind]})
+                         "side": side, "kind": kind, "price": item_price(kind, p.get("gear") or ())})
     return panels, rows
 
 

@@ -718,6 +718,17 @@
       "hash": "f4bf9c4ec34bc2888f31354522d226410a8dc39ba2cfc1e41d7992deb087bf11"
     },
     {
+      "id": "mana",
+      "file": "assets/icons/mana.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/mana_new0.png",
+      "variant": "new0",
+      "hash": "34649a1d1a28aec0eb0e6ffda0b0e5be7dcb4a46ce4fb52286618f7de5aa9282"
+    },
+    {
       "id": "mark",
       "file": "assets/icons/mark.png",
       "size": [
@@ -1002,6 +1013,17 @@
       "source": "art/generated/icons/slowfoe_w1.png",
       "variant": "w1",
       "hash": "68ef6c83545271dc87172a19eccb17fbe4fcb7298495f1897529bb387f70df2c"
+    },
+    {
+      "id": "smoke",
+      "file": "assets/icons/smoke.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/smoke_new0.png",
+      "variant": "new0",
+      "hash": "ce518e11ee9d2f06bd80f31ccfe71edee83bb6444da1faf1734e2cc0c9aba4dd"
     },
     {
       "id": "speed",

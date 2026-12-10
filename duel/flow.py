@@ -11,13 +11,13 @@ from .config import (
     ASH_HP_SHARE,
     DEATH_BONUS,
     DEATH_TIME,
-    ITEM_PRICES,
     RESPAWN_TIME,
     SELL_SHARE,
     TOP,
 )
 from .field import F
 from .heroes import stat, stat_of
+from .items import item_price, native_cast
 from .protocols import LifeProvider as LifeProviderProtocol
 
 
@@ -79,6 +79,8 @@ class MatchFlow:
                     p.ash_until = 0.0
                     p.hp = max(1, int(p.max_hp * ASH_HP_SHARE))
                     p.dead_at = None
+                    p.ash_rise_at = m.match_time      # для анимации возрождения
+                    m.give(p, "rebirth")              # секунду в огне: неуязвим, не действует, потом встаёт
                     m.emit("ash", p.id)
                     continue
                 p.lives -= 1
@@ -108,8 +110,9 @@ class MatchFlow:
     def sell_out(self, p):
         """Гибель с запасом жизней: артефакты (ячейки, очередь) и снаряжение продаются за SELL_SHARE цены,
         плюс DEATH_BONUS; новый герой начинает без них. Деньги остаются у игрока."""
-        kinds = p.inventory.sell_all()          # компонует и очищает инвентарь, цену считает правило
-        gain = sum(int(ITEM_PRICES.get(k, 0) * SELL_SHARE) for k in kinds) + DEATH_BONUS
+        native = native_cast(p.hero)            # родной каст бесплатный — за него ничего
+        kinds = [k for k in p.inventory.sell_all() if k != native]     # компонует и очищает инвентарь
+        gain = sum(int((item_price(k) or 0) * SELL_SHARE) for k in kinds) + DEATH_BONUS
         p.casting = None
         p.inventory.clear_cooldowns()
         p.money += gain
@@ -126,6 +129,8 @@ class MatchFlow:
         p.picking = False
         p.next_hero = None
         p.max_hp = stat_of(p, "hp") if m.start_hp is None else m.start_hp
+        p.max_mana = stat_of(p, "mana")
+        p.mana = min(p.mana, p.max_mana)
         m.emit("hero", p.id, p.hero)
         self.respawn(p)
         p.ammo = stat_of(p, "ammo") if m.started else 0

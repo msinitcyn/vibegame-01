@@ -45,12 +45,12 @@ def test_every_item_has_help_and_ring(kind):
 
 
 def test_shop_catalog_has_mob_neutral_and_hero_artifacts():
-    from duel.config import GEAR_ITEMS, HERO_ONLY_ITEMS, RETIRED_ITEMS
+    from duel.config import CONSUMABLES, GEAR_ITEMS, HERO_CASTS
     frost, fire = shop_items("frost"), shop_items("fire")
     assert frost["mob"] == GEAR_ITEMS
-    assert set(frost["neutral"]) == {k for k in ITEMS if k not in set(GEAR_ITEMS) | set(HERO_ONLY_ITEMS) | set(RETIRED_ITEMS)}
-    assert set(frost["land"]) == {k for k, hero in HERO_ONLY_ITEMS.items() if hero == "frost"}
-    assert set(fire["land"]) == {k for k, hero in HERO_ONLY_ITEMS.items() if hero == "fire"}
+    assert set(frost["neutral"]) == set(CONSUMABLES)               # касты навсегда: в нейтральном — расходники
+    assert set(frost["land"]) == set(HERO_CASTS["frost"])          # в своём — 8 кастов героя
+    assert set(fire["land"]) == set(HERO_CASTS["fire"])
 
 
 def test_ring_colors_follow_groups():
@@ -66,6 +66,7 @@ def test_ring_colors_follow_groups():
 
 # --- инвентарь
 
+@pytest.mark.consumables      # механика расходников (артефакт тратится)
 def test_pickup_goes_to_inventory_and_used_by_slot(match):
     b = match.blue
     pick(match, b, "shield")
@@ -74,19 +75,17 @@ def test_pickup_goes_to_inventory_and_used_by_slot(match):
     assert b.items[0] is None and "shield" in b.effects
 
 
-def test_full_inventory_goes_to_queue_heal_too(match, instant):
+@pytest.mark.consumables      # очередь — при старых правилах: расходники и 6 вещей при себе
+def test_full_inventory_goes_to_queue(match, instant, monkeypatch):
+    from duel.rules import economy
+    monkeypatch.setattr(economy, "CARRY_MAX", 6)
     b = match.blue
     b.items = ["speed"] * 4
     pick(match, b, "wall")
     assert match.artifacts == [] and b.queue == ["wall"]      # подобран — в очередь
-    b.hp = 4
-    pick(match, b, "heal")                                     # лечение — тоже в инвентарь, не сразу
-    assert b.hp == 4 and b.queue == ["wall", "heal"]
-    b.items[0] = "heal"
-    match.use_item(b, 0)
-    assert b.hp == 4 + HEAL_AMOUNT
 
 
+@pytest.mark.consumables      # механика расходников (артефакт тратится)
 def test_freed_slot_takes_first_from_queue(match):
     b = match.blue
     for kind in ("speed", "shield", "wall", "shrink", "rapid", "wavy", "triple"):

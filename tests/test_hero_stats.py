@@ -1,4 +1,5 @@
 """Характеристики героев и фракции по шестиугольнику (config.HERO_STATS поверх общих констант)."""
+import pytest
 from duel import config
 from duel.entities import Bullet, Mob
 from duel.heroes import FACTIONS, HERO_FACTION, faction_distance, stat
@@ -91,6 +92,7 @@ def test_int_stats_grow_by_whole_steps():
     assert stat_at("fire", "damage", 1) == d and stat_at("fire", "damage", 5) == d + int(4 * config.GROWTH["damage"])
 
 
+@pytest.mark.consumables      # механика расходников (артефакт тратится)
 def test_high_level_artifact_needs_hero_level():
     from duel.items import need_level
     m = Match(seed=1, heroes={"blue": "fire", "red": "frost"})

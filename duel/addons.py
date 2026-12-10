@@ -364,5 +364,5 @@ class Addons:
 
 def builtin_names():
     """Встроенные аддоны (явный импорт — чтобы сборка их включила)."""
-    from .addons_builtin import economy, lab, ranges
-    return [m.__name__.rsplit(".", 1)[1] for m in (economy, lab, ranges)]
+    from .addons_builtin import economy, lab, ranges, training
+    return [m.__name__.rsplit(".", 1)[1] for m in (economy, lab, ranges, training)]

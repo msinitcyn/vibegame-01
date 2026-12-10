@@ -102,7 +102,7 @@ class RunnerMixin:
             elif self.tick_no % STATS_LOG_EVERY == 0:
                 self.log_stats()
         if self.tick_no % SEND_EVERY == 0:
-            msg = protocol.state(
+            fields = dict(
                 room=self.id, tick=self.tick_no, game=self.games, phase=self.phase,
                 waiting=self.phase == "lobby", paused=paused,
                 countdown=round(self.countdown if self.phase == "countdown" else self.resume, 2),
@@ -111,10 +111,23 @@ class RunnerMixin:
                 stats={pid: s.stats for pid, s in self.seats.items() if s.conn and s.stats},
                 seats=self.seats_info(), spectators=len(self.spectators), mode=self.mode,
                 captains=dict(self.captain), bot_level=self.bot_level, bots=self.bot_levels(),
-                test_mode=self.test_mode, snap=snapshot(self.match), events=self.events,
+                test_mode=self.test_mode, events=self.events,
                 pick=self.pick.to_dict() if self.phase == "lobby" else None)
             self.events = []
-            broadcast(list(self.conns.values()) + self.spectators, msg)
+            smokes = getattr(self.match, "smokes", None) if self.match is not None else None
+            if not smokes:
+                broadcast(list(self.conns.values()) + self.spectators,
+                          protocol.state(snap=snapshot(self.match), **fields))
+                return
+            # дым: каждой команде — свой снимок (кого прячет облако, тех сервер ей не шлёт)
+            teams = {p.id: p.team for p in self.match.players}
+            by_team = {}
+            for pid, conn in self.conns.items():
+                by_team.setdefault(teams.get(pid), []).append(conn)
+            for team, conns in by_team.items():
+                broadcast(conns, protocol.state(snap=snapshot(self.match, team), **fields))
+            if self.spectators:
+                broadcast(self.spectators, protocol.state(snap=snapshot(self.match), **fields))
 
     def rec(self):
         """Запись идущей партии (заводится в первом такте боя)."""

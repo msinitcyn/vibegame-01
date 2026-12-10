@@ -14,6 +14,7 @@ def bot_level_name(level):
 
 
 from ..config import (
+    SPELL_TEXT,
     SHOT_COOLDOWN,
     HELP_BASICS,
     ARENA_DPS,
@@ -46,7 +47,7 @@ from ..config import (
 from ..i18n import t as tr
 from ..demos import Demo, has_demo, load as load_demo
 from ..icons import draw_icon
-from ..items import item_help, item_name, ITEMS
+from ..items import item_help, item_name
 
 
 from ..sprites import draw_unit, has_tile, sprite_image, sprite_size, tiled_image
@@ -218,7 +219,7 @@ class MenuScreens:
         return item_help(kind)
 
     def help_color(self, kind):
-        return (225, 230, 245) if kind in HELP_BASICS else ITEMS[kind][1]
+        return (225, 230, 245) if kind in HELP_BASICS else SPELL_TEXT
 
     def help_icon(self, kind, center, r):
         if kind in HELP_BASICS:                    # умение — сам маг в нужном кадре

@@ -412,6 +412,9 @@ class Menus:
             return [k for sec, ks in HELP_SECTIONS if sec not in ("hero", "gear") for k in ks]
         if land == "arena":
             return list(dict(HELP_SECTIONS)["gear"])
+        from .items import hero_casts
+        if hero_casts(land):                  # у героя набор кастов — справка о них (их и продают)
+            return list(hero_casts(land))
         return [k for k in dict(HELP_SECTIONS)["hero"] if HERO_ONLY_ITEMS.get(k) == land]
 
     def open_land(self, land):
@@ -593,11 +596,11 @@ class Menus:
         self.ctx.state = "pick"
 
     def is_dev_mode(self):
-        return bool(self.ctx.app.settings.get("dev_mode", False))
+        return False                  # официально 6 героев; выбора всех 24 в настройках больше нет
 
     def pick_pool(self):
-        """Пул героев выбора: все 24 (настройка «Дополнительно») или основные 6."""
-        return "all" if self.is_dev_mode() else "main"
+        """Пул героев выбора: основные 6."""
+        return "main"
 
     def pick_bot_sides(self):
         return [side for side in ("blue", "red") if self.ctx.seat_ctl.side_is_bot(side)]

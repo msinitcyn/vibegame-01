@@ -229,8 +229,10 @@ def test_last_hit_pays_killer_at_once(match):
         assert match.money == [] and not match.artifacts
 
 
-def test_money_lies_for_a_while_then_vanishes(match):
+def test_money_lies_for_a_while_then_vanishes(match, monkeypatch):
     from duel.config import MONEY_LIFETIME
+    from duel.rules import terrain
+    monkeypatch.setattr(terrain, "INCOME", 0)           # без пассивного дохода: считаем только монету
     from duel.entities import Money
     r = match.red
     coin = Money(r.land[0] + 150, 150)

@@ -747,20 +747,29 @@ def test_net_test_mode_from_console(game):
     frames(game, lambda: srv.room.test_mode)
 
 
-def test_net_room_takes_all_heroes_from_setting(game):
-    """Настройка «все герои» — и по сети: клиент просит у комнаты пул из 24, забить можно любого из них."""
-    from duel.config import HEROES
-    game.settings["dev_mode"] = True
-    try:
-        srv = own_server_lobby(game)
-        game.on_key(pygame.KSCAN_B)
-        frames(game, lambda: len((game.net_session.net_pick or {}).get("pool") or ()) == len(HEROES))
-        ctl = game.net_pick_control()
-        ctl.act("blue", "preview", HEROES[-1])
-        ctl.act("blue", "advance")
-        frames(game, lambda: srv.room.pick.held("blue") == HEROES[-1])
-    finally:
-        game.settings["dev_mode"] = False
-
 
 pytestmark = pytest.mark.slow
+
+
+def test_lobby_shows_server_version(game):
+    """В лобби рядом с адресом — версия сервера (из приветствия)."""
+    from duel import logs
+    from duel.i18n import t
+    own_server_lobby(game)
+    assert game.server_info["version"] == logs.version()
+    seen = []
+    real = game.app.small
+
+    class Spy:                                    # шрифт, запоминающий надписи
+        def render(self, text, *a, **k):
+            seen.append(text)
+            return real.render(text, *a, **k)
+
+        def __getattr__(self, name):
+            return getattr(real, name)
+    game.app.small = Spy()
+    try:
+        game.draw_lobby_screen()
+    finally:
+        game.app.small = real
+    assert any(t("net.server_version", v=logs.version()) in s for s in seen)

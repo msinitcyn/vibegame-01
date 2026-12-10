@@ -75,10 +75,10 @@ def test_set_rejects_unknown_key_and_bad_value(con):
 
 
 def test_parse_value_types():
-    assert cfg.parse_value("dev_mode", "yes") is True and cfg.parse_value("dev_mode", "0") is False
+    assert cfg.parse_value("save_replays", "yes") is True and cfg.parse_value("save_replays", "0") is False
     assert cfg.parse_value("keys", '{"blue": {}}') == {"blue": {}}
     with pytest.raises(ValueError):
-        cfg.parse_value("dev_mode", "maybe")
+        cfg.parse_value("save_replays", "maybe")
 
 
 def test_console_opens_in_menu_and_sets_settings(con):

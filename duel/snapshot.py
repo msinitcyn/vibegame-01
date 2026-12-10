@@ -10,8 +10,9 @@
 import math
 
 from . import field
+from .config import FOUNTAIN_R, ROCKET_ARC, ROCKET_BLAST, SMOKE_TIME
 from .config import BEAR_HP
-from .items import cast_spec
+from .items import cast_spec, is_cast, mana_cost
 from .heroes import level_for, stat_of
 from .config import XP_LEVELS
 
@@ -41,6 +42,14 @@ def _pid(p):
     return getattr(p, "id", p) if p is not None else None      # маг — его цвет; "draw" — как есть
 
 
+def _rocket(rk):
+    gx, gy = rk.ground()
+    return {"id": rk.id, "owner": rk.owner.id, "x": _xy(gx), "y": _xy(gy), "h": _xy(rk.height()),
+            "tx": _xy(rk.tx), "ty": _xy(rk.ty), "r": _xy(rk.r), "k": _t(rk.share),
+            "vx": _t(rk.tx - rk.x0), "vy": _t(-4 * (1 - 2 * rk.share) * ROCKET_ARC
+                                             * math.hypot(rk.tx - rk.x0, rk.ty - rk.y0) + (rk.ty - rk.y0))}
+
+
 def snapshot(match, team=None):
     """Снимок партии — с геометрией её поля (2×2: горение на чужой земле, арена — по большому полю).
     team — чьими глазами (туман войны, match.fog): чужое вне видимости вырезано, враги вне видимости
@@ -49,7 +58,23 @@ def snapshot(match, team=None):
         snap = _snapshot(match)
         if team is not None and getattr(match, "fog", False):
             _fog(match, snap, team)
+        if team is not None and getattr(match, "smokes", None):
+            _smoke(match, snap, team)
         return snap
+
+
+def _smoke(match, snap, team):
+    """Дым (как кусты): враги, их двойники и пули внутри облака, где нет никого из команды team, — не видны.
+    Сервер их не шлёт — подправленный клиент ничего не покажет."""
+    teams = {p.id: p.team for p in match.players}
+    for p, q in zip(snap["players"], match.players):
+        if q.team != team and match.smoke_hides(q.x, q.y, team):
+            p["hidden"] = True
+            sm = next(s for s in match.smokes if s.under(q.x, q.y))
+            p["x"], p["y"] = _xy(sm.x), _xy(sm.y)           # точного места не шлём: «где-то в облаке»
+    for name in ("bullets", "clones"):
+        snap[name] = [b for b in snap.get(name, []) if teams.get(b.get("owner")) == team
+                      or not match.smoke_hides(b["x"], b["y"], team)]
 
 
 FOG_LISTS = ("zones", "pulls", "bullets", "deflects", "hits", "mobs", "mob_shots", "sentries", "artifacts",
@@ -113,7 +138,10 @@ def _snapshot(match):
             if "mirage" in p.effects else None,
             "xp_next": XP_LEVELS[level_for(p.xp)] if level_for(p.xp) < len(XP_LEVELS) else None,
             "hp": p.hp, "max_hp": BEAR_HP if "bear" in p.effects else p.max_hp,
-            "ammo": p.ammo, "effects": _effects(p), "shield_hits": p.shield_hits,
+            "ammo": p.ammo, "mana": int(p.mana), "max_mana": p.max_mana,
+            "item_mana": [mana_cost(k) if is_cast(k) else 0 for k in inv_of[p.id]["items"]],
+            "item_sell": [m.sell_price(p, k) for k in inv_of[p.id]["items"]],
+            "effects": _effects(p), "shield_hits": p.shield_hits,
             "shield_flash": _t(p.shield_flash), "shield_break": _t(p.shield_break), "reveal": _t(p.reveal),
             "exposed": _t(p.exposed),
             "items": inv_of[p.id]["items"],
@@ -131,11 +159,15 @@ def _snapshot(match):
             "dead": None if p.dead_at is None else _t(m.match_time - p.dead_at),
             "evil_eye": bool(getattr(p, "evil_eye", False)),
             "ash": _t(max(0.0, getattr(p, "ash_until", 0.0) - m.match_time)),
+            "ash_rise": _t(m.match_time - p.ash_rise_at) if m.match_time - getattr(p, "ash_rise_at", -99) < 2.0
+            else None,
             "cleanse_fx": _t(p.cleanse_fx), "clear_fx": _t(p.clear_fx), "evade_flash": _t(p.evade_flash),
             "gear_fx": _t(p.gear_fx), "gear_fx_kind": p.gear_fx_kind,
             "moving": bool(p.moving or p.moving_x), "mx": p.moving_x, "my": p.moving, "shot": _t(p.shot_flash),
             "burn": m.danger(p)[1] if p.dead_at is None else None,   # чья стихия жжёт; погибший (2×2 — лежит) не горит
             "land_burn": _t(p.land_burn), "land_burn_cd": _t(p.land_burn_cd),   # «Жжение земли»: идёт / перезарядка, с
+            "wings": _t(p.wings_dir) if getattr(p, "wings_dir", None) is not None
+            else None,
             "team": p.team, "lasso_by": _pid(getattr(p, "lasso_by", None)) if "lassoed" in p.effects else None,
             "out": bool(getattr(p, "out", False)),
             "in_shop": bool(shop_of[p.id]),
@@ -180,6 +212,9 @@ def _snapshot(match):
                    "hero": m.player(s.kind).hero if s.kind in ("blue", "red") else None,
                    "stock": list(m.shop_stock(s))}
                   for s in m.shops],
+        "fountains": [{"team": t, "x": _xy(x), "y": _xy(y), "r": FOUNTAIN_R,
+                       "hero": m.player(t).hero if any(p.id == t for p in m.players) else None}
+                      for t, (x, y) in m.fountains().items()],
         "walls": [{"id": w.id, "owner": w.owner.id, "x": _xy(w.x), "y1": _xy(w.y1),
                    "y2": _xy(w.y2), "cx": _xy(w.cx), "cy": _xy(w.cy), "angle": round(w.angle, 3),
                    "life": _t(w.life)} for w in m.walls],
@@ -189,6 +224,13 @@ def _snapshot(match):
                 for t in m.ice],
         "water": [{"id": w.id, "owner": w.owner.id, "x": _xy(w.x), "y": _xy(w.y), "r": _xy(w.r),
                    "life": _t(w.life), "earth": bool(w.earth)} for w in m.water],
+        "rockets": [_rocket(rk) for rk in m.rockets],
+        "fire_trail": [{"id": t.id, "owner": t.owner.id, "x": _xy(t.x), "y": _xy(t.y), "r": t.r,
+                        "life": _t(t.life)} for t in m.fire_trail],
+        "smokes": [{"id": sm.id, "owner": sm.owner.id, "x": _xy(sm.x), "y": _xy(sm.y), "r": _xy(sm.r),
+                    "life": _t(sm.life), "total": SMOKE_TIME} for sm in m.smokes],
+        "blasts": [{"id": b.id, "x": _xy(b.x), "y": _xy(b.y), "r": _xy(b.r), "life": _t(b.life),
+                    "total": ROCKET_BLAST} for b in m.blasts],
         "acid": [{"id": a.id, "owner": a.owner.id, "x": _xy(a.x), "y": _xy(a.y), "r": _xy(a.r),
                   "life": _t(a.life)} for a in m.acid],
         "obstacles": [{"id": o.id, "kind": o.kind, "owner": o.owner.id if o.owner else None, "look": o.look,

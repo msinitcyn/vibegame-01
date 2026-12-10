@@ -20,11 +20,11 @@ def test_bullet_bounces_off_back_wall():
 def test_bullet_dies_after_its_range():
     """Пуля гаснет, пролетев свой путь (range героя); отскоки от стенок этот путь тратят."""
     m = new_match()
-    b = Bullet(WIDTH / 2, (TOP + BOTTOM) / 2, 900, 0, m.blue)    # туда-сюда между задними стенками
+    b = Bullet(WIDTH - 150, (TOP + BOTTOM) / 2, 900, 0, m.blue)  # у задней стенки: отскок, дальше — назад
     assert b.range == BULLET_RANGE
     while b.alive:
         b.update(DT)
-    assert b.bounces >= 2 and BULLET_RANGE <= b.travelled < BULLET_RANGE + 900 * DT + 1
+    assert b.bounces >= 1 and BULLET_RANGE <= b.travelled < BULLET_RANGE + 900 * DT + 1
 
 
 def test_hero_range_is_his_own(monkeypatch):

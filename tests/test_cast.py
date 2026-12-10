@@ -5,6 +5,8 @@ from duel import config
 from duel.commands import Command
 from tests.conftest import DT, new_match
 
+pytestmark = pytest.mark.consumables      # время каста и сбивание — на механике расходников
+
 
 @pytest.fixture
 def cast(monkeypatch):

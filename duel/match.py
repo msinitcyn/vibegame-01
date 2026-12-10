@@ -34,6 +34,9 @@ from .config import (
     LAND_DAMAGE,
     TEAM_LIVES,
     AMMO_SPAWN,
+    FIREWINGS_DIST,
+    FIREWINGS_TIME,
+    FIRE_TRAIL_STEP,
     LASSO_SPEED,
     FIRE_RING_DPS,
     BLUE,
@@ -47,7 +50,7 @@ from .config import (
     RED,
     TOP,
 )
-from .entities import Clone, Player, Shop
+from .entities import FireTrail, Clone, Player, Shop
 from .effects import has_flag, mult
 from .flow import MatchFlow
 from .protocols import LifeProvider as LifeProviderProtocol
@@ -142,6 +145,10 @@ class Match(CombatRules, ItemsRules, TerrainRules, VisionRules, EconomyRules, Mo
         self.pull_zones = []          # зоны притяжения/отталкивания
         self.zones = []               # ауры и области земли
         self.acid = []                # «Кислотный дождь»: облака/анимации
+        self.rockets = []             # «Ракета»: в полёте
+        self.blasts = []              # её взрывы (анимация)
+        self.smokes = []              # «Дым»: облака (кто внутри — не виден снаружи)
+        self.fire_trail = []          # горящий след «Огненных крыльев»
         self.hits = []                # попадания пуль для анимации: [x, y, чья пуля, во что, сколько прошло]
         self.deflects = []            # «Дубовая кора» отбила: [артефакт, откуда x, y, в кого, сколько прошло] (картинка)
         self.rings = []               # «Огненный круг»
@@ -222,7 +229,7 @@ class Match(CombatRules, ItemsRules, TerrainRules, VisionRules, EconomyRules, Mo
         """Все объекты поля, кроме магов."""
         return (self.bullets + self.mobs + self.mob_shots + self.artifacts + self.ammo_packs + self.money
                 + self.walls + self.clones + self.beams + self.ice + self.rings + self.sentries
-                + self.water + self.acid + self.summons + self.obstacles + self.shops)
+                + self.water + self.acid + self.rockets + self.blasts + self.smokes + self.fire_trail + self.summons + self.obstacles + self.shops)
 
     def number_new(self):
         """Выдать номера объектам, появившимся за шаг (в порядке появления в списках)."""
@@ -336,6 +343,7 @@ class Match(CombatRules, ItemsRules, TerrainRules, VisionRules, EconomyRules, Mo
         self.update_mobs(dt)
         self.burn_mobs(dt)
         self.land_regen(dt)
+        self.mana_regen(dt)
         self.age_vision(dt)
         if not self.started and self.match_time >= self.start_at:
             self.start()
@@ -384,6 +392,7 @@ class Match(CombatRules, ItemsRules, TerrainRules, VisionRules, EconomyRules, Mo
             p.level += 1
             dhp = stat_of(p, "hp") - before
             p.max_hp += dhp
+            p.max_mana = stat_of(p, "mana")        # запас маны растёт с уровнем (сама мана — нет)
             if p.bear_saved is not None:
                 p.bear_saved += dhp                # медведь: прибавка — магу, который вернётся
             else:
@@ -399,7 +408,13 @@ class Match(CombatRules, ItemsRules, TerrainRules, VisionRules, EconomyRules, Mo
         if p.dead_at is not None:             # погиб — лежит, пока улетает дух
             return
         p.ground_slow = self.ground_slow(p)
-        p.update(dt, move)
+        flying = getattr(p, "wings_dir", None) is not None and (  # полёт; кончился над камнем — долетает до земли
+            "firewings" in p.effects or self.blocked(p.x, p.y, p.radius))
+        if not flying:
+            p.wings_dir = None
+        p.update(dt, (0, 0) if flying else move)
+        if flying:
+            self.fly(p, dt)
         if p.bear_saved is not None and "bear" not in p.effects:
             self.end_bear(p)                  # время медведя вышло
         if "lassoed" in p.effects:            # «Огненное лассо»: тянет к сопернику быстрее бега
@@ -411,7 +426,7 @@ class Match(CombatRules, ItemsRules, TerrainRules, VisionRules, EconomyRules, Mo
                 step = min(LASSO_SPEED * dt, room)
                 p.x += dx / d * step
                 p.y += dy / d * step
-        self.constrain(p)
+        self.constrain(p, flying)
         self.update_ice(p)
         # на опасной земле отнимаются жизни: столько-то в секунду; щит гасит каждый такой удар зарядом
         dps = self.danger(p)[0]
@@ -431,6 +446,24 @@ class Match(CombatRules, ItemsRules, TerrainRules, VisionRules, EconomyRules, Mo
                 self.hurt_player(p, LAND_DAMAGE, hit=False)
         else:
             p.ring_t = 0.0
+
+    def fly(self, p, dt):
+        """«Огненные крылья»: летит по прицелу каста — над камнями и сквозь врагов; край поля — стоп;
+        за собой — горящий след."""
+        step = FIREWINGS_DIST / FIREWINGS_TIME * dt
+        nx, ny = p.x + math.cos(p.wings_dir) * step, p.y + math.sin(p.wings_dir) * step
+        r = p.radius
+        cx = max(F().left + r, min(F().right - r, nx))
+        cy = max(TOP + r, min(F().bottom - r, ny))
+        p.x, p.y = cx, cy
+        if (cx, cy) != (nx, ny):              # край поля
+            p.effects.pop("firewings", None)
+            p.wings_dir = None
+            return
+        p.wings_run = getattr(p, "wings_run", 0.0) + step
+        if p.wings_run >= FIRE_TRAIL_STEP:
+            p.wings_run = 0.0
+            self.fire_trail.append(FireTrail(p, p.x, p.y))
 
     def hurt_unit(self, u, n):
         """Урон магу или двойнику (двойник теряет свои жизни)."""

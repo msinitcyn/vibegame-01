@@ -41,6 +41,7 @@ STATS = {
     "melee_damage": "MELEE_DAMAGE",
     "melee_range": "MELEE_RANGE",       # досягаемость удара, пикс от края мага
     "melee_cd": "MELEE_COOLDOWN",       # пауза между ударами, с
+    "mana": "MANA_MAX",                 # запас маны
 }
 
 
