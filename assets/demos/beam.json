@@ -1,17 +1,58 @@
 {
-  "heroes": {"blue": "light", "red": "fire"},
-  "view": [560, 84, 440, 300],
-  "length": 3.8,
-  "speed": 0.5,
-  "setup": {
-    "blue": {"x": 680, "y": 300},
-    "red": {"x": 860, "y": 170}
+ "heroes": {
+  "blue": "light",
+  "red": "fire"
+ },
+ "view": [
+  560,
+  84,
+  440,
+  300
+ ],
+ "length": 3.8,
+ "setup": {
+  "blue": {
+   "x": 680,
+   "y": 300
   },
-  "script": [
-    {"t": 0.0, "do": "aim", "who": "blue", "at": [882.25, 153.06]},
-    {"t": 0.0, "do": "aim", "who": "red", "at": "blue"},
-    {"t": [0.3, 0.7], "every": 0.15, "do": "fire", "who": "red"},
-    {"t": 0.8, "do": "cast", "who": "blue", "item": "beam"},
-    {"t": [0.8, 2.6], "do": "move", "who": "red", "dir": [-1, 1]}
-  ]
+  "red": {
+   "x": 860,
+   "y": 170
+  }
+ },
+ "script": [
+  {
+   "t": 0.0,
+   "do": "aim",
+   "who": "blue",
+   "at": [
+    882.25,
+    153.06
+   ]
+  },
+  {
+   "t": 0.0,
+   "do": "aim",
+   "who": "red",
+   "at": "blue"
+  },
+  {
+   "t": 0.8,
+   "do": "cast",
+   "who": "blue",
+   "item": "beam"
+  },
+  {
+   "t": [
+    0.8,
+    2.6
+   ],
+   "do": "move",
+   "who": "red",
+   "dir": [
+    -1,
+    1
+   ]
+  }
+ ]
 }

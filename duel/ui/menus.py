@@ -182,7 +182,7 @@ class MenuScreens:
             return
         tab = HELP_TABS[self.help_page]
         land = getattr(self, "help_land", None) if tab == "artifacts" else None
-        title = tr("help.title") + (f"  ·  {tr('land.' + land)}" if land else "")
+        title = tr("help.title") + (f"  ·  {self.shop_title(land)}" if land else "")
         img = self.app.font.render(title, True, WHITE if not land else self.land_color(land))
         s.blit(img, img.get_rect(center=(WIDTH // 2, 24)))
         self.draw_help_tabs()
@@ -237,6 +237,13 @@ class MenuScreens:
         return tr("help.rules"), (200, 205, 220)
 
     @staticmethod
+    def shop_title(land):
+        """Подпись магазина в «Артефактах»: нейтральный, центральный или магазин героя."""
+        if land in ("neutral", "arena"):
+            return tr("helpshop." + land)
+        return tr("helpshop.hero", hero=tr("hero." + land))
+
+    @staticmethod
     def land_color(land):
         return HERO_COLOR[land] if land in HERO_COLOR else (230, 205, 120) if land == "arena" else (200, 205, 220)
 
@@ -282,7 +289,7 @@ class MenuScreens:
             shade.fill((10, 10, 16, 190))
             s.blit(shade, (rect.x, rect.bottom - 64))
             color = self.land_color(land)
-            name = tr("land." + land)
+            name = self.shop_title(land)
             font = self.app.font if self.app.font.size(name)[0] <= w - 20 else self.app.small
             img = font.render(name, True, color)
             s.blit(img, img.get_rect(midleft=(rect.x + 12, rect.bottom - 44)))

@@ -18,6 +18,11 @@ ITEM_PRICES = {'flare': 15,
  'wall': 20,
  'rapid': 20,
  'slowfoe': 20,
+ 'splash': 20,
+ 'vampirism': 35,
+ 'blackhole': 45,
+ 'rewind': 40,
+ 'manadrain': 30,
  'fastshots': 20,
  'shield': 20,
  'heal': 20,
@@ -36,7 +41,7 @@ ITEM_PRICES = {'flare': 15,
  'bear': 35,
  'immune': 20,
  'sentries': 35,
- 'firering': 30,
+ 'firering': 45,
  'landswap': 20,
  'firmground': 20,
  'speedsteal': 20,
@@ -167,18 +172,19 @@ LASSO_SPEED = 450                # тянет к Огню быстрее, чем
 # «Восставшие мертвецы» (Тьма)
 ZOMBIE_RADIUS = 140              # радиус оживления (ближний удар достаёт ~64)
 ZOMBIE_MAX = 2                   # сколько мобов за раз становятся зомби
-ZOMBIE_TIME = 20.0               # сколько живёт зомби
+ZOMBIE_TIME = 40.0               # сколько живёт зомби
 HIT_SHOW = 0.4                   # сколько секунд видна вспышка попадания пули (только картинка)
 DEFLECT_FX = 0.9                 # «Дубовая кора»: столько летит и отскакивает заклинание соперника (только картинка)
 PEACE_FX = 1.4                   # «Мир с мобами»: сколько над успокоенным мобом виден белый флажок
 MOBSWAP_FX = 1.2                 # «Мобы на соперника»: сколько видна анимация на перенаправленном мобе
+ZOMBIE_GUARD_R = 200            # зомби, посланный в пустое место, бросается на всех в этом радиусе от точки
 ZOMBIE_RISE = 0.9                # сколько зомби встаёт (анимация превращения) — стоит и не бьёт
 ZOMBIE_LEASH = 280               # радиус зомби вокруг хозяина: бьют злых на него мобов в нём и не уходят дальше;
                                  # не меньше дальности дальнобойного моба (MOB_RANGE) — стреляющих в хозяина достают
 # «Медведь» (Природа)
 BEAR_HP = 30                     # жизни медведя (после — прежние жизни мага)
 BEAR_SIZE = 1.6                  # во сколько раз больше мага
-BEAR_SPEED = 1.3                 # во сколько раз быстрее мага
+BEAR_SPEED = 1.35                # во сколько раз быстрее мага
 FREEZE_BREAK_DAMAGE = 8          # заморозка спадает, когда замороженный получил столько урона от попаданий
 LIVES = 1                        # 1×1: жизней у игрока; после гибели — пауза и выбор нового героя (1 — до первой гибели)
 SELL_SHARE = 0.6                 # гибель с запасом жизней: артефакты и снаряжение продаются за такую долю цены
@@ -273,7 +279,8 @@ SUMMONS = {
     "wolf": {"hp": 8, "time": 10.0, "speed": 160, "damage": 3, "range": 150, "every": 1.0, "behavior": "chase"},
     "cloud": {"hp": 6, "time": 8.0, "speed": 0, "damage": 2, "range": 300, "every": 1.2, "behavior": "turret"},
     "mine": {"hp": 1, "time": 25.0, "speed": 0, "damage": 8, "range": 45, "every": 1.0, "behavior": "mine"},
-    "hawk": {"hp": 5, "time": 9.0, "speed": 0, "damage": 2, "range": 360, "every": 1.0, "behavior": "turret"},
+    "hawk": {"hp": 1, "time": 12.0, "speed": 0, "damage": 0, "range": 0, "every": 1.5, "behavior": "hawk",
+             "flying": True},     # «Ястреб» Ветра: неуязвим, бьёт молнией (числа — HAWK_*)
     "tornado": {"hp": 10, "time": 8.0, "speed": 90, "damage": 2, "range": 40, "every": 1.0, "behavior": "chase"},
     "tentacle": {"hp": 8, "time": 6.0, "speed": 0, "damage": 2, "range": 50, "every": 1.0, "behavior": "block"},
     "druze": {"hp": 10, "time": 10.0, "speed": 0, "damage": 0, "range": 0, "every": 1.0, "behavior": "block"},
@@ -283,8 +290,9 @@ SUMMONS = {
     "biome": {"hp": 30, "time": 12.0, "speed": 0, "damage": 0, "range": 0, "every": 1.0, "behavior": "block"},
 }
 HERO_SHOP_SIZE = 4
-PULL_RADIUS = 260
-PULL_FORCE = 180
+PULL_RADIUS = 170               # «Водоворот»: воронка в точке у курсора — радиус, пикс
+PULL_FORCE = 170                # …тянет всех (магов-врагов и мобов) к центру на столько пикс за PULL_TIME
+WHIRL_RANGE = 450               # …дальность точки от мага
 PULL_TIME = 0.8
 NAPALM_RADIUS = 300
 NAPALM_DAMAGE = 8
@@ -297,7 +305,7 @@ CHARGE_ITEMS = {"watertrio": WATER_SHOTS, "sentries": SENTRY_COUNT, "walls": WAL
 ITEM_LEVEL = {
     "bear": 4, "firering": 4,
     "lasso": 4, "zombies": 3, "icewalk": 3, "sentries": 3, "trees": 3, "immune": 3, "clones": 3,
-    "foe_freeze": 2, "shield": 2, "slowfoe": 2,
+    "foe_freeze": 2, "shield": 2, "slowfoe": 2, "splash": 2,
     "rapid": 2, "mobswap": 2, "wall": 2, "beam": 2, "invisible": 2,
     "landswap": 4, "quake": 3, "speedsteal": 2, "firmground": 2,
     "watertrio": 3, "acidrain": 4, "evasion": 2, "foe_slow": 2,
@@ -349,7 +357,11 @@ ITEM_LEVEL = {
     "spellsteal": 4,
     "backstab": 3,
     "damage_steal": 3,
-    "bone_cage": 2,
+    "bone_cage": 3,
+    "vampirism": 2,
+    "blackhole": 4,
+    "rewind": 3,
+    "manadrain": 2,
     "raise_mob": 3,
     "harvest": 4,
     "evil_eye": 3,
@@ -368,10 +380,10 @@ LEVEL_WEIGHT = {1: 1.0, 2: 0.7, 3: 0.4, 4: 0.2}      # относительна�
 LEVEL_MIN_MOB_HP = {1: 0, 2: 0, 3: 10, 4: 12}         # из моба с меньшим запасом жизней — не выпадает
 # артефакт -> герой: выпадает только ему (подобрать может любой)
 HERO_ONLY_ITEMS = {"smoke": "fire", "beam": "light", "clearfoe": "light", "mobpeace": "light", "invisible": "light",
-                   "icewalk": "frost", "foe_freeze": "frost", "shield": "frost", "slowfoe": "frost",
+                   "icewalk": "frost", "foe_freeze": "frost", "shield": "frost", "slowfoe": "frost", "splash": "frost",
                    "trees": "nature", "bear": "nature", "immune": "nature", "sentries": "nature",
                    "lasso": "fire", "firering": "fire", "triple": "fire", "rapid": "fire",
-                   "zombies": "dark", "mobswap": "dark", "clones": "dark", "wall": "dark",
+                   "zombies": "dark", "mobswap": "dark", "vampirism": "dark", "blackhole": "dark", "rewind": "frost", "manadrain": "earth", "clones": "dark", "wall": "dark",
                    "landswap": "earth", "firmground": "earth", "speedsteal": "earth", "quake": "earth",
                    "watertrio": "water", "acidrain": "water", "evasion": "water", "foe_slow": "water",
                    "hex": "witch", "ratesteal": "shadow", "shadowstep": "shadow", "whirlpool": "tide",
@@ -646,14 +658,21 @@ HOLY_R = 180
 HOLY_DAMAGE = 2
 TRIAL_DAMAGE = 6
 GUST_R = 180
-GUST_FORCE = 60
+GUST_FORCE = 100
 CHAIN_R = 180
 CHAIN_DAMAGE = 4
 CAULDRON_R = 150
 CAULDRON_DAMAGE = 3
-WAVE_LENGTH = 800
-WAVE_WIDTH = 40
-WAVE_DAMAGE = 4
+SPLASH_DROPS = 5                # «Брызги»: удар, который попал, — столько капель веером по прицелу
+SPLASH_SPREAD = 1.0             # …ширина веера, рад (~57°)
+SPLASH_DAMAGE = 1               # …урон капли (летит как пуля)
+SPLASH_RANGE = 230              # …дальность капли, пикс
+WAVE_LENGTH = 800               # «Волна»: сколько пролетает, пикс (сквозь стены и колонны)
+WAVE_WIDTH = 200                # …ширина фронта
+WAVE_DAMAGE = 5                 # …урон каждой волны (каждого задевает раз за волну)
+WAVE_SPEED = 240                # …скорость, пикс/с
+WAVE_COUNT = 3                  # …волн за каст: от точки каста по прицелу, одна за другой
+WAVE_GAP = 1.1                  # …через столько секунд следующая
 EBB_AMMO = 6
 EXPLOSIVE_SPLASH = 40
 JUDGEMENT_DPS = 3
@@ -669,28 +688,65 @@ CAST_TIME = {                    # вид -> время каста, с (маг �
     # свет
     "dome": 0.7, "holy_ground": 0.8, "foe_noitems": 0.8, "judgement": 0.8,
     # ветер
-    "chain": 0.6, "tornado": 0.8, "cloud": 0.8, "foe_nofire": 0.8,
+    "chain": 0.6, "tornado": 0.8, "cloud": 0.8, "foe_nofire": 0.8, "hawk": 0.6, "anchor": 0.4,
     # мороз
     "foe_freeze": 0.8, "acidrain": 1.0, "whirlpool": 0.8, "wave": 0.6,
     # тьма
-    "clones": 0.8, "zombies": 0.8, "hex": 0.6, "bone_cage": 0.8,
+    "clones": 0.8, "zombies": 0.8, "hex": 0.6, "bone_cage": 0.6, "blackhole": 0.8, "vampirism": 0.3,
     # земля
-    "landswap": 1.2, "quake": 0.8, "speedsteal": 0.6, "sentries": 0.6, "druze": 0.6,
+    "landswap": 1.2, "quake": 0.8, "speedsteal": 0.6, "sentries": 0.6, "druze": 0.6, "manadrain": 0.5,
     # вне наборов (dev-герои)
     "foe_invert": 0.4, "foe_grow": 0.3, "shopsteal": 1.0,
 }
 CAST_RELEASE = {}                # вид -> момент срабатывания от начала каста, с (нет — в конце каста)
 ITEM_COOLDOWN = {                # вид -> кулдаун у мага, с (с начала каста; и между зарядами пачки)
-    "foe_freeze": 8, "lasso": 8, "quake": 8, "foe_nofire": 8, "foe_noitems": 8, "foe_invert": 8,
-    "foe_grow": 6, "firering": 8, "beam": 8, "landswap": 15, "clones": 10, "zombies": 10,
+    "foe_freeze": 8, "lasso": 8, "quake": 8, "foe_nofire": 14, "foe_noitems": 8, "foe_invert": 8,
+    "foe_grow": 6, "firering": 18, "beam": 8, "landswap": 15, "clones": 10, "zombies": 10,
     "heal": 3, "ash": 45, "teleport": 5, "gust": 4, "shopsteal": 10, "speedsteal": 8,
-    "triple": 2, "shrink": 2, "speed": 2, "wall": 3, "rapid": 2, "slowfoe": 2, "fastshots": 2, "shield": 3,
+    "triple": 2, "shrink": 2, "speed": 2, "wall": 3, "rapid": 2, "slowfoe": 2, "splash": 10, "fastshots": 2, "shield": 3,
     "wavy": 2, "clearfoe": 3, "cleanse": 3, "mobpeace": 4, "invisible": 4, "mobswap": 4, "icewalk": 3,
     "firmground": 3, "overclock": 3, "walls": 0.5,
+    "spellsteal": 6, "hawk": 14, "haze": 4, "anchor": 8,
+    "bear": 30, "vampirism": 12, "blackhole": 16, "bone_cage": 12, "rewind": 18, "manadrain": 10,
 }
 CAST_INTERRUPT = {}              # вид -> чем сбивается: набор из "damage" (попадания), "burn" (горение земли)
 CAST_INTERRUPT_DEFAULT = ("damage",)
 CAST_BOUND = ()                  # виды, чьё действие обрывается вместе со сбитым кастом (поток, луч)
+# Ветер
+TAILWIND_LENGTH = 520            # «Попутный ветер»: поток от мага по прицелу — длина, пикс
+TAILWIND_WIDTH = 100             # …ширина
+TAILWIND_TIME = 6                # …сколько дует
+TAILWIND_BOOST = 0.5             # по ветру всё (маги, мобы, пули) быстрее на эту долю, против — медленнее на неё же
+TAILWIND_BEND = 1400             # …пули в потоке сносит по ветру (ускорение вбок, пикс/с²) — летят дугой
+TAILWIND_CARRY = 40              # …магов и мобов в потоке сносит по ветру, пикс/с
+HAWK_RANGE = 500                 # «Ястреб»: встаёт в точку курсора, не дальше этого
+HAWK_TIME = 12                   # …сколько висит
+HAWK_R = 140                     # …бьёт молнией врагов (магов, двойников, мобов) в этом радиусе под собой
+HAWK_EVERY = 1.5                 # …раз в столько секунд
+HAWK_DAMAGE = 3                  # …урон молнии (растёт с уровнем — CAST_GROWTH)
+HAWK_SPEED = 280                 # …скорость перелёта в новую точку (щелчок по ястребу, потом — куда лететь)
+VAMP_SHARE = 0.4                # «Вампиризм»: такая доля нанесённого урона (пули, удары, зомби) — жизнями себе
+HOLE_RANGE = 450                # «Чёрная дыра»: в точке у курсора не дальше этого
+HOLE_R = 170                    # …радиус притяжения
+HOLE_CORE = 40                  # …ядро: кто в нём — горит
+HOLE_TIME = 4.0                 # …сколько лежит
+HOLE_EDGE = 45                  # …тянет у края, пикс/с (меньше шага мага — можно выскочить)
+HOLE_CENTER = 320               # …тянет у центра, пикс/с (больше шага — не уйти)
+HOLE_DPS = 3                    # …урон в ядре, жизней в секунду
+HOLE_BEND = 1500                # …чужие пули заворачивает к центру (пикс/с²); долетела до ядра — пропала
+HANDS_RANGE = 450               # «Костяные руки»: поле рук в точке у курсора не дальше этого
+HANDS_R = 130                   # …радиус поля
+HANDS_COUNT = 7                 # …рук в поле
+HANDS_REACH = 24                # …рука хватает мага ближе этого (плюс его радиус)
+HANDS_HOLD = 0.9                # …держит столько секунд, потом отпускает (эта рука его больше не хватает)
+HANDS_TIME = 6.0                # …сколько торчат
+REWIND_BACK = 2.5               # «Откат»: маг возвращается туда, где был столько секунд назад, с теми жизнями
+DRAIN_MANA = 40                 # «Высасывание маны»: столько маны соперника — себе
+STEAL_TIME = 20                 # «Воровство»: украденный каст держится столько секунд, потом пропадает
+TETHER_RANGE = 350               # «Воздушная петля»: точка-якорь — у курсора, не дальше этого
+TETHER_R = 220                   # …соперник в этом радиусе от точки — пойман; поводок не даёт уйти дальше
+TETHER_MIN = 40                  # …радиус сжимается до этого
+TETHER_TIME = 3                  # …за столько секунд (и столько держит)
 MIRAGE_TIME = 5                  # «Мираж»: сколько длится; соперник видит копию, идущую зеркально (центр — точка каста)
 MIRAGE_FADE = 0.8                # каст «Миража»: столько сопернику ещё виден тающий настоящий маг (копия уже есть)
 MIRAGE_REVEAL = 0.3              # попали в настоящего мага — он на столько проявляется для соперника, сек
@@ -703,7 +759,7 @@ STATIC_STUN_EVERY = 0.4          # не чаще раза в столько се
 NULLIFY_TIME = 8                 # «Обнуление»: метка на сопернике; первый его каст за это время — впустую
 TRIAL_RANGE = 300                # «Испытание»: цель под курсором (маг, двойник, моб) — не дальше этого от мага
 UPDRAFT_TIME = 3
-VORTEX_R = 90
+VORTEX_R = 60
 HOMING_TURN = 4.0
 BLESSED_R = 100
 BLESSED_HEAL = 2
@@ -747,6 +803,7 @@ CAST_GROWTH = {
     "HOLY_DPS": {"pct": 5, "max": 6},
     "JUDGEMENT_DPS": {"pct": 5, "max": 9},
     "SHIELD_HP": {"add": 1, "max": 30},
+    "HAWK_DAMAGE": {"add": 0.25, "max": 8},
 }
 CAST_STATS = {
     # огонь
@@ -776,14 +833,20 @@ CAST_STATS = {
     "tornado": (("dps", "SUMMONS.tornado.damage"), ("time", "SUMMONS.tornado.time")),
     "cloud": (("damage", "SUMMONS.cloud.damage"), ("range", "SUMMONS.cloud.range"), ("time", "SUMMONS.cloud.time")),
     "foe_nofire": (("time", "DURATION.nofire"),),
+    "bulletvortex": (("radius", "VORTEX_R"), ("time", "DURATION.vortex")),
+    "haze": (("length", "TAILWIND_LENGTH"), ("boost", "TAILWIND_BOOST"), ("time", "TAILWIND_TIME")),
+    "spellsteal": (("time", "STEAL_TIME"),),
+    "hawk": (("damage", "HAWK_DAMAGE"), ("radius", "HAWK_R"), ("range", "HAWK_RANGE"), ("time", "HAWK_TIME")),
+    "anchor": (("range", "TETHER_RANGE"), ("radius", "TETHER_R"), ("time", "TETHER_TIME")),
     # мороз
     "slowfoe": (("time", "DURATION.slowfoe"),),
+    "splash": (("time", "DURATION.splash"), ("count", "SPLASH_DROPS"), ("damage", "SPLASH_DAMAGE"), ("range", "SPLASH_RANGE")),
     "shield": (("absorb", "SHIELD_HP"), ("time", "DURATION.shield")),
     "icewalk": (("time", "DURATION.icewalk"),),
     "foe_freeze": (("time", "DURATION.freeze"),),
     "acidrain": (("damage", "ACID_DAMAGE"), ("radius", "ACID_R"), ("range", "ACID_RANGE"), ("time", "ACID_TIME")),
-    "whirlpool": (("radius", "PULL_RADIUS"),),
-    "wave": (("damage", "WAVE_DAMAGE"), ("length", "WAVE_LENGTH")),
+    "whirlpool": (("radius", "PULL_RADIUS"), ("range", "WHIRL_RANGE")),
+    "wave": (("damage", "WAVE_DAMAGE"), ("count", "WAVE_COUNT"), ("length", "WAVE_LENGTH")),
     "evasion": (("miss", "MISS_CHANCE"), ("time", "DURATION.evasion")),
     # тьма
     "wall": (("range", "WALL_RANGE"), ("time", "WALL_TIME")),
@@ -792,7 +855,11 @@ CAST_STATS = {
     "zombies": (("count", "ZOMBIE_MAX"), ("radius", "ZOMBIE_RADIUS"), ("time", "ZOMBIE_TIME")),
     "shadowstep": (),
     "hex": (("taken", "HEX_TAKEN"), ("time", "DURATION.hexed")),
-    "bone_cage": (("time", "DURATION.bone_cage"),),
+    "bone_cage": (("count", "HANDS_COUNT"), ("radius", "HANDS_R"), ("range", "HANDS_RANGE"), ("time", "HANDS_TIME")),
+    "vampirism": (("vamp", "VAMP_SHARE"), ("time", "DURATION.vampire")),
+    "blackhole": (("radius", "HOLE_R"), ("range", "HOLE_RANGE"), ("dps", "HOLE_DPS"), ("time", "HOLE_TIME")),
+    "rewind": (("time", "REWIND_BACK"),),
+    "manadrain": (("drain", "DRAIN_MANA"), ("time", "DURATION.drained")),
     "invisible": (("time", "DURATION.invisible"),),
     # земля
     "trees": (("length", "TREE_LENGTH"), ("time", "TREE_TIME")),
@@ -801,16 +868,17 @@ CAST_STATS = {
     "speedsteal": (("slow", "SPEEDSTEAL"), ("time", "DURATION.sapped")),
     "sentries": (("count", "SENTRY_COUNT"), ("damage", "SENTRY_DAMAGE"), ("range", "SENTRY_RANGE"), ("time", "SENTRY_TIME")),
     "immune": (("time", "DURATION.immune"),),
+    "bear": (("time", "DURATION.bear"), ("speed", "BEAR_SPEED")),
     "druze": (("hp", "SUMMONS.druze.hp"), ("time", "SUMMONS.druze.time")),
     "shards": (("count", "SHARDS_COUNT"), ("time", "DURATION.shards")),
 }
 HERO_CASTS = {
     "fire": ("rapid", "firering", "triple", "lasso", "rocket", "ash", "firewings", "smoke"),
     "light": ("beam", "static", "holy_ground", "judgement", "mobpeace", "trial", "foe_noitems", "mirage"),
-    "wind": ("gust", "teleport", "overclock", "homing", "chain", "tornado", "cloud", "foe_nofire"),
-    "frost": ("slowfoe", "shield", "icewalk", "foe_freeze", "acidrain", "whirlpool", "wave", "evasion"),
-    "dark": ("wall", "clones", "mobswap", "zombies", "shadowstep", "hex", "bone_cage", "invisible"),
-    "earth": ("trees", "landswap", "quake", "speedsteal", "sentries", "immune", "druze", "shards"),
+    "wind": ("gust", "teleport", "foe_nofire", "bulletvortex", "haze", "spellsteal", "hawk", "anchor"),
+    "frost": ("splash", "shield", "icewalk", "foe_freeze", "acidrain", "rewind", "wave", "evasion"),
+    "dark": ("wall", "clones", "vampirism", "zombies", "blackhole", "hex", "bone_cage", "invisible"),
+    "earth": ("trees", "landswap", "quake", "speedsteal", "sentries", "immune", "bear", "manadrain"),
 }
 CAST_PRICE_MULT = 2              # каст навсегда стоит ITEM_PRICES × это
 CAST_SELL_SHARE = 0.6            # продажа каста в своём магазине — за такую долю цены
@@ -822,7 +890,7 @@ MANA_MAX = 130                   # запас маны на 1-м уровне (�
 MANA_START = None                # в начале партии; None — полный запас
 MANA_REGEN = 2.0                 # маны в секунду на своей земле
 MANA_FLASK = 50                  # банка маны
-MANA_COST = {}                   # каст -> маны; нет — цена (ITEM_PRICES) × MANA_COST_MULT
+MANA_COST = {"manadrain": 0}    # каст -> маны; нет — цена (ITEM_PRICES) × MANA_COST_MULT
 MANA_COST_MULT = 1.5             # 20–45 монет → 30–68 маны
 FOUNTAIN_POS = (62, 62)          # фонтан синего: от левого верхнего угла поля, пикс; красного — поворот на 180°
 FOUNTAIN_R = 58                  # радиус фонтана

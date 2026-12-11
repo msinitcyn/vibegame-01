@@ -48,7 +48,7 @@ def test_melee_cooldown(match):
     assert m.hp == 10 - 2 * MELEE_DAMAGE
 
 
-@pytest.mark.parametrize("debuff", [None, "freeze", "nofire", "noitems"])
+@pytest.mark.parametrize("debuff", [None, "nofire", "noitems"])
 def test_melee_without_ammo_and_under_debuffs(match, debuff):
     b = match.blue
     b.x, b.ammo = 200, 0

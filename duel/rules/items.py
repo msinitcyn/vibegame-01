@@ -23,7 +23,6 @@ from ..config import (
     HEAL_FX,
     LASSO_SPEED,
     LASSO_R,
-    BEAR_HP,
     MOB_HIT_COOLDOWN,
     MOB_REACH_EXTRA,
     MOB_SPEED,
@@ -48,7 +47,7 @@ from ..config import (
     MOB_SWING_TIME,
     TOP,
 )
-from ..entities import AcidRain, Beam, Rocket, Smoke, Clone, FireRing, Mob, Sentry, Summon, Wall, in_arena, zone_at
+from ..entities import AcidRain, Beam, Rocket, Smoke, Clone, FireRing, Mob, BlackHole, BoneHands, PullZone, Sentry, Summon, Surge, Wall, Wind, in_arena, zone_at
 from ..entities.zones import tree_line
 from ..items import ARTIFACTS, BAD_EFFECTS, cast_spec, is_cast, mana_cost
 
@@ -74,6 +73,12 @@ class ItemsRules:
         if kind == "trial" and self.trial_target(p) is None:
             self.emit("no_target", p.id, kind)    # «Испытание»: рвануть не к кому — каст не тратится
             return
+        if kind == "anchor" and not self.tether_targets(p):
+            self.emit("no_target", p.id, kind)    # «Воздушная петля»: у точки никого — каст не тратится
+            return
+        if kind == "spellsteal" and self.steal_kind(p) is None:
+            self.emit("no_target", p.id, kind)    # «Воровство»: соперник ещё ничего не колдовал
+            return
         if self.fog and kind in SIGHT_ITEMS and not any(
                 self.sees_player(p.team, q) for q in self.enemies(p) if q.dead_at is None):
             self.emit("no_sight", p.id, kind)     # туман: заклинание на врага — только на видимого
@@ -89,8 +94,12 @@ class ItemsRules:
             if "nullified" in p.effects:          # «Обнуление»: этот каст — впустую (мана сгорела, полная перезарядка)
                 self.fizzle(p, kind)
                 return
+            if kind == "spellsteal":
+                p.steal_slot = slot               # украденное ляжет в эту же ячейку
             self.begin_cast(p, kind)
             inv.set_cooldown(kind, max(inv.cooldown(kind), CAST_COOLDOWN + DURATION.get(kind, 0.0)))
+            if kind != "spellsteal":
+                p.last_cast = kind                # «Воровство» соперника берёт последний каст
             used = self.stats[p.id]["used"]
             used[kind] = used.get(kind, 0) + 1
             if kind != "invisible":
@@ -479,7 +488,7 @@ class ItemsRules:
         if p.bear_saved is None:
             p.bear_saved = p.hp
             p.bear_at = (p.x, p.y)            # маг вернётся сюда
-        p.hp = BEAR_HP
+        p.hp = p.max_hp                   # медведь — с полными жизнями мага (растут с уровнем)
         self.give(p, "bear")
 
     def drop_bad_effects(self, p):
@@ -611,9 +620,53 @@ class ItemsRules:
         near = [m for m in self.mobs if m.alive and m.zombie_of is None
                 and math.hypot(m.x - p.x, m.y - p.y) <= ZOMBIE_RADIUS + m.radius]
         near.sort(key=lambda m: math.hypot(m.x - p.x, m.y - p.y))
-        for m in near[:ZOMBIE_MAX]:
+        room = max(0, ZOMBIE_MAX - len(self.zombies_of(p)))     # больше ZOMBIE_MAX зомби разом не бывает
+        for m in near[:room]:
             m.zombie_of, m.zombie_life = p, ZOMBIE_TIME
             m.target, m.windup, m.detour = None, 0.0, None
+            m.order = None                    # без приказа — охраняет хозяина
+
+    def zombie_order_target(self, m):
+        """Цель посланного зомби: «гнать» — до конца (цель погибла — стоит там и сторожит); «сторожить точку» —
+        на любого врага или моба рядом, и уже не отпускает."""
+        order = getattr(m, "order", None)
+        if order is None:
+            return None
+        alive = lambda u: u is not None and getattr(u, "alive", True) and getattr(u, "dead_at", None) is None \
+            and not getattr(u, "offstage", False)                                               # noqa: E731
+        if order[0] == "chase":
+            if alive(order[1]):
+                return order[1]
+            u = order[1]
+            m.order = ("hold", (u.x, u.y), None)
+            order = m.order
+        held = order[2]
+        if alive(held):
+            return held
+        px, py = order[1]
+        team = m.zombie_of.team
+        near = [u for u in self.enemies(m.zombie_of) if alive(u) and not self.hidden(u)] + \
+            [c for q in self.enemies(m.zombie_of) for c in self.clones_of(q)] + \
+            [x for x in self.mobs if x.alive and x is not m and not (x.zombie_of is not None and x.zombie_of.team == team)]
+        near = [u for u in near if math.hypot(u.x - px, u.y - py) <= _config.ZOMBIE_GUARD_R]
+        if not near:
+            return None
+        u = min(near, key=lambda u: math.hypot(u.x - m.x, u.y - m.y))
+        m.order = ("hold", (px, py), u)
+        return u
+
+    def send_zombies(self, p, x, y):
+        """Щелчок по своему зомби, потом по полю: в мага (или его двойника) — гнать его; в моба — бить его;
+        в пустое место — стоять там и бросаться на всех."""
+        team = p.team
+        cands = [u for u in self.enemies(p) if u.dead_at is None] + \
+            [c for q in self.enemies(p) for c in self.clones_of(q)] + \
+            [m for m in self.mobs if m.alive and not (m.zombie_of is not None and m.zombie_of.team == team)]
+        hit = [u for u in cands if math.hypot(u.x - x, u.y - y) <= u.radius + 26]
+        order = ("chase", min(hit, key=lambda u: math.hypot(u.x - x, u.y - y))) if hit else ("hold", (x, y), None)
+        for z in self.zombies_of(p):
+            z.order = order
+            z.windup = 0.0
 
     def zombie_follow(self, m, owner, dt):
         """Зомби идёт к хозяину и держится в паре шагов от него."""
@@ -625,7 +678,9 @@ class ItemsRules:
             m.facing = 1 if owner.x >= m.x else -1
 
     def leash(self, m):
-        """Зомби не дальше ZOMBIE_LEASH от хозяина."""
+        """Зомби не дальше ZOMBIE_LEASH от хозяина (посланный приказом — где угодно)."""
+        if getattr(m, "order", None):
+            return
         o = m.zombie_of
         d = math.hypot(m.x - o.x, m.y - o.y)
         if d > ZOMBIE_LEASH:
@@ -645,15 +700,26 @@ class ItemsRules:
         if ZOMBIE_TIME - m.zombie_life < ZOMBIE_RISE:   # ещё встаёт из-под земли
             return
         owner = m.zombie_of
-        near = lambda u: math.hypot(u.x - owner.x, u.y - owner.y) <= ZOMBIE_LEASH     # noqa: E731
-        mine = [owner] + self.clones_of(owner)
-        attackers = [x for x in self.mobs if x.alive and x.zombie_of is None and x.target in mine and near(x)]
-        foe = self.other(owner)
-        target = (min(attackers, key=lambda x: math.hypot(x.x - m.x, x.y - m.y)) if attackers
-                  else foe if near(foe) and not self.hidden(foe) and not foe.offstage else None)
-        if target is None:                    # целей рядом нет — к хозяину
+        target = self.zombie_order_target(m)
+        if getattr(m, "order", None) is None:
+            near = lambda u: math.hypot(u.x - owner.x, u.y - owner.y) <= ZOMBIE_LEASH     # noqa: E731
+            mine = [owner] + self.clones_of(owner)
+            attackers = [x for x in self.mobs if x.alive and x.zombie_of is None and x.target in mine and near(x)]
+            foe = self.other(owner)
+            target = (min(attackers, key=lambda x: math.hypot(x.x - m.x, x.y - m.y)) if attackers
+                      else foe if near(foe) and not self.hidden(foe) and not foe.offstage else None)
+            if target is None:                # целей рядом нет — к хозяину
+                m.windup = 0.0
+                self.zombie_follow(m, owner, dt)
+                return
+        elif target is None:                  # приказ «стоять здесь»: идёт к точке и ждёт
             m.windup = 0.0
-            self.zombie_follow(m, owner, dt)
+            px, py = m.order[1]
+            d = math.hypot(px - m.x, py - m.y)
+            if d > 6:
+                step = min(MOB_SPEED * dt, d)
+                m.move_around((px - m.x) / d * step, (py - m.y) / d * step, self.walls)
+                m.facing = 1 if px >= m.x else -1
             return
         reach = m.radius + target.radius
         dist = math.hypot(target.x - m.x, target.y - m.y)
@@ -668,10 +734,12 @@ class ItemsRules:
             if m.swing_hit:
                 if isinstance(target, Mob):
                     target.hurt(owner)
+                    self.vamp(m, m.damage)
                 elif not target.shield_absorb(m.damage):
-                    self.hurt_player(target, m.damage)
+                    self.hurt_unit(target, m.damage)
+                    self.vamp(m, m.damage)
             return
-        if dist > reach:
+        if dist > reach + 2:
             step = min(MOB_SPEED * dt, dist - reach)
             m.move_around((target.x - m.x) / dist * step, (target.y - m.y) / dist * step, self.walls)
         elif m.hit_cd == 0:
@@ -685,13 +753,303 @@ class ItemsRules:
     def use_redemption(self, p, foe):
         p.redemption_damage = 0
 
+    def steal_kind(self, p):
+        """Что украдёт «Воровство»: последний каст ближайшего соперника, который колдовал (или None)."""
+        foes = [q for q in self.enemies(p) if getattr(q, "last_cast", None)]
+        if not foes:
+            return None
+        q = min(foes, key=lambda q: math.hypot(q.x - p.x, q.y - p.y))
+        return q.last_cast
+
     def use_spellsteal(self, p, foe):
-        for i, slot in enumerate(foe.inventory.slots):
-            if slot.kind is not None:
-                kind = slot.kind
-                foe.inventory.set_kind(i, None)
-                p.inventory.add(kind)
-                return
+        """«Воровство»: последний каст соперника ложится в ячейку «Воровства» на STEAL_TIME — колдуй сколько хватит маны."""
+        kind = self.steal_kind(p)
+        slot = getattr(p, "steal_slot", None)
+        if kind is None or slot is None or p.inventory.slots[slot].kind != "spellsteal":
+            return
+        p.inventory.set_kind(slot, kind)
+        p.stolen = kind
+        p.stolen_until = self.match_time + _config.STEAL_TIME
+        self.emit("stolen", p.id, kind)
+
+    def expire_steal(self, p):
+        """Украденный каст держится STEAL_TIME: потом пропадает — ячейка снова «Воровство»."""
+        kind = getattr(p, "stolen", None)
+        if kind is None or self.match_time < getattr(p, "stolen_until", 0.0):
+            return
+        slot = getattr(p, "steal_slot", None)
+        if slot is not None and p.inventory.slots[slot].kind == kind:
+            p.inventory.set_kind(slot, "spellsteal")
+        p.stolen = None
+
+    # --- Ветер ---
+    def cursor_at(self, p, limit):
+        """Точка у курсора мага, не дальше limit (стик и клавиши — на всю дальность)."""
+        d = limit if p.reach is None else min(limit, p.reach)
+        f = F()
+        return (max(f.left + 10, min(f.right - 10, p.x + math.cos(p.aim) * d)),
+                max(TOP + 10, min(f.bottom - 10, p.y + math.sin(p.aim) * d)))
+
+    # --- Тьма ---
+    def vamp(self, by, n):
+        """«Вампиризм»: ударивший (маг, его двойник или зомби) — хозяину VAMP_SHARE урона жизнями."""
+        if by is None:
+            return
+        if by in self.players:
+            owner = by
+        elif getattr(by, "zombie_of", None) is not None:
+            owner = by.zombie_of
+        else:
+            owner = getattr(by, "owner", None)
+        if owner is None or n <= 0 or "vampire" not in owner.effects or owner.dead_at is not None:
+            return
+        owner.hp = min(owner.max_hp, owner.hp + n * _config.VAMP_SHARE)
+
+    def use_blackhole(self, p, foe):
+        x, y = self.cursor_at(p, _config.HOLE_RANGE)
+        self.holes.append(BlackHole(p, x, y))
+
+    def update_holes(self, dt):
+        """Тянет к центру: у края слабо (можно вырваться), у центра сильнее шага. Ядро жжёт и глотает пули."""
+        c = _config
+        for h in self.holes:
+            h.life -= dt
+            team = h.owner.team
+            units = [q for q in self.enemies(h.owner) if q.dead_at is None and not q.offstage] + \
+                [cl for q in self.enemies(h.owner) for cl in self.clones_of(q)] + \
+                [m for m in self.mobs if m.alive and not (m.zombie_of is not None and m.zombie_of.team == team)]
+            h.tick = getattr(h, "tick", 0.0) + dt
+            burn = h.tick >= 0.5                  # ядро жжёт рывками раз в полсекунды (не мигает каждый такт)
+            if burn:
+                h.tick -= 0.5
+            for u in units:
+                d = math.hypot(u.x - h.x, u.y - h.y)
+                if d >= c.HOLE_R:
+                    continue
+                if d > 1:                         # тянет к центру и закручивает — пойманные кружат у ядра
+                    v = c.HOLE_EDGE + (c.HOLE_CENTER - c.HOLE_EDGE) * (1 - d / c.HOLE_R) ** 2
+                    pull = min(v * dt, max(0.0, d - c.HOLE_CORE * 0.5))
+                    ux, uy = (h.x - u.x) / d, (h.y - u.y) / d
+                    spin = v * 0.6 * dt
+                    u.x += ux * pull - uy * spin
+                    u.y += uy * pull + ux * spin
+                if u in self.players:
+                    self.constrain(u)
+                    if burn and d < c.HOLE_CORE:
+                        self.hurt_player(u, c.HOLE_DPS * 0.5, hit=False)
+                elif isinstance(u, Mob):
+                    self.push_body(u)
+                    if burn and d < c.HOLE_CORE:
+                        u.hurt(h.owner, c.HOLE_DPS * 0.5)
+                elif burn and d < c.HOLE_CORE:
+                    u.hurt(c.HOLE_DPS * 0.5)
+            for b in self.bullets:
+                if not b.alive or b.owner.team == team:
+                    continue
+                dx, dy = h.x - b.x, h.y - b.y
+                d = math.hypot(dx, dy)
+                if d >= c.HOLE_R:
+                    continue
+                if d < c.HOLE_CORE * 0.6:
+                    b.alive = False
+                    continue
+                speed = math.hypot(b.vx, b.vy)
+                nx, ny = b.vx + dx / d * c.HOLE_BEND * dt, b.vy + dy / d * c.HOLE_BEND * dt
+                k = speed / (math.hypot(nx, ny) or 1.0)
+                b.vx, b.vy = nx * k, ny * k
+        self.holes = [h for h in self.holes if h.life > 0]
+
+    def use_hands(self, p, foe):
+        x, y = self.cursor_at(p, _config.HANDS_RANGE)
+        self.bone_hands.append(BoneHands(p, x, y))
+
+    def update_hands(self, dt):
+        """Рука хватает мага рядом (не того, кого уже держала), держит HANDS_HOLD и отпускает."""
+        c = _config
+        for f in self.bone_hands:
+            f.life -= dt
+            for hand in f.hands:
+                q = hand["held"]
+                if q is not None:
+                    if self.match_time >= hand["until"] or q.dead_at is not None:
+                        hand["used"].add(q)
+                        hand["held"] = None
+                        q.grip_free = self.match_time + 0.3     # миг свободы: успеть шагнуть
+                    continue
+                if f.life <= 0:
+                    continue
+                for q in self.enemies(f.owner):
+                    if q.dead_at is not None or q.offstage or q in hand["used"] or "gripped" in q.effects \
+                            or self.match_time < getattr(q, "grip_free", 0.0):
+                        continue
+                    if math.hypot(q.x - hand["x"], q.y - hand["y"]) <= c.HANDS_REACH + q.radius:
+                        hand["held"], hand["until"] = q, self.match_time + c.HANDS_HOLD
+                        hand["since"] = self.match_time
+                        self.give(q, "gripped")
+                        self.emit("grip", q.id)
+                        break
+        self.bone_hands = [f for f in self.bone_hands if f.life > 0 or any(h["held"] for h in f.hands)]
+
+    # --- Вода: «Откат» ---
+    def record_past(self, p):
+        """Следы мага за последние секунды (для «Отката»): раз в 0.1 с — время, место, жизни."""
+        hist = getattr(p, "past", None)
+        if hist is None:
+            hist = p.past = []
+        if not hist or self.match_time - hist[-1][0] >= 0.1:
+            hist.append((self.match_time, p.x, p.y, p.hp))
+            while hist and self.match_time - hist[0][0] > _config.REWIND_BACK + 0.5:
+                hist.pop(0)
+
+    def past_of(self, p):
+        """Где и с какими жизнями маг был REWIND_BACK назад (или самое раннее, что помним)."""
+        hist = getattr(p, "past", None) or [(self.match_time, p.x, p.y, p.hp)]
+        want = self.match_time - _config.REWIND_BACK
+        best = hist[0]
+        for e in hist:
+            if e[0] <= want:
+                best = e
+        return best
+
+    def use_rewind(self, p, foe):
+        _, x, y, hp = self.past_of(p)
+        self.emit("rewind", p.id, p.x, p.y)
+        p.x, p.y = x, y
+        p.hp = max(p.hp, min(p.max_hp, hp))
+        self.constrain(p)
+        p.past = []
+
+    # --- Земля: «Высасывание маны» ---
+    def use_manadrain(self, p, foe):
+        if foe is None or foe.dead_at is not None:
+            return
+        n = min(foe.mana, _config.DRAIN_MANA)
+        foe.mana -= n
+        p.mana = min(p.max_mana, p.mana + n)
+        self.give(foe, "drained")
+
+    def use_whirlpool(self, p, foe):
+        """«Водоворот»: воронка в точке у курсора тянет к центру врагов и мобов вокруг."""
+        x, y = self.cursor_at(p, _config.WHIRL_RANGE)
+        self.pull_zones.append(PullZone(p, x, y, self._num("PULL_RADIUS"), self._num("PULL_FORCE")))
+
+    def use_surge(self, p, foe):
+        """«Волна»: WAVE_COUNT фронтов от места каста по прицелу, через WAVE_GAP — маг может уходить."""
+        for i in range(_config.WAVE_COUNT):
+            self.surges.append(Surge(p, p.x, p.y, p.aim, i * _config.WAVE_GAP))
+
+    def update_surges(self, dt):
+        """Фронты катятся сквозь всё; задетого (раз за волну) ранят и толкают по ходу."""
+        for s in self.surges:
+            if s.delay > 0:
+                s.delay -= dt
+                continue
+            s.dist += _config.WAVE_SPEED * dt
+            n = scaling.of("WAVE_DAMAGE", s.owner)
+            for q in self.enemies(s.owner):
+                if q in s.hit or q.dead_at is not None or q.offstage or not s.touches(q, q.radius):
+                    continue
+                s.hit.add(q)
+                if not q.shield_absorb(n):
+                    self.hurt_player(q, n)
+                self.constrain(q)
+            for m in self.mobs:
+                if m in s.hit or not m.alive or (m.zombie_of is not None and m.zombie_of.team == s.owner.team) \
+                        or not s.touches(m, m.radius):
+                    continue
+                s.hit.add(m)
+                m.hurt(s.owner, n)
+                self.push_body(m)
+            f = F()
+            if s.dist >= _config.WAVE_LENGTH or not (f.left - 60 < s.x < f.right + 60 and TOP - 60 < s.y < f.bottom + 60):
+                s.alive = False
+        self.surges = [s for s in self.surges if s.alive]
+
+    def use_tailwind(self, p, foe):
+        """«Попутный ветер»: полоса от мага по прицелу."""
+        self.winds.append(Wind(p, p.x, p.y, p.aim))
+
+    def wind_factor(self, x, y, vx, vy):
+        k = 1.0
+        for w in self.winds:
+            k *= w.factor(x, y, vx, vy)
+        return k
+
+    def wind_drift(self, before, dt):
+        """Маги и мобы в потоке: шаг этого такта по ветру длиннее, против — короче; и всех чуть сносит по ветру."""
+        for u, (x0, y0) in before.items():
+            if not getattr(u, "alive", True) or getattr(u, "dead_at", None) is not None:
+                continue
+            dx, dy = u.x - x0, u.y - y0
+            if dx or dy:
+                k = self.wind_factor(x0, y0, dx, dy)
+                u.x += dx * (k - 1.0)
+                u.y += dy * (k - 1.0)
+            for w in self.winds:
+                if w.under(u.x, u.y):
+                    u.x += w.dx * _config.TAILWIND_CARRY * dt
+                    u.y += w.dy * _config.TAILWIND_CARRY * dt
+            if (u.x, u.y) == (x0 + dx, y0 + dy):
+                continue
+            if u in self.players:
+                self.constrain(u)
+            else:                         # моб: препятствия и края поля
+                self.push_body(u)
+                u.x = max(F().left + u.radius, min(F().right - u.radius, u.x))
+                u.y = max(TOP + u.radius, min(F().bottom - u.radius, u.y))
+
+    def tether_targets(self, p):
+        """Кого поймает «Воздушная петля»: врагов в TETHER_R от точки у курсора."""
+        x, y = self.cursor_at(p, _config.TETHER_RANGE)
+        return [q for q in self.enemies(p) if q.dead_at is None and not q.offstage
+                and math.hypot(q.x - x, q.y - y) <= _config.TETHER_R]
+
+    def use_tether(self, p, foe):
+        x, y = self.cursor_at(p, _config.TETHER_RANGE)
+        for q in self.tether_targets(p):
+            q.tether = (x, y, self.match_time)
+            self.give(q, "tethered")
+
+    def tether_radius(self, q):
+        x, y, t0 = q.tether
+        k = min(1.0, (self.match_time - t0) / max(0.01, _config.TETHER_TIME))
+        return _config.TETHER_R - (_config.TETHER_R - _config.TETHER_MIN) * k
+
+    def hold_tether(self, q):
+        """Поводок «Воздушной петли»: дальше сжимающегося радиуса от точки не уйти — тянет к ней."""
+        if "tethered" not in q.effects or getattr(q, "tether", None) is None:
+            return
+        x, y, _ = q.tether
+        r = self.tether_radius(q)
+        d = math.hypot(q.x - x, q.y - y)
+        if d > r:
+            q.x = x + (q.x - x) / d * r
+            q.y = y + (q.y - y) / d * r
+            self.constrain(q)
+
+    def use_hawk(self, p, foe):
+        """«Ястреб»: встаёт в точку у курсора (свой прежний улетает); бьёт молнией врагов под собой."""
+        for s in self.summons:
+            if s.owner is p and s.kind == "hawk":
+                s.alive = False
+        x, y = self.cursor_at(p, _config.HAWK_RANGE)
+        s = Summon(p, "hawk", x, y, "hawk")
+        s.life = _config.HAWK_TIME
+        s.every = _config.HAWK_EVERY
+        s.cooldown = 0.6
+        self.summons.append(s)
+
+    def send_summon(self, p, to):
+        """Щелчок по своему ястребу (или зомби), потом по полю: ястреб летит туда, зомби — по приказу.
+        to = (x, y) или (x, y, 1) — 1 значит зомби."""
+        f = F()
+        x, y = max(f.left + 10, min(f.right - 10, to[0])), max(TOP + 10, min(f.bottom - 10, to[1]))
+        if len(to) > 2 and to[2] == 1:
+            self.send_zombies(p, x, y)
+            return
+        for s in self.summons:
+            if s.alive and s.owner is p and s.kind == "hawk":
+                s.dest = (x, y)
 
     def use_shopsteal(self, p, foe):
         from ..items import shop_items

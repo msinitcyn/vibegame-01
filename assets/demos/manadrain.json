@@ -1,0 +1,57 @@
+{
+ "heroes": {
+  "blue": "earth",
+  "red": "fire"
+ },
+ "view": [
+  330,
+  100,
+  460,
+  250
+ ],
+ "length": 5.0,
+ "setup": {
+  "blue": {
+   "x": 420,
+   "y": 225,
+   "items": [
+    "manadrain"
+   ],
+   "mana": 20
+  },
+  "red": {
+   "x": 680,
+   "y": 225
+  }
+ },
+ "script": [
+  {
+   "t": 0,
+   "do": "aim",
+   "who": "blue",
+   "at": "red"
+  },
+  {
+   "t": 0,
+   "do": "aim",
+   "who": "red",
+   "at": "blue"
+  },
+  {
+   "t": 0.6,
+   "do": "cast",
+   "who": "blue",
+   "item": "manadrain"
+  },
+  {
+   "t": [
+    1.8,
+    4.5
+   ],
+   "every": 0.6,
+   "do": "fire",
+   "who": "blue",
+   "at": "red"
+  }
+ ]
+}

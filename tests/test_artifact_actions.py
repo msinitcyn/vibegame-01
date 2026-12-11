@@ -45,7 +45,8 @@ def test_artifact_actions(kind):
         old = (b.x, b.y); m.apply_item(b, "shadowstep")
         assert (b.x, b.y) != old and F().left <= b.x <= F().right
     elif kind == "whirlpool":
-        old = r.x; m.apply_item(b, "whirlpool"); m.update_pull_zones(0.4)
+        m.apply_item(b, "whirlpool"); z = m.pull_zones[-1]       # воронка у курсора
+        r.x, r.y = z.x + 50, z.y; old = r.x; m.update_pull_zones(0.4)
         assert r.x < old
     elif kind == "napalm":
         mob = Mob(*F().arena, hp=30); m.mobs.append(mob); m.apply_item(b, "napalm")
@@ -162,9 +163,9 @@ def test_artifact_actions(kind):
     elif kind == "fog":
         m.apply_item(b, "fog"); assert m.hidden(b)
     elif kind == "haze":
-        m.apply_item(b, "haze"); assert mult(r, "shot_cd") is not None
-        # пуля b при цели с дымкой летит медленнее
-        assert m.bullet_speed(b) < 1
+        b.aim = 0; m.apply_item(b, "haze")            # «Попутный ветер» — полоса по прицелу
+        w = m.winds[-1]
+        assert w.factor(b.x + 60, b.y, 1, 0) > 1 > w.factor(b.x + 60, b.y, -1, 0)
     elif kind == "mirage":
         m.apply_item(b, "mirage")
         x0, y0 = b.x, b.y
@@ -180,13 +181,16 @@ def test_artifact_actions(kind):
         b.hp = 10; m.apply_item(b, "regen"); b.tick_effects(1); assert b.hp > 10
     elif kind == "wave":
         b.aim = 0; r.x, r.y = b.x + 100, b.y; hp = r.hp
-        mob = Mob(b.x + 60, b.y, hp=20); m.mobs.append(mob); ox = mob.x
-        m.apply_item(b, "wave"); assert r.hp < hp and mob.x > ox
+        m.apply_item(b, "wave")                       # фронты катятся по прицелу: ранят, не толкают
+        for _ in range(60):
+            m.update_surges(DT)
+        assert r.hp < hp
     elif kind == "ebb":
         r.ammo = 10; b.ammo = 1; m.apply_item(b, "ebb")
         assert r.ammo < 10 and b.ammo > 1
     elif kind == "anchor":
-        m.apply_item(b, "anchor"); assert r.speed == 0
+        b.aim = 0; r.x, r.y = m.cursor_at(b, config.TETHER_RANGE)
+        m.apply_item(b, "anchor"); assert "tethered" in r.effects
     elif kind == "tentacle":
         m.apply_item(b, "tentacle"); assert m.summons[0].kind == "tentacle"
     elif kind == "pressure":
@@ -195,8 +199,9 @@ def test_artifact_actions(kind):
     elif kind == "dive":
         m.apply_item(b, "dive"); hp = b.hp; m.hurt_player(b, 5); assert b.hp == hp and not b.can_fire
     elif kind == "spellsteal":
-        r.items[0] = "shield"; m.apply_item(b, "spellsteal")
-        assert "shield" in b.items and "shield" not in r.items
+        r.last_cast = "shield"; b.items[0] = "spellsteal"; b.steal_slot = 0
+        m.apply_item(b, "spellsteal")                 # последний каст соперника — в ячейку «Воровства»
+        assert b.items[0] == "shield" and b.stolen == "shield"
     elif kind == "backstab":
         r.x, r.y = b.x + 10, b.y; m.apply_item(b, "backstab"); hp = r.hp; m.melee(b); assert r.hp < hp
     elif kind == "damage_steal":
@@ -204,7 +209,7 @@ def test_artifact_actions(kind):
         m.apply_item(b, "damage_steal")
         assert __import__("duel.heroes", fromlist=["stat_of"]).stat_of(b, "damage") > base
     elif kind == "bone_cage":
-        m.apply_item(b, "bone_cage"); assert r.stunned
+        m.apply_item(b, "bone_cage"); assert m.bone_hands      # из земли лезут руки
     elif kind == "raise_mob":
         m.apply_item(b, "raise_mob"); assert m.summons[0].kind == "zombie"
     elif kind == "harvest":

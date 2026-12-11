@@ -67,7 +67,7 @@ def test_frost_and_light_demos():
                         ("icewalk", lambda m: "icewalk" in m.blue.effects),
                         ("foe_freeze", lambda m: "freeze" in m.red.effects)):
         d = demos.Demo(demos.load(kind))
-        while d.t < 0.9:
+        while d.t < 1.8:
             d.update(1 / 60)
         assert check(d.match), kind
 
@@ -78,10 +78,11 @@ def test_demos_on_neutral_strip_except_foe_land():
     for f in sorted(demos.DEMO_DIR.glob("*.json")):
         if f.stem in ("foe_land", "icewalk", "landswap", "firmground", "beam"):   # про землю и арену, луч — в углу: нарочно
             continue
+        far = f.stem in ("blackhole", "bone_cage", "rewind", "sentries", "vampirism", "zombies")   # соперник нарочно поодаль
         data = json.loads(f.read_text(encoding="utf-8"))
         for side in ("blue", "red"):
             s = data["setup"][side]
-            if (s["x"], s["y"]) != (900, 600):           # «сосед где-то далеко» — не на виду
+            if (s["x"], s["y"]) != (900, 600) and not (far and side == "red"):   # «сосед где-то далеко» — не на виду
                 assert zone_at(s["x"], s["y"]) == "neutral", (f.name, side)
 
 
@@ -99,7 +100,7 @@ def test_demo_events_sound_and_music_goes_quiet(game, monkeypatch):
     """Сценка звучит (выстрелы, удары, артефакт), а музыка меню на это время затихает."""
     d = demos.Demo(demos.load("bear"))
     kinds = []
-    while d.t < 3.0:
+    while d.t < 4.0:
         d.update(1 / 60)
         kinds += [e[0] for e in d.take_events()]
     assert "used" in kinds and "melee" in kinds

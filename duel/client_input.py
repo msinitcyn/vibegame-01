@@ -557,6 +557,35 @@ class Input:
         """Скорость перекрестия: уровень 1 → 0,2, 5 → 1, 10 → 2."""
         return self.ctx.app.settings.get("aim_mouse", 5) / 5
 
+    def hawk_click(self, side):
+        """Ястреб: щелчок по своему — выбрать; следующий щелчок по полю — послать туда (выбор снимается).
+        True — щелчок ушёл на ястреба."""
+        pos = self.ctx.mouse_pos
+        snap = self.ctx.session.snap
+        hawks = [s for s in snap.get("summons", []) if s.get("kind") == "hawk" and s["owner"] == side]
+        zombies = [m for m in snap.get("mobs", []) if m.get("zombie") == side]
+        sel = getattr(self.ctx, "hawk_sel", None)
+        if sel == "zombies" and not zombies or sel not in (None, "zombies") and not any(s["id"] == sel for s in hawks):
+            sel = self.ctx.hawk_sel = None            # улетел / зомби кончились — выбор снимается
+        if pos is None or not (hawks or zombies):
+            return False
+        if sel is not None:
+            cmd = self.ctx.play_view.pending.setdefault(side, Command())
+            cmd.summon_to = (round(pos[0], 1), round(pos[1], 1)) + ((1,) if sel == "zombies" else ())
+            self.ctx.hawk_sel = None
+            return True
+        if any(math.hypot(m["x"] - pos[0], m["y"] - pos[1]) <= m["r"] + 8 for m in zombies):
+            self.ctx.hawk_sel = "zombies"             # щелчок по своему зомби — выбраны все зомби
+            self.ctx.hawk_side = side
+            return True
+        from .fx.windkit import EAGLE_ORBIT, EAGLE_SIZE         # орёл кружит — щёлкнуть можно по кругу парения
+        hit = next((s for s in hawks if math.hypot(s["x"] - pos[0], s["y"] - pos[1]) <= EAGLE_ORBIT + EAGLE_SIZE // 2),
+                   None)
+        if hit is None:
+            return False
+        self.ctx.hawk_sel = hit["id"]
+        return True
+
     def mouse_button_side(self):
         """Чей маг слушается кнопок мыши — при любом режиме прицела: по сети (и в разминке) — свой,
         за одним компьютером — левый, если геймпадов меньше двух."""
@@ -750,6 +779,8 @@ class Input:
         side = self.mouse_button_side()
         if self.ctx.state != "play" or side is None or (self.ctx.net_session.net and self.ctx.net_session.net_waiting and not self.ctx.net_session.warmup):
             return
+        if button == 1 and self.hawk_click(side):
+            return                                # щелчок по ястребу / по полю, куда его послать — не выстрел
         if not self.ctx.net_keys_mode() and side != "blue":
             return                                # за одним компьютером мышь — у левого игрока
         if code is not None:

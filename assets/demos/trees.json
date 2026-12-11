@@ -1,29 +1,42 @@
 {
-  "heroes": {
-    "blue": "nature",
-    "red": "fire"
+ "heroes": {
+  "blue": "earth",
+  "red": "fire"
+ },
+ "view": [
+  340,
+  90,
+  320,
+  160
+ ],
+ "length": 5.0,
+ "speed": 0.5,
+ "setup": {
+  "blue": {
+   "x": 400,
+   "y": 170
   },
-  "view": [
-    340,
-    90,
-    320,
-    160
-  ],
-  "length": 5.0,
-  "speed": 0.5,
-  "setup": {
-    "blue": {
-      "x": 400,
-      "y": 170
-    },
-    "red": {
-      "x": 900,
-      "y": 600,
-      "offstage": true
-    }
+  "red": {
+   "x": 900,
+   "y": 600,
+   "offstage": true
+  }
+ },
+ "script": [
+  {
+   "t": 0.0,
+   "do": "aim",
+   "who": "blue",
+   "at": [
+    700,
+    170
+   ]
   },
-  "script": [
-    {"t": 0.0, "do": "aim", "who": "blue", "at": [700, 170]},
-    {"t": 0.5, "do": "cast", "who": "blue", "item": "trees"}
-  ]
+  {
+   "t": 0.5,
+   "do": "cast",
+   "who": "blue",
+   "item": "trees"
+  }
+ ]
 }

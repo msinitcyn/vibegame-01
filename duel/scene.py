@@ -37,7 +37,7 @@ from collections import Counter
 import pygame
 
 from .commands import Command
-from .config import ITEM_PRICES, MONEY_COLOR, REVEAL_TIME, SHOP_PAD, SHOP_ROW_H, SHOP_WIDTH, TOP, WIDTH, HEIGHT
+from .config import COIN_POPUP_TIME, ITEM_PRICES, MONEY_COLOR, REVEAL_TIME, SHOP_PAD, SHOP_ROW_H, SHOP_WIDTH, TOP, WIDTH, HEIGHT
 from .entities import Artifact, Mob
 from .match import STEP, Match
 from .snapshot import snapshot
@@ -47,7 +47,7 @@ DIRS8 = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)]
 
 # методы Scene, которые может вызывать сценарий
 API = ("view", "move", "walk_to", "aim", "fire", "melee", "burn", "cast", "use", "teleport", "appear", "vanish", "hero", "mob",
-       "drop", "gear", "buy", "camera", "follow", "shake", "speed")
+       "drop", "send", "gear", "buy", "camera", "follow", "shake", "speed")
 
 
 def ease(k):
@@ -141,6 +141,8 @@ class Scene:
             p.hp -= int(spot.get("hp_lost", 0))            # ранен с начала (сценка лечения)
             p.ammo = int(spot.get("ammo", 999))
             p.money = int(spot.get("money", p.money))
+            if "mana" in spot:
+                p.mana = float(spot["mana"])
             for kind in spot.get("items") or []:        # артефакты в сумке с начала (кражу видно)
                 p.inventory.add(kind)
             if spot.get("hidden"):
@@ -227,6 +229,10 @@ class Scene:
         if slot is not None:
             self.pending[who].use_slot = int(slot)
 
+    def send(self, who, at, zombies=False, time=None):
+        """Послать своего орла (ястреба) — или зомби (zombies) — в точку [x, y] или к магу: как щелчок по нему и по полю."""
+        self.pending[who].summon_to = tuple(self._point(at)) + ((1,) if zombies else ())
+
     def teleport(self, who, x, y, time=None):
         p = self.player(who)
         p.x, p.y = float(x), float(y)
@@ -274,7 +280,8 @@ class Scene:
             self.bought[kind] += 1
 
     def overlay(self, img, game):
-        """Панель магазина поверх кадра сцены: список товаров и отметки о покупках."""
+        """Поверх кадра сцены: панель магазина (товары, наведение с подсказкой, покупки) и «нажатие» кнопки."""
+        self.draw_press(img)
         cfg = self.shop
         if not cfg:
             return
@@ -288,6 +295,9 @@ class Scene:
         stock = self.match.shop_stock(shop)
         if not stock:
             return
+        hover = None
+        if cfg.get("hover") and self.t >= float(cfg["hover"][0]):
+            hover = cfg["hover"][1]
         side = cfg.get("side", "blue")
         x0 = 4 if side == "blue" else img.get_width() - SHOP_WIDTH - 4
         y0 = 4
@@ -306,10 +316,71 @@ class Scene:
             if self.bought.get(kind):
                 pygame.draw.rect(img, (44, 64, 48), row)
                 pygame.draw.rect(img, (245, 210, 120), row, 1)
-            draw_icon(img, kind, (x0 + 11, cy), 8, level=False)
+            elif hover == kind:
+                pygame.draw.rect(img, (42, 48, 68), row, border_radius=3)
+                pygame.draw.rect(img, (245, 210, 120), row, 1, border_radius=3)
+            draw_icon(img, kind, (x0 + 18, cy), 13, level=False)
             price = ITEM_PRICES.get(kind, 0)
-            txt = game.app.tiny.render(str(price), True, MONEY_COLOR)
-            img.blit(txt, txt.get_rect(midleft=(x0 + 22, cy)))
+            txt = game.app.small.render(str(price), True, MONEY_COLOR)
+            img.blit(txt, txt.get_rect(midleft=(x0 + 36, cy)))
+        if hover in stock:                        # подсказка к товару под курсором — как в партии
+            i = stock.index(hover)
+            cy = y0 + SHOP_PAD + i * SHOP_ROW_H + SHOP_ROW_H // 2
+            self.draw_tooltip(img, game, hover, (x0 + SHOP_WIDTH - 10, cy), left_of=x0 if side != "blue" else None)
+
+    def draw_tooltip(self, img, game, kind, at, left_of=None):
+        """Подсказка товара: имя, описание, цена; стрелка курсора на строке."""
+        from .items import ITEMS, item_help, item_name
+        title = game.app.small.render(item_name(kind), True, (255, 230, 140))
+        lines = game.ui.wrap(item_help(kind), 260, game.app.tiny_text)[:5]
+        body = [game.app.tiny_text.render(line, True, (235, 235, 240)) for line in lines]
+        price = game.app.tiny_text.render(str(ITEM_PRICES.get(kind, 0)), True, MONEY_COLOR)
+        w = 280
+        h = 12 + title.get_height() + 6 + len(body) * 15 + 8 + price.get_height() + 10
+        box = pygame.Rect(at[0] + 14, at[1] + 10, w, h)
+        if left_of is not None:                     # панель справа — подсказка слева от неё
+            box.right = left_of - 6
+        box.clamp_ip(img.get_rect())
+        back = pygame.Surface(box.size, pygame.SRCALPHA)
+        back.fill((8, 10, 17, 245))
+        img.blit(back, box)
+        pygame.draw.rect(img, ITEMS[kind][1], box, 2, border_radius=6)
+        img.blit(title, (box.x + 10, box.y + 8))
+        yy = box.y + 10 + title.get_height() + 4
+        for line in body:
+            img.blit(line, (box.x + 10, yy))
+            yy += 15
+        img.blit(price, (box.x + 10, yy + 6))
+        x, y = at                                   # курсор-стрелка
+        arrow = [(x, y), (x, y + 16), (x + 4, y + 12), (x + 8, y + 19), (x + 11, y + 17), (x + 7, y + 11), (x + 12, y + 11)]
+        pygame.draw.polygon(img, (255, 255, 255), arrow)
+        pygame.draw.polygon(img, (0, 0, 0), arrow, 1)
+
+    def draw_press(self, img):
+        """«Нажатие» кнопки жжения земли: крупный полупрозрачный значок посреди кадра — вдавливается и тает."""
+        press = self.data.get("press")
+        if not press:
+            return
+        t = self.t - float(press.get("at", 0))
+        life = float(press.get("time", 1.0))
+        if not 0 <= t < life:
+            return
+        k = t / life
+        size = round(img.get_height() * float(press.get("size", 0.28)) * (1 - 0.18 * math.sin(min(1.0, k * 3) * math.pi)))
+        icon = pygame.Surface((size, size), pygame.SRCALPHA)
+        rect = icon.get_rect()
+        hot = k > 0.25
+        pygame.draw.rect(icon, (150, 50, 12) if hot else (22, 24, 34), rect, border_radius=size // 8)
+        pygame.draw.rect(icon, (255, 220, 120) if hot else (90, 140, 255), rect, max(2, size // 22), border_radius=size // 8)
+        cx, cy, r = size / 2, size / 2 + size * 0.03, size * 0.36
+        flame = [(cx, cy - r - size * 0.06), (cx + r * 0.75, cy), (cx + r * 0.45, cy + r * 0.7), (cx, cy + r * 0.85),
+                 (cx - r * 0.45, cy + r * 0.7), (cx - r * 0.75, cy)]
+        inner = [(x * 0.55 + cx * 0.45, y * 0.55 + (cy + r * 0.4) * 0.45) for x, y in flame]
+        pygame.draw.polygon(icon, (255, 120, 30), [(round(x), round(y)) for x, y in flame])
+        pygame.draw.polygon(icon, (255, 220, 90), [(round(x), round(y)) for x, y in inner])
+        icon.set_alpha(int(170 * (1 - max(0.0, k - 0.5) / 0.5)))
+        img.blit(icon, icon.get_rect(center=(round(img.get_width() * float(press.get("x", 0.5))),
+                                             round(img.get_height() * float(press.get("y", 0.5))))))
 
     def camera(self, view, time=0.0):
         """Камера на участок view ([x, y, w, h]) — сразу или плавно за time секунд."""
@@ -377,6 +448,10 @@ class Scene:
         if not self.mortal_players:                   # бессмертные маги не «погибают» — и звука гибели нет
             events = [e for e in events if e[0] != "dead"]
         self.events += events
+        self.coins = [[x, y, n, left - STEP] for x, y, n, left in getattr(self, "coins", []) if left > STEP]
+        for ev in events:                             # добил моба — монета взлетает с него (как в партии)
+            if ev[0] == "bounty":
+                self.coins.append([ev[1], ev[2], ev[3], COIN_POPUP_TIME])
         for unit in self.calm:                        # спокойные мобы не идут и не бьют
             unit.target = None
         if self.mortal_players:                       # маг может погибнуть: партия кончилась — запомнить когда
@@ -443,6 +518,7 @@ class Scene:
             else:
                 p["dead"] = self.t - self.death_seen.setdefault(p["id"], self.t - p["dead"])
         snap["players"] = players
+        snap["coins"] = [list(c) for c in getattr(self, "coins", [])]
         return snap
 
     def lands_pair(self):

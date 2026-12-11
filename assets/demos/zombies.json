@@ -1,42 +1,92 @@
 {
-  "heroes": {
-    "blue": "dark",
-    "red": "fire"
+ "heroes": {
+  "blue": "dark",
+  "red": "fire"
+ },
+ "view": [
+  330,
+  90,
+  500,
+  280
+ ],
+ "length": 7.0,
+ "setup": {
+  "blue": {
+   "x": 400,
+   "y": 200
   },
-  "view": [
-    340,
-    90,
-    320,
-    160
-  ],
-  "length": 4.5,
-  "setup": {
-    "blue": {
-      "x": 420,
-      "y": 170
-    },
-    "red": {
-      "x": 900,
-      "y": 600,
-      "offstage": true
-    },
-    "mobs": [
-      {
-        "x": 520,
-        "y": 140,
-        "hp": 12
-      },
-      {
-        "x": 530,
-        "y": 205,
-        "hp": 12,
-        "ranged": true
-      }
-    ]
+  "red": {
+   "x": 740,
+   "y": 200
   },
-  "script": [
-    {"t": 0.0, "do": "aim", "who": "blue", "at": [580, 170]},
-    {"t": 0.8, "do": "cast", "who": "blue", "item": "zombies"},
-    {"t": [2.6, 3.4], "do": "move", "who": "blue", "dir": [1, 0]}
+  "mobs": [
+   {
+    "x": 470,
+    "y": 160,
+    "hp": 12
+   },
+   {
+    "x": 480,
+    "y": 240,
+    "hp": 12
+   },
+   {
+    "x": 620,
+    "y": 320,
+    "hp": 12
+   }
   ]
+ },
+ "script": [
+  {
+   "t": 0,
+   "do": "aim",
+   "who": "blue",
+   "at": [
+    560,
+    200
+   ]
+  },
+  {
+   "t": 0,
+   "do": "aim",
+   "who": "red",
+   "at": "blue"
+  },
+  {
+   "t": 0.5,
+   "do": "cast",
+   "who": "blue",
+   "item": "zombies"
+  },
+  {
+   "t": 2.4,
+   "do": "send",
+   "who": "blue",
+   "at": "red",
+   "zombies": true
+  },
+  {
+   "t": [
+    3.0,
+    4.2
+   ],
+   "do": "move",
+   "who": "red",
+   "dir": [
+    0,
+    1
+   ]
+  },
+  {
+   "t": [
+    3.4,
+    6.2
+   ],
+   "every": 0.5,
+   "do": "fire",
+   "who": "red",
+   "at": "blue"
+  }
+ ]
 }

@@ -1,34 +1,70 @@
 {
-  "heroes": {
-    "blue": "shadow",
-    "red": "fire"
+ "heroes": {
+  "blue": "wind",
+  "red": "fire"
+ },
+ "view": [
+  290,
+  110,
+  460,
+  240
+ ],
+ "length": 5.5,
+ "setup": {
+  "blue": {
+   "x": 360,
+   "y": 230,
+   "items": [
+    "spellsteal"
+   ]
   },
-  "view": [
-    290,
-    90,
+  "red": {
+   "x": 640,
+   "y": 230,
+   "items": [
+    "rocket"
+   ]
+  }
+ },
+ "script": [
+  {
+   "t": 0.0,
+   "do": "aim",
+   "who": "blue",
+   "at": "red"
+  },
+  {
+   "t": 0.0,
+   "do": "aim",
+   "who": "red",
+   "at": [
     420,
-    210
-  ],
-  "length": 4.5,
-  "setup": {
-    "blue": {
-      "x": 340,
-      "y": 180
-    },
-    "red": {
-      "x": 600,
-      "y": 180,
-      "items": [
-        "foe_slow"
-      ]
-    }
+    300
+   ]
   },
-  "script": [
-    {"t": 0.0, "do": "aim", "who": "blue", "at": "red"},
-    {"t": 0.0, "do": "aim", "who": "red", "at": "blue"},
-    {"t": 1.0, "do": "cast", "who": "blue", "item": "spellsteal"},
-    {"t": [1.3, 1.9], "do": "move", "who": "red", "dir": [0, 1]},
-    {"t": [1.9, 2.5], "do": "move", "who": "red", "dir": [0, -1]},
-    {"t": [1.3, 4.1], "every": 0.5, "do": "fire", "who": "red", "at": "blue"}
-  ]
+  {
+   "t": 0.4,
+   "do": "use",
+   "who": "red",
+   "item": "rocket"
+  },
+  {
+   "t": 2.2,
+   "do": "use",
+   "who": "blue",
+   "item": "spellsteal"
+  },
+  {
+   "t": 3.0,
+   "do": "aim",
+   "who": "blue",
+   "at": "red"
+  },
+  {
+   "t": 3.1,
+   "do": "use",
+   "who": "blue",
+   "item": "rocket"
+  }
+ ]
 }

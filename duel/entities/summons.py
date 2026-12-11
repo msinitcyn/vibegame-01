@@ -48,7 +48,10 @@ class Summon:
         self.alive = True
         self.facing = 1
         self.flash = 0.0
-        self.holes = []               # «Стена на границе»: дырки от попаданий
+        self.holes = []
+        self.flying = cfg.get("flying", False)   # летит над полем: пули, удары и камни его не касаются
+        self.dest = None              # куда лететь (ястреб: щелчок по нему, потом — по точке)
+        self.zap = None               # последний удар молнией: (возраст, x, y)               # «Стена на границе»: дырки от попаданий
 
     def hurt(self, n):
         self.hp -= n
@@ -81,7 +84,7 @@ class Sentry:
         if self.shot_timer > 0 or math.hypot(foe.x - self.x, foe.y - self.y) > SENTRY_RANGE:
             return None
         self.shot_timer = SENTRY_EVERY
-        return MobShot(self.x, self.y - self.radius * 0.6, foe, owner=self.owner)
+        return MobShot(self.x, self.y - self.radius * 0.6, foe, owner=self.owner, reach=SENTRY_RANGE + 20)
 
     def hurt(self, n=1):
         self.hp -= n

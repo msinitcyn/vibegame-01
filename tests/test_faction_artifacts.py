@@ -55,6 +55,7 @@ def test_bot_readies_every_new_artifact():
     bot = SmartBot(m, "blue", seed=5)
     m.mobs.append(Mob(*F().arena, hp=30))
     bot.remember()
+    r.last_cast = "firering"                    # «Воровству» есть что украсть
     old_heroes = {"fire", "frost", "nature", "dark", "light", "earth", "water"}
     for kind, art in ARTIFACTS.items():
         if kind in GEAR_ITEMS or art.hero is None or art.hero in old_heroes or kind == "walls":

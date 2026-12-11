@@ -154,13 +154,13 @@ def test_foe_items_hit_opponent(match, kind, effect):
 
 # --- эффекты
 
-def test_freeze_blocks_moving_not_shooting(match):
+def test_freeze_blocks_moving_and_shooting(match):
     r = match.red
     r.apply("freeze")
     y0 = r.y
     step(match, 0.2, moves={"red": (0, 1)})
     assert r.y == y0
-    assert r.shoot()
+    assert not r.shoot()                       # заморозка — полный дизейбл
 
 
 def test_freeze_and_nofire_stack(match):
@@ -220,7 +220,7 @@ def test_cleanse_removes_all_debuffs_even_under_noitems(match):
     b = match.blue
     b.items = ["speed", "cleanse", None, None]
     match.apply_item(b, "clones")
-    for kind in ("foe_nofire", "foe_freeze", "foe_invert", "foe_grow", "foe_noitems"):
+    for kind in ("foe_nofire", "foe_invert", "foe_grow", "foe_noitems"):     # заморозка не даёт колдовать вовсе
         match.apply_item(match.red, kind)
     match.give(b, "shield")
     match.use_item(b, 0)                       # под запретом — не тратится

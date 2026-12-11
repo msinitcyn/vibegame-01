@@ -53,7 +53,7 @@ MAGE_WATER_PALETTE = {
     "#f0f8ff": "#b8f4ff",        # блик
     "#78e1ff": "#c8ffb0",        # кристалл -> капля/пузырь
 }
-HELP_LANDS = ("neutral", "arena", "fire", "frost", "nature", "dark", "light", "earth", "water")  # пока старые 7: справка 24 — отдельным изменением
+HELP_LANDS = ("neutral", "arena", "fire", "light", "wind", "frost", "dark", "earth")   # «Артефакты»: магазины — нейтральный, центральный, 6 фракций  # пока старые 7: справка 24 — отдельным изменением
 HERO_COLOR = {
     "fire": (255, 90, 80), "phoenix": (255, 145, 70), "bomber": (235, 100, 55), "sun": (255, 200, 70),
     "light": (255, 214, 80), "priest": (255, 245, 190), "warden": (220, 230, 160), "paladin": (255, 225, 120),

@@ -50,14 +50,16 @@ EFFECTS = {
                    flags=("nofire",), duration=10),
     "quickstep": Effect({"speed": mul_plus("SPEEDSTEAL")}, duration=6),
     "sapped": Effect({"speed": mul_minus("SPEEDSTEAL")}, bad=True, duration=6),
+    "chilled": Effect({"speed": mul_minus("WATER_SLOW")}, bad=True, duration=1.0),   # под «Ледяным дождём»
     "slow": Effect({"speed": mul_minus("WATER_SLOW")}, bad=True, duration=5),
     "triple": Effect(weapon=True, duration="WEAPON_TIME"),
     "wavy": Effect(weapon=True, duration="WEAPON_TIME"),
     "rapid": Effect({"shot_cd": mul("RAPID_FACTOR")}, weapon=True, duration="WEAPON_TIME"),
     "slowfoe": Effect(flags=("slowfoe",), duration=5),
+    "splash": Effect(flags=("splash",), duration=8),    # «Брызги»: попавший удар — веер капель
     "immune": Effect(flags=("immune",), duration=6),
-    "nofire": Effect(flags=("nofire",), bad=True, duration=4),
-    "freeze": Effect(flags=("frozen",), bad=True, duration=3.0),
+    "nofire": Effect(flags=("nofire",), bad=True, duration=2),
+    "freeze": Effect(flags=("frozen", "stun"), bad=True, duration=3.0),   # полный дизейбл: ни шагу, ни выстрела, ни удара, ни каста
     "noitems": Effect(flags=("noitems",), bad=True, duration=5),
     "invisible": Effect(flags=("invisible",), duration=6),
     "invert": Effect(flags=("invert",), bad=True, duration=5),
@@ -112,6 +114,7 @@ EFFECTS = {
     "wave": Effect(flags=("wave",), duration=1),
     "ebb": Effect(flags=("ebb",), duration=1),
     "anchor": Effect({"speed": mul(0.0)}, bad=True, duration=4),
+    "tethered": Effect(flags=("tethered",), bad=True, duration="TETHER_TIME"),   # «Воздушная петля»: на поводке
     "tentacle": Effect(flags=("tentacle",), duration=1),
     "pressure": Effect(flags=("pressure",), bad=True, duration=5),
     "dive": Effect(flags=("invuln", "nofire"), duration=2),
@@ -119,6 +122,9 @@ EFFECTS = {
     "backstab": Effect(flags=("backstab",), duration=6),
     "damage_steal": Effect({"dealt": mul(1.2)}, duration=6),
     "bone_cage": Effect(flags=("stun",), bad=True, duration=2),
+    "gripped": Effect(flags=("frozen",), bad=True, duration="HANDS_HOLD"),   # схватила костяная рука: ни шагу
+    "vampire": Effect(flags=("vampire",), duration=8),                     # «Вампиризм»
+    "drained": Effect(flags=("drained",), bad=True, duration=8),           # «Высасывание маны»: мана не копится
     "raise": Effect(flags=("raise",), duration=1),
     "harvest": Effect(flags=("harvest",), duration=1),
     "evil_eye": Effect(flags=("evil_eye",), duration=5),

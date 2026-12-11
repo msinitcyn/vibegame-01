@@ -14,7 +14,7 @@ import random
 from collections import deque
 
 from .field import F
-from .config import (MOB_HIT_COOLDOWN, FOE_LAND_DPS, LAND_DAMAGE, 
+from .config import (MOB_HIT_COOLDOWN, HAWK_R, HAWK_RANGE, TETHER_RANGE, FOE_LAND_DPS, LAND_DAMAGE, 
     ROCKET_RANGE,
     TRIAL_RANGE,
     BULLET_R,
@@ -48,6 +48,7 @@ LEVELS = {
     "hard":   {"reaction": 0.17, "aim_sigma": math.radians(4), "think": 0.10, "turn": 12.0, "items": 1.0,
                "dodge_horizon": 0.75, "temperature": 0.0},
 }
+HAWK_ORDER_EVERY = 1.5           # бот переводит ястреба к сопернику не чаще
 LAND_TOLERATE = 20.0             # прокачанный маг идёт на чужую землю, если жизней хватит на столько секунд жжения
 STICK = 0.2                       # прежнее дело — с прибавкой: без неё слабый бот дёргался бы между делами
 LEVEL_NAMES = tuple(LEVELS)
@@ -190,7 +191,22 @@ class SmartBot:
             burn = self.want_land_burn()
         buy, self.buy_next = getattr(self, "buy_next", None), None
         # покупка и «Жжение земли» — частью команды такта (попадают в повтор, как и всё остальное)
-        return (*action, buy, None, None, burn)
+        return (*action, buy, None, None, burn, self.hawk_order())
+
+    def hawk_order(self):
+        """Свой ястреб далеко от соперника — послать к нему (не чаще раза в HAWK_ORDER_EVERY)."""
+        now = self.match.match_time
+        if now < getattr(self, "hawk_next", 0.0):
+            return None
+        me = self.match.player(self.pid)
+        hawk = next((s for s in self.match.summons if s.alive and s.owner is me and s.kind == "hawk"), None)
+        foe = self.perceived()[0] if self.seen else None
+        if hawk is None or foe is None:
+            return None
+        if math.hypot(foe[0] - hawk.x, foe[1] - hawk.y) < HAWK_R * 0.6:
+            return None
+        self.hawk_next = now + HAWK_ORDER_EVERY
+        return (round(foe[0], 1), round(foe[1], 1))
 
     def want_land_burn(self):
         """«Жжение земли»: готово, а враг стоит на нашей земле (или в общем центре) — включить; или сам ранен и
@@ -835,6 +851,19 @@ class SmartBot:
                 ok = foe is not None and fd < 450
             elif kind == "foe_noitems":           # «Обнуление» — соперник рядом, метки ещё нет
                 ok = foe is not None and fd < 420 and "nullified" not in self.foe().effects
+            elif kind == "bulletvortex":          # «Вихрь пуль» — в перестрелке: щит из своих пуль
+                ok = fight and me.ammo >= 6 and (under_fire or fd < 320)
+            elif kind == "haze":                  # «Попутный ветер» — на соперника: свои пули быстрее, его — вязнут
+                ok = foe is not None and fd < 450
+            elif kind == "spellsteal":            # «Воровство» — есть что украсть
+                ok = self.match.steal_kind(me) is not None
+            elif kind == "hawk":                  # «Ястреб» — над соперником
+                ok = foe is not None and fd < HAWK_RANGE and not any(
+                    s.owner is me and s.kind == "hawk" for s in self.match.summons)
+                reach = fd
+            elif kind == "anchor":                # «Воздушная петля» — точка на соперника
+                ok = foe is not None and fd < TETHER_RANGE
+                reach = fd
             elif kind == "napalm":                # Напалм — когда в арене есть мобы
                 ok = any(x.alive for x in self.match.mobs) and me.level >= 1
             elif kind in ARTIFACTS and ARTIFACTS[kind].bot == "farm":

@@ -249,15 +249,15 @@ def test_artifacts_tab_lands_grid(game):
     game.hits = []
     game.draw_help()
     tiles = [h for h in game.hits if h[0].w == 214]
-    assert len(tiles) == len(HELP_LANDS) == 9
-    game.on_key(pygame.KSCAN_D)                 # «Земля мобов»
-    game.on_key(pygame.KSCAN_S)                 # ряд ниже — «Земля Тьмы»
-    assert HELP_LANDS[game.land_index] == "dark"
+    assert len(tiles) == len(HELP_LANDS) == 8
+    game.on_key(pygame.KSCAN_D)                 # центральный магазин
+    game.on_key(pygame.KSCAN_S)                 # ряд ниже — магазин Мороза
+    assert HELP_LANDS[game.land_index] == "frost"
     game.on_key(pygame.KSCAN_RETURN)
-    assert game.help_land == "dark" and "zombies" in game.help_kinds()
+    assert game.help_land == "frost" and "wave" in game.help_kinds()
     game.draw_help()
-    game.on_key(pygame.KSCAN_D)                 # соседняя земля
-    assert game.help_land == "light"
+    game.on_key(pygame.KSCAN_D)                 # соседний магазин
+    assert game.help_land == "dark"
     game.on_key(pygame.KSCAN_ESCAPE)            # к квадратикам, не в меню
     assert game.state == "help" and game.help_land is None
     game.hits = []

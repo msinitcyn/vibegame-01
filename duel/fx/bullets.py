@@ -246,7 +246,7 @@ def draw_burn(surf, pos, r, land_hero, time):
     size = int(r * 5)
     layer = pygame.Surface((size, size), pygame.SRCALPHA)
     c = size // 2
-    base = c + r * 0.95                                     # от ног
+    base = c + r * float(B.get("base", 1.45))              # от земли под сапогами
     for i in range(n):
         f = (i + 0.5) / n
         bx = c - r + 2 * r * f

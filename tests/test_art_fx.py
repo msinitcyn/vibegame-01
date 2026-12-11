@@ -8,10 +8,11 @@ from duel.render import draw_effects, since_start
 OWN_FX = {"triple", "rapid", "shield", "icewalk", "slowfoe", "firmground", "quake", "freeze", "overclock",
           "teleport", "gust", "shopsteal", "mobswap", "lasso", "beam", "firering", "trees", "watertrio", "acidrain",
           "clones", "zombies", "wall", "bear", "immune", "sentries", "landswap", "speedsteal", "clearfoe",
-          "mobpeace", "invisible", "smoke", "rocket"}     # дым и ракета — сами объекты на поле
+          "mobpeace", "invisible", "smoke", "rocket", "splash"}     # дым и ракета — сами объекты на поле
 RELEASE_STEPS = {"damage_area", "damage_line", "wave", "chain", "pull", "push", "teleport", "dash", "clear_bullets",
                  "steal_ammo", "steal", "damage", "zone", "summon"}     # зоны и призванные — сами объекты на поле
-CUSTOM = {"spellsteal", "evil_eye", "ash", "redemption", "cleanse", "mirage", "trial"}
+CUSTOM = {"spellsteal", "evil_eye", "ash", "redemption", "cleanse", "mirage", "trial", "whirlpool", "tailwind", "surge",
+          "tether", "hands", "blackhole", "rewind", "manadrain", "hawk"}
 
 
 def visible(kind):

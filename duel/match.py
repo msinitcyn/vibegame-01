@@ -147,6 +147,10 @@ class Match(CombatRules, ItemsRules, TerrainRules, VisionRules, EconomyRules, Mo
         self.rockets = []             # «Ракета»: в полёте
         self.blasts = []              # её взрывы (анимация)
         self.smokes = []              # «Дым»: облака (кто внутри — не виден снаружи)
+        self.winds = []               # «Попутный ветер»: полосы потока
+        self.surges = []              # «Волна»: катящиеся фронты
+        self.holes = []               # «Чёрная дыра»
+        self.bone_hands = []          # «Костяные руки»
         self.fire_trail = []          # горящий след «Огненных крыльев»
         self.hits = []                # попадания пуль для анимации: [x, y, чья пуля, во что, сколько прошло]
         self.deflects = []            # «Дубовая кора» отбила: [артефакт, откуда x, y, в кого, сколько прошло] (картинка)
@@ -228,7 +232,7 @@ class Match(CombatRules, ItemsRules, TerrainRules, VisionRules, EconomyRules, Mo
         """Все объекты поля, кроме магов."""
         return (self.bullets + self.mobs + self.mob_shots + self.artifacts + self.ammo_packs + self.money
                 + self.walls + self.clones + self.beams + self.ice + self.rings + self.sentries
-                + self.water + self.acid + self.rockets + self.blasts + self.smokes + self.fire_trail + self.summons + self.obstacles + self.shops)
+                + self.water + self.acid + self.rockets + self.blasts + self.smokes + self.winds + self.surges + self.holes + self.bone_hands + self.fire_trail + self.summons + self.obstacles + self.shops)
 
     def number_new(self):
         """Выдать номера объектам, появившимся за шаг (в порядке появления в списках)."""
@@ -271,6 +275,8 @@ class Match(CombatRules, ItemsRules, TerrainRules, VisionRules, EconomyRules, Mo
                     self.toggle_land_burn(p)
                 if c.swap:
                     p.inventory.swap(*c.swap)
+                if c.summon_to:
+                    self.send_summon(p, c.summon_to)
                 if c.use_slot is not None:
                     self.use_item(p, c.use_slot)
                 if c.buy:                 # покупка в магазине (проверяет buy: ассортимент, цена, место)
@@ -296,8 +302,7 @@ class Match(CombatRules, ItemsRules, TerrainRules, VisionRules, EconomyRules, Mo
                 "gear": {p.id: list(p.inventory.gear) for p in self.players}, "stats": self.stats}
 
     def hurt_player(self, p, n, hit=True):
-        """Маг теряет n жизней (щит проверяется до этого). Пока у него есть зомби — урон
-        получает зомби («Восставшие мертвецы»). hit — попадание (пуля, удар, снаряд), а не горение:
+        """Маг теряет n жизней (щит проверяется до этого). hit — попадание (пуля, удар, снаряд), а не горение:
         попадания растапливают заморозку. Погибший больше урона не получает."""
         if p.dead_at is not None:
             return
@@ -312,14 +317,6 @@ class Match(CombatRules, ItemsRules, TerrainRules, VisionRules, EconomyRules, Mo
             n *= taken
         if hit:
             p.struck(n)
-        zombies = self.zombies_of(p)
-        if zombies:
-            z = zombies[0]
-            z.hp -= n
-            z.flash = 0.12
-            if z.hp <= 0:
-                z.alive = False
-            return
         if "redemption" in p.effects:
             p.redemption_damage = getattr(p, "redemption_damage", 0) + n
         if "bloodrage" in p.effects:
@@ -337,11 +334,17 @@ class Match(CombatRules, ItemsRules, TerrainRules, VisionRules, EconomyRules, Mo
         self.age_obstacles(dt)
         self.regrow_trees(dt)
         self.update_casts(dt)
+        before = {u: (u.x, u.y) for u in list(self.players) + list(self.mobs)} if self.winds else None
         for p in self.players:
             self.age_land_burn(p, dt)
             self.update_player(p, dt, moves.get(p.id, (0, 0)))
+            self.hold_tether(p)
+            self.expire_steal(p)
+            self.record_past(p)
         self.update_specials(dt)
         self.update_mobs(dt)
+        if before:
+            self.wind_drift(before, dt)
         self.burn_mobs(dt)
         self.land_regen(dt)
         self.mana_regen(dt)

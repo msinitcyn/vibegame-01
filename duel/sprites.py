@@ -413,11 +413,20 @@ def _shadow(w, h):
     return s
 
 
-def draw_unit(surf, name, center, radius, facing, white=False, alpha=255, frame="idle", edge=False):
+@lru_cache(maxsize=256)
+def tinted(name, size, flip, frame, tint, alpha=255):
+    """Спрайт, перекрашенный умножением на tint (зомби — позеленевший моб)."""
+    img = sprite(name, size, flip, False, 255, frame).copy()
+    img.fill((*tint, alpha), special_flags=pygame.BLEND_RGBA_MULT)
+    return screen_ready(img)
+
+
+def draw_unit(surf, name, center, radius, facing, white=False, alpha=255, frame="idle", edge=False, tint=None):
     """Рисует спрайт (кадр frame) по центру круга попадания radius; facing=-1 — смотрит влево.
     edge — маг на поле: тень под ногами и тёмный контур (виден на любой земле)."""
     size = max(8, round(radius * 2 * SPRITE_TO_HITBOX))
-    img = sprite(name, size, facing < 0, white, alpha, frame)
+    img = tinted(name, size, facing < 0, frame, tint, alpha) if tint and not white \
+        else sprite(name, size, facing < 0, white, alpha, frame)
     if edge and alpha == 255:
         sh = _shadow(max(4, round(size * 0.6)), max(2, round(size * 0.2)))
         surf.blit(sh, sh.get_rect(center=(center[0], center[1] + size * 0.42)))

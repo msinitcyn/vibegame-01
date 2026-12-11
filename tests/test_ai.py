@@ -80,7 +80,7 @@ def test_training_runs_briefly(tmp_path, monkeypatch):
     monkeypatch.setattr(ai_train, "RUNS", tmp_path / "runs")
     monkeypatch.setattr(ai_train, "AI_DIR", tmp_path / "ai")
     ai_train.main(["--name", "t", "--minutes", "0.05", "--workers", "1", "--envs", "2", "--rollout", "16",
-                   "--hidden", "16,16", "--snapshot", "1", "--imitate", "300"])
+                   "--hidden", "16,16", "--snapshot", "1", "--imitate", "300", "--eval-minutes", "0"])
     assert (tmp_path / "ai" / "t.json").exists() and (tmp_path / "runs" / "t" / "log.csv").exists()
 
 

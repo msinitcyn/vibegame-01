@@ -62,7 +62,7 @@ class ForestRules:
         if not self.stumps:
             return
         bodies = [b for b in list(self.players) + self.mobs + self.clones + self.summons
-                  if getattr(b, "alive", True) and getattr(b, "radius", None)]
+                  if getattr(b, "alive", True) and getattr(b, "radius", None) and not getattr(b, "flying", False)]
         keep = []
         for s in self.stumps:
             s["left"] -= dt

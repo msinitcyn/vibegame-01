@@ -270,13 +270,14 @@ def aura_vortex(surf, pos, r, since, left, time):
     """«Вихрь пуль»: вокруг крутятся три спиральных рукава."""
     k = _appear(since) * _fade(left)
     col = _col("vortex", "color", (200, 235, 230))
-    layer, c = _layer(r)
+    from ..config import VORTEX_R                 # рукава доходят до орбиты пуль
+    layer, c = _layer(max(r, VORTEX_R / 3 + 4))
     for arm in range(3):
         pts = []
         for j in range(10):
             t = j / 9
             a = time * 4 + arm * TAU / 3 + t * 2.2
-            rad = r * (0.9 + 1.1 * t)
+            rad = r * 0.9 + (VORTEX_R - r * 0.9) * t
             pts.append((c + math.cos(a) * rad, c + math.sin(a) * rad))
         pygame.draw.lines(layer, (*col, int(170 * k)), False, pts, 2)
     _blit(surf, layer, pos)
@@ -536,6 +537,27 @@ def aura_hexed(surf, pos, r, since, left, time):
     pygame.draw.circle(surf, col, (int(x), int(y)), int(rad) + 2, 1)
 
 
+def aura_vampire(surf, pos, r, since, left, time):
+    """«Вампиризм»: вокруг мага кружат алые капли."""
+    k = _appear(since) * _fade(left)
+    for i in range(4):
+        a = time * 2.5 + i * TAU / 4
+        x, y = pos[0] + math.cos(a) * (r + 8), pos[1] + math.sin(a) * (r + 8) * 0.6
+        pygame.draw.circle(surf, INK, (int(x), int(y)), int(4 * k) + 1)
+        pygame.draw.circle(surf, (190, 20, 40), (int(x), int(y)), int(3 * k) + 1)
+
+
+def aura_drained(surf, pos, r, since, left, time):
+    """«Высасывание маны»: над магом пустая синяя капля — мана не копится."""
+    k = _appear(since) * _fade(left)
+    x, y = int(pos[0]), int(_above(pos, r, 2))
+    rad = int(5 * k) + 1
+    pygame.draw.circle(surf, INK, (x, y), rad + 2)
+    pygame.draw.circle(surf, (90, 150, 255), (x, y), rad + 1, 2)
+    pygame.draw.line(surf, (90, 150, 255), (x, y - rad - 6), (x - rad, y - 1), 2)
+    pygame.draw.line(surf, (90, 150, 255), (x, y - rad - 6), (x + rad, y - 1), 2)
+
+
 def aura_mark(surf, pos, r, since, left, time):
     """«Метка»: на сопернике — прицельная метка, сжимается и разжимается."""
     k = _appear(since) * _fade(left)
@@ -576,6 +598,8 @@ AURAS = {
 }
 from .light import aura_nullified  # noqa: E402  (Свет — отдельный модуль)
 AURAS["nullified"] = aura_nullified
+AURAS["vampire"] = aura_vampire
+AURAS["drained"] = aura_drained
 
 
 def draw_auras(surf, u, since_start, time):
@@ -833,6 +857,8 @@ def draw_release(surf, kind, age, total, origin, me, foe, col, time, draw_icon=N
                     draw_icon(surf, item, (int(x), int(y)), 12)
                 else:
                     _stream(surf, (foe["x"], foe["y"]), (me["x"], me["y"]), k, col, 3)
+            elif name == "manadrain" and foe:
+                _stream(surf, (foe["x"], foe["y"]), (me["x"], me["y"]), k, (90, 150, 255), 10)
             elif name == "evil_eye" and foe:
                 _stream(surf, (me["x"], me["y"]), (foe["x"], foe["y"]), k, (190, 90, 210), 3)
             elif name in ("redemption", "cleanse"):

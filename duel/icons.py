@@ -56,7 +56,7 @@ def draw_icon(surf, kind, center, r, level=False):
     _draw_icon(surf, kind, center, r)
 
 
-ICON_ALIAS = {}                      # вид -> чья картинка (своей пока нет)
+ICON_ALIAS = {"splash": "watertrio", "bone_cage": "zombies", "zombies": "raise_mob", "vampirism": "damage_steal", "rewind": "dive", "manadrain": "ebb"}                      # вид -> чья картинка (своей пока нет)
 USE_ASSETS = True                    # False — рисовать процедурно (экспорт PNG)
 _asset_cache = {}
 

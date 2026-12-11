@@ -31,7 +31,7 @@ def test_slower_mages():
 
 def test_icewalk_is_frost_land():
     """С тропой хозяин не замедляется на чужой земле; соперник на тропе — замедляется и горит."""
-    from duel.config import FOE_LAND_DPS, FOE_LAND_SLOW
+    from duel.config import FOE_LAND_SLOW
     m = Match(seed=2, heroes={"blue": "frost", "red": "fire"})
     m.guardians, m.mobs, m.next_wave = [], [], 1e9
     b, r = m.blue, m.red
@@ -43,7 +43,9 @@ def test_icewalk_is_frost_land():
         m.step(1 / 60, {"blue": Command(move=(0, 1))})
     t = m.ice[0]
     r.x, r.y = t.x, t.y                                      # красный встал на тропу — у себя дома
-    assert m.ground_slow(r) == FOE_LAND_SLOW and m.danger(r) == (FOE_LAND_DPS, "frost")
+    assert m.ground_slow(r) == FOE_LAND_SLOW and m.danger(r) == (0, None)   # жжёт, только пока включено «Жжение»
+    b.land_burn = 1.0
+    assert m.danger(r)[1] == "frost" and m.danger(r)[0] > 0
 
 
 def test_start_hp():

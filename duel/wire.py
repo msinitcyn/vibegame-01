@@ -82,6 +82,13 @@ def _decode_value(name, value):
         return max(0.0, min(float(value), REACH_FAR))
     if name == "buy":
         return value[:BUY_MAX] if isinstance(value, str) else _INVALID
+    if name == "summon_to":
+        if isinstance(value, (list, tuple)) and len(value) == 2 and all(_finite_number(v) for v in value):
+            return (float(value[0]), float(value[1]))
+        if isinstance(value, (list, tuple)) and len(value) == 3 and all(_finite_number(v) for v in value[:2]) \
+                and value[2] in (0, 1) and not isinstance(value[2], bool):
+            return (float(value[0]), float(value[1]), int(value[2]))
+        return _INVALID
     if name == "pick":
         if isinstance(value, str) and value in PLAYABLE_HEROES:
             return value

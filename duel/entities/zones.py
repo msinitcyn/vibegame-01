@@ -197,6 +197,96 @@ class FireTrail:
         return math.hypot(x - self.x, y - self.y) <= self.r
 
 
+class BlackHole:
+    """«Чёрная дыра» Тьмы: тянет врагов, мобов и чужие пули к центру; в ядре горят."""
+
+    def __init__(self, owner, x, y):
+        from ..config import HOLE_TIME
+        self.id = None
+        self.owner = owner
+        self.x, self.y = x, y
+        self.life = self.total = HOLE_TIME
+
+
+class BoneHands:
+    """«Костяные руки»: в круге торчат руки; рука хватает мага рядом, держит HANDS_HOLD и отпускает навсегда."""
+
+    def __init__(self, owner, x, y):
+        from ..config import HANDS_COUNT, HANDS_R, HANDS_TIME
+        self.id = None
+        self.owner = owner
+        self.x, self.y = x, y
+        self.life = self.total = HANDS_TIME
+        n = max(1, HANDS_COUNT - 1)
+        spots = [(x, y)] + [(x + math.cos(i * 2 * math.pi / n + 0.4) * HANDS_R * 0.68,
+                             y + math.sin(i * 2 * math.pi / n + 0.4) * HANDS_R * 0.68) for i in range(n)]
+        self.hands = [{"x": hx, "y": hy, "held": None, "until": 0.0, "used": set()} for hx, hy in spots]
+
+
+class Surge:
+    """«Волна»: фронт шириной WAVE_WIDTH катится от точки каста по направлению ang; стартует через delay с."""
+
+    def __init__(self, owner, x, y, ang, delay):
+        self.id = None
+        self.owner = owner
+        self.x0, self.y0, self.ang = x, y, ang
+        self.dx, self.dy = math.cos(ang), math.sin(ang)
+        self.delay = delay
+        self.dist = 0.0
+        self.hit = set()
+        self.alive = True
+
+    @property
+    def x(self):
+        return self.x0 + self.dx * self.dist
+
+    @property
+    def y(self):
+        return self.y0 + self.dy * self.dist
+
+    def touches(self, u, r):
+        """Фронт задевает точку u (радиус r): поперёк — в полуширине, вдоль — у самого фронта."""
+        from ..config import WAVE_WIDTH
+        rx, ry = u.x - self.x, u.y - self.y
+        along = rx * self.dx + ry * self.dy
+        across = -rx * self.dy + ry * self.dx
+        return abs(across) <= WAVE_WIDTH / 2 + r and -14 - r <= along <= 10 + r
+
+
+class Wind:
+    """«Попутный ветер»: полоса от точки (x, y) по направлению ang — по ветру всё быстрее, против — медленнее."""
+
+    def __init__(self, owner, x, y, ang):
+        from ..config import TAILWIND_LENGTH, TAILWIND_TIME, TAILWIND_WIDTH
+        self.id = None
+        self.owner = owner
+        self.x, self.y, self.ang = x, y, ang
+        self.dx, self.dy = math.cos(ang), math.sin(ang)
+        self.length, self.width = TAILWIND_LENGTH, TAILWIND_WIDTH
+        self.life = self.total = TAILWIND_TIME
+
+    def under(self, x, y):
+        along = (x - self.x) * self.dx + (y - self.y) * self.dy
+        across = -(x - self.x) * self.dy + (y - self.y) * self.dx
+        return 0 <= along <= self.length and abs(across) <= self.width / 2
+
+    def bend(self, vx, vy, dt):
+        """Снос пули: скорость поворачивает к ветру (модуль тот же), поперёк — сильнее всего."""
+        from ..config import TAILWIND_BEND
+        speed = math.hypot(vx, vy)
+        nx, ny = vx + self.dx * TAILWIND_BEND * dt, vy + self.dy * TAILWIND_BEND * dt
+        k = speed / (math.hypot(nx, ny) or 1.0)
+        return nx * k, ny * k
+
+    def factor(self, x, y, vx, vy):
+        """Множитель скорости движения (vx, vy) в точке: по ветру 1 + BOOST, против — 1 − BOOST, поперёк — 1."""
+        from ..config import TAILWIND_BOOST
+        speed = math.hypot(vx, vy)
+        if speed < 1e-6 or not self.under(x, y):
+            return 1.0
+        return 1.0 + TAILWIND_BOOST * (vx * self.dx + vy * self.dy) / speed
+
+
 class Smoke:
     """«Дым»: облако пепла — кто внутри, того не видно снаружи (как кусты)."""
 

@@ -61,6 +61,6 @@ def test_every_artifact_effect_is_read_by_code():
         "hexed", "homing", "icewalk", "invert", "judgement", "mark", "nofire", "noitems", "nullified",
         "oath", "overclock", "pelts", "pressure", "quake", "rapid", "redemption", "regen",
         "scorch", "sealed", "shards", "shield", "shrink", "slow", "slowfoe", "slowshot",
-        "speed", "static", "thorns", "triple", "updraft", "vortex", "wavy", "wrath",
+        "speed", "splash", "static", "thorns", "triple", "updraft", "vampire", "vortex", "wavy", "wrath",
     }
     assert not (used - readers), sorted(used - readers)

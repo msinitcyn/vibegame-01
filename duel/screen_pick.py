@@ -156,8 +156,7 @@ def draw_card(ctx, ctl, side, card, interactive):
     if interactive:                           # щелчок по касту — его сценка и характеристики; ещё раз или мимо — снова маг
         ctx.ui.hit(card, lambda side=side: ctx.pick_spell.__setitem__(side, None))
         for kind, r in rects:
-            ctx.ui.hit(r, lambda side=side, k=kind: ctx.pick_spell.__setitem__(
-                side, None if ctx.pick_spell.get(side) == k else k))
+            ctx.ui.hit(r, lambda side=side, k=kind: select_spell(ctx, side, None if ctx.pick_spell.get(side) == k else k))
     focus = (ctx.pick_spell or {}).get(side)
     if focus not in spells:
         focus = None
@@ -293,10 +292,17 @@ def release(ctl, side):
     return False
 
 
+def select_spell(ctx, side, kind):
+    """Выбрать каст на карточке; его сценка начинается сначала."""
+    ctx.pick_spell[side] = kind
+    if kind is not None:
+        ctx.memo.get("_demos", {}).pop(kind, None)
+
+
 def spell_step(ctx, ctl, side, step):
     """Вверх/вниз: листать артефакты героя на карточке (сценки); за краем — снова маг."""
     spells = ctx.land_items(ctl.session.current(side))
     order = [None] + list(spells)
     cur = ctx.pick_spell.get(side)
     i = order.index(cur) if cur in order else 0
-    ctx.pick_spell[side] = order[(i + step) % len(order)]
+    select_spell(ctx, side, order[(i + step) % len(order)])

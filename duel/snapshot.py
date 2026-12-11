@@ -10,8 +10,8 @@
 import math
 
 from . import field
+from .config import SENTRY_EVERY
 from .config import FOUNTAIN_R, MIRAGE_FADE, MIRAGE_REVEAL, ROCKET_ARC, ROCKET_BLAST, SMOKE_TIME
-from .config import BEAR_HP
 from .items import cast_spec, is_cast, mana_cost
 from .heroes import level_for, stat_of
 from .config import XP_LEVELS
@@ -155,8 +155,15 @@ def _snapshot(match):
             if "mirage" in p.effects else None,
             "zap": [_t(m.match_time - p.zap_at), _xy(p.zap_from[0]), _xy(p.zap_from[1])]
             if m.match_time - getattr(p, "zap_at", -9.0) < 0.3 else None,
+            "tether": [_xy(p.tether[0]), _xy(p.tether[1]), _xy(m.tether_radius(p))]
+            if "tethered" in p.effects and getattr(p, "tether", None) else None,
+            "stolen": getattr(p, "stolen", None),
+            "ghost": [_xy(v) for v in m.past_of(p)[1:3]]
+            if "rewind" in p.inventory.kinds() and p.inventory.cooldown("rewind") <= 0 and getattr(p, "past", None)
+            else None,
+            "stolen_left": _t(max(0.0, getattr(p, "stolen_until", 0.0) - m.match_time)) if getattr(p, "stolen", None) else None,
             "xp_next": XP_LEVELS[level_for(p.xp)] if level_for(p.xp) < len(XP_LEVELS) else None,
-            "hp": p.hp, "max_hp": BEAR_HP if "bear" in p.effects else p.max_hp,
+            "hp": p.hp, "max_hp": p.max_hp,
             "ammo": p.ammo, "mana": int(p.mana), "max_mana": p.max_mana,
             "item_mana": [mana_cost(k) if is_cast(k) else 0 for k in inv_of[p.id]["items"]],
             "item_sell": [m.sell_price(p, k) for k in inv_of[p.id]["items"]],
@@ -199,7 +206,8 @@ def _snapshot(match):
         "pulls": [{"x": _xy(z.x), "y": _xy(z.y), "r": _xy(z.radius), "left": _t(z.life), "total": _t(z.total),
                    "owner": z.owner.id, "push": z.push} for z in m.pull_zones if z.alive],
         "bullets": [{"id": b.id, "x": _xy(b.x), "y": _xy(b.y), "owner": b.owner.id,
-                     "a": round(math.atan2(b.vy, b.vx), 2)} for b in m.bullets],
+                     "a": round(math.atan2(b.vy, b.vx), 2), **({"drop": 1} if getattr(b, "drop", False) else {})}
+                    for b in m.bullets],
         "deflects": [{"kind": k, "x": _xy(x), "y": _xy(y), "to": to.id, "age": _t(age)}
                      for k, x, y, to, age in m.deflects],
         "hits": [{"x": _xy(u.x if u is not None else x), "y": _xy(u.y if u is not None else y),
@@ -220,7 +228,8 @@ def _snapshot(match):
         } for x in m.mobs],
         "mob_shots": [{"id": s.id, "x": _xy(s.x), "y": _xy(s.y), "owner": _pid(s.owner)} for s in m.mob_shots],
         "sentries": [{"id": st.id, "owner": st.owner.id, "x": _xy(st.x), "y": _xy(st.y), "hp": st.hp,
-                      "life": _t(st.life), "flash": _t(st.flash)} for st in m.sentries],
+                      "life": _t(st.life), "flash": _t(st.flash),
+                      "spit": _t(max(0.0, st.shot_timer - (SENTRY_EVERY - 0.25)))} for st in m.sentries],
         "artifacts": [{"id": a.id, "kind": a.kind, "x": _xy(a.x), "y": _xy(a.y), "life": _t(a.life)}
                       for a in m.artifacts],
         "ammo_packs": [{"id": a.id, "x": _xy(a.x), "y": _xy(a.y), "life": _t(a.life)}
@@ -246,6 +255,16 @@ def _snapshot(match):
         "rockets": [_rocket(rk) for rk in m.rockets],
         "fire_trail": [{"id": t.id, "owner": t.owner.id, "x": _xy(t.x), "y": _xy(t.y), "r": t.r,
                         "life": _t(t.life)} for t in m.fire_trail],
+        "holes": [{"id": h.id, "owner": h.owner.id, "x": _xy(h.x), "y": _xy(h.y), "life": _t(h.life), "total": h.total}
+                  for h in m.holes],
+        "hands": [{"id": f.id, "owner": f.owner.id, "x": _xy(f.x), "y": _xy(f.y), "life": _t(f.life), "total": f.total,
+                   "hands": [[_xy(h["x"]), _xy(h["y"])] + ([_xy(h["held"].x), _xy(h["held"].y), _t(m.match_time - h.get("since", 0.0))]
+                                                     if h["held"] is not None else []) for h in f.hands]}
+                  for f in m.bone_hands],
+        "surges": [{"id": s.id, "owner": s.owner.id, "x": _xy(s.x), "y": _xy(s.y), "ang": _t(s.ang)}
+                   for s in m.surges if s.delay <= 0],
+        "winds": [{"id": w.id, "owner": w.owner.id, "x": _xy(w.x), "y": _xy(w.y), "ang": _t(w.ang),
+                   "len": _xy(w.length), "w": _xy(w.width), "life": _t(w.life), "total": w.total} for w in m.winds],
         "smokes": [{"id": sm.id, "owner": sm.owner.id, "x": _xy(sm.x), "y": _xy(sm.y), "r": _xy(sm.r),
                     "life": _t(sm.life), "total": SMOKE_TIME} for sm in m.smokes],
         "blasts": [{"id": b.id, "x": _xy(b.x), "y": _xy(b.y), "r": _xy(b.r), "life": _t(b.life),
@@ -263,7 +282,9 @@ def _snapshot(match):
                   for r in m.rings],
         "summons": [{"id": s.id, "owner": s.owner.id, "kind": s.kind, "x": _xy(s.x), "y": _xy(s.y),
                      "r": _xy(s.radius), "hp": s.hp, "max_hp": s.max_hp, "life": _t(s.life),
-                     "behavior": s.behavior, "flash": _t(s.flash)}
+                     "behavior": s.behavior, "flash": _t(s.flash), "flying": s.flying,
+                     "dest": [_xy(s.dest[0]), _xy(s.dest[1])] if s.dest else None,
+                     "zap": [_t(s.zap[0]), _xy(s.zap[1]), _xy(s.zap[2])] if s.zap and s.zap[0] < 0.35 else None}
                     for s in m.summons],
         "clones": [{"id": c.id, "owner": c.owner.id, "x": _xy(c.x), "y": _xy(c.y), "aim": _t(c.aim),
                     "r": _xy(c.radius), "life": _t(c.life), "hit_flash": _t(c.hit_flash), "heal_fx": _t(c.heal_fx),

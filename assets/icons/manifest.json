@@ -113,6 +113,17 @@
       "hash": "09065e0da4fe02c4538d01324c3c67ed56b5dd47a373fbd3dc45451f05e47b20"
     },
     {
+      "id": "blackhole",
+      "file": "assets/icons/blackhole.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/blackhole_rd0.png",
+      "variant": "rd0",
+      "hash": "d46b46330ff5672346f46736977e44a973ce5740099841ca837e653ee5db21c5"
+    },
+    {
       "id": "blessed_blade",
       "file": "assets/icons/blessed_blade.png",
       "size": [
@@ -559,9 +570,9 @@
         32,
         32
       ],
-      "source": "art/generated/icons/hawk_new0.png",
-      "variant": "new0",
-      "hash": "28af78dac44ec81f2650ca46a922a27598a2062870ede80922e5f0b61da4eda4"
+      "source": "art/generated/icons/hawk_rd0.png",
+      "variant": "rd0",
+      "hash": "b880ff843e531eec04893edf8fb0a02ff0aba6b90bd73b98efcf1b6e4af11597"
     },
     {
       "id": "haze",
@@ -727,6 +738,17 @@
       "source": "art/generated/icons/mana_new0.png",
       "variant": "new0",
       "hash": "34649a1d1a28aec0eb0e6ffda0b0e5be7dcb4a46ce4fb52286618f7de5aa9282"
+    },
+    {
+      "id": "manadrain",
+      "file": "assets/icons/manadrain.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/ebb_new0.png",
+      "variant": "new0",
+      "hash": "e68a784bce95cbe004f66782ed437954e6c231895bc68764722b9a14805476b3"
     },
     {
       "id": "mark",
@@ -905,6 +927,17 @@
       "hash": "8bf4a754e08c3effdc333a47f6bbe4e94ba53730dd8a193010a0d74164a4788b"
     },
     {
+      "id": "rewind",
+      "file": "assets/icons/rewind.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/dive_new0.png",
+      "variant": "new0",
+      "hash": "ef4f54298d3a4113d1263cf50c68ee032d0fa5a97b0269d271922b541efbcee7"
+    },
+    {
       "id": "rocket",
       "file": "assets/icons/rocket.png",
       "size": [
@@ -1059,6 +1092,17 @@
       "hash": "fa7b0a6db76e7c9a4b3420828cb9e5cfe82c98d18dc3a70463589ef52b003a63"
     },
     {
+      "id": "splash",
+      "file": "assets/icons/splash.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/watertrio_new0.png",
+      "variant": "new0",
+      "hash": "78558a07eb784ed3f9d380cb919becfa628ff950caf47904d47abbaf415ab138"
+    },
+    {
       "id": "static",
       "file": "assets/icons/static.png",
       "size": [
@@ -1167,6 +1211,17 @@
       "source": "art/generated/icons/updraft_new0.png",
       "variant": "new0",
       "hash": "b256d1566ee2db280c69f781a75e0c81fc598a790b793f7f86675703c591a39f"
+    },
+    {
+      "id": "vampirism",
+      "file": "assets/icons/vampirism.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/damage_steal_new0.png",
+      "variant": "new0",
+      "hash": "597bb05ee1eda85ab14aed96139981e43ee73bde5de925b6f08d215ae85d546a"
     },
     {
       "id": "wall",

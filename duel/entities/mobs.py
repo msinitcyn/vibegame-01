@@ -296,8 +296,9 @@ class MobShot:
     исчезает, пролетев MOB_RANGE или у края поля. Препятствия его держат (duel/rules/obstacles.py)."""
     nature = PHYSICAL                 # природа тела: что его держит (duel/rules/obstacles.py)
 
-    def __init__(self, x, y, target, owner=None, damage=1):
+    def __init__(self, x, y, target, owner=None, damage=1, reach=None):
         self.id = None
+        self.reach = MOB_RANGE if reach is None else reach     # сколько пролетает (семя стража — дальше)
         self.x, self.y = x, y
         self.target = target
         self.owner = owner            # маг, чей это снаряд (страж Природы), — его не ранит
@@ -312,5 +313,5 @@ class MobShot:
         self.x += self.dx * step
         self.y += self.dy * step
         self.travelled += step
-        if self.travelled >= MOB_RANGE or not (F().left <= self.x <= F().right and TOP <= self.y <= F().bottom):
+        if self.travelled >= self.reach or not (F().left <= self.x <= F().right and TOP <= self.y <= F().bottom):
             self.alive = False

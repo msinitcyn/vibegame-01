@@ -5,7 +5,7 @@ import pytest
 
 from duel import config
 from duel.commands import Command
-from duel.config import (BULLET_DAMAGE, FIELD_RIGHT, FOE_LAND_DPS, HERO_FADE, MAX_HP, TOP, TREE_LENGTH,
+from duel.config import (FIELD_RIGHT, FOE_LAND_DPS, HERO_FADE, MAX_HP, TOP, TREE_LENGTH,
                          TREE_TIME, TREE_W)
 from duel.entities import Bullet, Mob
 from tests.conftest import DT, new_match, step
@@ -40,6 +40,7 @@ def test_foe_on_trail_burns_and_own_trail_is_safe_after():
     b.x, b.y = trail.x, trail.y                          # Холод на своём следе на чужой земле
     r.x, r.y = m.ice[2].x, m.ice[2].y                    # красный — на следе (у себя или у синего)
     hp_b = b.hp
+    b.land_burn = 5.0                                    # тропа жжёт, пока Холод включил «Жжение»
     step(m, 1.1)
     assert b.hp == hp_b                                  # своё — не жжёт
     assert r.hp <= MAX_HP - FOE_LAND_DPS                 # чужой след — жжёт
@@ -155,14 +156,14 @@ def test_raise_up_to_max_nearest():
     assert far.mobs[0].zombie_of is None                                # далеко — не оживает
 
 
-def test_zombie_absorbs_damage_for_owner():
+def test_zombies_do_not_absorb_damage_for_owner():
     m = dark_with_mobs(n=2)
     b = m.blue
     m.apply_item(b, "zombies")
     m.bullets = [Bullet(b.x - 40, b.y, 520, 0, m.red)]
     step(m, 0.2)
-    assert b.hp == MAX_HP
-    assert sorted(x.hp for x in m.zombies_of(b)) == [5 - BULLET_DAMAGE, 5]   # пуля соперника ранила одного зомби
+    assert b.hp < MAX_HP                                 # пуля — в мага, зомби урон не забирают
+    assert all(x.hp == 5 for x in m.zombies_of(b))
 
 
 def test_own_bullets_pass_zombies_foe_bullets_hit():
@@ -308,10 +309,10 @@ def test_ring_keeps_outsiders_out():
 
 def test_hero_items_are_only_in_their_own_shop():
     from duel.items import shop_items
-    owners = {"shield": "frost", "foe_freeze": "frost", "slowfoe": "frost",
+    owners = {"shield": "frost", "foe_freeze": "frost", "rewind": "frost",
               "beam": "light", "mobpeace": "light", "trial": "light",
               "triple": "fire", "rapid": "fire",
-              "mobswap": "dark", "clones": "dark", "wall": "dark"}
+              "blackhole": "dark", "clones": "dark", "wall": "dark"}
     for hero in ("fire", "frost", "nature", "dark", "light"):
         land = set(shop_items(hero)["land"])
         for kind, owner in owners.items():

@@ -99,14 +99,20 @@ class MobsRules:
             if not z.alive:
                 continue
             z.life -= dt
-            for q in self.enemies(z.owner):
+            mobs = [m for m in self.mobs if m.alive and m.zombie_of is not z.owner]
+            for q in self.enemies(z.owner) + mobs:     # порыв расталкивает, водоворот тянет — и мобов тоже
                 d = math.hypot(q.x - z.x, q.y - z.y)
-                if q.dead_at is None and 0 < d <= z.radius:
+                if getattr(q, "dead_at", None) is None and 0 < d <= z.radius:
                     step = min(z.force * dt / PULL_TIME, d)
                     sign = 1 if z.push else -1
                     q.x += (q.x - z.x) / d * sign * step
                     q.y += (q.y - z.y) / d * sign * step
-                    self.constrain(q)
+                    if q in self.mobs:
+                        self.push_body(q)
+                        q.x = max(F().left + q.radius, min(F().right - q.radius, q.x))
+                        q.y = max(TOP + q.radius, min(F().bottom - q.radius, q.y))
+                    else:
+                        self.constrain(q)
             if z.life <= 0:
                 z.alive = False
         self.pull_zones = [z for z in self.pull_zones if z.alive]
@@ -120,6 +126,9 @@ class MobsRules:
             s.flash = max(0.0, s.flash - dt)
             if s.life <= 0 or getattr(s.owner, "dead_at", None) is not None:
                 s.alive = False
+                continue
+            if s.behavior == "hawk":
+                self.update_hawk(s, dt)
                 continue
             foes = [q for q in self.enemies(s.owner) if q.dead_at is None and not q.offstage]
             if not foes:
@@ -170,6 +179,49 @@ class MobsRules:
             s.y = max(TOP + s.radius, min(F().bottom - s.radius, s.y))
         self.summons = [s for s in self.summons if s.alive]
 
+    def update_hawk(self, s, dt):
+        """«Ястреб»: летит в точку, если послали; раз в HAWK_EVERY бьёт молнией ближайшего врага под собой —
+        мага или двойника, а нет их — моба (не своего зомби)."""
+        from .. import config as _config
+        if s.dest is not None:
+            dx, dy = s.dest[0] - s.x, s.dest[1] - s.y
+            d = math.hypot(dx, dy)
+            step = _config.HAWK_SPEED * dt
+            if d <= step:
+                s.x, s.y = s.dest
+                s.dest = None
+            else:
+                s.x += dx / d * step
+                s.y += dy / d * step
+                s.facing = 1 if dx >= 0 else -1
+        if s.zap is not None:
+            s.zap = (s.zap[0] + dt, s.zap[1], s.zap[2])
+        s.cooldown = max(0.0, s.cooldown - dt)
+        if s.cooldown > 0:
+            return
+        r = _config.HAWK_R
+        mages = [q for q in self.enemies(s.owner) if q.dead_at is None and not q.offstage
+                 and math.hypot(q.x - s.x, q.y - s.y) <= r + q.radius]
+        mages += [c for c in self.clones if c.owner.team != s.owner.team and getattr(c, "alive", True)
+                  and math.hypot(c.x - s.x, c.y - s.y) <= r + c.radius]
+        mobs = [m for m in self.mobs if m.alive and m.zombie_of is not s.owner
+                and math.hypot(m.x - s.x, m.y - s.y) <= r + m.radius]
+        pool = mages or mobs
+        if not pool:
+            return
+        t = min(pool, key=lambda u: math.hypot(u.x - s.x, u.y - s.y))
+        dmg = scaling.of("HAWK_DAMAGE", s.owner)
+        if t in self.mobs:
+            t.hurt(s.owner, dmg)
+        elif hasattr(t, "shield_absorb"):
+            if not t.shield_absorb(dmg):
+                self.hurt_unit(t, dmg)
+        else:
+            t.hurt(dmg)
+        s.cooldown = s.every
+        s.zap = (0.0, t.x, t.y)
+        self.emit("hawk_zap", s.owner.id)
+
     def camp_pack_aggro(self):
         """Попал в моба лагеря — злится вся пачка (все мобы этого лагеря) на того же обидчика."""
         for m in self.mobs:
@@ -216,6 +268,10 @@ class MobsRules:
                                              or getattr(m.target, "dead_at", None) is not None):
                     m.target = None           # невидимку не видно, двойник исчез — моб теряет цель
                 self.mob_aggro(m, dt)
+                fooled = m.target if (m.target in self.players and "mirage" in m.target.effects) else None
+                if fooled is not None:        # «Мираж»: моб видит копию — идёт и бьёт туда (настоящего не задевает)
+                    real = fooled.x, fooled.y
+                    fooled.x, fooled.y = self.mirage_shown(fooled)
                 m.blind = m.target is not None and not self.sees(m, m.target)
                 if m.target is None:
                     m.seen_at = None
@@ -225,6 +281,10 @@ class MobsRules:
                     if m.ranged and m.target is not None and not m.blind else None
                 m.nav = self.nav_point                # обход препятствий — только на время шага
                 p = m.update(dt, self.chaser_speed(m.target) if m.target else 1.0, self.walls)
+                if fooled is not None:
+                    fooled.x, fooled.y = real
+                    if p is fooled:
+                        p, m.swing_hit = None, False      # ударил копию — мимо
                 if p is not None and m.blind:     # сквозь стенку удар не проходит
                     p, m.swing_hit = None, False
                 if m.target is None:
@@ -257,7 +317,10 @@ class MobsRules:
             if not s.alive:
                 continue                      # сбит (лучом)
             prev_x, prev_y = s.x, s.y
-            s.update(dt, self.chaser_speed(s.target))
+            k = self.chaser_speed(s.target)
+            if self.winds:                    # «Попутный ветер»: по ветру быстрее, против — медленнее
+                k *= self.wind_factor(s.x, s.y, s.dx, s.dy)
+            s.update(dt, k)
             if s.alive:
                 self.shot_vs_obstacles(s, prev_x, prev_y, MOB_SHOT_R, getattr(s, "damage", 0))
             if s.alive and self.ring_stops(prev_x, prev_y, s.x, s.y):

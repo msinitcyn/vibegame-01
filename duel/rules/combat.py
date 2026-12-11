@@ -3,6 +3,7 @@
 Примесь к Match (duel/match.py): методы работают с состоянием партии self."""
 import math
 from .. import scaling
+from .. import config as _config
 from ..commands import REACH_FAR
 from ..field import F
 from ..effects import has_flag, mult
@@ -44,7 +45,7 @@ from ..config import (
     HOMING_TURN,
 )
 from ..items import ALLY, FOE, ITEM_RANGE, ITEM_TARGETS, LAND, MOB
-from ..entities import Bullet, WaterPuddle
+from ..entities import Bullet, WaterPuddle, make_bullets
 
 from .common import ALLY_PICK, NO_AMMO_EVERY
 
@@ -126,17 +127,25 @@ class CombatRules:
             del p.effects["backstab"]
         blessed = "blessed" in p.effects
         blessed_hits = 0
+        landed = False                        # удар кого-то задел («Брызги» — только тогда)
+        struck = set()                        # кого задел (капли летят сквозь них)
         self.melee_obstacles(p, reach, damage)        # стенки и прочее разрушаемое рядом
         for m in self.mobs:
             if m.zombie_of is p:
                 continue                      # своих зомби не бьём
             if m.alive and math.hypot(m.x - p.x, m.y - p.y) <= p.radius + m.radius + reach:
                 m.hurt(p, damage)             # злится на ударившего; смерть — общим порядком
+                self.vamp(p, damage)
                 blessed_hits += 1
+                landed = True
+                struck.add(m)
         for foe in self.enemies(p):           # враги (в 1×1 — один) и их двойники; своих не бьём
             if foe.dead_at is None and math.hypot(foe.x - p.x, foe.y - p.y) <= p.radius + foe.radius + reach:
+                landed = True
+                struck.add(foe)
                 if not foe.shield_absorb(damage):      # щит гасит удар целиком
                     self.hurt_player(foe, damage)
+                    self.vamp(p, damage)
                     blessed_hits += 1
                     reflect = mult(foe, "reflect")
                     if reflect != 1.0:
@@ -144,13 +153,18 @@ class CombatRules:
             for c in self.clones_of(foe):
                 if math.hypot(c.x - p.x, c.y - p.y) <= p.radius + c.radius + reach:
                     c.hurt(damage)
+                    landed = True
             for st in self.sentries:
                 if st.owner is foe and math.hypot(st.x - p.x, st.y - p.y) <= p.radius + st.radius + reach:
                     st.hurt(damage)
+                    landed = True
             for sm in self.summons:
-                if sm.alive and sm.owner.team == foe.team and \
+                if sm.alive and not sm.flying and sm.owner.team == foe.team and \
                         math.hypot(sm.x - p.x, sm.y - p.y) <= p.radius + sm.radius + reach:
                     sm.hurt(damage)
+                    landed = True
+        if landed and "splash" in p.effects:
+            self.splash_drops(p, struck)
         if blessed:
             for u in list(self.players) + list(self.clones) + list(self.mobs):
                 if u is p or getattr(u, "dead_at", None) is not None or not getattr(u, "alive", True):
@@ -167,6 +181,19 @@ class CombatRules:
             if blessed_hits:
                 p.hp = min(p.max_hp, p.hp + blessed_hits * BLESSED_HEAL)
 
+    def splash_drops(self, p, struck=()):
+        """«Брызги»: веер капель по прицелу — летят и бьют как пули, но короткие и слабые."""
+        n = _config.SPLASH_DROPS
+        offs = [(i - (n - 1) / 2) * _config.SPLASH_SPREAD / max(1, n - 1) for i in range(n)]
+        for b in make_bullets(p, p.x, p.y, p.aim, p.radius, offs):
+            b.damage = scaling.of("SPLASH_DAMAGE", p)
+            b.range = _config.SPLASH_RANGE
+            b.splash = 0
+            b.drop = True
+            b.skip = frozenset(struck)
+            self.bullets.append(b)
+        self.emit("splash", p.id)
+
     def update_bullets(self, dt):
         """Пули летят и попадают: препятствия (колонны, деревья, стенки) и огненная стена, зеркало, мобы, лесные стражи,
         щит и сам соперник, его двойники. Попадания — в hits (для картинки)."""
@@ -177,13 +204,26 @@ class CombatRules:
             if not b.alive:
                 continue                      # сбита (лучом) — уже не летит
             prev_x = b.x
-            if "vortex" in b.owner.effects:
+            if "vortex" in b.owner.effects:   # «Вихрь пуль»: кружат вокруг мага и сбивают чужие пули
+                b.orbit = True
                 a = (b.t * 3.0) % (2 * math.pi)
                 b.x = b.owner.x + math.cos(a) * VORTEX_R
                 b.y = b.owner.y + math.sin(a) * VORTEX_R
                 b.px, b.py = prev_x, b.y
                 b.t += dt
+                self.vortex_knock(b)
                 continue
+            if self.vortex_catch(b):          # долетела до чужого «Вихря» — сбита кружащей пулей
+                continue
+            if getattr(b, "orbit", False):    # вихрь кончился — оставшиеся пули летят к курсору
+                b.orbit = False
+                speed = math.hypot(b.vx, b.vy) or BULLET_SPEED
+                o = b.owner                   # все сходятся в точку курсора (а не летят параллельно)
+                reach = max(150.0, getattr(o, "reach", 0) or 0)
+                tx, ty = o.x + math.cos(o.aim) * reach, o.y + math.sin(o.aim) * reach
+                ang = math.atan2(ty - b.y, tx - b.x)
+                b.vx, b.vy = math.cos(ang) * speed, math.sin(ang) * speed
+                b.travelled = 0.0             # с орбиты — на полную дальность
             if has_flag(b.owner, "homing"):
                 targets = [q for q in self.enemies(b.owner) if q.dead_at is None]
                 if targets:
@@ -194,8 +234,14 @@ class CombatRules:
                     ang = cur + max(-HOMING_TURN * dt, min(HOMING_TURN * dt, diff))
                     speed = math.hypot(b.vx, b.vy)
                     b.vx, b.vy = math.cos(ang) * speed, math.sin(ang) * speed
-            # если у цели «пули соперника медленнее» — эта пуля тормозит
-            b.update(dt * self.bullet_speed(b.owner))
+            # если у цели «пули соперника медленнее» — эта пуля тормозит; в потоке ветра — по ветру/против
+            k = self.bullet_speed(b.owner)
+            if self.winds:
+                k *= self.wind_factor(b.x, b.y, b.vx, b.vy)
+                for w in self.winds:          # поперёк потока пулю сносит по ветру — летит дугой
+                    if w.under(b.x, b.y):
+                        b.vx, b.vy = w.bend(b.vx, b.vy, dt)
+            b.update(dt * k)
             wall = self.shot_vs_obstacles(b, b.px, b.py, BULLET_R, b.damage)
             if wall is not None and b.alive:
                 self.hit_at(b, "wall", None)  # отскочила (колонна и т. п.) — летит дальше
@@ -227,12 +273,14 @@ class CombatRules:
                 b.alive = False
                 self.hit_at(b, "knock", None)
             return
+        skip = getattr(b, "skip", ())         # капли «Брызг» — сквозь тех, кого задел удар
         for m in self.mobs:
-            if m.zombie_of is b.owner:
+            if m.zombie_of is b.owner or m in skip:
                 continue                      # свои пули сквозь своих зомби
             if b.alive and m.alive and math.hypot(b.x - m.x, b.y - m.y) < m.radius + BULLET_R:
                 b.alive = False
                 m.hurt(b.shooter, b.damage)   # моб злится на того, кто выстрелил (маг или двойник)
+                self.vamp(b.owner, b.damage)
                 self.hit_at(b, "zombie" if m.zombie_of else "mob", m)
                 self.splash(b, m)
         for st in self.sentries:          # пули соперника рубят стражей
@@ -243,7 +291,7 @@ class CombatRules:
                 self.hit_at(b, "sentry", st)
                 self.splash(b, st)
         for sm in self.summons:           # призывы тоже можно убить пулями
-            if b.alive and sm.alive and sm.owner.team != b.owner.team and \
+            if b.alive and sm.alive and not sm.flying and sm.owner.team != b.owner.team and \
                     math.hypot(b.x - sm.x, b.y - sm.y) < sm.radius + BULLET_R:
                 if sm.kind == "biome" and any(math.hypot(b.x - hx, b.y - hy) < 12 for hx, hy in sm.holes):
                     continue
@@ -299,7 +347,7 @@ class CombatRules:
 
     def bullet_hits_mage(self, b, target):
         """Пуля и один враг (и его двойники). True — пуля погасла."""
-        if target.offstage or target.dead_at is not None:
+        if target.offstage or target.dead_at is not None or target in getattr(b, "skip", ()):
             return False                      # маг «за кадром» (сцены) или погибший: пули его не задевают
         if target.shield_blocks(b):
             b.alive = False                   # щит поглощает пулю
@@ -312,6 +360,7 @@ class CombatRules:
                 self.hit_at(b, "miss", target)
             else:
                 self.hurt_player(target, b.damage)
+                self.vamp(b.owner, b.damage)
                 reflect = mult(target, "reflect")
                 if reflect != 1.0 and not b.owner.shield_absorb(b.damage * (reflect - 1.0)):
                     self.hurt_player(b.owner, b.damage * (reflect - 1.0))
@@ -459,6 +508,29 @@ class CombatRules:
         self.hits.append([b.x, b.y, owner or b.owner, what, 0.0, unit])
         if what == "mage":                    # попали в мага (или двойника — звучит так же) — звук
             self.emit("hit_mage", (owner or b.owner).id)
+
+    def vortex_catch(self, o):
+        """Чужая пуля дошла до орбиты «Вихря» врага: ближайшая кружащая пуля перехватывает её — обе гаснут."""
+        for q in self.enemies(o.owner):
+            if "vortex" not in q.effects or math.hypot(o.x - q.x, o.y - q.y) > VORTEX_R + BULLET_R + 4:
+                continue
+            guards = [g for g in self.bullets if g.alive and g.owner is q and getattr(g, "orbit", False)]
+            if not guards:
+                continue
+            g = min(guards, key=lambda g: math.hypot(g.x - o.x, g.y - o.y))
+            g.x, g.y = o.x, o.y                   # кружащая пуля — в точку перехвата (для вспышки)
+            o.alive = g.alive = False
+            self.hit_at(o, "knock", None, q)
+            return True
+        return False
+
+    def vortex_knock(self, b):
+        """Пуля «Вихря» на орбите сбивает снаряд моба, которого коснулась (и гаснет сама)."""
+        for s in self.mob_shots:
+            if s.alive and math.hypot(s.x - b.x, s.y - b.y) <= BULLET_R + MOB_SHOT_R + 2:
+                s.alive = b.alive = False
+                self.hit_at(s, "knock", None, b.owner)
+                return
 
     def bullet_speed(self, owner):
         """Множитель скорости пуль owner: «быстрые пули» у него; «пули соперника замирают» у цели — стоят."""

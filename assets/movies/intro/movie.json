@@ -344,42 +344,46 @@
         "red": "frost"
       },
       "camera": [
-        220,
-        84,
-        300,
-        169
+        0,
+        560,
+        290,
+        163
       ],
       "setup": {
         "blue": {
-          "x": 500,
-          "y": 200,
-          "money": 100
+          "x": 200,
+          "y": 650,
+          "money": 400
         },
         "red": {
           "x": 900,
-          "y": 600,
+          "y": 300,
           "offstage": true
         }
       },
       "shop": {
-        "kind": "neutral_tl",
-        "side": "blue",
-        "show_at": 1.7
+        "kind": "blue",
+        "side": "red",
+        "show_at": 1.7,
+        "hover": [
+          2.0,
+          "firering"
+        ]
       },
       "script": [
         {
           "t": 0.2,
           "do": "walk_to",
           "who": "blue",
-          "x": 372,
-          "y": 108,
-          "time": 1.8
+          "x": 22,
+          "y": 708,
+          "time": 1.6
         },
         {
-          "t": 2.2,
+          "t": 3.0,
           "do": "buy",
           "who": "blue",
-          "kind": "mana"
+          "kind": "firering"
         }
       ]
     },
@@ -473,52 +477,110 @@
       ]
     },
     {
-      "length": 4.0,
-      "transition": "fade",
+      "length": 3.6,
+      "transition": "flash",
       "heroes": {
-        "blue": "nature",
-        "red": "fire"
+        "blue": "fire",
+        "red": "frost"
       },
       "camera": [
-        540,
-        84,
-        360,
-        200
+        110,
+        110,
+        320,
+        180
       ],
+      "press": {
+        "at": 0.7,
+        "time": 1.0,
+        "x": 0.5,
+        "y": 0.42
+      },
       "setup": {
         "blue": {
-          "x": 640,
-          "y": 150
+          "x": 160,
+          "y": 270
         },
         "red": {
-          "x": 900,
-          "y": 600
+          "x": 250,
+          "y": 185
         }
       },
       "script": [
         {
-          "t": 0.3,
-          "do": "walk_to",
+          "t": 0.0,
+          "do": "aim",
           "who": "blue",
-          "x": 820,
-          "y": 150,
-          "time": 1.6
+          "at": [
+            250,
+            185
+          ]
         },
         {
-          "t": 0.3,
-          "do": "follow",
-          "who": "blue",
-          "w": 360
+          "t": 0.0,
+          "do": "aim",
+          "who": "red",
+          "at": [
+            160,
+            270
+          ]
         },
         {
-          "t": 2.2,
-          "do": "walk_to",
+          "t": [
+            0.2,
+            9.0
+          ],
+          "do": "fire",
+          "who": "red",
+          "at": [
+            160,
+            270
+          ]
+        },
+        {
+          "t": 1.0,
+          "do": "burn",
+          "who": "blue"
+        },
+        {
+          "t": [
+            1.3,
+            9.0
+          ],
+          "do": "fire",
           "who": "blue",
-          "x": 620,
-          "y": 150,
-          "time": 1.8
+          "at": [
+            250,
+            185
+          ]
         }
       ]
+    },
+    {
+      "length": 3.2,
+      "transition": "dissolve",
+      "heroes": {
+        "blue": "fire",
+        "red": "frost"
+      },
+      "camera": [
+        0,
+        84,
+        300,
+        169
+      ],
+      "setup": {
+        "blue": {
+          "x": 62,
+          "y": 146,
+          "hp_lost": 18
+        },
+        "red": {
+          "x": 900,
+          "y": 600,
+          "offstage": true
+        }
+      },
+      "script": []
     },
     {
       "length": 3.8,

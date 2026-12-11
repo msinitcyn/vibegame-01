@@ -129,6 +129,7 @@ ARTIFACTS = {
     "wall": _art("self", (225, 235, 255), 2, "dark", steps=(_custom("wall"),)),
     "rapid": _art("self", (255, 160, 40), 2, "fire", steps=(_give("self", "rapid"),)),
     "slowfoe": _art("self", (120, 210, 170), 2, "frost", steps=(_give("self", "slowfoe"),)),
+    "splash": _art("self", (90, 190, 240), 2, "frost", steps=(_give("self", "splash"),), bot="fight"),   # «Брызги»
     "fastshots": _art("self", (255, 150, 70), steps=(_give("self", "fastshots"),)),
     "shield": _art("self", (120, 200, 255), 2, "frost", steps=(_give("self", "shield"),)),
     "heal": _art("self", (255, 90, 120), steps=(_custom("heal"),), bot="escape"),
@@ -168,7 +169,8 @@ ARTIFACTS = {
     "hex": _art("foe", (150, 90, 200), 2, "witch", steps=(_give("foe", "hexed"),), bot="fight"),
     "ratesteal": _art("foe", (255, 190, 80), 3, "shadow", steps=(("steal", "rapid", "slowshot"),), bot="fight"),
     "shadowstep": _art("self", (90, 70, 130), 4, "shadow", steps=(("teleport", "behind"),), bot="escape"),
-    "whirlpool": _art("foe", (70, 170, 210), 3, "tide", steps=(("pull", "PULL_RADIUS", "PULL_FORCE"),), bot="fight"),
+    "whirlpool": Art("foe", (70, 170, 210), 3, "tide", steps=(_custom("whirlpool"),), bot="fight",   # воронка у курсора
+                     range=_config.WHIRL_RANGE),
     "napalm": _art("land", (230, 120, 40), 3, "bomber",
                    steps=(("damage_area", "mobs", "arena", "NAPALM_RADIUS", "NAPALM_DAMAGE"),), bot="farm"),
     "wolf": _art("self", (170, 130, 80), 3, "beastmaster", steps=(("summon", "wolf", "chase"),), bot="fight"),
@@ -216,17 +218,18 @@ ARTIFACTS = {
     "static": _art("self", (200, 230, 255), 2, "storm", steps=(_give("self", "static"),), bot="fight"),
     "tornado": _art("self", (180, 220, 240), 3, "tornado", steps=(("summon", "tornado", "tornado"),), bot="fight"),
     "airpit": _art("foe", (170, 210, 230), 2, "tornado", steps=(_give("foe", "airpit"),), bot="fight"),
-    "bulletvortex": _art("self", (200, 230, 250), 3, "tornado", steps=(_give("self", "vortex"),), bot="fight"),
+    "bulletvortex": _art("self", (200, 230, 250), 3, "tornado", steps=(_give("self", "vortex"),), bot="fight"),   # «Вихрь пуль»
     "updraft": _art("self", (220, 240, 255), 2, "tornado", steps=(_give("self", "updraft"),), bot="escape"),
     "fog": _art("self", (210, 225, 235), 3, "mist", steps=(_give("self", "fog"),), bot="escape"),
-    "haze": _art("foe", (190, 210, 230), 2, "mist", steps=(_give("foe", "haze"),), bot="fight"),
+    "haze": _art("self", (190, 210, 230), 2, "mist", steps=(_custom("tailwind"),), bot="fight"),   # «Попутный ветер»
     "mirage": _art("self", (220, 220, 240), 3, "mist", steps=(_custom("mirage"),), bot="escape"),
     "cloudwall": _art("self", (230, 235, 245), 3, "mist", steps=(("summon", "cloudwall", "block"),), bot="support"),
     # Вода
     "regen": _art("self", (100, 220, 220), 3, "tide", steps=(_give("self", "regen"),), bot="escape"),
-    "wave": _art("foe", (80, 190, 240), 3, "tide", steps=(("wave", "WAVE_LENGTH", "WAVE_WIDTH", "WAVE_DAMAGE"),), bot="fight"),
+    "wave": _art("foe", (80, 190, 240), 3, "tide", steps=(_custom("surge"),), bot="fight"),   # три медленные волны
     "ebb": _art("foe", (90, 180, 230), 2, "tide", steps=(("steal_ammo", "EBB_AMMO"),), bot="fight"),
-    "anchor": _art("foe", (60, 120, 180), 3, "abyss", steps=(_give("foe", "anchor"),), bot="fight"),
+    "anchor": Art("foe", (60, 120, 180), 3, "abyss", steps=(_custom("tether"),), bot="fight",       # «Воздушная петля»
+                  range=_config.TETHER_RANGE),
     "tentacle": _art("self", (50, 100, 150), 3, "abyss", steps=(("summon", "tentacle", "block"),), bot="fight"),
     "pressure": _art("foe", (40, 90, 140), 2, "abyss", steps=(_give("foe", "pressure"),), bot="fight"),
     "dive": _art("self", (40, 100, 160), 4, "abyss", steps=(_give("self", "dive"),), bot="escape"),
@@ -234,7 +237,13 @@ ARTIFACTS = {
     "spellsteal": _art("foe", (150, 90, 200), 4, "shadow", steps=(_custom("spellsteal"),), bot="fight"),
     "backstab": _art("self", (100, 70, 140), 3, "shadow", steps=(_give("self", "backstab"),), bot="fight"),
     "damage_steal": _art("foe", (120, 80, 170), 3, "necro", steps=(_give("self", "damage_steal"),), bot="fight"),
-    "bone_cage": _art("foe", (190, 190, 170), 2, "necro", steps=(_give("foe", "bone_cage"),), bot="fight"),
+    "bone_cage": Art("foe", (190, 190, 170), 3, "necro", steps=(_custom("hands"),), bot="fight",   # «Костяные руки»
+                     range=_config.HANDS_RANGE),
+    "vampirism": _art("self", (170, 30, 50), 2, "dark", steps=(_give("self", "vampire"),), bot="fight"),
+    "blackhole": Art("foe", (90, 40, 140), 4, "dark", steps=(_custom("blackhole"),), bot="fight",
+                     range=_config.HOLE_RANGE),
+    "rewind": _art("self", (120, 200, 230), 3, "frost", steps=(_custom("rewind"),), bot="escape"),
+    "manadrain": _art("foe", (90, 130, 230), 2, "earth", steps=(_custom("manadrain"),), bot="fight"),
     "raise_mob": _art("self", (120, 160, 100), 3, "necro", steps=(("summon", "zombie", "chase"),), bot="farm"),
     "harvest": _art("self", (100, 150, 90), 4, "necro",
                      steps=(_give("self", "harvest"),), bot="fight"),
@@ -246,7 +255,7 @@ ARTIFACTS = {
     "thorns": _art("self", (150, 190, 100), 2, "crystal", steps=(_give("self", "thorns"),), bot="fight"),
     "shards": _art("self", (180, 220, 240), 2, "crystal", steps=(_give("self", "shards"),), bot="fight"),
     "druze": _art("self", (160, 200, 220), 4, "crystal", steps=(("summon", "druze", "block"),), bot="support"),
-    "hawk": _art("self", (180, 150, 90), 3, "beastmaster", steps=(("summon", "hawk", "turret"),), bot="fight"),
+    "hawk": Art("self", (180, 150, 90), 3, "beastmaster", steps=(_custom("hawk"),), bot="fight", range=_config.HAWK_RANGE),
     "pelts": _art("self", (160, 120, 70), 2, "beastmaster", steps=(_give("self", "pelts"),), bot="support"),
     "alpha": _art("self", (190, 140, 60), 4, "beastmaster", steps=(_give("self", "alpha"),), bot="fight"),
     # нейтральное
@@ -273,7 +282,7 @@ HELP_SECTIONS = [
     ("debuff", ["foe_grow", "foe_nofire", "foe_invert", "foe_noitems"]),
     # артефакты героев — свои страницы справки, по героям
     ("gear", ["boots", "armor", "gun", "sword"]),
-    ("hero", ["beam", "clearfoe", "mobpeace", "invisible", "icewalk", "foe_freeze", "shield", "slowfoe",
+    ("hero", ["beam", "clearfoe", "mobpeace", "invisible", "icewalk", "foe_freeze", "shield", "slowfoe", "splash", "vampirism", "blackhole", "rewind", "manadrain",
               "trees", "bear", "immune", "sentries", "lasso", "firering", "triple", "rapid",
               "zombies", "mobswap", "clones", "wall", "landswap", "firmground", "speedsteal", "quake",
               "watertrio", "acidrain", "evasion", "foe_slow",
@@ -440,7 +449,7 @@ def _num_text(v):
 
 
 STAT_UNIT = {"cooldown": " s", "cast": " s", "time": " s", "stun": " s", "range": " px", "radius": " px",
-             "length": " px", "dps": "/s", "heal": "/s", "miss": "%", "slow": "%", "taken": "%"}
+             "length": " px", "dps": "/s", "heal": "/s", "miss": "%", "slow": "%", "taken": "%", "boost": "%", "vamp": "%"}
 
 
 def cast_stats(kind):
@@ -459,7 +468,7 @@ def cast_stats(kind):
         rows.append(("cast", _num_text(cast), ""))
     for what, src in config.CAST_STATS.get(kind, ()):
         v = _stat_value(src)
-        if what in ("miss", "slow"):
+        if what in ("miss", "slow", "boost", "vamp"):
             v = round(v * 100)
         elif what == "taken":
             v = round((v - 1) * 100)
@@ -496,7 +505,8 @@ for _effect in DURATION:
         EFFECT_ICON[_effect] = _effect
 EFFECT_ICON.update({"holy": "holy_ground", "sealed": "seal_shop", "guard": "guard_aura",
                     "blessed": "blessed_blade", "vortex": "bulletvortex", "raise": "raise_mob",
-                    "biome": "biome_wall"})
+                    "biome": "biome_wall", "drained": "manadrain", "vampire": "vampirism", "gripped": "bone_cage",
+                    "chilled": "acidrain", "tethered": "anchor"})
 INSTANT_ITEMS = ("charges", "heal", "mana")                        # срабатывают при подборе или покупке, минуя инвентарь
 NEUTRAL_ONLY = ("charges", "flare", "mana")                         # только в нейтральных магазинах (не в магазине героя)
 AFTER_START = ("charges",) 

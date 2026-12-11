@@ -1,54 +1,87 @@
 {
-  "heroes": {
-    "blue": "tide",
-    "red": "fire"
+ "heroes": {
+  "blue": "frost",
+  "red": "fire"
+ },
+ "view": [
+  280,
+  90,
+  520,
+  280
+ ],
+ "length": 5.0,
+ "setup": {
+  "blue": {
+   "x": 330,
+   "y": 220,
+   "items": [
+    "wave"
+   ]
   },
-  "view": [
-    290,
-    90,
-    420,
-    260
-  ],
-  "length": 4.5,
-  "setup": {
-    "blue": {
-      "x": 340,
-      "y": 180
-    },
-    "red": {
-      "x": 600,
-      "y": 180
-    },
-    "mobs": [
-      {
-        "x": 470,
-        "y": 290,
-        "hp": 6,
-        "ranged": false,
-        "angry": false
-      },
-      {
-        "x": 540,
-        "y": 310,
-        "hp": 6,
-        "ranged": false,
-        "angry": false
-      },
-      {
-        "x": 610,
-        "y": 285,
-        "hp": 6,
-        "ranged": false,
-        "angry": false
-      }
-    ]
+  "red": {
+   "x": 660,
+   "y": 190
   },
-  "script": [
-    {"t": 0.0, "do": "aim", "who": "blue", "at": "red"},
-    {"t": 0.0, "do": "aim", "who": "red", "at": "blue"},
-    {"t": 1.0, "do": "cast", "who": "blue", "item": "wave"},
-    {"t": [1.3, 1.9], "do": "move", "who": "red", "dir": [0, 1]},
-    {"t": [1.9, 2.5], "do": "move", "who": "red", "dir": [0, -1]},
-    {"t": [1.3, 4.1], "every": 0.5, "do": "fire", "who": "red", "at": "blue"}
+  "mobs": [
+   {
+    "x": 500,
+    "y": 280,
+    "hp": 30
+   },
+   {
+    "x": 580,
+    "y": 160,
+    "hp": 30
+   },
+   {
+    "x": 700,
+    "y": 270,
+    "hp": 30
+   }
   ]
+ },
+ "script": [
+  {
+   "t": 0.0,
+   "do": "aim",
+   "who": "blue",
+   "at": "red"
+  },
+  {
+   "t": 0.0,
+   "do": "aim",
+   "who": "red",
+   "at": "blue"
+  },
+  {
+   "t": 0.4,
+   "do": "use",
+   "who": "blue",
+   "item": "wave"
+  },
+  {
+   "t": [
+    1.2,
+    2.6
+   ],
+   "do": "move",
+   "who": "blue",
+   "dir": [
+    0,
+    1
+   ]
+  },
+  {
+   "t": [
+    1.5,
+    3.0
+   ],
+   "do": "move",
+   "who": "red",
+   "dir": [
+    0,
+    1
+   ]
+  }
+ ]
 }

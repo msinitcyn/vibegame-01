@@ -40,6 +40,7 @@ from ..config import (
     HUD_CENTER,
     HUD_H,
     MONEY_COLOR,
+    COIN_POPUP_TIME,
     SHOP_PAD,
     SHOP_ROW_H,
     SHOP_WIDTH,
@@ -1242,6 +1243,14 @@ class PlayUI:
             field = self._scene_field = pygame.Surface((WIDTH, HEIGHT))
         self.blit_field(field, snap, lands)
         draw_field(field, snap, self.app.tiny)
+        for cx, cy, n, left in snap.get("coins", ()):      # монета за добивание: взлетает с моба и тает
+            img = self.app.font.render(f"+{n}", True, MONEY_COLOR)
+            coin = pygame.Surface((img.get_width() + 22, max(20, img.get_height())), pygame.SRCALPHA)
+            draw_coin(coin, (9, coin.get_height() // 2), 8)
+            coin.blit(img, (20, (coin.get_height() - img.get_height()) // 2))
+            coin.set_alpha(int(255 * min(1.0, left / 0.5)))
+            rise = (1 - left / COIN_POPUP_TIME) * 26
+            field.blit(coin, coin.get_rect(center=(int(cx), int(cy - 10 - rise))))
         x, y, w, h = view
         rect = pygame.Rect(round(x), round(y), max(1, round(w)), max(1, round(h))).clip(field.get_rect())
         part = field.subsurface(rect)
@@ -1526,7 +1535,12 @@ class PlayUI:
         # кто смотрит: None — за одним компьютером (видно всё), "" — зритель по сети
         viewer = (getattr(self.net_session, "me", None) or "") if (self.net_session.net or getattr(self.net_session, "warmup", False)) and not self.watching \
             else ("" if self.watching else None)
-        draw_field(s, self.death_clock(self.session.snap), self.app.tiny, viewer)   # погибший — тело и вылетающий дух
+        snap = self.death_clock(self.session.snap)
+        sel = getattr(self, "hawk_sel", None)        # выбранный щелчком ястреб — обведён, путь за курсором
+        if sel is not None:
+            snap = dict(snap, hawk_sel=sel, hawk_cursor=getattr(self, "mouse_pos", None),
+                        hawk_side=getattr(self, "hawk_side", None))
+        draw_field(s, snap, self.app.tiny, viewer)   # погибший — тело и вылетающий дух
         self.draw_fog(s, self.session.snap)            # туман войны (только против ботов за одним компьютером)
         range_overlay.draw(s, self.session.snap, self.app.settings, self.app.tiny, viewer or None)   # радиусы (настройки)
         if getattr(self, "addons", None):                # слои аддонов — поверх поля, под интерфейсом

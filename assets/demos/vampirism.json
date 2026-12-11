@@ -1,0 +1,79 @@
+{
+ "heroes": {
+  "blue": "dark",
+  "red": "fire"
+ },
+ "view": [
+  330,
+  100,
+  460,
+  250
+ ],
+ "length": 6.0,
+ "mortal_mobs": true,
+ "setup": {
+  "blue": {
+   "x": 420,
+   "y": 225,
+   "items": [
+    "vampirism"
+   ],
+   "hp_lost": 20
+  },
+  "red": {
+   "x": 700,
+   "y": 225
+  },
+  "mobs": [
+   {
+    "x": 470,
+    "y": 215,
+    "hp": 30
+   },
+   {
+    "x": 465,
+    "y": 250,
+    "hp": 30
+   }
+  ]
+ },
+ "script": [
+  {
+   "t": 0,
+   "do": "aim",
+   "who": "blue",
+   "at": "red"
+  },
+  {
+   "t": 0,
+   "do": "aim",
+   "who": "red",
+   "at": "blue"
+  },
+  {
+   "t": 0.3,
+   "do": "use",
+   "who": "blue",
+   "item": "vampirism"
+  },
+  {
+   "t": [
+    0.8,
+    5.0
+   ],
+   "every": 0.5,
+   "do": "melee",
+   "who": "blue"
+  },
+  {
+   "t": [
+    1.0,
+    5.0
+   ],
+   "every": 0.4,
+   "do": "fire",
+   "who": "blue",
+   "at": "red"
+  }
+ ]
+}

@@ -180,7 +180,7 @@ def test_new_hero_shop_uses_faction_founder_or_common():
     from duel.items import shop_items
     assert set(shop_items("phoenix")["land"]) == {"bloodrage", "ash", "firewings", "heat"}
     wind = shop_items("wind")["land"]                     # основной герой — 8 своих кастов
-    assert len(wind) == 8 and {"teleport", "overclock", "gust"} <= set(wind)
+    assert len(wind) == 8 and {"teleport", "spellsteal", "gust"} <= set(wind)
 
 
 def test_hero_timing_has_early_and_carry_in_every_faction():

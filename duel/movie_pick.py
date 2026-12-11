@@ -75,6 +75,7 @@ class PickStage:
             game.app.screen = canvas
             game.pick_spell = {"blue": None, "red": None}
             canvas.fill(BG)
+            screen_pick.draw_backgrounds(game.context, ctl.session)   # фоны земель героев, как на настоящем экране
             half = WIDTH // 2
             pygame.draw.line(canvas, (50, 54, 70), (half, 16), (half, HEIGHT - 60), 2)
             for k, side in enumerate(("blue", "red")):

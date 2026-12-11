@@ -1,0 +1,67 @@
+{
+ "heroes": {
+  "blue": "frost",
+  "red": "fire"
+ },
+ "view": [
+  300,
+  90,
+  480,
+  270
+ ],
+ "length": 6.0,
+ "setup": {
+  "blue": {
+   "x": 380,
+   "y": 160,
+   "items": [
+    "rewind"
+   ]
+  },
+  "red": {
+   "x": 700,
+   "y": 250
+  }
+ },
+ "script": [
+  {
+   "t": 0,
+   "do": "aim",
+   "who": "red",
+   "at": "blue"
+  },
+  {
+   "t": 0,
+   "do": "aim",
+   "who": "blue",
+   "at": "red"
+  },
+  {
+   "t": [
+    0.3,
+    2.8
+   ],
+   "do": "walk_to",
+   "who": "blue",
+   "x": 520,
+   "y": 290,
+   "time": 2.5
+  },
+  {
+   "t": [
+    0.6,
+    3.0
+   ],
+   "every": 0.25,
+   "do": "fire",
+   "who": "red",
+   "at": "blue"
+  },
+  {
+   "t": 3.3,
+   "do": "use",
+   "who": "blue",
+   "item": "rewind"
+  }
+ ]
+}

@@ -170,7 +170,7 @@ class TerrainRules:
                     p.money += 1
             if p.dead_at is not None or getattr(p, "out", False) or p.mana >= p.max_mana:
                 continue
-            if p.team in self.land_owners(zone_at(p.x, p.y)):
+            if p.team in self.land_owners(zone_at(p.x, p.y)) and "drained" not in p.effects:
                 p.mana = min(p.max_mana, p.mana + MANA_REGEN * dt)
 
     def burn_mobs(self, dt):
@@ -224,7 +224,7 @@ class TerrainRules:
         Чужая земля и след соперника — FOE_LAND_DPS, арена мобов — ARENA_DPS; «Ледяная тропа» и свой
         след спасают от чужой земли и арены (не от следа соперника)."""
         foe = self.other(p)
-        if self.on_trail(p, foe):
+        if self.on_trail(p, foe) and foe.land_burn > 0:     # тропа — земля Холода: жжёт, пока он включил «Жжение»
             return FOE_LAND_DPS, foe.hero
         burner = next((t.owner for t in self.fire_trail if t.owner.team != p.team and t.under(p.x, p.y)), None)
         if burner is not None:                # горящий след «Огненных крыльев» врага
@@ -305,6 +305,8 @@ class TerrainRules:
                 dmg = scaling.of("ACID_DAMAGE", rain.owner)
                 if not q.shield_absorb(dmg):
                     self.hurt_unit(q, dmg)
+                    if q in self.players:
+                        self.give(q, "chilled")          # град студит — шаг медленнее, пока под тучей
         for m in self.mobs:
             if m.zombie_of is not None and m.zombie_of.team == team:
                 continue
@@ -353,6 +355,12 @@ class TerrainRules:
         for sm in self.smokes:
             sm.life -= dt
         self.smokes = [sm for sm in self.smokes if sm.life > 0]
+        for w in self.winds:
+            w.life -= dt
+        self.winds = [w for w in self.winds if w.life > 0]
+        self.update_surges(dt)
+        self.update_holes(dt)
+        self.update_hands(dt)
         for b in self.blasts:
             b.life -= dt
         self.blasts = [b for b in self.blasts if b.life > 0]

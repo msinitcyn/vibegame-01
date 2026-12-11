@@ -103,8 +103,10 @@ def test_menu_screens_show_frame(game, monkeypatch):
         assert flips, state
 
 
-def test_lab_run_folders_switch_with_arrows(game):
+def test_lab_run_folders_switch_with_arrows(game, tmp_path, monkeypatch):
+    from duel import ai_runs
     from duel.replay import lab_root, summary, write_index
+    monkeypatch.setattr(ai_runs, "RUNS", tmp_path / "ai_runs")     # проверки тренировок на этой машине — не в счёт
     run = lab_root() / "20991231-235959-report-normal"
     run.mkdir(parents=True, exist_ok=True)
     p1 = write_replay(run)

@@ -408,10 +408,11 @@ class Menus:
         (на «Артефактах» сначала квадратики земель)."""
         if land is None:
             return []
-        if land == "neutral":
-            return [k for sec, ks in HELP_SECTIONS if sec not in ("hero", "gear") for k in ks]
-        if land == "arena":
-            return list(dict(HELP_SECTIONS)["gear"])
+        from .items import shop_items
+        if land == "neutral":                 # нейтральные магазины — расходники
+            return list(shop_items("fire")["neutral"])
+        if land == "arena":                   # центральный магазин — снаряжение
+            return list(shop_items("fire")["mob"])
         from .items import hero_casts
         if hero_casts(land):                  # у героя набор кастов — справка о них (их и продают)
             return list(hero_casts(land))

@@ -4,6 +4,7 @@
 Новый вид объекта: поле в снимке + функция здесь + строка в draw_field.
 """
 import math
+from pathlib import Path
 
 import pygame
 
@@ -65,7 +66,7 @@ from .config import (CHARGE_FX, GUST_R, HERO_LAND, MIRAGE_REVEAL, TOP,
 )
 from . import fx
 from .fx.summons import draw_summon
-from .fx import arts as fx_arts, bullets as fx_bullets, earth as fx_earth, mage as fx_mage, rocket as fx_rocket, smoke as fx_smoke, wings as fx_wings, ash as fx_ash, spells as fx_spells, water as fx_water, wind as fx_wind, light as fx_light
+from .fx import arts as fx_arts, bullets as fx_bullets, earth as fx_earth, mage as fx_mage, rocket as fx_rocket, smoke as fx_smoke, wings as fx_wings, ash as fx_ash, spells as fx_spells, water as fx_water, wind as fx_wind, light as fx_light, windkit as fx_windkit, darkkit as fx_darkkit
 from .icons import draw_ammo_icon, draw_coin, draw_icon
 from .items import ITEMS
 from .sprites import tree_image, SPRITE_TO_HITBOX, dir_count, dir_frame, display_factor, draw_unit, sheet_flag, sheet_value, frame_names, own_sheet, recolored_image, sprite, sprite_px, walk_frames
@@ -166,13 +167,32 @@ def draw_hp(surf, u, color, font, hp=None, max_hp=None, shield=None, scale=1.0):
 
 
 def bear_frame(p, time, name="bear"):
-    """Кадр медведя: удар лапой, бег или стоит (кадров бега — сколько в его листе)."""
+    """Кадр медведя: удар (встаёт на задние лапы и бьёт — atk1…, если есть, иначе swipe_wind/swipe), бег
+    (вбок — run…, строго вниз/вверх — down_run…/up_run…, если нарисованы) или стоит (смотрит, куда бежал)."""
+    names = set(frame_names(name))
     if p.get("melee_flash", 0) > 0:
-        return "swipe_wind" if 1 - p["melee_flash"] / MELEE_FLASH < 0.3 else "swipe"
+        k = 1 - p["melee_flash"] / MELEE_FLASH
+        atk = walk_frames(name, "atk")
+        if atk:
+            return f"atk{min(atk, int(k * atk) + 1)}"
+        return "swipe_wind" if k < 0.3 else "swipe"
+    mx, my = p.get("mx", 0), p.get("my", 0)
+    prefix = "run"
+    if not mx and my:
+        prefix = "down_run" if my > 0 else "up_run"
+        if f"{prefix}1" not in names:
+            prefix = "run"
+    if mx or my:
+        _BEAR_FACE[p.get("id")] = prefix
     if p.get("moving"):
-        runs = walk_frames(name, "run") or 4
-        return f"run{int(time * float(fx.params('bear').get('run_fps', 11))) % runs + 1}"
-    return "idle"
+        runs = walk_frames(name, prefix) or 4
+        return f"{prefix}{int(time * float(fx.params('bear').get('run_fps', 11))) % runs + 1}"
+    idle = {"down_run": "idle_down", "up_run": "idle_up"}.get(_BEAR_FACE.get(p.get("id")), "idle")
+    return idle if idle in names else "idle"
+
+
+_BEAR_FACE = {}                  # медведь -> куда бежал последним (стоит — так и смотрит)
+_BEAR_SIDE = {}                  # медведь -> влево (-1) или вправо (1) бежал последним
 
 
 def bear_scale(hero):
@@ -411,8 +431,12 @@ def draw_player(surf, p, heroes, viewer=None, time=0.0, font=None):
     clean_k = 1 - clean / CLEANSE_FX if clean > 0 else None
     if clean_k is not None:                        # очищение: мятное сияние — под магом
         fx_mage.draw_cleanse_back(surf, pos, p["r"], clean_k)
-    if bear:
-        draw_bear(surf, p, heroes, pos, facing, time)
+    if bear:                                       # медведь смотрит, куда бежит (бьёт — к прицелу)
+        mx = p.get("mx", 0)
+        if mx:
+            _BEAR_SIDE[pid] = 1 if mx > 0 else -1
+        side = facing if p.get("melee_flash", 0) > 0 else _BEAR_SIDE.get(pid, facing)
+        draw_bear(surf, p, heroes, pos, side, time)
     else:
         frame, bob = mage_frame(p, time)
         px = sprite_px(p["r"])
@@ -569,6 +593,9 @@ def draw_clone(surf, c, heroes, owner_p=None, font=None, time=0.0, viewer=None):
 def draw_bullet(surf, b, heroes, time=0.0):
     """Пуля в стихии героя-хозяина (огненный шар, ледяной осколок, лист, сгусток тьмы, звезда)."""
     angle = b.get("a", 0.0 if DIR[b["owner"]] > 0 else math.pi)
+    if b.get("drop"):                             # капля «Брызг»
+        fx_water.draw_drop(surf, b["x"], b["y"], angle)
+        return
     fx_bullets.draw_bullet(surf, b["x"], b["y"], angle, heroes[b["owner"]], time, int(b.get("id") or 0), BULLET_R)
 
 
@@ -656,7 +683,7 @@ def draw_heal_on(surf, pos, u, time):
 def mob_sprite(m):
     """Спрайт моба: свой лист уровня и типа атаки (mob_<уровень>_<melee|ranged>), если нарисован; иначе — старый."""
     own = f"mob_{m.get('tier', 'weak')}_{'ranged' if m['ranged'] else 'melee'}"
-    return own if own_sheet(own) and not m.get("zombie") else ("mob_ranged" if m["ranged"] else "mob")
+    return own if own_sheet(own) else ("mob_ranged" if m["ranged"] else "mob")
 
 
 _ROLL = {}                       # моб -> (x, y, путь вбок, путь вверх-вниз, ось) — для катящихся мобов
@@ -728,6 +755,9 @@ def mob_frame(m, name):
     return "idle"
 
 
+ZOMBIE_TINT = (140, 235, 120)        # зомби Тьмы — тот же моб, только позеленевший
+
+
 def draw_mob(surf, m, font=None, heroes=DEFAULT_HERO):
     pos = _pos(m)
     zombie = m.get("zombie")
@@ -740,7 +770,7 @@ def draw_mob(surf, m, font=None, heroes=DEFAULT_HERO):
         tw = int(float(fx.params("zombie").get("twitch", 2)) * math.sin(since * 40) * (1 - k))
         at = (pos[0] + tw, pos[1])
         draw_unit(surf, name, at, m["r"], m["facing"], white=m["flash"] > 0)
-        draw_unit(surf, name + "_zombie", at, m["r"], m["facing"], alpha=int(255 * k))
+        draw_unit(surf, name, at, m["r"], m["facing"], alpha=int(255 * k), tint=ZOMBIE_TINT)
         fx_spells.zombie_mist(surf, pos, m["r"], k)
     else:
         if zombie:                                # зомби Тьмы: слабое облако и кольцо хозяина
@@ -750,9 +780,9 @@ def draw_mob(surf, m, font=None, heroes=DEFAULT_HERO):
             pygame.draw.circle(aura, (120, 220, 90, int(fx.params("zombie").get("aura_alpha", 60))), (c, c), r + 8)
             pygame.draw.circle(aura, (*side_color(heroes, zombie), 220), (c, c), r + 8, 3)
             surf.blit(aura, aura.get_rect(center=pos))
-        draw_unit(surf, name + ("_zombie" if zombie else ""), pos, m["r"],
+        draw_unit(surf, name, pos, m["r"],
                   1 if sheet_flag(name, "roll") or dir_count(name) >= 4 else m["facing"], white=m["flash"] > 0,
-                  frame=mob_frame(m, name))
+                  frame=mob_frame(m, name), tint=ZOMBIE_TINT if zombie else None)
     if m.get("peace", 0) > 0:                       # «Мир с мобами» успокоил — белый флажок
         fx_mage.draw_peace_flag(surf, pos[0], pos[1] - m["r"], 1 - m["peace"] / PEACE_FX, m["peace"])
     if m.get("swap", 0) > 0 and m.get("swap_by"):  # Тьма перенаправила на соперника
@@ -809,23 +839,47 @@ def draw_trees(surf, t):
 SEED_COLOR = (150, 230, 90)          # семя лесного стража
 
 
-def draw_sentry(surf, st, heroes):
-    """Лесной страж: ствол, круглая крона, кольцо цвета хозяина, жизни точками; мигает перед концом."""
+_TREANT = {}
+
+
+def treant_img(size, white):
+    """Трент (RetroDiffusion, assets/sprites/treant.png) размером size; white — белый силуэт (попадание)."""
+    key = (size, white)
+    if key not in _TREANT:
+        if "base" not in _TREANT:
+            try:
+                img = pygame.image.load(str(Path(__file__).resolve().parents[1] / "assets" / "sprites" / "treant.png"))
+                _TREANT["base"] = img.convert_alpha() if pygame.display.get_surface() is not None else img
+            except (pygame.error, FileNotFoundError):
+                _TREANT["base"] = None
+        base = _TREANT["base"]
+        if base is None:
+            return None
+        img = pygame.transform.scale(base, size)
+        if white:
+            img = pygame.mask.from_surface(img).to_surface(setcolor=(255, 255, 255, 255), unsetcolor=(0, 0, 0, 0))
+        _TREANT[key] = img
+    return _TREANT[key]
+
+
+def draw_sentry(surf, st, heroes, time=0.0):
+    """Лесной страж — трент, вросший корнями: кольцо цвета хозяина под корнями, чуть дышит кроной,
+    плюнув семенем — дёргается; жизни точками; мигает перед концом."""
     if st["life"] < 1 and int(st["life"] * 8) % 2 == 0:
         return
     x, y = int(st["x"]), int(st["y"])
     r = SENTRY_R
     white = st.get("flash", 0) > 0
-    pygame.draw.circle(surf, side_color(heroes, st["owner"]), (x, y + r // 2), r, 3)
-    pygame.draw.rect(surf, (16, 12, 20), (x - 5, y - 2, 10, r))
-    pygame.draw.rect(surf, (120, 80, 45), (x - 3, y, 6, r - 3))
-    crown = (255, 255, 255) if white else (46, 140, 60)
-    pygame.draw.circle(surf, (16, 12, 20), (x, y - r // 2), r - 2)
-    pygame.draw.circle(surf, crown, (x, y - r // 2), r - 4)
-    pygame.draw.circle(surf, (255, 255, 255) if white else (90, 195, 90), (x - 5, y - r // 2 - 5), r // 3)
-    pygame.draw.circle(surf, (16, 12, 20), (x + 4, y - r // 2 + 2), 3)      # дупло-«пушка»
+    pygame.draw.ellipse(surf, (16, 12, 20), (x - r, y + r // 2, 2 * r, r * 0.7))
+    pygame.draw.ellipse(surf, side_color(heroes, st["owner"]), (x - r - 2, y + r // 2 - 2, 2 * r + 4, r * 0.7 + 4), 3)
+    spit = st.get("spit", 0) / 0.25                       # 1 — только что плюнул
+    h = int(r * 3.0 * (1 + 0.03 * math.sin(time * 2.5 + x) + 0.08 * spit))
+    w = int(r * 3.0 * (1 - 0.05 * spit))
+    img = treant_img((w, h), white)
+    if img is not None:
+        surf.blit(img, (x - w // 2, y + int(r * 0.95) - h))
     for i in range(st["hp"]):
-        pygame.draw.circle(surf, SEED_COLOR, (x - 8 + i * 8, y - r - 6), 3)
+        pygame.draw.circle(surf, SEED_COLOR, (x - 8 + i * 8, y - int(r * 2.1) - 6), 3)
 
 
 def draw_fire_ring(surf, ring, t):
@@ -996,6 +1050,8 @@ def draw_field(surf, snap, font, viewer=None):
         draw_fountain(surf, f, heroes, snap.get("time", 0))
     for shop in snap.get("shops", []):
         draw_shop(surf, shop, heroes)
+    for h in snap.get("holes", []):               # «Чёрная дыра» — на земле, под всеми
+        fx_darkkit.draw_hole(surf, h, snap.get("time", 0))
     for w in snap["walls"]:
         draw_wall(surf, w, heroes, snap.get("time", 0))
     for a in snap["artifacts"]:
@@ -1014,6 +1070,10 @@ def draw_field(surf, snap, font, viewer=None):
             draw_obstacle(surf, o, heroes)
     for m in snap["mobs"]:
         draw_mob(surf, m, font, heroes)
+    if snap.get("hawk_sel") == "zombies":         # выбранные щелчком зомби — обведены, к курсору пунктир
+        for m in snap["mobs"]:
+            if m.get("zombie") and m["zombie"] == snap.get("hawk_side"):
+                fx_windkit.draw_selected(surf, (m["x"], m["y"]), m["r"] + 6, snap.get("time", 0), snap.get("hawk_cursor"))
     for s in snap["mob_shots"]:
         draw_mob_shot(surf, s)
     for b in snap["bullets"]:
@@ -1021,8 +1081,12 @@ def draw_field(surf, snap, font, viewer=None):
     for ring in snap.get("rings", []):
         draw_fire_ring(surf, ring, snap.get("time", 0))
     for st in snap.get("sentries", []):
-        draw_sentry(surf, st, heroes)
+        draw_sentry(surf, st, heroes, snap.get("time", 0))
     for sm in snap.get("summons", []):
+        if sm.get("kind") == "hawk":              # ястреб: зона удара, путь, выделение, молния
+            fx_windkit.draw_hawk_extras(surf, sm, snap.get("time", 0), sm["id"] == snap.get("hawk_sel"),
+                                        snap.get("hawk_cursor"))
+            continue
         draw_summon(surf, sm, side_color(heroes, sm["owner"]))
     by_id = {p["id"]: p for p in snap["players"]}
     for p in snap["players"]:
@@ -1042,6 +1106,9 @@ def draw_field(surf, snap, font, viewer=None):
                                            fx.rgb(fx.params("earth").get("steal"), (130, 220, 120)))
         if p.get("evade_flash", 0) > 0:
             fx_water.draw_evasion(surf, p, 0.45 - p["evade_flash"])
+        if p.get("tether"):                       # «Воздушная петля»: якорь, круг, поводок
+            fx_windkit.draw_tether(surf, p, side_color(heroes, foe_of(snap, p)["id"]) if foe_of(snap, p) else (200, 230, 255),
+                                   snap.get("time", 0))
         if "lassoed" in p.get("effects", {}):
             puller = by_id.get(p.get("lasso_by")) or foe_of(snap, p)
             fx_spells.draw_lasso(surf, p, puller, side_color(heroes, puller["id"]), snap.get("time", 0))
@@ -1055,6 +1122,15 @@ def draw_field(surf, snap, font, viewer=None):
     rings = {r["owner"] for r in snap.get("rings", [])}
     for t in snap.get("fire_trail", []):          # горящий след «Огненных крыльев»
         fx_wings.draw_trail(surf, t, snap.get("time", 0))
+    for w in snap.get("winds", []):               # «Попутный ветер» — полоса потока
+        fx_windkit.draw_wind(surf, w, snap.get("time", 0))
+    for f in snap.get("hands", []):               # «Костяные руки»
+        fx_darkkit.draw_hands(surf, f, snap.get("time", 0))
+    for p in snap["players"]:                     # «Откат»: куда вернётся маг
+        if p.get("ghost"):
+            fx_darkkit.draw_ghost(surf, p, side_color(heroes, p["id"]), snap.get("time", 0))
+    for sw in snap.get("surges", []):             # «Волна» — катящиеся фронты
+        fx_water.draw_surge(surf, sw, snap.get("time", 0))
     for sm in snap.get("smokes", []):             # дым — под магами: себя в нём видно; спрятанных врагов в снимке нет
         fx_smoke.draw_smoke(surf, sm, snap.get("time", 0))
     for p in snap["players"]:
@@ -1093,6 +1169,8 @@ def draw_field(surf, snap, font, viewer=None):
             (x0, y0), (x1, y1) = b["pts"][0], b["pts"][1]
             aim = owner.get("aim") if owner.get("aim") is not None else math.atan2(y1 - y0, x1 - x0)
             fx_spells.beam_cast(surf, owner, aim, b["age"] / cast, side_color(heroes, b["owner"]))
+    for f in snap.get("hands", []):               # схватившая рука — поверх мага: кости сжимают ноги
+        fx_darkkit.draw_grips(surf, f, snap.get("time", 0))
     for m in snap["mobs"]:                # замахи и удары мобов — поверх магов, чтобы были видны
         draw_mob_attack(surf, m, font)
     for d in snap.get("deflects", []):     # «Дубовая кора» отбила заклинание: летит, бьётся о кору, отскакивает

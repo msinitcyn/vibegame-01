@@ -36,10 +36,11 @@ def test_ratesteal_and_shadowstep():
 
 def test_whirlpool_pulls_napalm_burns():
     m = new_match(); b, r = m.blue, m.red
-    r.x, r.y = b.x + 200, b.y
-    m.apply_item(b, "whirlpool")
+    m.apply_item(b, "whirlpool")                         # воронка у курсора
+    z = m.pull_zones[-1]
+    r.x, r.y = z.x + 100, z.y
     m.update_pull_zones(0.4)
-    assert r.x < b.x + 200
+    assert r.x < z.x + 100
     mob = Mob(*F().arena, hp=30)
     m.mobs.append(mob)
     m.apply_item(b, "napalm")
