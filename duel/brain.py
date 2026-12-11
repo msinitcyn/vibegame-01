@@ -16,6 +16,7 @@ from collections import deque
 from .field import F
 from .config import (
     ROCKET_RANGE,
+    TRIAL_RANGE,
     BULLET_R,
     BULLET_SPEED,
     FIRE_RING_RANGE,
@@ -160,7 +161,7 @@ class SmartBot:
         bullets = [(b.x, b.y, b.vx, b.vy) for b in m.bullets if b.alive and b.owner.team != me.team]
         shots = [(s.x, s.y, s.dx * MOB_SHOT_SPEED, s.dy * MOB_SHOT_SPEED) for s in m.mob_shots
                  if s.alive and (s.owner is None or s.owner.team != me.team)]
-        self.seen.append((self.tick, (foe.x, foe.y) if visible else None, bullets, shots))
+        self.seen.append((self.tick, m.mirage_shown(foe) if visible else None, bullets, shots))   # «Мираж» — копия
         lag = int(self.L["reaction"] / STEP)
         while len(self.seen) > lag + 2:
             self.seen.popleft()
@@ -685,8 +686,9 @@ class SmartBot:
             want = self.forward
             reach = None
         else:
-            want = math.atan2(ty - me.y, tx - me.x)
-            reach = math.hypot(tx - me.x, ty - me.y)
+            ox, oy = (me.mirage_x, me.mirage_y) if "mirage" in me.effects else (me.x, me.y)   # «Мираж»: стреляет копия
+            want = math.atan2(ty - oy, tx - ox)
+            reach = math.hypot(tx - ox, ty - oy)
         if self.aim is None:
             self.aim = me.aim
         if self.think_left >= self.L["think"] * 0.75:     # при каждом решении — новый разброс руки
@@ -799,6 +801,17 @@ class SmartBot:
                 ok = fight and me.hp <= me.max_hp * 0.35
             elif kind == "firewings":             # крылья: побит — улететь; цел и соперник рядом — пролететь сквозь
                 ok = foe is not None and (me.hp <= me.max_hp * 0.4 and fd < 400 or fd < 170)
+            elif kind == "static":                # «Статика» — когда соперник рядом и стреляет
+                ok = foe is not None and fd < 380 and (under_fire or fd < 260)
+            elif kind == "trial":                 # «Испытание»: цел — рывок с ударом; побит — к мобу подальше от врага
+                ok = (foe is not None and fd < TRIAL_RANGE - 20 and me.hp > me.max_hp * 0.35) or \
+                    (me.hp <= me.max_hp * 0.35 and self.trial_escape(me, foe) is not None)
+                esc = None if me.hp > me.max_hp * 0.35 else self.trial_escape(me, foe)
+                reach = fd if esc is None else esc[1]            # «курсор» — на цели
+            elif kind == "mirage":                # «Мираж» — в бою, когда достаётся
+                ok = foe is not None and fd < 450
+            elif kind == "foe_noitems":           # «Обнуление» — соперник рядом, метки ещё нет
+                ok = foe is not None and fd < 420 and "nullified" not in self.foe().effects
             elif kind == "napalm":                # Напалм — когда в арене есть мобы
                 ok = any(x.alive for x in self.match.mobs) and me.level >= 1
             elif kind in ARTIFACTS and ARTIFACTS[kind].bot == "farm":
@@ -816,7 +829,25 @@ class SmartBot:
                 ok = fight
             if ok:
                 ready.append((i, reach))
+        if "nullified" in me.effects and ready:   # «Обнуление» на нас: сбросить самый дешёвый каст
+            kinds = me.inventory.slots
+            ready = [min(ready, key=lambda r: mana_cost(kinds[r[0]].kind) if is_cast(kinds[r[0]].kind) else 0)]
         return ready
+
+    def trial_escape(self, me, foe):
+        """(угол, расстояние) до моба для рывка «Испытания» — что дальше всех от соперника (и дальше нас от него), или None."""
+        best, best_d = None, None
+        for x in self.match.mobs:
+            if not x.alive or (x.zombie_of is not None and x.zombie_of.team == me.team):
+                continue
+            if math.hypot(x.x - me.x, x.y - me.y) > TRIAL_RANGE:
+                continue
+            d = math.hypot(x.x - foe[0], x.y - foe[1]) if foe else 0.0
+            if foe and d <= math.hypot(me.x - foe[0], me.y - foe[1]):
+                continue
+            if best is None or d > best_d:
+                best, best_d = x, d
+        return None if best is None else (math.atan2(best.y - me.y, best.x - me.x), math.hypot(best.x - me.x, best.y - me.y))
 
     def usable_slots(self, me):
         """Ячейки, которые сейчас можно применить вообще (не пусто, не снаряжение, нет запрета и паузы)."""
@@ -835,6 +866,14 @@ class SmartBot:
             reach = self.item_reach(kind, me, foe)
         if reach is not None and foe is not None:
             self.aim = math.atan2(foe[1] - me.y, foe[0] - me.x)
+        if kind == "trial" and me.hp <= me.max_hp * 0.35:     # побит — рывок к мобу прочь от соперника
+            esc = self.trial_escape(me, foe)
+            if esc is not None:
+                self.aim = me.aim = esc[0]
+                me.reach = esc[1]
+        elif kind == "trial" and foe is not None:
+            self.aim = me.aim = math.atan2(foe[1] - me.y, foe[0] - me.x)
+            me.reach = math.hypot(foe[0] - me.x, foe[1] - me.y)
         if kind == "firewings" and foe is not None:   # полёт — по прицелу: побит — от соперника, иначе — сквозь него
             to_foe = math.atan2(foe[1] - me.y, foe[0] - me.x)
             self.aim = to_foe + math.pi if me.hp <= me.max_hp * 0.4 else to_foe

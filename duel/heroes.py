@@ -45,6 +45,25 @@ STATS = {
 }
 
 
+CARD_STATS = ("hp", "mana", "speed", "shot_cd", "damage", "range", "ammo", "melee_damage", "melee_range", "splash")
+
+
+def card_stats(hero):
+    """Характеристики героя для таблички на экране выбора: [(ключ, значение строкой)]; сплеш — только если есть."""
+    out = []
+    for name in CARD_STATS:
+        v = stat(hero, name)
+        if name == "splash" and not v:
+            continue
+        if name == "shot_cd":                  # скорострельность понятнее в выстрелах в секунду
+            out.append(("fire_rate", f"{1 / v:.1f}/s"))
+            continue
+        unit = {"speed": " px/s", "range": " px", "melee_range": " px", "splash": " px"}.get(name, "")
+        out.append(({"damage": "bullet_damage"}.get(name, name), f"{v:g}{unit}"))
+    out.insert(2, ("mana_regen", f"{config.MANA_REGEN:g}/s"))
+    return out
+
+
 def stat(hero, name):
     """Характеристика героя (hero=None — общая)."""
     own = config.HERO_STATS.get(hero) or {}

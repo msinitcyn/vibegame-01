@@ -309,7 +309,7 @@ def test_ring_keeps_outsiders_out():
 def test_hero_items_are_only_in_their_own_shop():
     from duel.items import shop_items
     owners = {"shield": "frost", "foe_freeze": "frost", "slowfoe": "frost",
-              "clearfoe": "light", "mobpeace": "light",
+              "beam": "light", "mobpeace": "light", "trial": "light",
               "triple": "fire", "rapid": "fire",
               "mobswap": "dark", "clones": "dark", "wall": "dark"}
     for hero in ("fire", "frost", "nature", "dark", "light"):
@@ -705,3 +705,15 @@ def test_sentries_have_three_charges_and_follow_aim():
     second = (m.sentries[-1].x, m.sentries[-1].y)
     assert first != second                          # природный сам выбирает точку
     assert b.item_charges[slot] == SENTRY_COUNT - 2
+
+
+def test_every_hero_cast_has_stats_from_config():
+    """Экран выбора: у каждого каста героя — характеристики из конфига (CAST_STATS), ссылки — на настоящие числа."""
+    from duel.config import CAST_STATS, HERO_CASTS
+    from duel.items import cast_stats
+    for hero, casts in HERO_CASTS.items():
+        for kind in casts:
+            assert kind in CAST_STATS, (hero, kind)
+            stats = cast_stats(kind)
+            assert len(stats) >= 3 + len(CAST_STATS[kind]) - 1, kind      # цена, мана, кулдаун + свои
+            assert all(label and value and "{" not in label + value for label, value in stats), stats

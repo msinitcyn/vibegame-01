@@ -134,23 +134,33 @@ def test_pick_split_screen_spells_preview(game):
     assert game.pick_spell["red"] is not None
 
 
-def test_pick_hover_spell_shows_demo(game, monkeypatch):
+def test_pick_click_spell_shows_demo(game, monkeypatch):
+    """Каст выбирается щелчком (не наведением); щелчок мимо иконок карточки — снова маг."""
     open_pick(game, MAX_HP)
     game.pick_ctl.act("blue", "preview", "fire")
     shown = []
     monkeypatch.setattr(game, "draw_demo", lambda kind, box: shown.append(kind))
-    monkeypatch.setattr(game.ui, "hovered", lambda r: r.collidepoint(game._probe))
-    game._probe = (-1, -1)
-    game.hits = []
-    game.draw_pick()
-    assert not shown                                         # без наведения — портрет мага
     from duel.screen_pick import SPELL_R
     box = 2 * SPELL_R + 8
-    spell_hits = [h for h in game.hits if h[0].w == box and h[0].h == box and h[0].x < WIDTH // 2]
-    game._probe = spell_hits[1][0].center                    # навели на второе заклинание Огня
-    game.hits = []
-    game.draw_pick()
+
+    def draw():
+        shown.clear()
+        game.hits = []
+        game.draw_pick()
+        return [h for h in game.hits if h[0].w == box and h[0].h == box and h[0].x < WIDTH // 2]
+
+    spell_hits = draw()
+    assert not shown                                         # ничего не выбрано — портрет мага
+    monkeypatch.setattr(game.ui, "hovered", lambda r: r.collidepoint(spell_hits[1][0].center))
+    draw()
+    assert not shown                                         # наведение не выбирает
+    spell_hits[1][1]()                                       # щелчок по второму касту Огня
+    spell_hits = draw()
     assert shown == [game.land_items("fire")[1]]
+    card = next(h for h in game.hits if h[0].contains(spell_hits[0][0]) and h[0].w > box * 4)
+    card[1]()                                                # щелчок по карточке мимо иконок
+    draw()
+    assert not shown
 
 
 def test_full_roster_24_factions_and_tables():

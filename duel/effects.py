@@ -77,7 +77,7 @@ EFFECTS = {
     "slowshot": Effect({"shot_cd": mul("RATESTEAL_CD")}, bad=True, duration="RATESTEAL_TIME"),
     "bloodrage": Effect({"shot_cd": mul(0.7)}, duration=6),
     "rebirth": Effect(flags=("invuln", "nofire", "stun", "noitems"), duration=1.0),   # «Из пепла»: в огне, встаёт
-    "firewings": Effect(flags=("flying",), duration=0.55),     # полёт (Match.update_player); = FIREWINGS_TIME
+    "firewings": Effect(flags=("flying",), duration="FIREWINGS_TIME"),   # полёт (Match.fly): кончается по дистанции
     "explosive": Effect(flags=("explosive",), duration=6),
     "burnstrip": Effect(flags=("burnstrip",), duration=5),
     "lens": Effect(flags=("lens",), duration=2),
@@ -97,14 +97,16 @@ EFFECTS = {
     "overclock": Effect({"speed": mul(1.3), "shot_cd": mul(0.75)}, duration=5),
     "homing": Effect(flags=("homing",), duration=6),
     "chain": Effect(flags=("chain",), duration=1),
-    "static": Effect(flags=("static",), duration=6),
+    "static": Effect(flags=("static",), duration="STATIC_TIME"),
+    "shocked": Effect(flags=("stun",), bad=True, duration="STATIC_STUN"),     # микростан «Статики» (выстрелил — дёрнуло)
+    "nullified": Effect(flags=("nullified",), bad=True, duration="NULLIFY_TIME"),  # «Обнуление»: следующий каст — впустую
     "tornado": Effect(flags=("tornado",), duration=1),
     "airpit": Effect(flags=("stun",), bad=True, duration=1),
     "vortex": Effect(flags=("vortex",), duration=6),
     "updraft": Effect(flags=("updraft",), duration=3),
     "fog": Effect(flags=("fog",), duration=6),
     "haze": Effect(flags=("haze",), bad=True, duration=6),
-    "mirage": Effect(flags=("mirage",), duration=5),
+    "mirage": Effect(flags=("mirage",), duration="MIRAGE_TIME"),
     "cloudwall": Effect(flags=("cloudwall",), duration=1),
     "regen": Effect(flags=("regen",), duration=6),
     "wave": Effect(flags=("wave",), duration=1),

@@ -269,7 +269,9 @@ def main(argv=None):
                     help="сначала — решений бота на правилах для подражания (0 — учиться с нуля)")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--set", action="append", default=[], help="подменить число на весь прогон: ИМЯ=знач")
-    ap.add_argument("--eval-every", type=int, default=20, help="раз в столько обновлений — проверка против бота")
+    ap.add_argument("--eval-every", type=int, default=0,
+                    help="проверка раз в столько обновлений (0 — по времени: --eval-minutes)")
+    ap.add_argument("--eval-minutes", type=float, default=60, help="проверка раз в столько минут (если --eval-every 0)")
     ap.add_argument("--eval-games", type=int, default=6, help="проверочных партий на каждого соперника")
     ap.add_argument("--save-games", type=int, default=4,
                     help="сколько проверочных партий сохранять повторами (0 — не сохранять)")
@@ -320,7 +322,8 @@ def main(argv=None):
             net.load_state_dict(ck["net"])
             opt.load_state_dict(ck["opt"])
         state.update(ck["state"])
-        print(f"продолжаю: обновлений {state['updates']}, решений {state['decisions']}, соперник {LEVELS[state['level']]}")
+        print(f"продолжаю: обновлений {state['updates']}, решений {state['decisions']}, соперник {LEVELS[min(state['level'], len(LEVELS) - 1)]}"
+              + (" + свои прошлые версии" if state["level"] >= len(LEVELS) else ""))
     elif a.init_from:
         src = RUNS / a.init_from / "ckpt.pt"
         ck = torch.load(src, weights_only=False)
@@ -428,7 +431,14 @@ def main(argv=None):
         print(f"  проверка против {a.eval_level}: побед {wins} из {len(results)} за {time.time() - t:.0f} с", flush=True)
 
     status("running")
-    if a.eval_every and not state["updates"] and not ai_runs.stop_requested(a.name):
+    last_eval = [time.time()]                 # когда была последняя проверка (для --eval-minutes)
+
+    def eval_due():
+        if a.eval_every:
+            return state["updates"] % a.eval_every == 0
+        return bool(a.eval_minutes) and time.time() - last_eval[0] >= a.eval_minutes * 60
+
+    if (a.eval_every or a.eval_minutes) and not state["updates"] and not ai_runs.stop_requested(a.name):
         evaluate()                            # нулевая проверка: с чего начали (после подражания)
         status("running")
     try:
@@ -514,7 +524,8 @@ def main(argv=None):
             log.flush()
             last.update(win=win, level=level)
             status("running")
-            if a.eval_every and state["updates"] % a.eval_every == 0:
+            if eval_due():
+                last_eval[0] = time.time()
                 evaluate()
             print(f"обн. {state['updates']:4}  решений {state['decisions']:>9}  партий {state['games']:>6}  "
                   f"{minutes:5.1f} мин  против {level:6}  побед {100 * win:3.0f}%  энтропия {ent_sum / steps:.2f}",
@@ -550,7 +561,7 @@ def main(argv=None):
         log.close()
         stopped = ai_runs.stop_requested(a.name)
         try:
-            if state["updates"] and (not a.eval_every or state["updates"] % a.eval_every):
+            if state["updates"] and time.time() - last_eval[0] > 60:     # итоговая — если последняя не только что
                 evaluate(final=True)          # итоговая проверка — по последней сети
         except KeyboardInterrupt:
             print("итоговая проверка пропущена", flush=True)

@@ -14,9 +14,10 @@ import pygame
 
 from .config import AMMO_COLOR, HEIGHT, HERO_COLOR, HERO_SPRITE, SPELL_TEXT, WHITE, WIDTH
 from .demos import has_demo
+from .heroes import card_stats
 from .i18n import t as tr
 from .icons import draw_icon
-from .items import ITEMS, hero_casts, item_help, item_name
+from .items import cast_stats, hero_casts, item_help, item_name
 from .pick import PREVIEW
 from .pick_control import neighbour, primary
 from .sprites import draw_unit, own_sheet, sprite_size
@@ -149,12 +150,12 @@ def draw_card(ctx, ctl, side, card, interactive):
         cx, cy = ix0 + col * (2 * icon_r + icon_gap), icons_y + row * (2 * icon_r + row_gap)
         rects.append((kind, pygame.Rect(cx - icon_r - 4, cy - icon_r - 4, 2 * icon_r + 8, 2 * icon_r + 8)))
     icons_y += (rows - 1) * (2 * icon_r + row_gap)          # подпись и описание — под последним рядом
-    if interactive:                           # щелчок по артефакту — его сценка (ещё раз — снова маг)
+    if interactive:                           # щелчок по касту — его сценка и характеристики; ещё раз или мимо — снова маг
+        ctx.ui.hit(card, lambda side=side: ctx.pick_spell.__setitem__(side, None))
         for kind, r in rects:
             ctx.ui.hit(r, lambda side=side, k=kind: ctx.pick_spell.__setitem__(
                 side, None if ctx.pick_spell.get(side) == k else k))
-    focus = next((k for k, r in rects if ctx.hovered(r)), None) if interactive else None
-    focus = focus or (ctx.pick_spell or {}).get(side)
+    focus = (ctx.pick_spell or {}).get(side)
     if focus not in spells:
         focus = None
     if focus and has_demo(focus):
@@ -181,28 +182,63 @@ def draw_card(ctx, ctl, side, card, interactive):
         sel = kind == focus
         pygame.draw.circle(s, (20, 22, 30), r.center, icon_r + 4)
         draw_icon(s, kind, r.center, icon_r)
-        pygame.draw.circle(s, ITEMS[kind][1] if sel else (70, 74, 92), r.center, icon_r + 4, 3 if sel else 1)
-    if focus:                                 # название и описание: на светлой земле — тёмным, на тёмной — светлым
-        top = icons_y + icon_r + 6
-        area = pygame.Rect(card.x, top, card.w, max(1, card.bottom - top)).clip(s.get_rect())
-        bg = pygame.transform.average_color(s, area) if area.w and area.h else (0, 0, 0)
-        light = 0.299 * bg[0] + 0.587 * bg[1] + 0.114 * bg[2] > 140
-        title_col, text_col = ((95, 50, 10), (22, 22, 30)) if light else (SPELL_TEXT, WHITE)
-        lines = ctx.wrap(item_help(focus), card.w - 36, ctx.app.small)
-        lines = lines[:max(0, (card.bottom - (icons_y + icon_r + 38)) // 18)]
-        plate = pygame.Rect(card.x + 6, top + 2, card.w - 12, 30 + 18 * len(lines))
-        back = pygame.Surface(plate.size, pygame.SRCALPHA)       # подложка: пёстрая земля не мешает читать
-        pygame.draw.rect(back, (250, 246, 232, 170) if light else (8, 8, 14, 160), back.get_rect(), border_radius=8)
-        s.blit(back, plate)
+        hover = interactive and not sel and ctx.hovered(r)
+        pygame.draw.circle(s, WHITE if sel else (150, 154, 172) if hover else (70, 74, 92), r.center, icon_r + 4,
+                           3 if sel else 1)
+    top = icons_y + icon_r + 6                # под иконками: выбранный каст — название, табличка, описание;
+    area = pygame.Rect(card.x, top, card.w, max(1, card.bottom - top)).clip(s.get_rect())   # иначе — табличка мага
+    bg = pygame.transform.average_color(s, area) if area.w and area.h else (0, 0, 0)
+    light = 0.299 * bg[0] + 0.587 * bg[1] + 0.114 * bg[2] > 140   # светлая земля — тёмный текст
+    title_col, text_col = ((95, 50, 10), (22, 22, 30)) if light else (SPELL_TEXT, WHITE)
+    label_col, value_col = ((90, 80, 60), (20, 60, 130)) if light else ((150, 155, 175), (150, 210, 255))
+    plate_col = (250, 246, 232, 175) if light else (8, 8, 14, 165)
+    box = pygame.Rect(card.x + 6, top + 4, card.w - 12, 0)
+    if not focus:
+        rows = [(tr("stat." + k), v) for k, v in card_stats(hero)]
+        draw_stats(s, ctx.app.small, rows, box, plate_col, label_col, value_col)
+    else:
         img = ctx.app.font.render(item_name(focus), True, title_col)
-        s.blit(img, img.get_rect(center=(card.centerx, icons_y + icon_r + 18)))
-        y = icons_y + icon_r + 38
-        for line in lines:
-            img = ctx.app.small.render(line, True, text_col)
-            s.blit(img, img.get_rect(center=(card.centerx, y)))
-            y += 18
+        title = img.get_rect(center=(card.centerx, top + 14))
+        tb = pygame.Surface(title.inflate(16, 4).size, pygame.SRCALPHA)
+        pygame.draw.rect(tb, plate_col, tb.get_rect(), border_radius=6)
+        s.blit(tb, title.inflate(16, 4))
+        s.blit(img, title)
+        box.y = title.bottom + 6
+        y = draw_stats(s, ctx.app.small, cast_stats(focus), box, plate_col, label_col, value_col) + 6
+        lines = ctx.wrap(item_help(focus, tail=False), card.w - 36, ctx.app.small)
+        lines = lines[:max(0, (card.bottom - y - 10) // 18)]
+        if lines:                                 # описание — своей подложкой под табличкой
+            plate = pygame.Rect(card.x + 6, y, card.w - 12, 10 + 18 * len(lines))
+            back = pygame.Surface(plate.size, pygame.SRCALPHA)
+            pygame.draw.rect(back, plate_col, back.get_rect(), border_radius=8)
+            s.blit(back, plate)
+            ly = plate.y + 14
+            for line in lines:
+                img = ctx.app.small.render(line, True, text_col)
+                s.blit(img, img.get_rect(center=(card.centerx, ly)))
+                ly += 18
     if ses.held(side):
         pygame.draw.rect(s, color, card, 3, border_radius=10)
+
+
+def draw_stats(s, font, stats, box, plate_col, label_col, value_col, cols=2, row_h=18):
+    """Табличка характеристик: пары «подпись — значение» в cols колонок; возвращает низ таблички."""
+    rows = math.ceil(len(stats) / cols)
+    plate = pygame.Rect(box.x, box.y, box.w, 8 + rows * row_h)
+    back = pygame.Surface(plate.size, pygame.SRCALPHA)
+    pygame.draw.rect(back, plate_col, back.get_rect(), border_radius=8)
+    s.blit(back, plate)
+    cell_w = (plate.w - 24) // cols
+    for n, (label, value) in enumerate(stats):
+        row, col = divmod(n, cols)
+        x0, cy = plate.x + 12 + col * cell_w, plate.y + 4 + row * row_h + row_h // 2
+        img = font.render(label, True, label_col)
+        s.blit(img, img.get_rect(midleft=(x0 + 4, cy)))
+        img = font.render(value, True, value_col)
+        s.blit(img, img.get_rect(midright=(x0 + cell_w - 10, cy)))
+        if col:                                   # тонкая черта между колонками
+            pygame.draw.line(s, label_col, (x0 - 1, cy - 6), (x0 - 1, cy + 6))
+    return plate.bottom
 
 
 def draw_buttons(ctx, ctl, side):

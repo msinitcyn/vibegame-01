@@ -37,6 +37,8 @@ from ..config import (
     CLONE_COUNT,
     CLONE_EFFECTS,
     CLONE_TIME,
+    TRIAL_DAMAGE,
+    TRIAL_RANGE,
     HEAL_AMOUNT,
     MAX_CLONES,
     EXPOSE_CAST,
@@ -69,6 +71,9 @@ class ItemsRules:
             return                            # «Толчки»: пока земля уходит из-под ног — не колдует
         if p.busy or inv.cooldown(kind) > 0:
             return                            # кастует другое или у вида кулдаун — ячейка не тратится
+        if kind == "trial" and self.trial_target(p) is None:
+            self.emit("no_target", p.id, kind)    # «Испытание»: рвануть не к кому — каст не тратится
+            return
         if self.fog and kind in SIGHT_ITEMS and not any(
                 self.sees_player(p.team, q) for q in self.enemies(p) if q.dead_at is None):
             self.emit("no_sight", p.id, kind)     # туман: заклинание на врага — только на видимого
@@ -79,6 +84,11 @@ class ItemsRules:
                 self.emit("no_mana", p.id, kind)
                 return
             p.mana -= cost
+            if kind != "mirage":
+                p.effects.pop("mirage", None)     # каст выдаёт «Мираж»: копия пропадает, маг снова виден
+            if "nullified" in p.effects:          # «Обнуление»: этот каст — впустую (мана сгорела, полная перезарядка)
+                self.fizzle(p, kind)
+                return
             self.begin_cast(p, kind)
             inv.set_cooldown(kind, max(inv.cooldown(kind), CAST_COOLDOWN + DURATION.get(kind, 0.0)))
             used = self.stats[p.id]["used"]
@@ -108,6 +118,14 @@ class ItemsRules:
             p.expose(EXPOSE_CAST)             # каст выдаёт невидимку, пока колдует
 
     # ------------------------------------------------------------------ каст
+
+    def fizzle(self, p, kind):
+        """Каст под «Обнулением»: метка снята, мана потрачена, перезарядка — как после настоящего каста."""
+        del p.effects["nullified"]
+        cooldown = cast_spec(kind)[2]
+        p.inventory.set_cooldown(kind, max(p.inventory.cooldown(kind), cooldown, CAST_COOLDOWN + DURATION.get(kind, 0.0)))
+        p.fire_fx = {"kind": "nullified", "t": 0.0, "x": p.x, "y": p.y, "item": kind}
+        self.emit("nullified", p.id, kind)
 
     def begin_cast(self, p, kind):
         """Артефакт уже потрачен: кулдаун вида — с начала каста; каст 0 — действие сразу (как раньше), иначе маг
@@ -312,8 +330,8 @@ class ItemsRules:
                 x = foe.x - foe.dir * (foe.radius + p.radius + 12)
                 y = foe.y
             elif step[1] == "aim":
-                x = p.x + math.cos(p.aim) * 360
-                y = p.y + math.sin(p.aim) * 360
+                x = p.x + math.cos(p.aim) * _config.TELEPORT_DIST
+                y = p.y + math.sin(p.aim) * _config.TELEPORT_DIST
             else:
                 x, y = foe.x, foe.y
             p.x, p.y = self.safe_spot(x, y, p.radius)
@@ -363,6 +381,7 @@ class ItemsRules:
         self.release_lasso(p)
         p.wings_dir = p.aim
         p.wings_run = 0.0
+        p.wings_left = _config.FIREWINGS_DIST         # сколько ещё лететь (скорость — FIREWINGS_SPEED)
 
     def release_lasso(self, p):
         """Хозяин лассо рванул (рывок, телепорт, полёт) — лассо рвётся: пойманные свободны."""
@@ -683,6 +702,66 @@ class ItemsRules:
         foe.evil_eye = True
 
     def use_mirage(self, p, foe):
-        p.mirage_x = p.x + _config.MIRAGE_DX       # ложная позиция — сбоку от мага
-        p.mirage_y = p.y + _config.MIRAGE_DY
+        """«Мираж»: соперник видит копию, что ходит зеркально (центр — точка каста), стреляет и бьёт она;
+        сам маг для соперника невидим, попадание проявляет его на MIRAGE_REVEAL."""
+        p.mirage_x, p.mirage_y = p.x, p.y
+        p.mirage_s = [-1.0, -1.0]                 # знак по осям: −1 — зеркально; отскок от препятствия меняет
+        p.mirage_reveal = -1.0
+        p.mirage_start = self.match_time
         self.give(p, "mirage")
+
+    def move_mirage(self, p, dx, dy):
+        """Копия «Миража» за такт: шаг мага зеркально; упёрлась (край, камень) — по этой оси отскок."""
+        r = p.radius
+        for axis, d in ((0, dx), (1, dy)):
+            if not d:
+                continue
+            for _ in range(2):
+                x = p.mirage_x + (p.mirage_s[0] * d if axis == 0 else 0.0)
+                y = p.mirage_y + (p.mirage_s[1] * d if axis == 1 else 0.0)
+                inside = F().left + r <= x <= F().right - r and TOP + r <= y <= F().bottom - r
+                if inside and not self.blocked(x, y, r):
+                    p.mirage_x, p.mirage_y = x, y
+                    break
+                p.mirage_s[axis] = -p.mirage_s[axis]
+
+    def mirage_shown(self, p):
+        """Где мага p видит соперник: «Мираж» — копия (если только что не попали); иначе — сам маг."""
+        if "mirage" in p.effects and self.match_time >= getattr(p, "mirage_reveal", -1.0) + _config.MIRAGE_REVEAL:
+            return p.mirage_x, p.mirage_y
+        return p.x, p.y
+
+    def trial_target(self, p):
+        """«Испытание»: цель под курсором (маг, двойник, моб соперника — как у целевых артефактов, ITEM_TARGETS),
+        не дальше TRIAL_RANGE; нет — None."""
+        u = self.find_target(p, "trial")
+        if u is None or isinstance(u, tuple) or math.hypot(u.x - p.x, u.y - p.y) > TRIAL_RANGE + u.radius:
+            return None
+        return u
+
+    def use_trial(self, p, foe):
+        """«Испытание»: рывок к цели и удар мечом — TRIAL_DAMAGE (щит гасит). Цель — и моб: так и уходят."""
+        u = self.trial_target(p)
+        if u is None:
+            return
+        self.release_lasso(p)
+        x0, y0 = p.x, p.y
+        dx, dy = u.x - p.x, u.y - p.y
+        d = math.hypot(dx, dy)
+        stop = max(0.0, d - (u.radius + p.radius + 4))
+        p.x, p.y = self.safe_spot(p.x + dx / d * stop, p.y + dy / d * stop, p.radius)
+        p.aim = math.atan2(u.y - p.y, u.x - p.x)
+        p.trial_from = (x0, y0)
+        self.give(p, "trial")
+        if isinstance(u, Mob):
+            u.hurt(p, TRIAL_DAMAGE)
+            self.hit_at(u, "mob", u, p)
+        elif isinstance(u, Clone):
+            u.hurt(TRIAL_DAMAGE)
+            self.hit_at(u, "mage", u, p)
+        elif u.shield_absorb(TRIAL_DAMAGE):
+            self.hit_at(u, "shield", u, p)
+        else:
+            self.hurt_player(u, TRIAL_DAMAGE)
+            self.hit_at(u, "mage", u, p)
+        self.emit("trial_hit", p.id)

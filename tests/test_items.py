@@ -145,7 +145,7 @@ def test_heal_in_test_mode_not_capped_to_10():
 
 @pytest.mark.parametrize("kind, effect", [
     ("foe_grow", "grow2"), ("foe_freeze", "freeze"), ("foe_nofire", "nofire"),
-    ("foe_invert", "invert"), ("foe_noitems", "noitems"),
+    ("foe_invert", "invert"), ("foe_noitems", "nullified"),
 ])
 def test_foe_items_hit_opponent(match, kind, effect):
     match.apply_item(match.blue, kind)

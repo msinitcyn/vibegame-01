@@ -76,7 +76,7 @@ def test_frost_and_light_demos():
 def test_demos_on_neutral_strip_except_foe_land():
     from duel.entities import zone_at
     for f in sorted(demos.DEMO_DIR.glob("*.json")):
-        if f.stem in ("foe_land", "icewalk", "landswap", "firmground"):   # про землю и арену: маги там нарочно
+        if f.stem in ("foe_land", "icewalk", "landswap", "firmground", "beam"):   # про землю и арену, луч — в углу: нарочно
             continue
         data = json.loads(f.read_text(encoding="utf-8"))
         for side in ("blue", "red"):
@@ -207,7 +207,7 @@ def test_new_animation_demos_show_their_effect():
         ("slowfoe", lambda m: "slowfoe" in m.blue.effects),
         ("clearfoe", lambda m: m.blue.clear_fx > 0),
         ("foe_invert", lambda m: "invert" in m.red.effects),
-        ("foe_noitems", lambda m: "noitems" in m.red.effects),
+        ("foe_noitems", lambda m: "nullified" in m.red.effects),
         ("foe_grow", lambda m: "grow2" in m.red.effects),
         ("boots", lambda m: m.blue.gear_fx > 0 and "boots" in m.blue.gear),
         ("armor", lambda m: m.blue.gear_fx > 0 and "armor" in m.blue.gear),

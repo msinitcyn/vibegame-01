@@ -58,7 +58,7 @@ def test_every_artifact_effect_is_read_by_code():
         "airpit", "alpha", "anchor", "backstab", "blessed", "bloodrage", "bone_cage",
         "damage_steal", "dive", "evasion", "explosive", "fastshots", "firewings",
         "firmground", "fog", "freeze", "grow2", "guard", "harvest", "haze", "heal_mobs",
-        "hexed", "homing", "icewalk", "invert", "judgement", "mark", "nofire", "noitems",
+        "hexed", "homing", "icewalk", "invert", "judgement", "mark", "nofire", "noitems", "nullified",
         "oath", "overclock", "pelts", "pressure", "quake", "rapid", "redemption", "regen",
         "scorch", "sealed", "shards", "shield", "shrink", "slow", "slowfoe", "slowshot",
         "speed", "static", "thorns", "triple", "updraft", "vortex", "wavy", "wrath",

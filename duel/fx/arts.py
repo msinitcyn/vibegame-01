@@ -563,20 +563,6 @@ def aura_pressure(surf, pos, r, since, left, time):
         pygame.draw.polygon(surf, INK, pts, 1)
 
 
-def aura_mirage(surf, pos, r, since, left, time, mirage=None):
-    """«Мираж»: себе — где сопернику видна ложная фигура: дрожащий контур."""
-    if not mirage:
-        return
-    k = _appear(since) * _fade(left)
-    col = _col("mirage", "color", (230, 220, 190))
-    layer, c = _layer(r)
-    for i in range(3):
-        dx = int(math.sin(time * 7 + i * 2) * 3)
-        pygame.draw.circle(layer, (*col, int(110 * k)), (c + dx, c), int(r * (0.9 + 0.1 * i)), 1)
-    _blit(surf, layer, mirage)
-    pygame.draw.line(surf, col, (int(pos[0]), int(pos[1])), (int(mirage[0]), int(mirage[1])), 1)
-
-
 AURAS = {
     "evasion": aura_evasion, "bloodrage": aura_bloodrage, "firewings": aura_firewings, "explosive": aura_explosive,
     "scorch": aura_scorch, "heal_mobs": aura_heal_mobs, "redemption": aura_redemption, "oath": aura_oath,
@@ -588,6 +574,8 @@ AURAS = {
     "bone_cage": aura_bone_cage, "hexed": aura_hexed, "mark": aura_mark,
     "pressure": aura_pressure,
 }
+from .light import aura_nullified  # noqa: E402  (Свет — отдельный модуль)
+AURAS["nullified"] = aura_nullified
 
 
 def draw_auras(surf, u, since_start, time):
@@ -599,8 +587,6 @@ def draw_auras(surf, u, since_start, time):
         fn = AURAS.get(name)
         if fn is not None:
             fn(surf, pos, r, since_start(name, left), left, time)
-    if "mirage" in effects:
-        aura_mirage(surf, pos, r, since_start("mirage", effects["mirage"]), effects["mirage"], time, u.get("mirage"))
     if u.get("evil_eye"):
         _eye(surf, (u["x"], _above(pos, r, 18 if any(e in AURAS for e in effects) else 0)), 1.0, time)
     if u.get("ash", 0) > 0:                       # «Из пепла»: ореол, пока окно открыто
@@ -853,7 +839,11 @@ def draw_release(surf, kind, age, total, origin, me, foe, col, time, draw_icon=N
                 _ring(surf, (me["x"], me["y"]), 60, col, k, 3)
                 halo(surf, (me["x"], me["y"]), 18, col, 0.5 * (1 - k), 3)
             elif name == "mirage":
-                _puff(surf, origin, k, (200, 190, 170))
+                from .light import release_mirage
+                release_mirage(surf, k, origin)
+            elif name == "trial":
+                from .light import release_trial
+                release_trial(surf, k, origin, me)
         elif s == "give" and step[2] in AURAS:     # своя аура — и кольцо в момент срабатывания
             _ring(surf, (me["x"], me["y"]) if step[1] == "self" else ((foe["x"], foe["y"]) if foe else
                   (me["x"], me["y"])), 46, col, min(1.0, k * 2.2), 2)

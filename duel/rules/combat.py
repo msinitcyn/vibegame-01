@@ -38,6 +38,7 @@ from ..config import (
     EXPOSE_SHOT,
     GEAR_REACH,
     MOB_SHOT_R,
+    STATIC_STUN_EVERY,
     STOP_BULLET_FACTOR,
     TOP,
     VORTEX_R,
@@ -64,9 +65,16 @@ class CombatRules:
             return
         shots = p.shoot()
         if shots:
-            for q in self.enemies(p):
-                if "static" in q.effects and not p.shield_absorb(STATIC_DAMAGE):
+            for q in self.enemies(p):         # «Статика» у врага: выстрел бьёт током — урон и микростан
+                if "static" not in q.effects:
+                    continue
+                if not p.shield_absorb(STATIC_DAMAGE):
                     self.hurt_player(p, STATIC_DAMAGE)
+                if self.match_time >= getattr(p, "static_next", 0.0):
+                    p.static_next = self.match_time + STATIC_STUN_EVERY
+                    p.apply("shocked")
+                p.zap_at, p.zap_from = self.match_time, (q.x, q.y)
+                self.emit("static_zap", p.id)
             self.stats[p.id]["shots"] += 1
             p.expose(EXPOSE_SHOT)             # невидимку выдаёт выстрел — ненадолго
             self.emit("shot", p.id)
@@ -89,6 +97,17 @@ class CombatRules:
         self.emit("shot", p.id)
 
     def melee(self, p):
+        """Ближний удар; в «Мираже» бьёт копия — удар считается с её места (маг остаётся на своём)."""
+        if "mirage" not in p.effects:
+            return self.melee_here(p)
+        real = p.x, p.y
+        p.x, p.y = p.mirage_x, p.mirage_y
+        try:
+            return self.melee_here(p)
+        finally:
+            p.x, p.y = real
+
+    def melee_here(self, p):
         """Ближний удар: MELEE_DAMAGE всем мобам и магу-сопернику рядом (щит гасит), двойники
         соперника рядом погибают. Пули не сбивает; патроны не тратит, работает и под заморозкой,
         «не стреляет», запретом артефактов."""
@@ -338,7 +357,8 @@ class CombatRules:
         units = []
         if FOE in flags:
             for q in self.enemies(p):
-                if q.dead_at is None and not getattr(q, "out", False) and not q.offstage and not self.hidden(q):
+                if q.dead_at is None and not getattr(q, "out", False) and not q.offstage and not self.hidden(q) \
+                        and "mirage" not in q.effects:      # в «Мираже» настоящего не видно — не выбрать
                     units.append(q)
                 units += [c for c in self.clones_of(q) if c.alive]
         if MOB in flags:
@@ -450,7 +470,7 @@ class CombatRules:
 
     def update_beams(self, dt):
         """Лучи: летят насквозь; соперник, его двойники и мобы от касания теряют BEAM_DAMAGE
-        жизней (по разу на луч). Щит гасит луч целиком одним зарядом. Чужие пули и снаряды мобов,
+        жизней — по разу за каждый проход луча (отразился и задел снова — снова урон). Щит гасит проход одним зарядом. Чужие пули и снаряды мобов,
         которых луч коснулся, сбиты."""
         for beam in self.beams:
             beam.update(dt)
@@ -464,20 +484,20 @@ class CombatRules:
                     s.alive = False
                     self.hit_at(s, "knock", None, owner)
             for foe in self.enemies(owner):  # враги (в 1×1 — один) и их двойники; своих луч не задевает
-                if not foe.offstage and beam.tick(foe, beam.touches(foe.x, foe.y, foe.radius), dt):
+                for _ in range(0 if foe.offstage else beam.tick(foe, beam.touches(foe.x, foe.y, foe.radius), dt)):
                     if foe.shield_absorb(BEAM_DAMAGE):
                         self.hit_at(beam.head(), "shield", foe, owner)
                     else:
                         self.hurt_player(foe, BEAM_DAMAGE)
                         self.hit_at(beam.head(), "mage", foe, owner)
                 for c in self.clones_of(foe):
-                    if beam.tick(c, beam.touches(c.x, c.y, c.radius), dt):
+                    for _ in range(beam.tick(c, beam.touches(c.x, c.y, c.radius), dt)):
                         c.hurt(BEAM_DAMAGE)
                         self.hit_at(beam.head(), "mage", c, owner)
             for m in self.mobs:
                 if m.zombie_of is owner:
                     continue                  # свои зомби
-                if m.alive and beam.tick(m, beam.touches(m.x, m.y, m.radius), dt):
+                for _ in range(beam.tick(m, beam.touches(m.x, m.y, m.radius), dt) if m.alive else 0):
                     m.hurt(owner, BEAM_DAMAGE)    # злится на Свет (если нет «Мира с мобами»)
                     self.hit_at(beam.head(), "zombie" if m.zombie_of else "mob", m, owner)
         self.beams = [b for b in self.beams if b.alive]

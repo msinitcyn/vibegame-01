@@ -18,6 +18,8 @@ from .config import (
     BASE_RADIUS,
     BEAR_REACH,
     FIRE_RING_RANGE,
+    FIREWINGS_DIST,
+    TELEPORT_DIST,
     GEAR_REACH,
     LASSO_RANGE,
     MELEE_RANGE,
@@ -36,7 +38,8 @@ from .items import ITEM_RANGE
 SETTINGS = ("show_cast_range", "show_attack_range", "show_aggro_range")
 
 CAST_RANGE = {**ITEM_RANGE, "firering": FIRE_RING_RANGE, "lasso": LASSO_RANGE, "acidrain": ACID_RANGE,
-              "sentries": SENTRY_PLACE_RANGE, "watertrio": WATER_RANGE, "wall": WALL_RANGE}
+              "sentries": SENTRY_PLACE_RANGE, "watertrio": WATER_RANGE, "wall": WALL_RANGE,
+              "firewings": FIREWINGS_DIST, "teleport": TELEPORT_DIST}
 
 CAST_COLOR = (150, 200, 255)
 ATTACK_COLOR = (235, 235, 235)

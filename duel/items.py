@@ -159,7 +159,7 @@ ARTIFACTS = {
     "foe_freeze": _art("foe", (170, 220, 255), 2, "frost", steps=(_give("foe", "freeze"),), bot="fight"),
     "foe_nofire": _art("foe", (255, 110, 90), steps=(_give("foe", "nofire"),), bot="fight"),
     "foe_invert": _art("foe", (255, 200, 90), steps=(_give("foe", "invert"),), bot="fight"),
-    "foe_noitems": _art("foe", (255, 130, 170), steps=(_give("foe", "noitems"),), bot="fight"),
+    "foe_noitems": _art("foe", (255, 130, 170), steps=(_give("foe", "nullified"),), bot="fight"),   # «Обнуление»
     "watertrio": _art("self", (80, 200, 235), 3, "water", 3, (_custom("watertrio"),), "fight"),
     "acidrain": _art("land", (120, 220, 120), 4, "water", steps=(_custom("acidrain"),), bot="farm"),
     "evasion": _art("self", (150, 230, 255), 2, "water", steps=(_give("self", "evasion"),), bot="escape"),
@@ -204,7 +204,8 @@ ARTIFACTS = {
     "wrath": _art("self", (240, 100, 70), 3, "paladin", steps=(_give("self", "wrath"),), bot="fight"),
     "judgement": _art("foe", (230, 200, 90), 2, "paladin", steps=(_give("foe", "judgement"),), bot="fight"),
     "blessed_blade": _art("self", (250, 235, 150), 3, "paladin", steps=(_give("self", "blessed"),), bot="fight"),
-    "trial": _art("foe", (240, 210, 100), 4, "paladin", steps=(("dash", "TRIAL_DIST"), ("damage", "foe", "TRIAL_DAMAGE")), bot="fight"),
+    "trial": Art("self", (240, 210, 100), 4, "paladin", steps=(_custom("trial"),), bot="fight",   # цель — кликом
+                 targets=frozenset({"foe", "mob"}), range=_config.TRIAL_RANGE),
     # Воздух
     "teleport": _art("self", (150, 220, 255), 2, "wind", steps=(("teleport", "aim"),), bot="escape"),
     "shopsteal": _art("self", (180, 230, 240), 3, "wind", steps=(_custom("shopsteal"),), bot="farm"),
@@ -379,7 +380,8 @@ def section_title(section):
     return t(f"sec.{section}", t=f"{WEAPON_TIME:.0f}")
 
 
-def item_help(kind):
+def item_help(kind, tail=True):
+    """Описание артефакта с числами из конфига; tail — с хвостом «каст N с, кулдаун N с»."""
     d = DURATION
     numbers = dict(
         shield_hits=SHIELD_HP, shield_hp=SHIELD_HP, shield=f"{d['shield']:g}", heal=HEAL_AMOUNT,
@@ -412,8 +414,59 @@ def item_help(kind):
         landswap=f"{d['landswap']:g}", firmground=f"{d['firmground']:g}", steal=round(SPEEDSTEAL * 100),
         speedsteal=f"{d['sapped']:g}", quakes=QUAKE_PULSES, rocket_range=ROCKET_RANGE, rocket_damage=ROCKET_DAMAGE, rocket_r=ROCKET_R, smoke_range=SMOKE_RANGE, smoke_r=SMOKE_R, smoke_time=f"{SMOKE_TIME:g}", ash_time=f"{_cfg_ash()[0]:g}", ash_hp=_cfg_ash()[1], quake_every=f"{QUAKE_EVERY:g}".replace(".", t("decimal")),
         quake_stun=f"{QUAKE_STUN:g}".replace(".", t("decimal")),
+        static_dmg=_config.STATIC_DAMAGE, static_time=f"{d['static']:g}",
+        static_stun=f"{_config.STATIC_STUN:g}".replace(".", t("decimal")),
+        static_every=f"{_config.STATIC_STUN_EVERY:g}".replace(".", t("decimal")),
+        trial_range=_config.TRIAL_RANGE, trial_dmg=_config.TRIAL_DAMAGE,
+        nullify=f"{d['nullified']:g}", mirage=f"{d['mirage']:g}",
     )
-    return t(f"help.{kind}", **numbers) + cast_help(kind)
+    return t(f"help.{kind}", **numbers) + (cast_help(kind) if tail else "")
+
+
+def _stat_value(src):
+    """Число характеристики из конфига: имя константы, "DURATION.эффект" или "SUMMONS.призыв.поле"."""
+    from . import config
+    head, _, rest = src.partition(".")
+    if head == "DURATION":
+        return config.DURATION[rest]
+    if head == "SUMMONS":
+        name, _, field = rest.partition(".")
+        return config.SUMMONS[name][field]
+    return getattr(config, src)
+
+
+def _num_text(v):
+    return (f"{v:g}" if isinstance(v, float) else str(v)).replace(".", t("decimal"))
+
+
+STAT_UNIT = {"cooldown": " s", "cast": " s", "time": " s", "stun": " s", "range": " px", "radius": " px",
+             "length": " px", "dps": "/s", "heal": "/s", "miss": "%", "slow": "%", "taken": "%"}
+
+
+def cast_stats(kind):
+    """Характеристики каста для таблички: [(подпись, значение)] — цена, мана, кулдаун, каст, затем CAST_STATS."""
+    from . import config
+    rows = [("price", str(item_price(kind)))]
+    if is_cast(kind):
+        rows.append(("mana", str(mana_cost(kind))))
+    cast, _, cooldown, _, _ = cast_spec(kind)
+    if is_cast(kind):                         # перезарядка — как в игре: не меньше CAST_COOLDOWN + время эффекта
+        cooldown = max(cooldown, config.CAST_COOLDOWN + config.DURATION.get(kind, 0.0))
+    if cooldown > 0:
+        rows.append(("cooldown", _num_text(round(cooldown, 1))))
+    if cast > 0:
+        rows.append(("cast", _num_text(cast)))
+    for what, src in config.CAST_STATS.get(kind, ()):
+        v = _stat_value(src)
+        if what in ("miss", "slow"):
+            v = round(v * 100)
+        elif what == "taken":
+            v = round((v - 1) * 100)
+        elif isinstance(v, float):
+            v = round(v, 2)
+        text = _num_text(v)
+        rows.append((what, ("×" + text) if what == "count" else ("+" + text) if what == "taken" else text))
+    return [(t("stat." + what), value + STAT_UNIT.get(what, "")) for what, value in rows]
 
 
 def cast_help(kind):
@@ -434,7 +487,7 @@ ATTACK_ITEMS = WEAPON_ITEMS + ("clones", "wall", "fastshots", "beam", "trees", "
 EFFECT_ICON = {"lassoed": "lasso", "raising": "zombies", "cloning": "clones", "grow2": "foe_grow", "freeze": "foe_freeze", "nofire": "foe_nofire",
                "invert": "foe_invert", "noitems": "foe_noitems", "quickstep": "speedsteal", "sapped": "speedsteal",
                "slow": "foe_slow", "evasion": "evasion", "watertrio": "watertrio", "hexed": "hex",
-               "slowshot": "ratesteal", "rebirth": "ash"}
+               "slowshot": "ratesteal", "rebirth": "ash", "nullified": "foe_noitems", "shocked": "static"}
 # у каждого нового эффекта есть свой артефакт с тем же именем — его значок и показываем
 for _effect in DURATION:
     if _effect not in EFFECT_ICON and _effect in ITEMS:

@@ -141,7 +141,8 @@ class _Point:
 class Beam:
     """«Луч света»: длинный снаряд по прицелу. Голова летит как пуля и отражается от верхнего
     и нижнего края; за ней — хвост длиной BEAM_LENGTH (ломаная на отскоках). Бьёт насквозь:
-    каждому, кого коснулся, — BEAM_DAMAGE жизней, один раз за луч. Исчезает, целиком
+    каждому, кого коснулся, — BEAM_DAMAGE жизней, по разу за каждый проход (отразился и задел
+    снова — снова урон). Исчезает, целиком
     вылетев за левый или правый край."""
 
     def __init__(self, owner):
@@ -152,7 +153,8 @@ class Beam:
         self.hx, self.hy = owner.x + cos * edge, owner.y + sin * edge
         self.vx, self.vy = cos * BEAM_SPEED, sin * BEAM_SPEED
         self.path = [(self.hx, self.hy)]      # от хвоста к голове
-        self.touching = {}            # кого луч уже ударил (по разу на цель)
+        self.passes = [0]             # у каждой точки пути — номер прохода (сколько было отскоков)
+        self.touching = {}            # кого луч уже ударил: цель → номера проходов
         self.bounces = 0              # рикошетов от стенок поля (как у пули — не больше BULLET_WALL_BOUNCES)
         self.alive = True
         self.age = 0.0                # для анимации каста
@@ -175,40 +177,49 @@ class Beam:
                 self.hx, self.vx = 2 * F().right - self.hx, -abs(self.vx)
                 self.bounces += 1
         self.path.append((self.hx, self.hy))
+        self.passes.append(self.bounces)
         # хвост — не длиннее BEAM_LENGTH: старые точки отрезаем, последний отрезок укорачиваем
-        total, keep = 0.0, [self.path[-1]]
-        for (x0, y0), (x1, y1) in zip(reversed(self.path[:-1]), reversed(self.path[1:])):
+        total, keep, kp = 0.0, [self.path[-1]], [self.passes[-1]]
+        n = len(self.path)
+        for i in range(n - 1, 0, -1):
+            (x0, y0), (x1, y1) = self.path[i - 1], self.path[i]
             seg = math.hypot(x1 - x0, y1 - y0)
             if total + seg >= BEAM_LENGTH:
                 k = (BEAM_LENGTH - total) / seg if seg else 0.0
                 keep.append((x1 + (x0 - x1) * k, y1 + (y0 - y1) * k))
+                kp.append(self.passes[i - 1])
                 break
             total += seg
             keep.append((x0, y0))
-        self.path = keep[::-1]
+            kp.append(self.passes[i - 1])
+        self.path, self.passes = keep[::-1], kp[::-1]
         out = all(x < F().left - BEAM_WIDTH or x > F().right + BEAM_WIDTH or y < TOP - BEAM_WIDTH or y > F().bottom + BEAM_WIDTH
                   for x, y in self.path)
         if out:                                   # целиком вылетел за поле (после последнего рикошета)
             self.alive = False
 
     def touches(self, x, y, r):
-        """Касается ли круга (x, y, r) какой-нибудь отрезок луча."""
+        """Какие проходы луча касаются круга (x, y, r): множество номеров (пустое — не касается)."""
         reach = r + BEAM_WIDTH / 2
-        for (x0, y0), (x1, y1) in zip(self.path, self.path[1:]):
+        hit = set()
+        for i in range(len(self.path) - 1):
+            (x0, y0), (x1, y1) = self.path[i], self.path[i + 1]
             vx, vy = x1 - x0, y1 - y0
             ll = vx * vx + vy * vy
             k = 0.0 if ll == 0 else max(0.0, min(1.0, ((x - x0) * vx + (y - y0) * vy) / ll))
             if math.hypot(x - (x0 + vx * k), y - (y0 + vy * k)) <= reach:
-                return True
-        return len(self.path) == 1 and math.hypot(x - self.hx, y - self.hy) <= reach
+                hit.add(self.passes[i + 1])
+        if len(self.path) == 1 and math.hypot(x - self.hx, y - self.hy) <= reach:
+            hit.add(self.passes[0])
+        return hit
 
     def head(self):
         """Голова луча — как пуля для hit_at (x, y)."""
         return _Point(self.hx, self.hy)
 
     def tick(self, target, touching, dt):
-        """Бить ли цель в этот такт: да — при первом касании, один раз за луч."""
-        if not touching or target in self.touching:
-            return 0
-        self.touching[target] = True
-        return 1
+        """Сколько раз бить цель в этот такт: по разу за каждый новый проход луча, что её коснулся."""
+        seen = self.touching.setdefault(target, set())
+        new = set(touching) - seen
+        seen |= new
+        return len(new)

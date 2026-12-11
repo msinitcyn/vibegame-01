@@ -35,7 +35,7 @@ from .config import (
     TEAM_LIVES,
     AMMO_SPAWN,
     FIREWINGS_DIST,
-    FIREWINGS_TIME,
+    FIREWINGS_SPEED,
     FIRE_TRAIL_STEP,
     LASSO_SPEED,
     FIRE_RING_DPS,
@@ -306,6 +306,8 @@ class Match(CombatRules, ItemsRules, TerrainRules, VisionRules, EconomyRules, Mo
             return
         if n > 0:
             self.interrupt_cast(p, "damage" if hit else "burn")    # попадание или горение земли сбивает каст
+            if "mirage" in p.effects and hit:
+                p.mirage_reveal = self.match_time     # «Мираж»: попали в настоящего — на миг проявился
         taken = mult(p, "taken")
         if taken != 1.0:
             n *= taken
@@ -412,6 +414,7 @@ class Match(CombatRules, ItemsRules, TerrainRules, VisionRules, EconomyRules, Mo
             "firewings" in p.effects or self.blocked(p.x, p.y, p.radius))
         if not flying:
             p.wings_dir = None
+        x0, y0 = p.x, p.y
         p.update(dt, (0, 0) if flying else move)
         if flying:
             self.fly(p, dt)
@@ -427,6 +430,8 @@ class Match(CombatRules, ItemsRules, TerrainRules, VisionRules, EconomyRules, Mo
                 p.x += dx / d * step
                 p.y += dy / d * step
         self.constrain(p, flying)
+        if "mirage" in p.effects:             # «Мираж»: копия повторяет шаг зеркально
+            self.move_mirage(p, p.x - x0, p.y - y0)
         self.update_ice(p)
         # на опасной земле отнимаются жизни: столько-то в секунду; щит гасит каждый такой удар зарядом
         dps = self.danger(p)[0]
@@ -450,7 +455,12 @@ class Match(CombatRules, ItemsRules, TerrainRules, VisionRules, EconomyRules, Mo
     def fly(self, p, dt):
         """«Огненные крылья»: летит по прицелу каста — над камнями и сквозь врагов; край поля — стоп;
         за собой — горящий след."""
-        step = FIREWINGS_DIST / FIREWINGS_TIME * dt
+        step = FIREWINGS_SPEED * dt
+        if "firewings" in p.effects:          # полёт — на FIREWINGS_DIST; дальше — только долететь с камня до земли
+            step = min(step, getattr(p, "wings_left", FIREWINGS_DIST))
+            p.wings_left = getattr(p, "wings_left", FIREWINGS_DIST) - step
+            if p.wings_left <= 1e-6:
+                p.effects.pop("firewings", None)
         nx, ny = p.x + math.cos(p.wings_dir) * step, p.y + math.sin(p.wings_dir) * step
         r = p.radius
         cx = max(F().left + r, min(F().right - r, nx))

@@ -10,7 +10,7 @@
 import math
 
 from . import field
-from .config import FOUNTAIN_R, ROCKET_ARC, ROCKET_BLAST, SMOKE_TIME
+from .config import FOUNTAIN_R, MIRAGE_FADE, MIRAGE_REVEAL, ROCKET_ARC, ROCKET_BLAST, SMOKE_TIME
 from .config import BEAR_HP
 from .items import cast_spec, is_cast, mana_cost
 from .heroes import level_for, stat_of
@@ -60,7 +60,24 @@ def snapshot(match, team=None):
             _fog(match, snap, team)
         if team is not None and getattr(match, "smokes", None):
             _smoke(match, snap, team)
+        if team is not None:
+            _mirage(match, snap, team)
         return snap
+
+
+def _mirage(match, snap, team):
+    """«Мираж»: врагу — маг там, где копия; настоящее место шлём, только пока он проявлен попаданием."""
+    for p, q in zip(snap["players"], match.players):
+        if q.team == team or "mirage" not in q.effects:
+            continue
+        p["x"], p["y"] = _xy(q.mirage_x), _xy(q.mirage_y)
+        p["mirage"] = None
+        since = match.match_time - getattr(q, "mirage_reveal", -1.0)
+        if since < MIRAGE_REVEAL:
+            p["mirage_real"] = [_xy(q.x), _xy(q.y), _t(since)]
+        fade = match.match_time - getattr(q, "mirage_start", -9.0)
+        if fade < MIRAGE_FADE:                   # только что скастовал: настоящий ещё тает на глазах
+            p["mirage_fade"] = [_xy(q.x), _xy(q.y), _t(fade / MIRAGE_FADE)]
 
 
 def _smoke(match, snap, team):
@@ -136,6 +153,8 @@ def _snapshot(match):
             "pick_options": m.pick_candidates(p) if getattr(p, "picking", False) else [],
             "mirage": [round(getattr(p, "mirage_x", p.x), 1), round(getattr(p, "mirage_y", p.y), 1)]
             if "mirage" in p.effects else None,
+            "zap": [_t(m.match_time - p.zap_at), _xy(p.zap_from[0]), _xy(p.zap_from[1])]
+            if m.match_time - getattr(p, "zap_at", -9.0) < 0.3 else None,
             "xp_next": XP_LEVELS[level_for(p.xp)] if level_for(p.xp) < len(XP_LEVELS) else None,
             "hp": p.hp, "max_hp": BEAR_HP if "bear" in p.effects else p.max_hp,
             "ammo": p.ammo, "mana": int(p.mana), "max_mana": p.max_mana,

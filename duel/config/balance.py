@@ -45,7 +45,7 @@ ITEM_PRICES = {'flare': 15,
  'foe_freeze': 20,
  'foe_nofire': 20,
  'foe_invert': 20,
- 'foe_noitems': 20,
+ 'foe_noitems': 30,
  'watertrio': 30,
  'acidrain': 40,
  'evasion': 25,
@@ -285,6 +285,7 @@ PULL_TIME = 0.8
 NAPALM_RADIUS = 300
 NAPALM_DAMAGE = 8
 DASH_DISTANCE = 180
+TELEPORT_DIST = 360              # «Телепорт»: перенос по прицелу на столько, пикс
 
 # Артефакты с зарядами: один предмет — несколько применений, как у водяного залпа.
 CHARGE_ITEMS = {"watertrio": WATER_SHOTS, "sentries": SENTRY_COUNT, "walls": WALL_PACK_COUNT}
@@ -616,8 +617,9 @@ HEAT_DAMAGE = 2
 # Навершие посоха мага (модель mage3d) по направлению кадра: вправо, вниз, влево, вверх — смещение от центра
 # в радиусах мага (x, y; ось Y вниз). Пули вылетают отсюда. Пересчёт после смены спрайта: tools/staff_tips.py
 STAFF_TIP = ((0.93, -0.71), (-1.23, -0.73), (-1.3, -0.95), (1.07, -0.7))
-FIREWINGS_DIST = 200             # «Огненные крылья»: полёт вперёд по прицелу, пикс (не мгновенно — FIREWINGS_TIME)
-FIREWINGS_TIME = 0.55            # сек полёта: управление не слушается, о камень — остановка
+FIREWINGS_DIST = 260             # «Огненные крылья»: полёт вперёд по прицелу, пикс (управление не слушается)
+FIREWINGS_SPEED = 364            # скорость полёта, пикс/сек
+FIREWINGS_TIME = FIREWINGS_DIST / FIREWINGS_SPEED + 0.05   # предел полёта, сек (выводится; кончается по дистанции)
 FIRE_TRAIL_R = 20                # горящий след крыльев: радиус куска
 FIRE_TRAIL_LIFE = 3.0            # сек горит (враг на нём горит, как на чужой горящей земле)
 FIRE_TRAIL_STEP = 22             # кусок следа — через столько пикс полёта
@@ -638,7 +640,6 @@ LENS_WIDTH = 26
 LENS_DAMAGE = 6
 HOLY_R = 180
 HOLY_DAMAGE = 2
-TRIAL_DIST = 140
 TRIAL_DAMAGE = 6
 GUST_R = 180
 GUST_FORCE = 60
@@ -686,11 +687,17 @@ ITEM_COOLDOWN = {                # вид -> кулдаун у мага, с (с 
 CAST_INTERRUPT = {}              # вид -> чем сбивается: набор из "damage" (попадания), "burn" (горение земли)
 CAST_INTERRUPT_DEFAULT = ("damage",)
 CAST_BOUND = ()                  # виды, чьё действие обрывается вместе со сбитым кастом (поток, луч)
-MIRAGE_DX = 120                  # «Морок»: ложная позиция мага — смещение, пикс
-MIRAGE_DY = -40
+MIRAGE_TIME = 5                  # «Мираж»: сколько длится; соперник видит копию, идущую зеркально (центр — точка каста)
+MIRAGE_FADE = 0.8                # каст «Миража»: столько сопернику ещё виден тающий настоящий маг (копия уже есть)
+MIRAGE_REVEAL = 0.3              # попали в настоящего мага — он на столько проявляется для соперника, сек
 ASH_HP_SHARE = 0.3
 REDEMPTION_TIME = 4
-STATIC_DAMAGE = 3
+STATIC_DAMAGE = 1                # «Статика»: каждый выстрел соперника бьёт его током — урон
+STATIC_TIME = 4                  # сколько длится
+STATIC_STUN = 0.12               # микростан за выстрел (ни ходить, ни стрелять)
+STATIC_STUN_EVERY = 0.4          # не чаще раза в столько секунд — иначе быстрая стрельба = станлок
+NULLIFY_TIME = 8                 # «Обнуление»: метка на сопернике; первый его каст за это время — впустую
+TRIAL_RANGE = 300                # «Испытание»: цель под курсором (маг, двойник, моб) — не дальше этого от мага
 UPDRAFT_TIME = 3
 VORTEX_R = 90
 HOMING_TURN = 4.0
@@ -716,9 +723,69 @@ BIOME_WALL_HP = 30
 # первый в наборе — родной: лежит в ячейке с начала, бесплатный, не продаётся. Касты продаёт только свой магазин.
 CASTS_PERMANENT = True
 NATIVE_CASTS = False             # True — первый каст набора родной (с начала в ячейке); False — все 8 продаются
+# Характеристики кастов на экране выбора (и в справке): (вид, откуда) — откуда: имя константы баланса,
+# "DURATION.эффект" (длительность эффекта) или "SUMMONS.призыв.поле". Цена, мана, кулдаун и время каста
+# добавляются сами (duel/items.py, cast_stats). Виды: damage, dps, heal, range, radius, length, time, count, hp,
+# absorb (щит гасит), stun (на толчок), miss (доля промахов), taken (множитель получаемого урона), slow (доля).
+CAST_STATS = {
+    # огонь
+    "rapid": (("time", "DURATION.rapid"),),
+    "firering": (("dps", "FIRE_RING_DPS"), ("radius", "FIRE_RING_R"), ("range", "FIRE_RING_RANGE"), ("time", "FIRE_RING_TIME")),
+    "triple": (("time", "DURATION.triple"),),
+    "lasso": (("range", "LASSO_RANGE"), ("radius", "LASSO_R"), ("time", "DURATION.lassoed")),
+    "rocket": (("damage", "ROCKET_DAMAGE"), ("radius", "ROCKET_R"), ("range", "ROCKET_RANGE")),
+    "ash": (("time", "ASH_TIME"),),
+    "firewings": (("range", "FIREWINGS_DIST"),),
+    "smoke": (("radius", "SMOKE_R"), ("range", "SMOKE_RANGE"), ("time", "SMOKE_TIME")),
+    # свет
+    "beam": (("damage", "BEAM_DAMAGE"), ("length", "BEAM_LENGTH")),
+    "static": (("damage", "STATIC_DAMAGE"), ("stun", "STATIC_STUN"), ("time", "STATIC_TIME")),
+    "holy_ground": (("dps", "HOLY_DPS"), ("heal", "HOLY_DPS"), ("radius", "HOLY_R"), ("time", "HOLY_TIME")),
+    "judgement": (("dps", "JUDGEMENT_DPS"), ("time", "DURATION.judgement")),
+    "mobpeace": (("time", "DURATION.mobpeace"),),
+    "trial": (("damage", "TRIAL_DAMAGE"), ("range", "TRIAL_RANGE")),
+    "foe_noitems": (("time", "NULLIFY_TIME"),),
+    "mirage": (("time", "MIRAGE_TIME"),),
+    # ветер
+    "gust": (("radius", "GUST_R"),),
+    "teleport": (("range", "TELEPORT_DIST"),),
+    "overclock": (("time", "DURATION.overclock"),),
+    "homing": (("time", "DURATION.homing"),),
+    "chain": (("damage", "CHAIN_DAMAGE"), ("radius", "CHAIN_R")),
+    "tornado": (("dps", "SUMMONS.tornado.damage"), ("time", "SUMMONS.tornado.time")),
+    "cloud": (("damage", "SUMMONS.cloud.damage"), ("range", "SUMMONS.cloud.range"), ("time", "SUMMONS.cloud.time")),
+    "foe_nofire": (("time", "DURATION.nofire"),),
+    # мороз
+    "slowfoe": (("time", "DURATION.slowfoe"),),
+    "shield": (("absorb", "SHIELD_HP"), ("time", "DURATION.shield")),
+    "icewalk": (("time", "DURATION.icewalk"),),
+    "foe_freeze": (("time", "DURATION.freeze"),),
+    "acidrain": (("damage", "ACID_DAMAGE"), ("radius", "ACID_R"), ("range", "ACID_RANGE"), ("time", "ACID_TIME")),
+    "whirlpool": (("radius", "PULL_RADIUS"),),
+    "wave": (("damage", "WAVE_DAMAGE"), ("length", "WAVE_LENGTH")),
+    "evasion": (("miss", "MISS_CHANCE"), ("time", "DURATION.evasion")),
+    # тьма
+    "wall": (("range", "WALL_RANGE"), ("time", "WALL_TIME")),
+    "clones": (("count", "CLONE_COUNT"), ("hp", "CLONE_HP"), ("time", "CLONE_TIME")),
+    "mobswap": (),
+    "zombies": (("count", "ZOMBIE_MAX"), ("radius", "ZOMBIE_RADIUS"), ("time", "ZOMBIE_TIME")),
+    "shadowstep": (),
+    "hex": (("taken", "HEX_TAKEN"), ("time", "DURATION.hexed")),
+    "bone_cage": (("time", "DURATION.bone_cage"),),
+    "invisible": (("time", "DURATION.invisible"),),
+    # земля
+    "trees": (("length", "TREE_LENGTH"), ("time", "TREE_TIME")),
+    "landswap": (("time", "DURATION.landswap"),),
+    "quake": (("count", "QUAKE_PULSES"), ("stun", "QUAKE_STUN")),
+    "speedsteal": (("slow", "SPEEDSTEAL"), ("time", "DURATION.sapped")),
+    "sentries": (("count", "SENTRY_COUNT"), ("damage", "SENTRY_DAMAGE"), ("range", "SENTRY_RANGE"), ("time", "SENTRY_TIME")),
+    "immune": (("time", "DURATION.immune"),),
+    "druze": (("hp", "SUMMONS.druze.hp"), ("time", "SUMMONS.druze.time")),
+    "shards": (("count", "SHARDS_COUNT"), ("time", "DURATION.shards")),
+}
 HERO_CASTS = {
     "fire": ("rapid", "firering", "triple", "lasso", "rocket", "ash", "firewings", "smoke"),
-    "light": ("beam", "clearfoe", "dome", "holy_ground", "blessing", "foe_noitems", "judgement", "mobpeace"),
+    "light": ("beam", "static", "holy_ground", "judgement", "mobpeace", "trial", "foe_noitems", "mirage"),
     "wind": ("gust", "teleport", "overclock", "homing", "chain", "tornado", "cloud", "foe_nofire"),
     "frost": ("slowfoe", "shield", "icewalk", "foe_freeze", "acidrain", "whirlpool", "wave", "evasion"),
     "dark": ("wall", "clones", "mobswap", "zombies", "shadowstep", "hex", "bone_cage", "invisible"),

@@ -9,6 +9,7 @@ from duel.entities import Bullet, Mob
 from duel.field import F
 from duel.items import ARTIFACTS
 from duel.snapshot import snapshot
+from duel.commands import Command
 from tests.conftest import DT, new_match
 
 OLD = {"fire", "frost", "nature", "dark", "light", "earth", "water"}
@@ -126,7 +127,7 @@ def test_artifact_actions(kind):
         b.hp = 10; r.x, r.y = b.x + 10, b.y; mob = Mob(b.x + 20, b.y, hp=20); m.mobs.append(mob)
         m.apply_item(b, "blessed_blade"); hp = r.hp; m.melee(b); assert r.hp < hp and b.hp > 10
     elif kind == "trial":
-        old = (b.x, b.y); hp = r.hp; m.apply_item(b, "trial")
+        old = (b.x, b.y); hp = r.hp; b.aim, b.reach = 0.0, 90.0; m.apply_item(b, "trial")   # курсор — на сопернике
         assert (b.x, b.y) != old and r.hp < hp
     elif kind == "teleport":
         old = (b.x, b.y); b.aim = 0; m.apply_item(b, "teleport")
@@ -165,8 +166,14 @@ def test_artifact_actions(kind):
         # пуля b при цели с дымкой летит медленнее
         assert m.bullet_speed(b) < 1
     elif kind == "mirage":
-        m.apply_item(b, "mirage"); p = next(q for q in snapshot(m)["players"] if q["id"] == "blue")
-        assert p["mirage"] and p["mirage"] != [round(b.x, 1), round(b.y, 1)]
+        m.apply_item(b, "mirage")
+        x0, y0 = b.x, b.y
+        for _ in range(20):                           # маг идёт вправо-вниз — копия зеркально влево-вверх
+            m.step(DT, {"blue": Command(move=(1, 1))})
+        p = next(q for q in snapshot(m)["players"] if q["id"] == "blue")
+        assert p["mirage"][0] < x0 < b.x and p["mirage"][1] < y0 < b.y
+        foe_view = next(q for q in snapshot(m, "red")["players"] if q["id"] == "blue")
+        assert (foe_view["x"], foe_view["y"]) == (round(b.mirage_x, 1), round(b.mirage_y, 1)) and not foe_view["mirage"]
     elif kind == "cloudwall":
         m.apply_item(b, "cloudwall"); assert m.summons[0].kind == "cloudwall"
     elif kind == "regen":

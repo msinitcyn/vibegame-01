@@ -780,7 +780,8 @@ class Input:
                 and self.ctx.aim_source.get(pid) == "mouse"):
             p = next((p for p in self.ctx.session.snap.get("players", []) if p["id"] == pid), None)
             if p:
-                return round(math.hypot(self.ctx.mouse_pos[0] - p["x"], self.ctx.mouse_pos[1] - p["y"]), 1)
+                ox, oy = p["mirage"] if p.get("mirage") else (p["x"], p["y"])   # «Мираж»: колдует копия
+                return round(math.hypot(self.ctx.mouse_pos[0] - ox, self.ctx.mouse_pos[1] - oy), 1)
         return REACH_FAR
 
     def aim_for(self, pid, move=(0, 0)):
@@ -810,6 +811,7 @@ class Input:
             p = next((p for p in self.ctx.session.snap.get("players", []) if p["id"] == pid), None)
             if p:
                 mx, my = self.ctx.mouse_pos
-                if (mx, my) != (round(p["x"]), round(p["y"])):
-                    return math.atan2(my - p["y"], mx - p["x"])
+                ox, oy = p["mirage"] if p.get("mirage") else (p["x"], p["y"])   # «Мираж»: стреляет копия
+                if (mx, my) != (round(ox), round(oy)):
+                    return math.atan2(my - oy, mx - ox)
         return None

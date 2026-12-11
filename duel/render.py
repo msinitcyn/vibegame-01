@@ -7,7 +7,7 @@ import math
 
 import pygame
 
-from .config import (CHARGE_FX, GUST_R, HERO_LAND, TOP, 
+from .config import (CHARGE_FX, GUST_R, HERO_LAND, MIRAGE_REVEAL, TOP, 
     BEAR_SHEET_SCALE,
     GROW_ON,
     DURATION,
@@ -65,7 +65,7 @@ from .config import (CHARGE_FX, GUST_R, HERO_LAND, TOP,
 )
 from . import fx
 from .fx.summons import draw_summon
-from .fx import arts as fx_arts, bullets as fx_bullets, earth as fx_earth, mage as fx_mage, rocket as fx_rocket, smoke as fx_smoke, wings as fx_wings, ash as fx_ash, spells as fx_spells, water as fx_water, wind as fx_wind
+from .fx import arts as fx_arts, bullets as fx_bullets, earth as fx_earth, mage as fx_mage, rocket as fx_rocket, smoke as fx_smoke, wings as fx_wings, ash as fx_ash, spells as fx_spells, water as fx_water, wind as fx_wind, light as fx_light
 from .icons import draw_ammo_icon, draw_coin, draw_icon
 from .items import ITEMS
 from .sprites import tree_image, SPRITE_TO_HITBOX, dir_count, dir_frame, display_factor, draw_unit, sheet_flag, sheet_value, frame_names, own_sheet, recolored_image, sprite, sprite_px, walk_frames
@@ -337,6 +337,9 @@ def draw_cast_fx(surf, snap, heroes, viewer=None):
                 fx_wind.gust_release(surf, (fire["x"], fire["y"]), GUST_R, age, color)
             elif kind == "shopsteal":
                 fx_wind.shopsteal_release(surf, foe_shop(snap, p), pos, fire.get("item"), age, draw_icon)
+            elif kind == "nullified":             # каст под «Обнулением» — впустую
+                fx_light.release_fizzle(surf, min(1.0, age / fx_arts.RELEASE_TIME), (fire["x"], fire["y"]),
+                                        fire.get("item"), draw_icon)
             else:
                 fx_arts.draw_release(surf, kind, age, fx_arts.RELEASE_TIME, (fire["x"], fire["y"]), p, nearest_foe(snap, p),
                                      color, time, draw_icon, fire.get("item"))
@@ -361,6 +364,19 @@ def draw_player(surf, p, heroes, viewer=None, time=0.0, font=None):
     if p.get("dead") is not None:                  # погиб: тело лежит, вылетает дух (секунды — «dead»)
         fx_mage.draw_death(surf, pos, p["r"], mage_image(p, heroes), p["dead"], time)
         return
+    if p.get("mirage"):                            # «Мираж», себе: где сопернику виден маг — копия в мареве
+        img, _ = body_image(p, heroes, pid, time)
+        copy = (p["mirage"][0], p["mirage"][1])
+        fx_light.mirage_link(surf, pos, copy, time)
+        fx_light.draw_copy(surf, img, copy, time, 125, fx_mage.haze_blit)
+    fade = p.get("mirage_fade")
+    if fade:                                       # «Мираж», сопернику: настоящий маг тает (копия уже идёт сама)
+        img, _ = body_image({**p, "x": fade[0], "y": fade[1]}, heroes, pid, time)
+        fx_light.vanish(surf, img, (fade[0], fade[1]), p["r"], fade[2], time, fx_mage)
+    real = p.get("mirage_real")
+    if real:                                       # «Мираж», сопернику: попали в настоящего — проступил на миг
+        img, _ = body_image({**p, "x": real[0], "y": real[1]}, heroes, pid, time)
+        fx_light.reveal_flash(surf, img, (real[0], real[1]), real[2], MIRAGE_REVEAL, fx_mage.haze_blit)
     bear = "bear" in p.get("effects", {})
     effects = p.get("effects", {})
     if "quake" in effects:                         # «Толчки»: трясёт, под ногами — трещины
@@ -437,6 +453,7 @@ def draw_player(surf, p, heroes, viewer=None, time=0.0, font=None):
     if "icewalk" in p["effects"]:                 # «Ледяная тропа»: снежинки у ног
         fx_spells.snow_at_feet(surf, pos, p["r"], time)
     draw_effects(surf, p, time)
+    fx_light.draw_zap(surf, p, time)               # «Статика» соперника: выстрелил — дёрнуло током
     if heal_k is not None:                         # …а плюсы и искры — поверх
         fx_mage.draw_heal_front(surf, pos, p["r"], heal_k, time)
     if clean_k is not None:                        # …волна, слетающие хлопья, кольцо — поверх

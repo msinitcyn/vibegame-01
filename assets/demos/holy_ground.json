@@ -1,24 +1,10 @@
 {
-  "heroes": {
-    "blue": "priest",
-    "red": "fire"
-  },
-  "view": [
-    290,
-    90,
-    420,
-    210
-  ],
-  "length": 4.5,
+  "heroes": {"blue": "light", "red": "fire"},
+  "view": [290, 90, 420, 210],
+  "length": 5.0,
   "setup": {
-    "blue": {
-      "x": 340,
-      "y": 180
-    },
-    "red": {
-      "x": 600,
-      "y": 180
-    }
+    "blue": {"x": 340, "y": 180, "hp_lost": 14},
+    "red": {"x": 600, "y": 180}
   },
   "script": [
     {"t": 0.0, "do": "aim", "who": "blue", "at": "red"},

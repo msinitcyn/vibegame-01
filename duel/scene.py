@@ -196,8 +196,9 @@ class Scene:
         """Прицел на мага ("red") или точку [x, y] — как курсор: и направление, и расстояние (огненный круг — туда)."""
         p = self.player(who)
         x, y = self._point(at)
-        p.aim = math.atan2(y - p.y, x - p.x)
-        p.reach = math.hypot(x - p.x, y - p.y)
+        ox, oy = (p.mirage_x, p.mirage_y) if "mirage" in p.effects else (p.x, p.y)   # «Мираж»: целится копия
+        p.aim = math.atan2(y - oy, x - ox)
+        p.reach = math.hypot(x - ox, y - oy)
 
     def fire(self, who, at=None, time=None):
         if at is not None:

@@ -393,8 +393,9 @@ class Player(Unit):
         base = stat_of(self, "shot_cd") / (1 + GEAR_FIRE * self.inventory.gear.count("gun"))  # автомат: +% скорострельности
         self.cooldown = max(MIN_SHOT_COOLDOWN, base)
         self.shot_flash = SHOT_FLASH
-        # пуля летит по прицелу; движение на направление не влияет
-        return make_bullets(self, self.x, self.y, self.aim, self.radius,
+        # пуля летит по прицелу; движение на направление не влияет; в «Мираже» — из копии
+        x, y = (self.mirage_x, self.mirage_y) if "mirage" in self.effects else (self.x, self.y)
+        return make_bullets(self, x, y, self.aim, self.radius,
                             self.shot_offsets(), "wavy" in self.effects)
 
 

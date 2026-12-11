@@ -55,8 +55,17 @@ OBS_SLOT_KINDS = (
     "speedsteal", "spellsteal", "static", "teleport", "tentacle", "thorns", "tornado", "trees", "trial", "triple",
     "updraft", "wall", "walls", "watertrio", "wave", "whirlpool", "wolf", "wrath", "zombies",
 )
-OBS_EXTRA_EFFECTS = tuple(e for e in EFFECTS if e not in OBS_EFFECTS)          # новые — в хвост наблюдения
-OBS_EXTRA_SLOTS = tuple(k for k in SLOT_KINDS if k not in OBS_SLOT_KINDS)
+# Хвост — группами (эффекты, ячейки), каждая дописывается целиком после прежних: группу, по которой сеть
+# уже училась, не менять — только добавить новую в конец OBS_TAIL_GROUPS. Последняя (авто) — всё остальное новое.
+OBS_TAIL_GROUPS = (
+    (("rebirth",), ("smoke",)),                       # Огонь (fire-1, обучение 907)
+    (("nullified", "shocked"), ()),                   # Свет: «Обнуление», микростан «Статики»
+)
+_TAILED_E = set(OBS_EFFECTS).union(*(g[0] for g in OBS_TAIL_GROUPS))
+_TAILED_S = set(OBS_SLOT_KINDS).union(*(g[1] for g in OBS_TAIL_GROUPS))
+OBS_TAIL_GROUPS += ((tuple(e for e in EFFECTS if e not in _TAILED_E), tuple(k for k in SLOT_KINDS if k not in _TAILED_S)),)
+OBS_EXTRA_EFFECTS = tuple(e for g in OBS_TAIL_GROUPS for e in g[0])
+OBS_EXTRA_SLOTS = tuple(k for g in OBS_TAIL_GROUPS for k in g[1])
 GEARS = tuple(GEAR_ITEMS)
 N_ITEMS = 5                                   # 0 — не применять, 1–4 — ячейка
 REWARD_DAMAGE = 0.02                          # награда за каждую жизнь урона (сопернику +, себе −)
@@ -75,16 +84,27 @@ def _one_hot(value, options):
     return [1.0 if value == o else 0.0 for o in options]
 
 
+def _shop_order(m, flip):
+    """Порядок магазинов во входах: у красных — как у синих после поворота поля на 180°."""
+    if not flip:
+        return list(m.shops)
+    cx, cy = F().width / 2, (TOP + F().bottom) / 2
+    return [min(m.shops, key=lambda t: math.hypot(t.x - (2 * cx - s.x), t.y - (2 * cy - s.y))) for s in m.shops]
+
+
 def observe(bot, me, foe, threats, goal_mask):
-    """Вектор наблюдения ИИ-бота (порядок постоянный — сеть привыкает к нему)."""
+    """Вектор наблюдения ИИ-бота (порядок постоянный — сеть привыкает к нему).
+    Поле — глазами синих: у красных всё повёрнуто на 180° (карта так и устроена), и одна сеть
+    одинаково играет за обе стороны."""
     m = bot.match
+    f = -1.0 if me.id == "red" else 1.0                    # поворот: координаты и смещения меняют знак
     foe_p = m.other(me)
     zone = zone_at(me.x, me.y)
     own = me.id
     zones = ("own", "neutral", "arena", "foe", "mixed")
     z = "own" if zone == own else zone if zone in ("neutral", "arena", "mixed") else "foe"
     out = [_clip(me.hp / 30), _clip(me.max_hp / 30), _clip(me.ammo / 60), _clip(me.money / 100),
-           me.x / F().width * 2 - 1, (me.y - TOP) / (F().bottom - TOP) * 2 - 1, _clip(me.speed / 300),
+           f * (me.x / F().width * 2 - 1), f * ((me.y - TOP) / (F().bottom - TOP) * 2 - 1), _clip(me.speed / 300),
            *_one_hot(z, zones), 1.0 if m.danger(me)[0] > 0 else 0.0,
            _clip(bot.threat_score(me.x, me.y, threats)), 1.0 if bot.item_cd > 0 else 0.0,
            _clip(m.match_time / OBS_TIME)]
@@ -98,7 +118,7 @@ def observe(bot, me, foe, threats, goal_mask):
     out += _one_hot(me.hero, LEGACY_HEROES) + _one_hot(foe_p.hero, LEGACY_HEROES)
     if foe is not None:                                    # соперник — как видно (с задержкой реакции)
         dx, dy = foe[0] - me.x, foe[1] - me.y
-        out += [1.0, _clip(dx / F().width), _clip(dy / HEIGHT), _clip(math.hypot(dx, dy) / 1000)]
+        out += [1.0, _clip(f * dx / F().width), _clip(f * dy / HEIGHT), _clip(math.hypot(dx, dy) / 1000)]
     else:
         out += [0.0, 0.0, 0.0, 0.0]
     out += [_clip(foe_p.hp / 30), _clip(foe_p.ammo / 60), 1.0 if zone_at(foe_p.x, foe_p.y) == foe_p.id else 0.0]
@@ -110,7 +130,7 @@ def observe(bot, me, foe, threats, goal_mask):
     for i in range(NEAR_MOBS):
         if i < len(mobs):
             x = mobs[i]
-            out += [1.0, _clip((x.x - me.x) / F().width), _clip((x.y - me.y) / HEIGHT), _clip(x.hp / 9),
+            out += [1.0, _clip(f * (x.x - me.x) / F().width), _clip(f * (x.y - me.y) / HEIGHT), _clip(x.hp / 9),
                     1.0 if x.target is me else 0.0, 1.0 if x.target is foe_p else 0.0, 1.0 if x.ranged else 0.0]
         else:
             out += [0.0] * 7
@@ -118,7 +138,7 @@ def observe(bot, me, foe, threats, goal_mask):
     for i in range(NEAR_ARTS):
         if i < len(arts):
             a = arts[i]
-            out += [1.0, _clip((a.x - me.x) / F().width), _clip((a.y - me.y) / HEIGHT),
+            out += [1.0, _clip(f * (a.x - me.x) / F().width), _clip(f * (a.y - me.y) / HEIGHT),
                     1.0 if zone_at(a.x, a.y) == "arena" else 0.0, item_level(a.kind) / 4]
         else:
             out += [0.0] * 5
@@ -126,7 +146,7 @@ def observe(bot, me, foe, threats, goal_mask):
     for i in range(NEAR_PACKS):
         if i < len(packs):
             a = packs[i]
-            out += [1.0, _clip((a.x - me.x) / F().width), _clip((a.y - me.y) / HEIGHT), _clip(a.life / 10),
+            out += [1.0, _clip(f * (a.x - me.x) / F().width), _clip(f * (a.y - me.y) / HEIGHT), _clip(a.life / 10),
                     1.0 if zone_at(a.x, a.y) == m.foe_zone_of(me) else 0.0]
         else:
             out += [0.0] * 5
@@ -134,25 +154,27 @@ def observe(bot, me, foe, threats, goal_mask):
     for i in range(NEAR_MONEY):
         if i < len(coins):
             c = coins[i]
-            out += [1.0, _clip((c.x - me.x) / F().width), _clip((c.y - me.y) / HEIGHT), _clip(c.amount / 20)]
+            out += [1.0, _clip(f * (c.x - me.x) / F().width), _clip(f * (c.y - me.y) / HEIGHT), _clip(c.amount / 20)]
         else:
             out += [0.0] * 4
     at = m.shop_for(me)
-    for shop in m.shops:                                # магазины: куда идти и есть ли доступный товар
+    for shop in _shop_order(m, f < 0):                  # магазины: куда идти и есть ли доступный товар
         want = bot.shop_want(me, shop)
         d = math.hypot(shop.x - me.x, shop.y - me.y)
-        out += [1.0, _clip((shop.x - me.x) / F().width), _clip((shop.y - me.y) / HEIGHT), _clip(d / 1000),
+        out += [1.0, _clip(f * (shop.x - me.x) / F().width), _clip(f * (shop.y - me.y) / HEIGHT), _clip(d / 1000),
                 1.0 if shop is at else 0.0, _clip(len(want) / 7), 1.0 if want else 0.0]
     out += [1.0 if ok else 0.0 for ok in goal_mask]
     out += _one_hot(bot.goal, GOALS + ("dodge", "retreat"))      # чем занят сейчас и сколько уже
     out += [_clip((m.match_time - getattr(bot, "goal_since", 0.0)) / 3)]
     out += [1.0 if me.hero == "water" else 0.0, 1.0 if foe_p.hero == "water" else 0.0]
     # ---- хвост: всё, что появилось после заморозки порядка (дописывать только сюда)
-    out += [_clip(me.effects.get(e, 0.0) / 8) for e in OBS_EXTRA_EFFECTS]
-    out += [_clip(foe_p.effects.get(e, 0.0) / 8) for e in OBS_EXTRA_EFFECTS]
-    for kind in me.inventory.kinds():
-        out += _one_hot(kind, OBS_EXTRA_SLOTS)
-    out += [1.0 if k in foe_items else 0.0 for k in OBS_EXTRA_SLOTS]
+    kinds = me.inventory.kinds()
+    for effects, slots in OBS_TAIL_GROUPS:                  # группа за группой: старые входы не сдвигаются
+        out += [_clip(me.effects.get(e, 0.0) / 8) for e in effects]
+        out += [_clip(foe_p.effects.get(e, 0.0) / 8) for e in effects]
+        for kind in kinds:
+            out += _one_hot(kind, slots)
+        out += [1.0 if k in foe_items else 0.0 for k in slots]
     return out
 
 
