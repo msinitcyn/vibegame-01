@@ -183,7 +183,13 @@ def consumables(request, monkeypatch):
     """Тесты с маркером consumables — старая механика: артефакт в ячейке — расходник, тратится при применении
     (в игре касты навсегда — CASTS_PERMANENT; расходники остались в коде и проверяются здесь)."""
     if request.node.get_closest_marker("consumables") is not None:
+        from duel.items import shop_items
         monkeypatch.setattr(duel.config, "CASTS_PERMANENT", False)
+        shop_items.cache_clear()              # магазины считаются раз на героя — не унести старые в другие тесты
+        yield
+        shop_items.cache_clear()
+    else:
+        yield
 
 
 @pytest.fixture
