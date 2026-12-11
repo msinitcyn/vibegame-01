@@ -2,6 +2,7 @@
 
 import math
 
+from .. import scaling
 from ..config import (
     MANA_START,
     PHYSICAL,
@@ -30,7 +31,6 @@ from ..config import (
     REVEAL_TIME,
     SHIELD_FLASH,
     SHIELD_GAP,
-    SHIELD_HP,
     SHOT_FLASH,
     TOP,
     WEAPON_MAX,
@@ -126,7 +126,7 @@ class Unit:
             self.max_hp = max(1, base - PRESSURE_HP)
             self.hp = min(self.hp, self.max_hp)
         if effect == "shield":
-            self.shield_hits += SHIELD_HP          # запас урона щита (имя поля — с тех пор, как считались пули)
+            self.shield_hits += scaling.of("SHIELD_HP", self)    # запас урона щита (имя поля — с тех пор, как считались пули)
         if effect == "freeze":                # новая заморозка — счёт попаданий заново
             self.freeze_hits = 0
 

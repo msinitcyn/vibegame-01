@@ -2,13 +2,13 @@
 
 Примесь к Match (duel/match.py): методы работают с состоянием партии self."""
 import math
+from .. import scaling
 from .. import field
 from ..field import F
 from ..config import (
     MOB_WAVE_DAMAGE,
     MOB_WAVE_HP,
     XP_MOB,
-    SENTRY_DAMAGE,
     FAST_BULLET_FACTOR,
     MONEY_DROP,
     MOB_EVERY,
@@ -279,7 +279,7 @@ class MobsRules:
                             and p.rng.random() < MISS_CHANCE:
                         p.evade_flash = 0.45       # «Промахи» работают и против выстрелов мобов
                         break
-                    dmg = SENTRY_DAMAGE if s.owner is not None else s.damage   # семя стража — заклинание, снаряд крипа — свой урон
+                    dmg = scaling.of("SENTRY_DAMAGE", s.owner) if s.owner is not None else s.damage   # семя стража — заклинание, снаряд крипа — свой урон
                     if not p.shield_absorb(dmg):
                         self.hurt_unit(p, dmg)
                     break

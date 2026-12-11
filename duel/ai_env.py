@@ -16,7 +16,7 @@ import random
 from .brain import SmartBot
 from .commands import Command
 from .field import F
-from .config import DURATION, GEAR_ITEMS, GEAR_STACK, HEIGHT, HEROES, RETIRED_ITEMS, TOP
+from .config import DURATION, GEAR_ITEMS, GEAR_STACK, HEIGHT, HEROES, RETIRED_ITEMS, TOP, XP_LEVELS
 
 # Раскладка наблюдения до Воды: старые сети (obs=230) читают этот префикс без изменений.
 LEGACY_HEROES = tuple(h for h in HEROES if h != "water")
@@ -60,10 +60,22 @@ OBS_SLOT_KINDS = (
 OBS_TAIL_GROUPS = (
     (("rebirth",), ("smoke",)),                       # Огонь (fire-1, обучение 907)
     (("nullified", "shocked"), ()),                   # Свет: «Обнуление», микростан «Статики»
+    ((), (), ("levels",)),                            # 25 уровней: уровни, доли и запасы жизней обоих
 )
 _TAILED_E = set(OBS_EFFECTS).union(*(g[0] for g in OBS_TAIL_GROUPS))
 _TAILED_S = set(OBS_SLOT_KINDS).union(*(g[1] for g in OBS_TAIL_GROUPS))
 OBS_TAIL_GROUPS += ((tuple(e for e in EFFECTS if e not in _TAILED_E), tuple(k for k in SLOT_KINDS if k not in _TAILED_S)),)
+MAX_LEVEL = len(XP_LEVELS)
+
+
+def _levels(me, foe_p):
+    """Уровни и жизни: старые входы жизней (÷30) упираются в 1 на высоких уровнях — здесь доли и запасы."""
+    return [me.level / MAX_LEVEL, foe_p.level / MAX_LEVEL,
+            _clip(me.hp / max(1, me.max_hp), 0.0), _clip(foe_p.hp / max(1, foe_p.max_hp), 0.0),
+            _clip(me.max_hp / 150), _clip(foe_p.max_hp / 150)]
+
+
+OBS_EXTRAS = {"levels": _levels}
 OBS_EXTRA_EFFECTS = tuple(e for g in OBS_TAIL_GROUPS for e in g[0])
 OBS_EXTRA_SLOTS = tuple(k for g in OBS_TAIL_GROUPS for k in g[1])
 GEARS = tuple(GEAR_ITEMS)
@@ -169,12 +181,14 @@ def observe(bot, me, foe, threats, goal_mask):
     out += [1.0 if me.hero == "water" else 0.0, 1.0 if foe_p.hero == "water" else 0.0]
     # ---- хвост: всё, что появилось после заморозки порядка (дописывать только сюда)
     kinds = me.inventory.kinds()
-    for effects, slots in OBS_TAIL_GROUPS:                  # группа за группой: старые входы не сдвигаются
+    for effects, slots, *extras in OBS_TAIL_GROUPS:         # группа за группой: старые входы не сдвигаются
         out += [_clip(me.effects.get(e, 0.0) / 8) for e in effects]
         out += [_clip(foe_p.effects.get(e, 0.0) / 8) for e in effects]
         for kind in kinds:
             out += _one_hot(kind, slots)
         out += [1.0 if k in foe_items else 0.0 for k in slots]
+        for name in (extras[0] if extras else ()):
+            out += OBS_EXTRAS[name](me, foe_p)
     return out
 
 

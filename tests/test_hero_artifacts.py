@@ -716,4 +716,4 @@ def test_every_hero_cast_has_stats_from_config():
             assert kind in CAST_STATS, (hero, kind)
             stats = cast_stats(kind)
             assert len(stats) >= 3 + len(CAST_STATS[kind]) - 1, kind      # цена, мана, кулдаун + свои
-            assert all(label and value and "{" not in label + value for label, value in stats), stats
+            assert all(label and value and "{" not in label + value for label, value, _ in stats), stats

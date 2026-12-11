@@ -5,11 +5,11 @@ import math
 from ..field import F
 from ..roads import on_road
 from ..config import (
-    ROCKET_DAMAGE,
     CALM_DELAY, CALM_REGEN, FOUNTAIN_POS, FOUNTAIN_R, FOUNTAIN_REGEN,
-    MANA_REGEN, INCOME, HEAL_FX, DEFLECT_FX, ICE_STEP, ARENA_DPS, ARENA_SLOW, FOE_LAND_SLOW, FOE_LAND_DPS, TOP,
-                      WATER_DPS, ACID_DAMAGE, ACID_TICK, LAND_BURN_TIME, LAND_BURN_COOLDOWN, LAND_DAMAGE,
+    MANA_REGEN, INCOME, HEAL_FX, DEFLECT_FX, ICE_STEP, ARENA_DPS, ARENA_SLOW, FOE_LAND_SLOW, FOE_LAND_DPS, TOP, LAND_IMMUNE_LEVEL,
+                      WATER_DPS, ACID_TICK, LAND_BURN_TIME, LAND_BURN_COOLDOWN, LAND_DAMAGE,
                       MOB_BURN_HIT_AGGRO, LAND_BURN_REGEN)
+from .. import scaling
 from ..entities import Blast, IceTrail, in_arena, zone_at
 
 
@@ -42,16 +42,16 @@ class TerrainRules:
         замедляет. «Твёрдая почва» Земли снимает замедление чужой земли (и чужой тропы) и арены мобов. Иначе арена замедляет всегда."""
         firm = "firmground" in p.effects
         if self.on_trail(p, self.other(p)):
-            return 1.0 if firm else FOE_LAND_SLOW
+            return 1.0 if firm else self.land_slow(p)
         water = self.water_at(p)
         if water is not None:
             if water.owner.team == p.team:
                 return 1.0                    # своя лужа — своя земля
             if not (firm or "icewalk" in p.effects or self.on_trail(p, p)):
-                return FOE_LAND_SLOW          # лужа Воды — чужая земля: замедляет
+                return self.land_slow(p)          # лужа Воды — чужая земля: замедляет
         zone = zone_at(p.x, p.y)
         if zone == self.foe_zone_of(p):
-            return 1.0 if (firm or "icewalk" in p.effects or self.on_trail(p, p)) else FOE_LAND_SLOW
+            return 1.0 if (firm or "icewalk" in p.effects or self.on_trail(p, p)) else self.land_slow(p)
         ice = "icewalk" in p.effects or self.on_trail(p, p)         # тропа — земля Холода: и в арене как дома
         return ARENA_SLOW if zone == "arena" and not (firm or ice) else 1.0
 
@@ -202,7 +202,24 @@ class TerrainRules:
                     and (m.target is not None or not m.returning):
                 self.mob_calm(m)              # горит — уходит с этой земли домой
 
+    def land_factor(self, p):
+        """Насколько чужая земля действует на мага: 1 на 1-м уровне, линейно до 0 на LAND_IMMUNE_LEVEL."""
+        top = LAND_IMMUNE_LEVEL - 1
+        return max(0.0, 1.0 - (getattr(p, "level", 1) - 1) / top) if top > 0 else 1.0
+
+    def land_slow(self, p):
+        """Замедление чужой земли с поправкой на уровень мага."""
+        return 1.0 - (1.0 - FOE_LAND_SLOW) * self.land_factor(p)
+
     def danger(self, p):
+        """С поправкой на уровень (land_factor): прокачанный маг чужую землю почти не замечает."""
+        dps, owner = self.raw_danger(p)
+        if not dps:
+            return dps, owner
+        dps *= self.land_factor(p)
+        return (dps, owner) if dps > 0 else (0, None)
+
+    def raw_danger(self, p):
         """Опасная земля под магом: (жизней в секунду, чья стихия жжёт — герой или "arena") или (0, None).
         Чужая земля и след соперника — FOE_LAND_DPS, арена мобов — ARENA_DPS; «Ледяная тропа» и свой
         след спасают от чужой земли и арены (не от следа соперника)."""
@@ -285,13 +302,14 @@ class TerrainRules:
             if getattr(q, "team", None) == team or getattr(getattr(q, "owner", None), "team", None) == team:
                 continue
             if math.hypot(q.x - rain.x, q.y - rain.y) <= rain.r + q.radius:
-                if not q.shield_absorb(ACID_DAMAGE):
-                    self.hurt_unit(q, ACID_DAMAGE)
+                dmg = scaling.of("ACID_DAMAGE", rain.owner)
+                if not q.shield_absorb(dmg):
+                    self.hurt_unit(q, dmg)
         for m in self.mobs:
             if m.zombie_of is not None and m.zombie_of.team == team:
                 continue
             if m.alive and math.hypot(m.x - rain.x, m.y - rain.y) <= rain.r + m.radius:
-                m.hurt(rain.owner, ACID_DAMAGE)
+                m.hurt(rain.owner, scaling.of("ACID_DAMAGE", rain.owner))
 
     def rocket_blast(self, rk):
         """Ракета упала: урон всем врагам в круге (магам, двойникам, мобам), огонь — анимация."""
@@ -302,13 +320,14 @@ class TerrainRules:
                 continue
             if getattr(q, "team", None) == team or getattr(getattr(q, "owner", None), "team", None) == team:
                 continue
-            if math.hypot(q.x - x, q.y - y) <= r + q.radius and not q.shield_absorb(ROCKET_DAMAGE):
-                self.hurt_unit(q, ROCKET_DAMAGE)
+            dmg = scaling.of("ROCKET_DAMAGE", rk.owner)
+            if math.hypot(q.x - x, q.y - y) <= r + q.radius and not q.shield_absorb(dmg):
+                self.hurt_unit(q, dmg)
         for m in self.mobs:
             if not m.alive or (m.zombie_of is not None and m.zombie_of.team == team):
                 continue
             if math.hypot(m.x - x, m.y - y) <= r + m.radius:
-                m.hurt(rk.owner, ROCKET_DAMAGE)
+                m.hurt(rk.owner, scaling.of("ROCKET_DAMAGE", rk.owner))
         self.blasts.append(Blast(rk.owner, x, y, r))
         self.emit("rocket_blast", rk.owner.id)
 

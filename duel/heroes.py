@@ -49,18 +49,21 @@ CARD_STATS = ("hp", "mana", "speed", "shot_cd", "damage", "range", "ammo", "mele
 
 
 def card_stats(hero):
-    """Характеристики героя для таблички на экране выбора: [(ключ, значение строкой)]; сплеш — только если есть."""
+    """Характеристики героя для таблички на экране выбора: [(ключ, значение, рост за уровень или "")]."""
     out = []
     for name in CARD_STATS:
         v = stat(hero, name)
+        g = growth(hero, name)
         if name == "splash" and not v:
             continue
         if name == "shot_cd":                  # скорострельность понятнее в выстрелах в секунду
-            out.append(("fire_rate", f"{1 / v:.1f}/s"))
+            out.append(("fire_rate", f"{1 / v:.1f}/s", ""))
             continue
         unit = {"speed": " px/s", "range": " px", "melee_range": " px", "splash": " px"}.get(name, "")
-        out.append(({"damage": "bullet_damage"}.get(name, name), f"{v:g}{unit}"))
-    out.insert(2, ("mana_regen", f"{config.MANA_REGEN:g}/s"))
+        out.append(({"damage": "bullet_damage"}.get(name, name), f"{v:g}{unit}", f"+{g:g}/lvl" if g else ""))
+    out.insert(2, ("mana_regen", f"{config.MANA_REGEN:g}/s", ""))
+    top = config.LAND_IMMUNE_LEVEL                # жжение и замедление чужой земли слабеют с уровнем
+    out.append(("land_burn", "100%", f"-{100 / (top - 1):.1f}%/lvl, 0% at {top}"))
     return out
 
 

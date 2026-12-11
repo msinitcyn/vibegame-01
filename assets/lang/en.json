@@ -806,5 +806,6 @@
  "stat.melee_damage": "Melee damage",
  "stat.melee_range": "Melee reach",
  "stat.splash": "Splash",
- "stat.bullet_damage": "Bullet damage"
+ "stat.bullet_damage": "Bullet damage",
+ "stat.land_burn": "Foe land burn"
 }

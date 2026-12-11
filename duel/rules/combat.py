@@ -2,6 +2,7 @@
 
 Примесь к Match (duel/match.py): методы работают с состоянием партии self."""
 import math
+from .. import scaling
 from ..commands import REACH_FAR
 from ..field import F
 from ..effects import has_flag, mult
@@ -13,8 +14,6 @@ from ..config import (
     WALL_RANGE,
     BEAR_MELEE_DAMAGE,
     BEAR_REACH,
-    BEAM_DAMAGE,
-    STATIC_DAMAGE,
     FIRE_RING_R,
     FIRE_RING_RANGE,
     LASSO_R,
@@ -68,8 +67,9 @@ class CombatRules:
             for q in self.enemies(p):         # «Статика» у врага: выстрел бьёт током — урон и микростан
                 if "static" not in q.effects:
                     continue
-                if not p.shield_absorb(STATIC_DAMAGE):
-                    self.hurt_player(p, STATIC_DAMAGE)
+                dmg = scaling.of("STATIC_DAMAGE", q)
+                if not p.shield_absorb(dmg):
+                    self.hurt_player(p, dmg)
                 if self.match_time >= getattr(p, "static_next", 0.0):
                     p.static_next = self.match_time + STATIC_STUN_EVERY
                     p.apply("shocked")
@@ -484,20 +484,21 @@ class CombatRules:
                     s.alive = False
                     self.hit_at(s, "knock", None, owner)
             for foe in self.enemies(owner):  # враги (в 1×1 — один) и их двойники; своих луч не задевает
+                dmg = scaling.of("BEAM_DAMAGE", owner)
                 for _ in range(0 if foe.offstage else beam.tick(foe, beam.touches(foe.x, foe.y, foe.radius), dt)):
-                    if foe.shield_absorb(BEAM_DAMAGE):
+                    if foe.shield_absorb(dmg):
                         self.hit_at(beam.head(), "shield", foe, owner)
                     else:
-                        self.hurt_player(foe, BEAM_DAMAGE)
+                        self.hurt_player(foe, dmg)
                         self.hit_at(beam.head(), "mage", foe, owner)
                 for c in self.clones_of(foe):
                     for _ in range(beam.tick(c, beam.touches(c.x, c.y, c.radius), dt)):
-                        c.hurt(BEAM_DAMAGE)
+                        c.hurt(scaling.of("BEAM_DAMAGE", owner))
                         self.hit_at(beam.head(), "mage", c, owner)
             for m in self.mobs:
                 if m.zombie_of is owner:
                     continue                  # свои зомби
                 for _ in range(beam.tick(m, beam.touches(m.x, m.y, m.radius), dt) if m.alive else 0):
-                    m.hurt(owner, BEAM_DAMAGE)    # злится на Свет (если нет «Мира с мобами»)
+                    m.hurt(owner, scaling.of("BEAM_DAMAGE", owner))    # злится на Свет (если нет «Мира с мобами»)
                     self.hit_at(beam.head(), "zombie" if m.zombie_of else "mob", m, owner)
         self.beams = [b for b in self.beams if b.alive]

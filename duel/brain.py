@@ -14,7 +14,7 @@ import random
 from collections import deque
 
 from .field import F
-from .config import (
+from .config import (MOB_HIT_COOLDOWN, FOE_LAND_DPS, LAND_DAMAGE, 
     ROCKET_RANGE,
     TRIAL_RANGE,
     BULLET_R,
@@ -48,6 +48,7 @@ LEVELS = {
     "hard":   {"reaction": 0.17, "aim_sigma": math.radians(4), "think": 0.10, "turn": 12.0, "items": 1.0,
                "dodge_horizon": 0.75, "temperature": 0.0},
 }
+LAND_TOLERATE = 20.0             # прокачанный маг идёт на чужую землю, если жизней хватит на столько секунд жжения
 STICK = 0.2                       # прежнее дело — с прибавкой: без неё слабый бот дёргался бы между делами
 LEVEL_NAMES = tuple(LEVELS)
 
@@ -288,7 +289,8 @@ class SmartBot:
         stealing = self.goal == "steal" and self.steal_target(me, foe) is not None
         angry = [x for x in self.match.mobs if x.alive and x.zombie_of is None and x.target is me]
         low_mobs = len(angry) >= 2 and me.hp <= max(10, me.max_hp * 0.45)
-        if (low_mobs or me.hp <= max(6, me.max_hp * 0.3)) and angry and not stealing:
+        winnable = me.ammo > 0 and self.mob_odds(me, angry) >= 2.0      # добить быстрее, чем убежать с хвостом
+        if (low_mobs or me.hp <= max(6, me.max_hp * 0.3)) and angry and not stealing and not winnable:
             self.goal = "retreat"                    # не стоять в толпе: домой, целясь в ближайшего моба
             self.move = self.step_toward(me, self.home_point(me), anywhere=True)
             self.pick_target(me, foe)
@@ -348,6 +350,8 @@ class SmartBot:
                 options.append((1.8, "home", home))
             else:
                 options.append((1.3, "defend", min(angry, key=lambda x: math.hypot(x.x - me.x, x.y - me.y))))
+        if calm:                                       # драки, которую не вытянуть, не начинать (с запасом)
+            calm = [x for x in calm if self.mob_odds(me, [x] + angry) >= 2.5]
         if calm and me.ammo > FARM_AMMO:               # патронов мало — мобов не злит (на соперника нужнее)
             # чем больше мобов рядом, тем меньше желания начинать драку: промах заденет соседа
             farm_score = 0.6 + st["farm"] * 0.6 - 0.1 * max(0, len(calm) - 1)
@@ -358,7 +362,10 @@ class SmartBot:
                                 min(calm, key=lambda x: math.hypot(x.x - me.x, x.y - me.y))))
         if foe is not None:
             unarmed = me.ammo == 0 and math.hypot(foe[0] - me.x, foe[1] - me.y) > 160   # с пустыми руками — не лезет
-            options.append((0.5 + st["aggro"] * 0.7 - (0.5 if low else 0.0) - (0.8 if unarmed else 0.0), "duel", foe))
+            gap = me.level - foe_p.level              # далеко впереди по уровням — идти добивать, хоть к нему домой
+            push = min(1.5, 0.25 * max(0, gap - 3))
+            options.append((0.5 + st["aggro"] * 0.7 + push - (0.5 if low else 0.0) - (0.8 if unarmed else 0.0),
+                            "duel", foe))
         fountain = m.fountains().get(me.team)
         if fountain is not None and me.hp < me.max_hp:
             hurt = 1.0 - me.hp / me.max_hp               # ранен — к своему фонтану (лечение только там)
@@ -430,8 +437,24 @@ class SmartBot:
 
     # ------------------------------------------------------------------ движение
 
+    def mob_odds(self, me, mobs):
+        """Драка с этими мобами: во сколько раз дольше маг продержится, чем будет их убивать (>1 — выигрывает).
+        Грубо: попадает 60 % выстрелов; мобы бьют раз в MOB_HIT_COOLDOWN; щит и зомби не учитываются."""
+        if not mobs:
+            return 9.0
+        dps = 0.6 * stat_of(me, "damage") / max(0.05, stat_of(me, "shot_cd"))
+        kill = sum(max(0, x.hp) for x in mobs) / max(0.1, dps)
+        hurt = sum(getattr(x, "damage", 1) for x in mobs) / MOB_HIT_COOLDOWN
+        return (me.hp / max(0.1, hurt)) / max(0.1, kill)
+
     def burning_ok(self, me):
-        return "icewalk" in me.effects or ("firmground" in me.effects and zone_at(me.x, me.y) == "arena")
+        return "icewalk" in me.effects or ("firmground" in me.effects and zone_at(me.x, me.y) == "arena") \
+            or self.land_tolerable(me)
+
+    def land_tolerable(self, me):
+        """Прокачан: жжение чужой земли (ослабленное уровнем) терпимо — жизней хватит секунд на LAND_TOLERATE."""
+        rate = FOE_LAND_DPS * LAND_DAMAGE * self.match.land_factor(me)
+        return rate <= 0 or me.hp >= LAND_TOLERATE * rate
 
     def safe_spot(self, me, x, y):
         """Можно ли туда идти: своя земля и нейтральная полоса — да; арена и чужая земля — только под защитой."""
@@ -440,7 +463,7 @@ class SmartBot:
             return True
         if z == "arena":
             return "firmground" in me.effects or "icewalk" in me.effects    # тропа: арена — как своя земля
-        return "icewalk" in me.effects
+        return "icewalk" in me.effects or self.land_tolerable(me)
 
     def home_point(self, me):
         """Безопасная точка: середина своей земли на своей высоте."""

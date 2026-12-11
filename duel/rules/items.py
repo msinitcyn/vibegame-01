@@ -2,6 +2,7 @@
 
 Примесь к Match (duel/match.py): методы работают с состоянием партии self."""
 import math
+from .. import scaling
 from ..field import F
 from .. import config as _config
 from ..config import (
@@ -37,7 +38,6 @@ from ..config import (
     CLONE_COUNT,
     CLONE_EFFECTS,
     CLONE_TIME,
-    TRIAL_DAMAGE,
     TRIAL_RANGE,
     HEAL_AMOUNT,
     MAX_CLONES,
@@ -258,14 +258,15 @@ class ItemsRules:
                     return nx, ny
         return x, y
 
-    @staticmethod
-    def _num(value):
+    def _num(self, value):
+        """Число шага: имя константы — с ростом от уровня того, кто применяет (duel/scaling.py)."""
         if isinstance(value, str) and hasattr(_config, value):
-            return getattr(_config, value)
+            return scaling.of(value, getattr(self, "_step_owner", None))
         return value
 
     def apply_step(self, p, foe, step):
         """Один шаг описания артефакта."""
+        self._step_owner = p
         kind = step[0]
         if kind == "give":
             self.give(p if step[1] == "self" else foe, step[2])
@@ -754,14 +755,14 @@ class ItemsRules:
         p.trial_from = (x0, y0)
         self.give(p, "trial")
         if isinstance(u, Mob):
-            u.hurt(p, TRIAL_DAMAGE)
+            u.hurt(p, scaling.of("TRIAL_DAMAGE", p))
             self.hit_at(u, "mob", u, p)
         elif isinstance(u, Clone):
-            u.hurt(TRIAL_DAMAGE)
+            u.hurt(scaling.of("TRIAL_DAMAGE", p))
             self.hit_at(u, "mage", u, p)
-        elif u.shield_absorb(TRIAL_DAMAGE):
+        elif u.shield_absorb(scaling.of("TRIAL_DAMAGE", p)):
             self.hit_at(u, "shield", u, p)
         else:
-            self.hurt_player(u, TRIAL_DAMAGE)
+            self.hurt_player(u, scaling.of("TRIAL_DAMAGE", p))
             self.hit_at(u, "mage", u, p)
         self.emit("trial_hit", p.id)

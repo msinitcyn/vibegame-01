@@ -34,6 +34,9 @@ SPELLS_PER_ROW = 4                   # касты на карточке: ряд�
 SPELL_R = 24                          # иконка артефакта на карточке; квадрат под щелчок — 2·R + 8
 
 
+GROWTH_COL = (120, 200, 120)            # рост с уровнем — зелёным (яркость отличает и без цвета)
+
+
 def grid_layout(n, width):
     """(столбцов, рядов, размер иконки) для n героев в полосе шириной width."""
     cols = max(1, min(n, GRID_COLS))
@@ -194,7 +197,7 @@ def draw_card(ctx, ctl, side, card, interactive):
     plate_col = (250, 246, 232, 175) if light else (8, 8, 14, 165)
     box = pygame.Rect(card.x + 6, top + 4, card.w - 12, 0)
     if not focus:
-        rows = [(tr("stat." + k), v) for k, v in card_stats(hero)]
+        rows = [(tr("stat." + k), v, g) for k, v, g in card_stats(hero)]
         draw_stats(s, ctx.app.small, rows, box, plate_col, label_col, value_col)
     else:
         img = ctx.app.font.render(item_name(focus), True, title_col)
@@ -222,14 +225,17 @@ def draw_card(ctx, ctl, side, card, interactive):
 
 
 def draw_stats(s, font, stats, box, plate_col, label_col, value_col, cols=2, row_h=18):
-    """Табличка характеристик: пары «подпись — значение» в cols колонок; возвращает низ таблички."""
-    rows = math.ceil(len(stats) / cols)
+    """Табличка: пары «подпись — значение» в cols колонок; растущие с уровнем (третье поле — как растут) —
+    строками во всю ширину, с ростом справа. Возвращает низ таблички."""
+    flat = [(lab, val) for lab, val, grow in stats if not grow]
+    grow = [(lab, val, g) for lab, val, g in stats if g]
+    rows = math.ceil(len(flat) / cols) + len(grow)
     plate = pygame.Rect(box.x, box.y, box.w, 8 + rows * row_h)
     back = pygame.Surface(plate.size, pygame.SRCALPHA)
     pygame.draw.rect(back, plate_col, back.get_rect(), border_radius=8)
     s.blit(back, plate)
     cell_w = (plate.w - 24) // cols
-    for n, (label, value) in enumerate(stats):
+    for n, (label, value) in enumerate(flat):
         row, col = divmod(n, cols)
         x0, cy = plate.x + 12 + col * cell_w, plate.y + 4 + row * row_h + row_h // 2
         img = font.render(label, True, label_col)
@@ -238,6 +244,15 @@ def draw_stats(s, font, stats, box, plate_col, label_col, value_col, cols=2, row
         s.blit(img, img.get_rect(midright=(x0 + cell_w - 10, cy)))
         if col:                                   # тонкая черта между колонками
             pygame.draw.line(s, label_col, (x0 - 1, cy - 6), (x0 - 1, cy + 6))
+    top = plate.y + 4 + math.ceil(len(flat) / cols) * row_h
+    for n, (label, value, g) in enumerate(grow):  # рост с уровнем: подпись, значение на 1-м уровне, правило роста
+        x0, cy = plate.x + 12, top + n * row_h + row_h // 2
+        img = font.render(label, True, label_col)
+        s.blit(img, img.get_rect(midleft=(x0 + 4, cy)))
+        img = font.render(value, True, value_col)
+        s.blit(img, img.get_rect(midright=(x0 + cell_w - 10, cy)))
+        img = font.render(g, True, (30, 110, 40) if plate_col[0] > 128 else GROWTH_COL)
+        s.blit(img, img.get_rect(midleft=(x0 + cell_w + 4, cy)))
     return plate.bottom
 
 

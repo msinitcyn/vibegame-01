@@ -25,6 +25,7 @@
 import math
 import random
 
+from . import scaling
 from . import config, field
 from .commands import Command
 from .field import F
@@ -38,11 +39,9 @@ from .config import (
     FIREWINGS_SPEED,
     FIRE_TRAIL_STEP,
     LASSO_SPEED,
-    FIRE_RING_DPS,
     BLUE,
     DEFAULT_HERO,
     SHOP_RADIUS,
-    JUDGEMENT_DPS,
     SHOP_SPRITE_SIZE,
     SHOP_X,
     MOB_DELAY,
@@ -444,10 +443,12 @@ class Match(CombatRules, ItemsRules, TerrainRules, VisionRules, EconomyRules, Mo
         else:
             p.foe_land_t = 0.0
         # у огненной стены соперника хозяина — FIRE_RING_DPS в секунду
-        if any(r.owner.team != p.team and r.near_wall(p) for r in self.rings):   # свой круг не жжёт (и союзника)
+        burners = [r.owner for r in self.rings if r.owner.team != p.team and r.near_wall(p)]   # свой не жжёт
+        if burners:
+            rate = max(scaling.of("FIRE_RING_DPS", o) for o in burners)
             p.ring_t += dt
-            while p.ring_t >= 1 / FIRE_RING_DPS:
-                p.ring_t -= 1 / FIRE_RING_DPS
+            while p.ring_t >= 1 / rate:
+                p.ring_t -= 1 / rate
                 self.hurt_player(p, LAND_DAMAGE, hit=False)
         else:
             p.ring_t = 0.0
@@ -508,8 +509,9 @@ class Match(CombatRules, ItemsRules, TerrainRules, VisionRules, EconomyRules, Mo
             old = getattr(p, "_judge_pos", None)
             if "judgement" in p.effects:
                 if old is not None and math.hypot(p.x - old[0], p.y - old[1]) > 0.5:
-                    if not p.shield_absorb(JUDGEMENT_DPS * dt):
-                        self.hurt_player(p, JUDGEMENT_DPS * dt)
+                    dps = scaling.of("JUDGEMENT_DPS", self.other(p))
+                    if not p.shield_absorb(dps * dt):
+                        self.hurt_player(p, dps * dt)
             p._judge_pos = (p.x, p.y)
             if "heal_mobs" in p.effects:
                 for m in self.mobs:

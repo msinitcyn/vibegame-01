@@ -65,11 +65,12 @@ def test_mob_kill_gives_xp_and_level_grows_stats():
     m = Match(seed=1, heroes={"blue": "frost", "red": "fire"})
     b = m.blue
     hp, max_hp = b.hp, b.max_hp
+    b.xp = config.XP_LEVELS[1] - config.XP_MOB["strong"]      # не хватает одного сильного моба до 2-го уровня
     mob = Mob(500, 300, hp=1, tier="strong")
     m.mobs = [mob]
     mob.hurt(b, 5)
     m.bury_mobs()
-    assert b.xp == config.XP_MOB["strong"] and b.level == 2
+    assert b.xp == config.XP_LEVELS[1] and b.level == 2
     g = config.GROWTH
     assert b.max_hp == max_hp + g["hp"] and b.hp == hp + g["hp"]
     assert stat_of(b, "speed") == config.BASE_SPEED + g["speed"]

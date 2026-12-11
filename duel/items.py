@@ -446,16 +446,17 @@ STAT_UNIT = {"cooldown": " s", "cast": " s", "time": " s", "stun": " s", "range"
 def cast_stats(kind):
     """Характеристики каста для таблички: [(подпись, значение)] — цена, мана, кулдаун, каст, затем CAST_STATS."""
     from . import config
-    rows = [("price", str(item_price(kind)))]
+    from . import scaling
+    rows = [("price", str(item_price(kind)), "")]
     if is_cast(kind):
-        rows.append(("mana", str(mana_cost(kind))))
+        rows.append(("mana", str(mana_cost(kind)), ""))
     cast, _, cooldown, _, _ = cast_spec(kind)
     if is_cast(kind):                         # перезарядка — как в игре: не меньше CAST_COOLDOWN + время эффекта
         cooldown = max(cooldown, config.CAST_COOLDOWN + config.DURATION.get(kind, 0.0))
     if cooldown > 0:
-        rows.append(("cooldown", _num_text(round(cooldown, 1))))
+        rows.append(("cooldown", _num_text(round(cooldown, 1)), ""))
     if cast > 0:
-        rows.append(("cast", _num_text(cast)))
+        rows.append(("cast", _num_text(cast), ""))
     for what, src in config.CAST_STATS.get(kind, ()):
         v = _stat_value(src)
         if what in ("miss", "slow"):
@@ -465,8 +466,9 @@ def cast_stats(kind):
         elif isinstance(v, float):
             v = round(v, 2)
         text = _num_text(v)
-        rows.append((what, ("×" + text) if what == "count" else ("+" + text) if what == "taken" else text))
-    return [(t("stat." + what), value + STAT_UNIT.get(what, "")) for what, value in rows]
+        rows.append((what, ("×" + text) if what == "count" else ("+" + text) if what == "taken" else text,
+                     scaling.growth_text(src)))
+    return [(t("stat." + what), value + STAT_UNIT.get(what, ""), grow) for what, value, grow in rows]
 
 
 def cast_help(kind):
