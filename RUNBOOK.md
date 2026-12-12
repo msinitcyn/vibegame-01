@@ -538,6 +538,34 @@ openspec/            спецификации и изменения (OpenSpec)
 .venv/bin/python tools/fingerprint.py --save tests/data/fingerprint.json
 ```
 
+## Новый клиент на Godot (в работе)
+
+Тонкий клиент на Godot 4: рисует снимки сервера, правил не импортирует. Код — `client/`, заявка —
+`openspec/changes/godot-client/` (`handoff.md` — что сделано и что дальше).
+
+Запуск из исходников (на этом компьютере Godot стоит flatpak-ом):
+
+```
+flatpak run --filesystem=$PWD --env=LIBGL_ALWAYS_SOFTWARE=1 org.godotengine.Godot --path client
+```
+
+Меню: «1 vs 1» и «2 vs 2» — свой сервер и боты; «Create server» — свой сервер и лобби без интернета;
+«Play together» — хотсит 1×1 (левый — WASD и мышь, правый — стрелки, Enter, RShift, RCtrl, 9/0/-/=);
+«Play online» — чужой сервер; «How to play» — справка со сценками; в лобби «Replays» и «Tutorial».
+
+Проверки без окна:
+
+```
+flatpak run --command=godot org.godotengine.Godot --headless --path client -s tests/run.gd
+flatpak run --command=godot org.godotengine.Godot --headless --path client -s tests/selftest.gd -- ws://127.0.0.1:5560/
+```
+
+Самопроверка подключается к запущенному серверу, проходит обучение стрельбе; код 0 — ок, 1 — причина.
+В CI то же делает job `godot` (`ci.yml`), выпуск собирает Web/Linux/Windows в `release.yml`.
+
+Готовы группы 1–6 (поле и эффекты, лобби, магазин, справка, ролик, повторы, обучение, настройки, геймпады,
+хотсит, свой сервер). Открыто: проверка выпуска в Actions, сайт на Godot вместо pygbag, документы.
+
 ## Разработка по спецификациям (OpenSpec)
 
 В проекте подключён [OpenSpec](https://github.com/Fission-AI/OpenSpec) — spec-driven development: сначала спецификация изменения, потом код.
