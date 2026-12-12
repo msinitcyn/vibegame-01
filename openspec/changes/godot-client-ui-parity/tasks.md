@@ -46,6 +46,6 @@
 
 - [ ] 5.1 Добавить тесты клиента: группировка артефактов по землям, чтение новых настроек с умолчаниями,
   обе раскладки хотсита.
-- [ ] 5.2 Прогнать `tests/run.gd`, `tests/selftest.gd` и ручные сценарии из 2.3, 3.5, 4.3.
-- [ ] 5.3 Обновить `client/README.md`, RUNBOOK и `docs/client-ui-diff.md` (что закрыто); `openspec validate
+- [x] 5.2 Прогнать `tests/run.gd`, `tests/selftest.gd` и ручные сценарии из 2.3, 3.5, 4.3.
+- [x] 5.3 Обновить `client/README.md`, RUNBOOK и `docs/client-ui-diff.md` (что закрыто); `openspec validate
   godot-client-ui-parity --strict`.
