@@ -49,6 +49,46 @@ jobs:
       - name: Самопроверка из исходников
         run: python main.py --selftest
 
+  godot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Зависимости сервера
+        run: python -m pip install pygame==2.5.2
+
+      - uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.7.2
+          use-dotnet: false
+          include-templates: false
+
+      - name: Тесты клиента (без окна)
+        run: godot --headless --path client -s tests/run.gd
+
+      - name: Самопроверка клиента против сервера
+        run: |
+          python -m duel.server --port 5565 --ws-port 5570 --content-port 5571             --no-discovery --host 127.0.0.1 --logs /tmp/godot-ci-logs &
+          SRV=$!
+          for i in $(seq 1 120); do
+            python - <<'PY' && break
+          import socket, sys
+          try:
+              socket.create_connection(("127.0.0.1", 5570), timeout=0.5).close()
+          except OSError:
+              sys.exit(1)
+          PY
+            sleep 0.5
+          done
+          godot --headless --path client -s tests/selftest.gd -- ws://127.0.0.1:5570/
+          RC=$?
+          kill $SRV 2>/dev/null || true
+          exit $RC
+
   specs:
     runs-on: ubuntu-latest
     steps:
