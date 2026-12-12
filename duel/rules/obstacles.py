@@ -36,7 +36,16 @@ class ObstaclesRules:
             self.obstacles_version += 1
 
     def holding(self, nature):
-        return [o for o in self.obstacles if o.holds(nature) and o.solid]
+        """Препятствия, держащие тело такой природы (список — общий на такт: не менять)."""
+        key = (getattr(self, "match_time", None), getattr(self, "obstacles_version", None), id(self.obstacles),
+               len(self.obstacles))
+        cache = self.__dict__.get("_holding")
+        if cache is None or cache[0] != key:
+            cache = self._holding = (key, {})
+        out = cache[1].get(nature)
+        if out is None:
+            out = cache[1][nature] = [o for o in self.obstacles if o.holds(nature) and o.solid]
+        return out
 
     # ------------------------------------------------------------------ урон
 
@@ -59,15 +68,20 @@ class ObstaclesRules:
         """Тело — из всех препятствий, держащих его природу. Возвращает препятствие, которое толкнуло
         (последнее), или None."""
         hit = None
-        holding = self.holding(nature_of(body))
+        nature = nature_of(body)
+        holding = self.holding(nature)
+        rows = self._holding[1].get(("rows", nature))     # (препятствие, круг?, x, y, толщина) — раз за такт
+        if rows is None:
+            rows = self._holding[1][("rows", nature)] = [(o, o.shape == "circle", o.x, o.y, o.thick) for o in holding]
         r = body.radius                       # свойство (эффекты размера) — считается раз
         for _ in range(PUSH_PASSES):
             moved = False
-            for o in holding:
+            for o, circle, ox, oy, thick in rows:
                 x, y = body.x, body.y
-                if o.shape == "circle":           # дальний камень — без точной проверки
-                    k = o.thick + r
-                    if abs(o.x - x) >= k or abs(o.y - y) >= k:
+                if circle:                        # дальний камень — без точной проверки
+                    k = thick + r
+                    dx, dy = x - ox, y - oy
+                    if dx >= k or dx <= -k or dy >= k or dy <= -k or dx * dx + dy * dy >= k * k:
                         continue
                 if o.overlaps(x, y, r):
                     body.x, body.y = o.push_out(x, y, r)
@@ -165,7 +179,19 @@ class ObstaclesRules:
     def sees(self, a, b):
         """a видит b: прямая между ними не пересекает непрозрачное препятствие. Невидимость — отдельно
         (`mob_hidden`): видеть сквозь препятствие и видеть невидимку — разные вещи."""
-        return not any(o.opaque and o.crosses(a.x, a.y, b.x, b.y) for o in self.obstacles)
+        x0, y0, x1, y1 = a.x, a.y, b.x, b.y
+        lx, hx = (x0, x1) if x0 < x1 else (x1, x0)          # габарит взгляда: дальние камни — без проверки
+        ly, hy = (y0, y1) if y0 < y1 else (y1, y0)
+        for o in self.obstacles:
+            if not o.opaque:
+                continue
+            if o.shape == "circle":
+                k = o.thick + 1.0
+                if o.x + k < lx or o.x - k > hx or o.y + k < ly or o.y - k > hy:
+                    continue
+            if o.crosses(x0, y0, x1, y1):
+                return False
+        return True
 
     def free_spot(self, x, y, r, nature=PHYSICAL):
         """Свободно ли место для круга (спавн мобов, места призывов)."""

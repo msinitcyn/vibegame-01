@@ -74,10 +74,18 @@ class NavGrid:
         d = math.hypot(x1 - x0, y1 - y0)
         n = max(1, int(d / (self.cell * 0.5)))
         start = self.cell_of(x0, y0)
-        for k in range(1, n + 1):
-            c = self.cell_of(x0 + (x1 - x0) * k / n, y0 + (y1 - y0) * k / n)
-            if c in self.blocked and c != start:
-                return False
+        blocked, cell, gx, gy = self.blocked, self.cell, self.x0, self.y0
+        cmax, rmax = self.cols - 1, self.rows - 1
+        dx, dy = (x1 - x0) / n, (y1 - y0) / n
+        prev = start
+        for k in range(1, n + 1):                     # то же, что cell_of, без вызова на каждой точке
+            i = int((x0 + dx * k - gx) // cell)
+            j = int((y0 + dy * k - gy) // cell)
+            c = (0 if i < 0 else cmax if i > cmax else i, 0 if j < 0 else rmax if j > rmax else j)
+            if c != prev:
+                if c in blocked and c != start:
+                    return False
+                prev = c
         return True
 
     def find(self, start, goal):
@@ -134,9 +142,15 @@ class NavMixin:
         grid = cache.get("grid")
         if grid is not None and cache.get("t") == self.match_time:
             return grid                               # подпись уже сверена в этом такте
-        sig = signature(self.obstacles, self.walls)
-        if grid is None or grid.sig != sig:
-            grid = cache["grid"] = NavGrid(self.obstacles, self.walls, MOB_RADIUS, sig)
+        # препятствия не двигаются: меняется их список (версия) и длина растущих капсул; стены — свои
+        quick = (getattr(self, "obstacles_version", None), id(self.obstacles), len(self.obstacles),
+                 tuple((o.length, o.start) for o in self.obstacles if o.shape != "circle"),
+                 tuple((id(w), w.x, w.y1, w.y2) for w in self.walls))
+        if grid is None or cache.get("quick") != quick:
+            sig = signature(self.obstacles, self.walls)
+            if grid is None or grid.sig != sig:
+                grid = cache["grid"] = NavGrid(self.obstacles, self.walls, MOB_RADIUS, sig)
+            cache["quick"] = quick
         cache["t"] = self.match_time
         return grid
 

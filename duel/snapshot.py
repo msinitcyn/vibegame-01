@@ -91,6 +91,22 @@ def _smoke(match, snap, team):
                       or not match.smoke_hides(b["x"], b["y"], team)]
 
 
+def _obstacle(o):
+    """Препятствие в снимке. Камни стоят всю партию — запись не пересобирается, пока поля те же (копия:
+    снимок могут править)."""
+    key = (o.x, o.y, o.angle, o.start, o.length, o.thick, o.facing, o.life, o.hp, o.flash, o.hidden, o.look, o.owner)
+    cached = o.__dict__.get("_snap")
+    if cached is None or cached[0] != key:
+        cached = o._snap = (key, {
+            "id": o.id, "kind": o.kind, "owner": o.owner.id if o.owner else None, "look": o.look,
+            "x": _xy(o.x), "y": _xy(o.y), "angle": _t(o.angle), "start": _xy(o.start),
+            "len": _xy(o.length), "r": _xy(o.thick), "facing": o.facing,
+            "life": None if o.life is None else _t(o.life),
+            "hp": None if o.hp is None else _t(o.hp), "max_hp": o.max_hp,
+            "flash": _t(o.flash), "hidden": o.hidden})
+    return dict(cached[1])
+
+
 def _snapshot(match):
     m = match
     shop_of = {p.id: m.shop_for(p) for p in m.players}
@@ -237,12 +253,7 @@ def _snapshot(match):
                     "total": ROCKET_BLAST} for b in m.blasts],
         "acid": [{"id": a.id, "owner": a.owner.id, "x": _xy(a.x), "y": _xy(a.y), "r": _xy(a.r),
                   "life": _t(a.life)} for a in m.acid],
-        "obstacles": [{"id": o.id, "kind": o.kind, "owner": o.owner.id if o.owner else None, "look": o.look,
-                       "x": _xy(o.x), "y": _xy(o.y), "angle": _t(o.angle), "start": _xy(o.start),
-                       "len": _xy(o.length), "r": _xy(o.thick), "facing": o.facing,
-                       "life": None if o.life is None else _t(o.life),
-                       "hp": None if o.hp is None else _t(o.hp), "max_hp": o.max_hp,
-                       "flash": _t(o.flash), "hidden": o.hidden} for o in m.obstacles],
+        "obstacles": [_obstacle(o) for o in m.obstacles],
         "stumps": [{"x": _xy(s["x"]), "y": _xy(s["y"]), "look": s["look"]} for s in m.stumps],
         "rings": [{"id": r.id, "owner": r.owner.id, "x": _xy(r.x), "y": _xy(r.y), "life": _t(r.life)}
                   for r in m.rings],

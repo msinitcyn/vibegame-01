@@ -22,12 +22,27 @@ NETWORK_FIELDS = tuple(name for name in COMMAND_FIELDS if name != "buy")
 _INVALID = object()
 
 
+_NAMES = {}                              # (класс, only) -> имена полей: fields() дорог, а зовётся на каждую команду
+_DEFAULTS = {}                           # класс -> пустая команда (только читаем)
+
+
 def _field_names(cls, only=None):
-    names = [f.name for f in fields(cls)]
-    if only is None:
-        return names
-    wanted = set(only)
-    return [name for name in names if name in wanted]
+    key = (cls, None if only is None else tuple(only))
+    names = _NAMES.get(key)
+    if names is None:
+        names = [f.name for f in fields(cls)]
+        if only is not None:
+            wanted = set(only)
+            names = [name for name in names if name in wanted]
+        names = _NAMES[key] = tuple(names)
+    return names
+
+
+def _default(cls):
+    d = _DEFAULTS.get(cls)
+    if d is None:
+        d = _DEFAULTS[cls] = cls()
+    return d
 
 
 def _wire_key(name):
@@ -105,7 +120,7 @@ def _decode_value(name, value):
 def encode_command(command, only=None):
     """Команда → словарь с именами полей сети. `only` — имена полей команды, которые нужны каналу."""
     out = {}
-    for name in _field_names(type(command), only):
+    for name in _field_names(type(command), None if only is None else tuple(only)):
         value = getattr(command, name)
         if name in ("move", "swap"):
             value = list(value) if value else None
@@ -123,13 +138,16 @@ def decode_command(data, base=None, cls=None, only=None):
     `only` сужает, какие поля вообще можно менять; остальные остаются из `base`."""
     if cls is None:
         cls = type(base) if base is not None else COMMAND_CLASS
-    fields_now = [f.name for f in fields(cls)]
+    fields_now = _field_names(cls)
     names = _field_names(cls, only)
-    default = cls()
-    values = {}
-    for name in fields_now:
-        source = base if base is not None and hasattr(base, name) else default
-        values[name] = _copy_value(getattr(source, name))
+    default = _default(cls)
+    if base is not None and type(base) is cls and hasattr(base, "__dict__"):
+        values = {k: _copy_value(v) for k, v in base.__dict__.items()}     # прежняя того же класса — все поля
+    else:
+        values = {}
+        for name in fields_now:
+            source = base if base is not None and hasattr(base, name) else default
+            values[name] = _copy_value(getattr(source, name))
     if not isinstance(data, dict):
         return cls(**values)
     for name in names:
