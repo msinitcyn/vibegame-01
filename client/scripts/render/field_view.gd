@@ -332,6 +332,10 @@ func _draw_player(p: Dictionary, players: Array, t: float, now: float) -> void:
 	var heal_k := 1 - heal / float(fx.cfg("HEAL_FX", 1.2)) if heal > 0 else -1.0
 	if heal_k >= 0:
 		fx.heal_back(self, glow.rec, pos, r, heal_k)
+	var clean := float(p.get("cleanse_fx", 0))
+	var clean_k := 1 - clean / float(fx.cfg("CLEANSE_FX", 1.0)) if clean > 0 else -1.0
+	if clean_k >= 0:
+		fx.cleanse_back(glow.rec, pos, r, clean_k)
 	units.draw_unit(self, name, pos, r, units.mage_frame(name, p, t), float(p.get("hit_flash", 0)) > 0, true)
 	if melee > 0:                         # удар оружием — дуга и вспышка
 		fx.bash(self, pos, r, p.get("aim"), 1 - melee / float(fx.cfg("MELEE_FLASH", 0.25)))
@@ -347,8 +351,23 @@ func _draw_player(p: Dictionary, players: Array, t: float, now: float) -> void:
 			float(p.get("shield_flash", 0)) / float(fx.cfg("SHIELD_FLASH", 0.25)), now)
 	if float(p.get("shield_break", 0)) > 0:
 		fx.shield_break(self, pos, r, gap, 1 - float(p["shield_break"]) / (float(fx.cfg("SHIELD_FLASH", 0.25)) * 1.5))
+	if effects.has("speed"):
+		fx.speed(self, pos, r, now)
+	var clear := float(p.get("clear_fx", 0))
+	if clear > 0:                         # «Убрать пули соперника»: волна от мага
+		fx.clearfoe(self, pos, r, 1 - clear / float(fx.cfg("CLEAR_FX", 0.6)), now)
+	var gear_left := float(p.get("gear_fx", 0))
+	if gear_left > 0:                     # надето снаряжение — вспышка цвета предмета
+		var item: Dictionary = assets.content.get("items", {}).get(str(p.get("gear_fx_kind")), {})
+		fx.gear(self, pos, r, 1 - gear_left / float(fx.cfg("GEAR_FX", 0.6)), Fx.rgb(item.get("color"), Color8(224, 192, 112)), now)
 	if heal_k >= 0:
 		fx.heal_front(self, pos, r, heal_k, now)
+	if clean_k >= 0:
+		fx.cleanse_front(self, pos, r, clean_k, now)
+	var charge := float(p.get("charge_fx", 0))
+	if charge > 0:                        # старт: посох зарядился
+		var aim = p.get("aim")
+		fx.charge(self, glow.rec, pos, r, 1 - charge / float(fx.cfg("CHARGE_FX", 1.0)), now, 1 if aim == null or cos(aim) >= 0 else -1)
 	var top: float = fx.hp_bar_top(pos.y, p["r"])
 	fx.hp_bar(self, pos.x, top, float(p.get("hp", 0)), float(p.get("max_hp", 1)), int(p.get("shield_hits", 0)),
 		c, float(p.get("hit_flash", 0)) > 0, font)

@@ -648,3 +648,110 @@ func death(ci: CanvasItem, glow, pos: Vector2, r: float, since: float) -> Array:
 		if a > 10:
 			ci.draw_circle(Vector2(g.x + sin(i * 2.3 + since * 3) * r * 0.6, g.y + r * 0.6 + q * r * 1.6), 2, with_a(spark, a))
 	return [k, g, col]
+
+
+# Очищение: под магом — мятное сияние; поверх — волна сверху вниз, тёмные хлопья, сжимающееся кольцо, искры.
+func cleanse_back(glow, pos: Vector2, r: float, k: float) -> void:
+	var P := params("cleanse")
+	halo(glow, pos, r, rgb(P.get("color"), Color8(180, 255, 216)),
+		float(P.get("glow_alpha", 140)) / 255.0 * minf(1.0, k / 0.15) * pow(1 - k, 1.3))
+
+
+func cleanse_front(ci: CanvasItem, pos: Vector2, r: float, k: float, time: float) -> void:
+	var P := params("cleanse")
+	var col := rgb(P.get("color"), Color8(180, 255, 216))
+	var light := rgb(P.get("light"), Color.WHITE)
+	var soot := rgb(P.get("soot"), Color8(58, 42, 74))
+	var q := minf(1.0, k / 0.55)
+	if q < 1:
+		var y := pos.y - r * 1.4 + q * r * 2.6
+		var half := r * 1.05 * sin(PI * (0.15 + 0.7 * q))
+		for pair in [[0, 255], [-3, 120], [3, 120], [-6, 50]]:
+			ci.draw_line(Vector2(pos.x - half, y + pair[0]), Vector2(pos.x + half, y + pair[0]),
+				with_a(light if pair[0] == 0 else col, pair[1] * (1 - q * 0.6)), 2 if pair[0] == 0 else 1)
+	var n := int(P.get("flakes", 10))
+	for i in n:
+		var f := k * 1.3 - (i % 4) * 0.06
+		if f <= 0 or f >= 1:
+			continue
+		var a := i * TAU / n + 0.3
+		var d := r * (0.5 + 1.8 * ease_out(f))
+		var c := pos + Vector2(cos(a) * d, sin(a) * d - f * r * 0.6)
+		var s := maxi(1, int(r * float(P.get("flake_size", 0.22)) * (1 - f * 0.5)))
+		ci.draw_circle(c, s + 1, with_a(soot, 230 * (1 - f)))
+		ci.draw_circle(c, maxi(1, s - 1), with_a(col, 120 * (1 - f)))
+	var from := float(P.get("ring_from", 2.6))
+	var rr := r * (from - (from - 1.0) * ease_out(k))
+	_ring(ci, pos, int(rr) + 2, with_a(col, 150 * (1 - k)), maxi(1, int(4 * (1 - k)) + 1))
+	_ring(ci, pos, int(rr), with_a(light, 220 * (1 - k)), maxi(1, int(3 * (1 - k)) + 1))
+	for i in 6:
+		var a := i * PI / 3 + time * 2.5
+		if (i + int(time * 14)) % 2:
+			ci.draw_circle(pos + Vector2(cos(a), sin(a)) * r * (1.2 + 0.3 * sin(time * 7 + i)), 2, with_a(light, 230 * (1 - k)))
+
+
+# «Убрать пули соперника»: волна от мага, осколки пуль летят наружу (draw_clearfoe; в pygame рисуется без
+# прозрачности — так и здесь).
+func clearfoe(ci: CanvasItem, pos: Vector2, r: float, k: float, time: float) -> void:
+	var P := params("clearfoe")
+	k = clampf(k, 0, 1)
+	var radius := int(r * (1.0 + float(P.get("wave", 3.2)) * k))
+	_ring(ci, pos, radius, rgb(P.get("ring_color"), Color8(150, 255, 196)), maxi(1, int(5 * (1 - k)) + 1))
+	_ring(ci, pos, maxi(1, radius - 5), rgb(P.get("core_color"), Color8(232, 255, 240)), 1)
+	var n := maxi(1, int(P.get("shards", 12)))
+	var shard := rgb(P.get("shard_color"), Color8(185, 255, 208))
+	for i in n:
+		var a := i * TAU / n + time * 0.7
+		var c := pos + Vector2(cos(a), sin(a)) * radius * 0.75
+		ci.draw_line(c, c + Vector2(cos(a), sin(a)) * 5, shard, 2)
+
+
+# «Скорость»: кольцо и штрихи ветра вокруг мага (draw_speed).
+func speed(ci: CanvasItem, pos: Vector2, r: float, time: float) -> void:
+	var P := params("speed")
+	_ring(ci, pos, int(r) + 8, rgb(P.get("ring_color"), Color8(120, 255, 120)), 1)
+	var streak := rgb(P.get("streak_color"), Color8(216, 255, 216))
+	var n := int(P.get("streaks", 4))
+	for i in n:
+		var a := time * 2.4 + i * TAU / n
+		var d := Vector2(cos(a), sin(a))
+		ci.draw_line(pos + d * (int(r) + 10), pos + d * (int(r) + 22), streak, 2)
+
+
+# Надето снаряжение: кольцо и искры цвета предмета (draw_gear).
+func gear(ci: CanvasItem, pos: Vector2, r: float, k: float, color: Color, time: float) -> void:
+	if k <= 0:
+		return
+	var P := params("gear")
+	k = clampf(k, 0, 1)
+	var radius := int(r) * (1.2 + 1.6 * k)
+	_ring(ci, pos, int(radius), color, 3)
+	var spark := rgb(P.get("spark_color"), Color8(255, 244, 200))
+	for i in 8:
+		var a := i * TAU / 8 + time * 2
+		var d := radius * (0.8 + 0.2 * k)
+		ci.draw_line(pos + Vector2(cos(a), sin(a)) * (d - 7), pos + Vector2(cos(a), sin(a)) * d, spark, 2)
+
+
+const CHARGE_COLOR := Color8(170, 150, 255)
+const CHARGE_LIGHT := Color8(245, 240, 255)
+
+
+# Посох зарядился (старт партии): звезда на навершии, сияние, кольцо, искры вверх (draw_charge).
+func charge(ci: CanvasItem, glow, pos: Vector2, r: float, k: float, time: float, facing: int) -> void:
+	var g := minf(1.0, k / 0.15) * (1 - k)
+	halo(glow, pos, r, CHARGE_COLOR, 0.55 * g)
+	var tip := pos + Vector2(facing * r * 0.75, -r * 1.05)
+	var st := r * (0.5 + 0.9 * ease_out(minf(1.0, k / 0.35))) * (1 - 0.5 * k)
+	var a := 255 * g
+	for i in 8:
+		var ang := i * PI / 4 + time * 1.5
+		var e := tip + Vector2(cos(ang), sin(ang)) * st * (1.0 if i % 2 == 0 else 0.55)
+		ci.draw_line(tip, e, with_a(CHARGE_COLOR, a), 3)
+		ci.draw_line(tip, e, with_a(CHARGE_LIGHT, a), 1)
+	ci.draw_circle(tip, maxf(2, int(st * 0.35)), with_a(CHARGE_COLOR, a))
+	ci.draw_circle(tip, maxf(1, int(st * 0.2)), with_a(CHARGE_LIGHT, a))
+	_ring(ci, tip, int(r * (0.4 + 1.8 * ease_out(k))), with_a(CHARGE_LIGHT, 200 * (1 - k)), maxi(1, int(3 * (1 - k))))
+	for i in 6:
+		var ph := fmod(i / 6.0 + k * 1.3, 1.0)
+		ci.draw_circle(tip + Vector2(sin(i * 2.1 + time * 3) * r * 0.6, -ph * r * 1.6), maxi(1, int(3 * (1 - ph))), CHARGE_LIGHT)
