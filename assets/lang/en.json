@@ -41,6 +41,7 @@
  "admin.err.missing": "not found",
  "menu.team": "2 vs 2",
  "menu.hotseat": "Play together",
+ "menu.server": "Create server",
  "menu.back_lobby": "Back to the lobby",
  "menu.back_game": "Back to the game",
  "menu.disconnect": "Disconnect from the server",
