@@ -47,6 +47,7 @@ var replay_name := ""             # --replay ИМЯ: проиграть запи
 var movie_name := ""              # --movie ИМЯ: проиграть ролик records/movies/<имя>.rec.gz (проверки)
 var recent_test := false          # --recent: открыть «Последние игры» (проверки)
 var replay_room := ""             # --replay-room ИМЯ: открыть повтор сервера (проверки)
+var tutorial_test := false         # --tutorial: сразу открыть обучение стрельбе (проверки)
 var hero := ""                    # --hero ИМЯ: герой при автоматическом выборе (проверки)
 
 var screens: Control              # слой экранов-интерфейсов
@@ -113,6 +114,7 @@ func _ready() -> void:
 	if mv >= 0 and mv + 1 < args.size():
 		movie_name = args[mv + 1]
 	recent_test = "--recent" in args
+	tutorial_test = "--tutorial" in args
 	var rr := args.find("--replay-room")        # --replay-room ИМЯ: открыть повтор сервера (проверки)
 	if rr >= 0 and rr + 1 < args.size():
 		replay_room = args[rr + 1]
@@ -199,6 +201,17 @@ func open_replay_room(rec: String) -> void:
 	play_screen.room = {}
 	_show(null)
 	send({"type": "replay_open", "name": rec})
+
+
+# Обучение (5.5): комната-сценарий, маг слушает обычные команды.
+func open_scenario(name: String) -> void:
+	in_room = true
+	seat = null
+	play_screen.reset()
+	play_screen.seat = null
+	play_screen.room = {}
+	_show(null)
+	send({"type": "scenario_open", "name": name})
 
 
 func open_lobby() -> void:
@@ -406,6 +419,13 @@ func _on_message(msg: Dictionary) -> void:
 		"replay_error":
 			status.text = "replay: " + str(msg.get("why", ""))
 			open_lobby()
+		"hint":
+			play_screen.show_hint(str(msg.get("key", "")), msg.get("args"))
+		"goal_done":
+			play_screen.show_goal(str(msg.get("goal", "")))
+		"scenario_error":
+			status.text = "scenario: " + str(msg.get("why", ""))
+			open_lobby()
 		"static":
 			play_screen.on_static(msg)
 		"snap":
@@ -482,6 +502,9 @@ func enter_lobby() -> void:
 	status.text = ""
 	send({"type": "lobby", "name": player_name() if player_name() else assets.text("acc.guest_default")})
 	_show(lobby_screen)
+	if tutorial_test:
+		open_scenario("shooting")
+		return
 	if replay_room != "":
 		open_replay_room(replay_room)
 		return
@@ -525,6 +548,8 @@ func _back_to_lobby(notice: String) -> void:
 func _on_room_state(msg: Dictionary) -> void:
 	if not in_room:
 		return
+	if msg.get("phase") == "scenario" and msg.get("scenario") is Dictionary:
+		seat = msg["scenario"].get("you")
 	var seats = msg.get("seats")
 	if seats is Dictionary:
 		for sid in seats:

@@ -29,6 +29,10 @@ var replay_box: Control
 var replay_pause: Button
 var replay_paused := false
 var replay_speed := 1.0
+var hint_panel: PanelContainer
+var hint_label: Label
+var hint_left := 0.0
+var scenario_back: Button
 var shop: Control
 var _ping_at := 0
 var my_shots := 0                 # сколько раз выстрелил свой маг (для проверок)
@@ -67,6 +71,18 @@ func setup(a) -> void:
 	replay_box.theme = app.theme
 	replay_box.visible = false
 	layer.add_child(replay_box)
+	hint_label = UI.label("", 20, UI.ACCENT)
+	hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint_label.custom_minimum_size = Vector2(600, 0)
+	hint_panel = UI.panel(hint_label)
+	hint_panel.position = Vector2(200, 120)
+	hint_panel.visible = false
+	layer.add_child(hint_panel)
+	scenario_back = UI.button(app.assets.text("replays.leave"), func(): app.open_lobby(), 18)
+	scenario_back.position = Vector2(20, 660)
+	scenario_back.visible = false
+	layer.add_child(scenario_back)
 	shop = Shop.new()
 	shop.setup(self)
 	shop.theme = app.theme
@@ -130,10 +146,16 @@ func _process(dt: float) -> void:
 	hud.queue_redraw()
 	sfx.loops(view_state)
 	var replay: bool = room.get("phase") == "replay"
+	var scenario: bool = room.get("phase") == "scenario"
+	scenario_back.visible = visible and scenario
+	if hint_left > 0:
+		hint_left -= dt
+		if hint_left <= 0:
+			hint_panel.visible = false
 	over_box.visible = visible and room.get("phase") == "over" and seat != null
 	hud.visible = not replay
 	replay_box.visible = visible and replay
-	shop.visible = visible and not replay
+	shop.visible = visible and not replay and not scenario
 	shop.refresh(view_state, me(), room.get("phase", ""))
 	queue_redraw()
 
@@ -141,12 +163,12 @@ func _process(dt: float) -> void:
 func _physics_process(_dt: float) -> void:
 	if not visible:
 		return
-	if room.get("phase") == "play" and seat != null:
+	if room.get("phase") in ["play", "scenario"] and seat != null:
 		app.send(controls.command(me(), field.get_local_mouse_position()))
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not (visible and room.get("phase") == "play" and seat != null):
+	if not (visible and room.get("phase") in ["play", "scenario"] and seat != null):
 		return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var slot: int = hud.cell_at(event.position, seat)
@@ -187,6 +209,23 @@ func _cycle_speed() -> void:
 	replay_speed = [1.0, 2.0, 4.0, 0.5][([1.0, 2.0, 4.0, 0.5].find(replay_speed) + 1) % 4]
 	replay_box.get_child(2).text = ("%g×" % replay_speed)
 	app.send({"type": "replay_ctl", "speed": replay_speed})
+
+
+# Подсказка сценария (hint): ключ текста из пакета, показывается несколько секунд.
+func show_hint(key: String, args = null) -> void:
+	var txt: String = app.assets.text_args(key, args) if args is Dictionary else app.assets.text(key)
+	hint_label.text = txt
+	hint_panel.visible = true
+	hint_left = 8.0
+	hint_panel.reset_size()
+
+
+func show_goal(_goal: String) -> void:
+	if hint_left <= 0:
+		hint_label.text = app.assets.text("scenario.goal_done")
+		hint_panel.visible = true
+		hint_left = 3.0
+		hint_panel.reset_size()
 
 
 func overlay_text() -> String:

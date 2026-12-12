@@ -35,6 +35,7 @@ func setup(a) -> void:
 		UI.button(t.text("lobby.bot"), func(): app.send({"type": "bot_game", "level": "normal"})),
 		UI.button(t.text("menu.team"), func(): app.send({"type": "team_game"})),
 		UI.button(t.text("replays.title"), func(): app.send({"type": "recent"})),
+		UI.button(t.text("lobby.tutorial"), func(): app.send({"type": "scenario_open", "name": "shooting"})),
 		UI.button(t.text("menu.disconnect"), func(): app.disconnect_to_menu())])
 	players_box = UI.vbox([], 4)
 	games_box = UI.vbox([], 4)

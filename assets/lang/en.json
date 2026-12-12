@@ -222,6 +222,7 @@
  "lobby.no_players": "Nobody yet — invite friends or look for a match",
  "lobby.no_games": "Nobody is playing right now",
  "lobby.seek": "Find a match",
+ "lobby.tutorial": "Tutorial",
  "lobby.unseek": "Stop looking",
  "lobby.bot": "Play a bot",
  "lobby.recent": "Recent games",
@@ -834,5 +835,6 @@
  "stat.boost": "Wind boost",
  "scenario.shooting.aim": "Aim with the mouse and click to shoot the targets.",
  "scenario.shooting.move": "Move with WASD to get a better angle.",
- "scenario.shooting.done": "All targets down. Well done!"
+ "scenario.shooting.done": "All targets down. Well done!",
+ "scenario.goal_done": "Goal complete!"
 }
