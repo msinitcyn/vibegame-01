@@ -19,12 +19,18 @@ var paused := false
 var label: Label
 var record_name := ""
 var on_back := Callable()
+var movie := false
+var frame_box: Control
+var subs: Array = []
+var music: AudioStreamPlayer
+var total_before: Array = []      # время начала каждой сцены в ролике
 
 
-func setup(a, rec: String, back := Callable()) -> void:
+func setup(a, rec: String, back := Callable(), as_movie := false) -> void:
 	app = a
 	record_name = rec
 	on_back = back
+	movie = as_movie
 
 
 func _ready() -> void:
@@ -32,17 +38,30 @@ func _ready() -> void:
 	field.assets = app.assets
 	field.pack = app.pack
 	field.me = null
-	add_child(field)
+	if movie:
+		frame_box = Control.new()
+		frame_box.position = Vector2(0, 81)
+		frame_box.size = Vector2(1000, 562)
+		frame_box.clip_contents = true
+		add_child(frame_box)
+		frame_box.add_child(field)
+	else:
+		add_child(field)
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	label = UI.label("", 18, UI.ACCENT)
-	label.position = Vector2(20, 690)
+	label.position = Vector2(20, 668)
+	label.size = Vector2(960, 0)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	layer.add_child(label)
 	_load()
+	if movie:
+		_movie_setup()
 
 
 func _load() -> void:
-	var full: String = app.pack.files_dir() + "records/demos/%s.rec.gz" % record_name
+	var dir := "records/movies/" if movie else "records/demos/"
+	var full: String = app.pack.files_dir() + dir + record_name + ".rec.gz"
 	var text := _gunzip(full)
 	if text == "":
 		label.text = "record not found: " + full
@@ -56,6 +75,12 @@ func _load() -> void:
 		label.text = "bad record header"
 		return
 	frames.clear()
+	if movie:
+		total_before.clear()
+		var acc_len := 0.0
+		for st in header.get("stages", []):
+			total_before.append(acc_len)
+			acc_len += float(st.get("length", 0))
 	for i in range(1, lines.size()):
 		if lines[i].strip_edges() == "":
 			continue
@@ -74,9 +99,20 @@ func _gunzip(path: String) -> String:
 	if raw.is_empty():
 		return ""
 	var gz := StreamPeerGZIP.new()
-	gz.start_decompression()
-	gz.put_data(raw)
+	gz.start_decompression(false, 1 << 20)
 	var out := PackedByteArray()
+	var off := 0
+	while off < raw.size():                  # кормим кусками: запись ролика больше буфера распаковки
+		var chunk := raw.slice(off, mini(off + 65536, raw.size()))
+		off += chunk.size()
+		var err := gz.put_data(chunk)
+		if err != OK:
+			break
+		while gz.get_available_bytes() > 0:
+			var part = gz.get_data(gz.get_available_bytes())
+			if part[0] != OK:
+				break
+			out.append_array(part[1])
 	while gz.get_available_bytes() > 0:
 		var part = gz.get_data(gz.get_available_bytes())
 		if part[0] != OK:
@@ -105,10 +141,15 @@ func _process(delta: float) -> void:
 		guard += 1
 	field.state = state
 	field.queue_redraw()
+	if movie:
+		_update_subs()
 
 
 func _advance() -> void:
 	if index >= frames.size():
+		if movie:                         # ролик кончился — назад
+			_finish()
+			return
 		_rewind()
 		_advance()
 		return
@@ -121,13 +162,116 @@ func _advance() -> void:
 		state = Delta.apply(null, {"static": fr["static"]})
 	if fr.has("snap"):
 		state = Delta.apply(state, fr["snap"])
+	if movie:
+		_cam(fr.get("cam"))
 	_update_label()
 
 
 func _update_label() -> void:
 	var title := str(header.get("name", record_name))
-	label.text = "%s   %d/%d   %s   [Space] pause   [Esc] menu" % [title, index, frames.size(),
-		"paused" if paused else "%.1fx" % speed]
+	if movie:
+		label.text = "[Esc] skip"
+	else:
+		label.text = "%s   %d/%d   %s   [Space] pause   [Esc] menu" % [title, index, frames.size(),
+			"paused" if paused else "%.1fx" % speed]
+
+
+# Ролик: камера кадра — участок 1000×562, вписанный в кадр 16:9; поле сдвигается и масштабируется.
+func _cam(cam) -> void:
+	if not cam is Array or cam.size() < 4:
+		return
+	var x := float(cam[0])
+	var y := float(cam[1])
+	var w := maxf(1.0, float(cam[2]))
+	var h := maxf(1.0, float(cam[3]))
+	var s := minf(1000.0 / w, 562.0 / h)
+	field.scale = Vector2(s, s)
+	field.position = Vector2(500 - (x + w / 2.0) * s, 281 - (y + h / 2.0) * s)
+
+
+func _movie_time() -> float:
+	if frames.is_empty() or index == 0:
+		return 0.0
+	var fr: Dictionary = frames[mini(index - 1, frames.size() - 1)]
+	var si := clampi(int(fr.get("s", 0)), 0, maxi(0, total_before.size() - 1))
+	return float(total_before[si]) + float(fr.get("t", 0))
+
+
+func _movie_setup() -> void:
+	label.visible = true
+	var srt := _read_text("movies/%s/subs.%s.srt" % [record_name, app.assets.lang])
+	if srt == "":
+		srt = _read_text("movies/%s/subs.en.srt" % record_name)
+	subs = _parse_srt(srt)
+	var music_path := ""
+	var manifest: Dictionary = app.pack.manifest.get("files", {})
+	for path in manifest:
+		if str(path).begins_with("music/background-"):
+			music_path = str(path)
+			break
+	if music_path != "":
+		var stream = app.assets.sound(music_path)
+		if stream != null:
+			if "loop" in stream:
+				stream.loop = true
+			music = AudioStreamPlayer.new()
+			music.stream = stream
+			music.volume_db = -10
+			add_child(music)
+			music.play()
+
+
+func _read_text(path: String) -> String:
+	var raw: PackedByteArray = app.assets.bytes(path)
+	return raw.get_string_from_utf8() if raw.size() > 0 else ""
+
+
+func _parse_srt(text: String) -> Array:
+	var out := []
+	if text == "":
+		return out
+	for block in text.replace("\r\n", "\n").split("\n\n"):
+		var lines := block.split("\n")
+		for i in lines.size():
+			if "-->" in lines[i]:
+				var parts := lines[i].split("-->")
+				var a := _srt_time(parts[0])
+				var b := _srt_time(parts[1])
+				var txt := ""
+				for j in range(i + 1, lines.size()):
+					if txt != "":
+						txt += "\n"
+					txt += lines[j]
+				if a >= 0 and b > a:
+					out.append([a, b, txt.strip_edges()])
+				break
+	return out
+
+
+func _srt_time(t: String) -> float:
+	var s := t.strip_edges().replace(",", ".")
+	var parts := s.split(":")
+	if parts.size() < 3:
+		return -1.0
+	return float(parts[0]) * 3600.0 + float(parts[1]) * 60.0 + float(parts[2])
+
+
+func _update_subs() -> void:
+	var t := _movie_time()
+	var txt := ""
+	for line in subs:
+		if t >= line[0] and t <= line[1]:
+			txt = line[2]
+	label.text = ("%s\n" % txt if txt != "" else "") + "[Esc] skip"
+
+
+func _finish() -> void:
+	if music != null:
+		music.stop()
+	if on_back.is_valid():
+		on_back.call()
+	else:
+		app.open_menu()
 
 
 func _unhandled_input(e: InputEvent) -> void:

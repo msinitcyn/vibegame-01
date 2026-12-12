@@ -43,6 +43,7 @@ var autofire := false
 var _fire_at := 0
 var no_ready := false             # --no-ready: с --bot/--mode остаться на выборе героев (проверки)
 var replay_name := ""             # --replay ИМЯ: проиграть запись records/demos/<имя>.rec.gz (проверки)
+var movie_name := ""              # --movie ИМЯ: проиграть ролик records/movies/<имя>.rec.gz (проверки)
 var hero := ""                    # --hero ИМЯ: герой при автоматическом выборе (проверки)
 
 var screens: Control              # слой экранов-интерфейсов
@@ -104,6 +105,9 @@ func _ready() -> void:
 	var rp := args.find("--replay")             # --replay ИМЯ: проиграть запись (проверки)
 	if rp >= 0 and rp + 1 < args.size():
 		replay_name = args[rp + 1]
+	var mv := args.find("--movie")              # --movie ИМЯ: проиграть ролик (проверки)
+	if mv >= 0 and mv + 1 < args.size():
+		movie_name = args[mv + 1]
 	var shot := args.find("--shot")             # --shot файл.png секунд: снимок экрана и выход (проверки)
 	if shot >= 0 and shot + 2 < args.size():
 		var path: String = args[shot + 1]
@@ -124,6 +128,9 @@ func _ready() -> void:
 	open_menu()
 	if show_help:
 		open_help()
+		return
+	if movie_name != "":
+		open_movie(movie_name)
 		return
 	if replay_name != "":
 		_open_replay()
@@ -161,6 +168,15 @@ func open_online() -> void:
 
 func _open_replay() -> void:
 	open_replay(replay_name)
+
+
+func open_movie(name: String, back := Callable()) -> void:
+	if assets == null:
+		status.text = "нет пакета содержимого для ролика"
+		return
+	var ms := ReplayScreen.new()
+	ms.setup(self, name, back, true)
+	_show(ms)
 
 
 func open_replay(rec: String, back := Callable()) -> void:
