@@ -4,6 +4,7 @@ extends Node2D
 
 const Units = preload("res://scripts/render/units.gd")
 const Fx = preload("res://scripts/render/fx.gd")
+const Auras = preload("res://scripts/render/auras.gd")
 const GlowLayer = preload("res://scripts/render/glow_layer.gd")
 # Виды снимка со своей отрисовкой; остальные пока — простыми фигурами (KINDS).
 const DRAWN := ["players", "obstacles", "mobs", "shops", "fountains", "bullets", "hits", "money", "ammo_packs",
@@ -44,11 +45,13 @@ var me = null
 var font: Font = ThemeDB.fallback_font
 var assets                        # ресурсы пакета (null — только простые фигуры)
 var pack                          # для докачки фона по запросу (папка fields/ пакета)
+var plain := false                # сценка эффектов (tools/fx_sheet): без фона поля
 var _fields = null                # fields.json: где лежат слои фона
 var _asked := {}
 var _bear_side := {}               # медведь -> влево (-1) или вправо (1) бежал последним (стоит — так смотрит)
 var units                         # спрайты (units.gd), появляются вместе с assets
 var fx                            # эффекты (fx.gd)
+var auras                         # ауры эффектов (auras.gd)
 var glow := GlowLayer.new()       # свечение: цвета складываются с тем, что под ним
 
 
@@ -120,11 +123,14 @@ func _draw() -> void:
 	if state == null:
 		return
 	var field: Array = state.get("field", [1000, 640])     # размер поля; координаты — экранные (поле с y=HUD_H)
-	if not _draw_background():
+	if plain:
+		draw_rect(Rect2(0, HUD_H, field[0], field[1]), Color(0.16, 0.2, 0.14))
+	elif not _draw_background():
 		draw_rect(Rect2(0, HUD_H, field[0], field[1]), Color(0.16, 0.2, 0.14))
 	if units == null and assets != null:
 		units = Units.new(assets)
 		fx = Fx.new(assets)
+		auras = Auras.new(fx)
 	if units == null:
 		return
 	glow.begin()
@@ -451,7 +457,8 @@ func _draw_mob_attack(m: Dictionary) -> void:
 func _draw_player(p: Dictionary, players: Array, t: float, now: float) -> void:
 	var pos := Vector2(p["x"], p["y"])
 	var team := str(p.get("team", p["id"]))
-	var c: Color = TEAM.get(team, Color.WHITE)
+	var c: Color = Fx.rgb(assets.content.get("config", {}).get("HERO_COLOR", {}).get(str(p.get("hero"))),
+		TEAM.get(team, Color.WHITE))       # pygame: полоски и кольца — цвета героя, не стороны
 	var name := "mage_%s" % p.get("hero")
 	var effects: Dictionary = p.get("effects", {}) if p.get("effects") is Dictionary else {}
 	var sees := me == null or str(p["id"]) == str(me)
@@ -551,6 +558,7 @@ func _draw_player(p: Dictionary, players: Array, t: float, now: float) -> void:
 		fx.shield_break(self, pos, r, gap, 1 - float(p["shield_break"]) / (float(fx.cfg("SHIELD_FLASH", 0.25)) * 1.5))
 	if effects.has("speed"):
 		fx.speed(self, pos, r, now)
+	auras.draw(self, glow.rec, p, now)    # значки-ауры артефактов (fx/arts.draw_auras)
 	var clear := float(p.get("clear_fx", 0))
 	if clear > 0:                         # «Убрать пули соперника»: волна от мага
 		fx.clearfoe(self, pos, r, 1 - clear / float(fx.cfg("CLEAR_FX", 0.6)), now)

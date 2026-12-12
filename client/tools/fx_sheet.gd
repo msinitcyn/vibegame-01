@@ -8,7 +8,14 @@ const Pack = preload("res://scripts/content/pack.gd")
 const Assets = preload("res://scripts/content/assets.gd")
 const FieldView = preload("res://scripts/render/field_view.gd")
 
+var duration := {}                    # DURATION эффектов из content.json (сценке нужна середина эффекта)
+var aura_r := 20.0                    # радиус мага в поштучной сценке ауры (--r)
 const HERO := "fire"
+# Все ауры эффектов (fx/arts.py + fx/light.aura_nullified) — для поштучной сверки с pygame.
+const AURA_NAMES := ["evasion", "bloodrage", "firewings", "explosive", "scorch", "heal_mobs", "redemption",
+	"oath", "wrath", "blessed", "guard", "homing", "static", "vortex", "updraft", "fog", "haze", "backstab",
+	"damage_steal", "harvest", "thorns", "shards", "regen", "pelts", "alpha", "dive", "slow", "sealed",
+	"judgement", "airpit", "anchor", "bone_cage", "hexed", "vampire", "drained", "mark", "pressure", "nullified"]
 
 
 func _ready() -> void:
@@ -24,6 +31,7 @@ func _ready() -> void:
 		get_tree().quit(1)
 		return
 	var assets := Assets.new(pack.files_dir(), content)
+	duration = content.get("config", {}).get("DURATION", {})
 	var view := FieldView.new()
 	view.assets = assets
 	view.pack = pack
@@ -32,13 +40,35 @@ func _ready() -> void:
 	var i := args.find("--me")
 	if i >= 0 and i + 1 < args.size():
 		view.me = args[i + 1]
+	var ir := args.find("--r")
+	if ir >= 0 and ir + 1 < args.size():
+		aura_r = float(args[ir + 1])
 	view.state = _state()
 	add_child(view)
 	await get_tree().process_frame
+	if "--auras" in args:                 # по одному PNG на ауру: user://aura_00.png, aura_01.png…
+		view.plain = true
+		for n in AURA_NAMES.size():
+			view.state = _aura_state(AURA_NAMES[n])
+			view.queue_redraw()
+			await get_tree().process_frame
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("user://aura_%02d.png" % n)
+		get_tree().quit()
+		return
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("user://fx_sheet.png")
 	get_tree().quit()
+
+
+# Один маг с одной аурой по центру — для сверки каждой ауры с pygame.
+func _aura_state(name: String) -> Dictionary:
+	var p := {"id": "blue", "team": "blue", "hero": HERO, "x": 500.0, "y": 360.0, "r": aura_r,
+		"hp": 80.0, "max_hp": 100.0, "mana": 40, "max_mana": 100, "aim": 0.3, "reach": 22,
+		"effects": {name: float(duration.get(name, 2.0)) / 2.0}, "shield_hits": 0, "hit_flash": 0.0,
+		"melee_flash": 0.0, "shot": 0.0, "burn": null, "dead": null, "moving": false, "mx": 0.0, "my": 0.0}
+	return {"time": 3.0, "mode": "1v1", "field": [1000, 640], "players": [p], "wave": 1, "next_wave": 5.0}
 
 
 # Раскладка 4×4: каждый маг — один эффект. «red_invis» — невидимка-соперник (его не видно), «blue_invis» — свой.
@@ -63,6 +93,7 @@ func _state() -> Dictionary:
 		["bear", {"bear": 5.0}, "earth"],
 		["bear_run", {"bear": 5.0}, "earth", true],
 		["bear_transform", {"bear": 9.65}, "earth"],
+		["eye", {}],
 	]
 	var i := 0
 	for cell in cells:
@@ -82,6 +113,8 @@ func _state() -> Dictionary:
 			p["ash"] = 5.0
 		if cell[0] == "ashrise":
 			p["ash_rise"] = 1.15
+		if cell[0] == "eye":
+			p["evil_eye"] = true
 		players.append(p)
 		i += 1
 	return {"time": 3.0, "mode": "1v1", "field": [1000, 640], "players": players, "wave": 1, "next_wave": 5.0}

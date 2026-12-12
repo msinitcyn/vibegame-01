@@ -73,7 +73,8 @@ godot --headless --path client --script res://tests/run.gd -- test_delta   # о�
 - `assets/units/` — листы спрайтов (`tools/unit_images.py`): маги, медведи, мобы, деревья, камни, магазины.
 - `scripts/render/units.gd` — рисует спрайты и выбирает кадр (направление, шаг).
 - `scripts/render/fx.gd` — эффекты, перенесённые из `duel/fx/`: числа из `effects/*.json` пакета.
+- `scripts/render/auras.gd` — ауры эффектов на маге (38 штук из `duel/fx/arts.py` и `fx/light.py`).
 - `scripts/render/glow_layer.gd` — свечение (сложение цветов).
 - `tools/fx_sheet.tscn` — сценка эффектов мага для проверки глазами: `godot --path client tools/fx_sheet.tscn`
-  (снимок — `user://fx_sheet.png`, рядом для сравнения можно собрать тот же кадр pygame-клиентом).
+  (снимок — `user://fx_sheet.png`); `-- --auras` — по PNG на каждую ауру для сверки с pygame.
 После правок спрайтов или карты `tools/field_images.py` и `tools/unit_images.py` запускают заново.
