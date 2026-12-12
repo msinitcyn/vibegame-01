@@ -19,6 +19,7 @@ const PlayScreen = preload("res://scripts/screens/play_screen.gd")
 const MenuScreen = preload("res://scripts/screens/menu_screen.gd")
 const SettingsScreen = preload("res://scripts/screens/settings_screen.gd")
 const HelpScreen = preload("res://scripts/screens/help_screen.gd")
+const ReplayScreen = preload("res://scripts/screens/replay_screen.gd")
 const LocalServer = preload("res://scripts/net/local_server.gd")
 
 const RECONNECT_FOR := 30.0
@@ -41,6 +42,7 @@ var quit_on_end := false
 var autofire := false
 var _fire_at := 0
 var no_ready := false             # --no-ready: с --bot/--mode остаться на выборе героев (проверки)
+var replay_name := ""             # --replay ИМЯ: проиграть запись records/demos/<имя>.rec.gz (проверки)
 var hero := ""                    # --hero ИМЯ: герой при автоматическом выборе (проверки)
 
 var screens: Control              # слой экранов-интерфейсов
@@ -98,6 +100,9 @@ func _ready() -> void:
 	var h := args.find("--hero")                # --hero ИМЯ: герой при автоматическом выборе (проверки)
 	if h >= 0 and h + 1 < args.size():
 		hero = args[h + 1]
+	var rp := args.find("--replay")             # --replay ИМЯ: проиграть запись (проверки)
+	if rp >= 0 and rp + 1 < args.size():
+		replay_name = args[rp + 1]
 	var shot := args.find("--shot")             # --shot файл.png секунд: снимок экрана и выход (проверки)
 	if shot >= 0 and shot + 2 < args.size():
 		var path: String = args[shot + 1]
@@ -116,6 +121,9 @@ func _ready() -> void:
 	help_screen.setup(self)
 	apply_settings()
 	open_menu()
+	if replay_name != "":
+		_open_replay()
+		return
 	var i := args.find("--server")
 	if i >= 0 and i + 1 < args.size():
 		connect_to(args[i + 1])
@@ -145,6 +153,15 @@ func open_online() -> void:
 		return
 	connect_screen.build()
 	_show(connect_screen)
+
+
+func _open_replay() -> void:
+	if assets == null:
+		status.text = "нет пакета содержимого для записи"
+		return
+	var rs := ReplayScreen.new()
+	rs.setup(self, replay_name)
+	_show(rs)
 
 
 func open_settings() -> void:

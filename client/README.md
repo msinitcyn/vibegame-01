@@ -37,7 +37,7 @@ godot --path client -- --server ws://127.0.0.1:5560/    # сразу подкл�
 пропускается; без `--server` — на своём сервере, тогда выбор героя свой, если нет `--quit-on-end`;
 `--no-ready` — остаться на выборе), `--hero ИМЯ` — герой при автоматическом выборе (`fire`, `light`, `wind`,
 `frost`, `dark`, `earth`), `--guest ИМЯ` — войти гостем, `--autofire` — щелчок ЛКМ раз в 0,5 с через ввод Godot,
-`--quit-on-end` — выйти по концу партии, `--shot user://shot.png 8` — через 8 с сохранить снимок экрана и выйти.
+`--quit-on-end` — выйти по концу партии, `--shot user://shot.png 8` — через 8 с сохранить снимок экрана и выйти, `--replay ИМЯ` — проиграть запись `records/demos/<имя>.rec.gz` по кругу (проверки).
 
 ## Тесты
 
@@ -61,7 +61,7 @@ godot --headless --path client --script res://tests/run.gd -- test_delta   # о�
 - `scripts/render/field_view.gd` — поле простыми фигурами (временно).
 - `scripts/ui/hud.gd` — панель сверху; `scripts/ui/shop.gd` — магазин; `scripts/ui/ui.gd` — тема и конструкторы.
 - `scripts/input/controls.gd` — управление; `scripts/audio/sfx.gd` — звуки по событиям.
-- `scripts/screens/` — экраны: адрес, вход, лобби, комната (выбор героев), партия.
+- `scripts/screens/` — экраны: адрес, вход, лобби, комната (выбор героев), партия, проигрыватель записей (`replay_screen.gd`).
 - `scripts/settings.gd` — настройки и аккаунты по серверам (`user://settings.cfg`).
 - `scripts/main.gd` — приложение: связь, разбор сообщений, смена экранов, переподключение.
 
