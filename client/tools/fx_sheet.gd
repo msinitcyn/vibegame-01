@@ -55,6 +55,15 @@ func _ready() -> void:
 		get_viewport().get_texture().get_image().save_png("user://light_sheet.png")
 		get_tree().quit()
 		return
+	if "--clones" in args:                # двойники: обычный, с эффектами и появлением, невидимый
+		view.plain = true
+		view.state = _clone_state()
+		view.queue_redraw()
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("user://clone_sheet.png")
+		get_tree().quit()
+		return
 	if "--earth" in args:                 # Земля: плита, толчки, кража скорости, терновник, часовой
 		view.plain = true
 		view.state = _earth_state()
@@ -288,3 +297,23 @@ func _earth_state() -> Dictionary:
 	var sentries := [{"id": 1, "owner": "p0", "x": 250.0, "y": 610.0, "hp": 3, "life": 5.0, "flash": 0.0, "spit": 0.0}]
 	return {"time": 3.0, "mode": "1v1", "field": [1000, 640], "players": players,
 		"obstacles": obstacles, "sentries": sentries, "wave": 1, "next_wave": 5.0}
+
+
+# Двойники: обычный, с «Скорострельностью» и щитом, только что появившийся (шум), невидимый.
+func _clone_state() -> Dictionary:
+	var players := [_mage("p0", 250.0, 180.0, {}), _mage("p1", 500.0, 180.0, {})]
+	for p in players:
+		p["hero"] = "dark"
+	var clones := [
+		{"id": 1, "owner": "p0", "x": 400.0, "y": 360.0, "aim": 0.3, "r": 18.0, "life": 15.0,
+			"hit_flash": 0.0, "heal_fx": 0.0, "effects": {}, "shield_hits": 0, "moving": false, "shot": 0.0,
+			"melee_flash": 0.0, "reveal": 0.0, "exposed": 0.0},
+		{"id": 2, "owner": "p0", "x": 600.0, "y": 360.0, "aim": 0.3, "r": 18.0, "life": 14.8,
+			"hit_flash": 0.0, "heal_fx": 0.0, "effects": {"rapid": 4.0, "shield": 3.0}, "shield_hits": 4,
+			"moving": false, "shot": 0.0, "melee_flash": 0.0, "reveal": 0.0, "exposed": 0.0},
+		{"id": 3, "owner": "p1", "x": 800.0, "y": 360.0, "aim": 0.3, "r": 18.0, "life": 13.0,
+			"hit_flash": 0.0, "heal_fx": 0.0, "effects": {"invisible": 4.0}, "shield_hits": 0,
+			"moving": false, "shot": 0.0, "melee_flash": 0.0, "reveal": 0.0, "exposed": 0.0},
+	]
+	return {"time": 3.0, "mode": "1v1", "field": [1000, 640], "players": players, "clones": clones,
+		"wave": 1, "next_wave": 5.0}

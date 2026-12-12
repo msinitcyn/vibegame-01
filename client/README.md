@@ -80,5 +80,5 @@ godot --headless --path client --script res://tests/run.gd -- test_delta   # о�
 - `scripts/render/earth.gd` — Земля: плита, толчки, кража скорости, терновник, трент-часовой (`duel/fx/earth.py`).
 - `scripts/render/glow_layer.gd` — свечение (сложение цветов).
 - `tools/fx_sheet.tscn` — сценка эффектов мага для проверки глазами: `godot --path client tools/fx_sheet.tscn`
-  (снимок — `user://fx_sheet.png`); `-- --auras` — по PNG на каждую ауру, `-- --light` — Свет, `-- --wind` — Ветер, `-- --cold` — холод, `-- --dark` — Тьма, `-- --earth` — Земля.
+  (снимок — `user://fx_sheet.png`); `-- --auras` — по PNG на каждую ауру, `-- --light` — Свет, `-- --wind` — Ветер, `-- --cold` — холод, `-- --dark` — Тьма, `-- --earth` — Земля, `-- --clones` — двойники.
 После правок спрайтов или карты `tools/field_images.py` и `tools/unit_images.py` запускают заново.

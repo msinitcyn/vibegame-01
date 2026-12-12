@@ -1633,3 +1633,25 @@ func mirage_link(ci: CanvasItem, a: Vector2, b: Vector2, time: float) -> void:
 		if t0 >= 1:
 			break
 		ci.draw_line(a + (b - a) * t0, a + (b - a) * t1, MIRAGE_COL, 1)
+
+
+
+# Магический шум, пока появляются двойники: тёмная дымка и мерцающие пиксели вокруг мага (draw_clone_noise).
+func clone_noise(ci: CanvasItem, pos: Vector2, r: float, k: float, time: float, seed: int) -> void:
+	var P := params("clones")
+	var colors: Array = P.get("noise_colors", ["#c878ff"])
+	if colors.is_empty():
+		colors = ["#c878ff"]
+	var fade := 1 - k
+	ci.draw_circle(pos, r * (1.6 - 0.6 * k), Color(20.0 / 255, 12.0 / 255, 28.0 / 255, 170.0 / 255 * fade))
+	var tick := int(time * 30)
+	var n := int(P.get("noise_pixels", 60))
+	for i in n:
+		var h := (i * 7919 + tick * 104729 + seed * 31) % 10007
+		var px := (h % 97) / 97.0 * 2 - 1
+		var py := (h / 97 % 89) / 89.0 * 2 - 1
+		if px * px + py * py > 1:
+			continue
+		var s := 2.0 if h % 3 else 3.0
+		var at := pos + Vector2(px * r * 1.7, py * r * 1.7)
+		ci.draw_rect(Rect2(at, Vector2(s, s)), with_a(rgb(colors[h % colors.size()], Color8(200, 120, 255)), 255 * fade))

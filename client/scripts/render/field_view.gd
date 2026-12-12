@@ -13,7 +13,7 @@ const GlowLayer = preload("res://scripts/render/glow_layer.gd")
 # Виды снимка со своей отрисовкой; остальные пока — простыми фигурами (KINDS).
 const DRAWN := ["players", "obstacles", "mobs", "shops", "fountains", "bullets", "hits", "money", "ammo_packs",
 	"artifacts", "supply", "mob_shots", "smokes", "rockets", "blasts", "rings", "fire_trail", "winds", "summons",
-	"ice", "water", "acid", "surges", "holes", "hands", "sentries"]
+	"ice", "water", "acid", "surges", "holes", "hands", "sentries", "clones"]
 const TREE_SEE_THROUGH := 110.0 / 255.0   # крона над кем-то — полупрозрачная
 const SHOP_SIZE := 40.0                   # SHOP_SPRITE_SIZE
 
@@ -257,6 +257,8 @@ func _draw() -> void:
 		if p.get("wings") != null and p.get("dead") == null:           # «Огненные крылья»: крылья за магом
 			fx.wings_flight(self, Vector2(p["x"], p["y"]), pr, float(p["wings"]), now)
 		_draw_player(p, players, t, now)
+	for c in state.get("clones", []):      # двойники — как маги, с полоской хозяина
+		_draw_clone(c, players, t, now)
 	for p in players:                      # «Воздушная петля»: поводок поверх магов, цвет — героя соперника
 		if p.get("tether") is Array:
 			var foe = _nearest_foe(p, players)
@@ -584,6 +586,68 @@ func _foe_shop(p: Dictionary):
 		if str(s.get("kind")) == side:
 			return Vector2(s["x"], s["y"])
 	return null
+
+
+# Двойник (render.draw_clone): тот же маг, полоска жизни хозяина; свои — полупрозрачны.
+func _draw_clone(c: Dictionary, players: Array, t: float, now: float) -> void:
+	var owner = _player(c.get("owner"))
+	if owner == null:
+		return
+	var name := "mage_%s" % owner.get("hero")
+	if not units.has(name):
+		return
+	var sees := me == null or str(c.get("owner")) == str(me)
+	var effects: Dictionary = c.get("effects", {}) if c.get("effects") is Dictionary else {}
+	var hidden: bool = c.get("hidden") == true or (
+		(effects.has("invisible") or effects.has("fog")) and float(c.get("exposed", 0)) <= 0)
+	if hidden:
+		if effects.has("invisible"):
+			var ghost := c.duplicate()
+			ghost["hero"] = owner.get("hero")
+			_draw_invisible(ghost, name, Vector2(c["x"], c["y"]), float(c["r"]), t, now, sees)
+			return
+		if not sees:
+			return
+	var pos := Vector2(c["x"], c["y"])
+	var r := float(c["r"])
+	var aim = c.get("aim")
+	var alpha := 110.0 if me != null and str(me) == str(c.get("owner")) else 255.0
+	var frame: String = units.mage_frame(name, c, t)
+	var reveal := float(c.get("reveal", 0))
+	if reveal > 0:
+		var k := 1.0 - reveal / float(fx.cfg("REVEAL_TIME", 0.5))
+		var amp := float(fx.params("invisible").get("haze", 2.5)) * (reveal / float(fx.cfg("REVEAL_TIME", 0.5)))
+		units.draw_unit_hazed(self, name, pos, r, frame, alpha * (1 - k), t, amp, true)
+		fx.invis_sparks(self, pos, r, k, false)
+	else:
+		units.draw_unit(self, name, pos, r, frame, float(c.get("hit_flash", 0)) > 0, true, false,
+			Color(1, 1, 1, alpha / 255.0))
+	var shot := float(c.get("shot", 0)) / float(fx.cfg("SHOT_FLASH", 0.1))
+	if effects.has("rapid"):
+		fx.rapid(self, pos, r, 1 if aim == null or cos(aim) >= 0 else -1,
+			fx.since_start("rapid", float(effects["rapid"])), now, shot)
+	if shot > 0 and aim != null:
+		fx.muzzle(self, pos, r, shot, aim)
+	auras.draw(self, glow.rec, c, now)
+	var gap := float(fx.cfg("SHIELD_GAP", 10))
+	if effects.has("shield"):             # щит двойника — как у мага
+		var left := float(effects["shield"])
+		fx.shield(self, pos, r, gap, left, fx.since_start("shield", left),
+			ceili(float(c.get("shield_hits", 0)) / float(fx.cfg("BULLET_DAMAGE", 2))),
+			float(c.get("shield_flash", 0)) / float(fx.cfg("SHIELD_FLASH", 0.25)), now)
+	if float(c.get("shield_break", 0)) > 0:
+		fx.shield_break(self, pos, r, gap, 1 - float(c["shield_break"]) / (float(fx.cfg("SHIELD_FLASH", 0.25)) * 1.5))
+	if effects.has("speed"):
+		fx.speed(self, pos, r, now)
+	var ccol := _hero_color(owner)
+	var top: float = fx.hp_bar_top(pos.y, r)
+	fx.hp_bar(self, pos.x, top, float(owner.get("hp", 0)), float(owner.get("max_hp", 1)),
+		int(owner.get("shield_hits", 0)), ccol, float(c.get("hit_flash", 0)) > 0, font)
+	var life := float(c.get("life", fx.cfg("CLONE_TIME", 15)))
+	var since := float(fx.cfg("CLONE_TIME", 15)) - life
+	var T := float(fx.cfg("DURATION", {}).get("cloning", 0.6))
+	if since >= 0 and since < T:          # магический шум — двойники появились
+		fx.clone_noise(self, pos, r, since / T, now, int(c.get("id") or 0))
 
 
 # Скрыт от соперника: дым (p.hidden), невидимость или туман; выстрел/удар выдаёт (exposed).
