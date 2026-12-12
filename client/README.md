@@ -78,7 +78,8 @@ godot --headless --path client --script res://tests/run.gd -- test_delta   # о�
 - `scripts/render/water.gd` — холод и вода: льдинки, лужи, ледяной дождь, «Волна», уклонение (`duel/fx/water.py`).
 - `scripts/render/dark.gd` — Тьма: чёрная дыра, костяные руки, призрак «Отката», зомби, обмен мобов (`duel/fx/darkkit.py`).
 - `scripts/render/earth.gd` — Земля: плита, толчки, кража скорости, терновник, трент-часовой (`duel/fx/earth.py`).
+- `scripts/render/props.gd` — стены-зеркала, лучи, зоны, воронки, пни (`duel/fx/spells.py`, `fx/arts.py`).
 - `scripts/render/glow_layer.gd` — свечение (сложение цветов).
 - `tools/fx_sheet.tscn` — сценка эффектов мага для проверки глазами: `godot --path client tools/fx_sheet.tscn`
-  (снимок — `user://fx_sheet.png`); `-- --auras` — по PNG на каждую ауру, `-- --light` — Свет, `-- --wind` — Ветер, `-- --cold` — холод, `-- --dark` — Тьма, `-- --earth` — Земля, `-- --clones` — двойники.
+  (снимок — `user://fx_sheet.png`); `-- --auras` — по PNG на каждую ауру, `-- --light` — Свет, `-- --wind` — Ветер, `-- --cold` — холод, `-- --dark` — Тьма, `-- --earth` — Земля, `-- --clones` — двойники, `-- --props` — стены, лучи, зоны, пни.
 После правок спрайтов или карты `tools/field_images.py` и `tools/unit_images.py` запускают заново.

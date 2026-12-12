@@ -9,11 +9,13 @@ const Wind = preload("res://scripts/render/wind.gd")
 const Water = preload("res://scripts/render/water.gd")
 const Dark = preload("res://scripts/render/dark.gd")
 const Earth = preload("res://scripts/render/earth.gd")
+const Props = preload("res://scripts/render/props.gd")
 const GlowLayer = preload("res://scripts/render/glow_layer.gd")
 # Виды снимка со своей отрисовкой; остальные пока — простыми фигурами (KINDS).
 const DRAWN := ["players", "obstacles", "mobs", "shops", "fountains", "bullets", "hits", "money", "ammo_packs",
 	"artifacts", "supply", "mob_shots", "smokes", "rockets", "blasts", "rings", "fire_trail", "winds", "summons",
-	"ice", "water", "acid", "surges", "holes", "hands", "sentries", "clones"]
+	"ice", "water", "acid", "surges", "holes", "hands", "sentries", "clones", "walls", "beams", "zones",
+	"pulls", "stumps"]
 const TREE_SEE_THROUGH := 110.0 / 255.0   # крона над кем-то — полупрозрачная
 const SHOP_SIZE := 40.0                   # SHOP_SPRITE_SIZE
 
@@ -61,6 +63,7 @@ var wind                          # Ветер: касты, потоки, пет
 var water                         # Холод и вода: льдинки, лужи, дождь, «Волна» (water.gd)
 var dark                          # Тьма: дыра, руки, призрак, зомби, обмен мобов (dark.gd)
 var earth                         # Земля: плита, толчки, кража скорости, терновник, часовой (earth.gd)
+var props                         # стены, лучи, зоны, воронки, пни (props.gd)
 var glow := GlowLayer.new()       # свечение: цвета складываются с тем, что под ним
 
 
@@ -144,6 +147,7 @@ func _draw() -> void:
 		water = Water.new(fx, assets)
 		dark = Dark.new(fx, assets)
 		earth = Earth.new(fx, assets)
+		props = Props.new(fx, assets)
 	if units == null:
 		return
 	glow.begin()
@@ -204,6 +208,14 @@ func _draw() -> void:
 			_owner_color(piece.get("owner")), float(fx.cfg("ICE_LIFE", 6)), float(fx.cfg("ICE_R", 22)))
 	for w in state.get("water", []):       # лужи: вода и земля после обмена
 		water.puddle(self, w, now)
+	for z in state.get("zones", []):       # области на земле: святая земля, котёл, огонь
+		props.zone(self, z, _owner_color(z.get("owner")), now)
+	for z in state.get("pulls", []):       # воронки притяжения и толчка
+		props.pull(self, z, _owner_color(z.get("owner")), now)
+	for w in state.get("walls", []):       # стены-зеркала
+		props.wall(self, w, _owner_color(w.get("owner")), now)
+	for sm in state.get("stumps", []):     # пни срубленных деревьев
+		props.stump(self, sm)
 	for h in state.get("holes", []):       # «Чёрная дыра»: вихрь и пунктир притяжения
 		dark.hole(self, h, now)
 	for f in state.get("hands", []):       # «Костяные руки»: поле рук из земли
@@ -257,6 +269,8 @@ func _draw() -> void:
 		if p.get("wings") != null and p.get("dead") == null:           # «Огненные крылья»: крылья за магом
 			fx.wings_flight(self, Vector2(p["x"], p["y"]), pr, float(p["wings"]), now)
 		_draw_player(p, players, t, now)
+	for b in state.get("beams", []):       # лучи — поверх магов
+		props.beam(self, b, _owner_color(b.get("owner")), now)
 	for c in state.get("clones", []):      # двойники — как маги, с полоской хозяина
 		_draw_clone(c, players, t, now)
 	for p in players:                      # «Воздушная петля»: поводок поверх магов, цвет — героя соперника

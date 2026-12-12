@@ -55,6 +55,15 @@ func _ready() -> void:
 		get_viewport().get_texture().get_image().save_png("user://light_sheet.png")
 		get_tree().quit()
 		return
+	if "--props" in args:                 # стены, лучи, зоны, воронки, пни
+		view.plain = true
+		view.state = _props_state()
+		view.queue_redraw()
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("user://props_sheet.png")
+		get_tree().quit()
+		return
 	if "--clones" in args:                # двойники: обычный, с эффектами и появлением, невидимый
 		view.plain = true
 		view.state = _clone_state()
@@ -317,3 +326,26 @@ func _clone_state() -> Dictionary:
 	]
 	return {"time": 3.0, "mode": "1v1", "field": [1000, 640], "players": players, "clones": clones,
 		"wave": 1, "next_wave": 5.0}
+
+
+# Стены-зеркала, луч, три области, воронка притяжения и пни.
+func _props_state() -> Dictionary:
+	var players := [_mage("p0", 500.0, 180.0, {})]
+	for p in players:
+		p["hero"] = "dark"
+	var walls := [
+		{"id": 1, "owner": "p0", "cx": 250.0, "cy": 300.0, "x": 250.0, "y1": 230.0, "y2": 370.0, "angle": 0.0,
+			"life": 5.0},
+		{"id": 2, "owner": "p0", "cx": 750.0, "cy": 300.0, "x": 750.0, "y1": 230.0, "y2": 370.0, "angle": 0.8,
+			"life": 2.0},
+	]
+	var beams := [{"id": 1, "owner": "p0", "age": 0.1, "pts": [[100.0, 430.0], [500.0, 410.0], [900.0, 450.0]]}]
+	var zones := [
+		{"x": 220.0, "y": 560.0, "r": 60.0, "left": 2.0, "total": 3.0, "owner": "p0", "kind": "holy"},
+		{"x": 500.0, "y": 560.0, "r": 60.0, "left": 2.0, "total": 3.0, "owner": "p0", "kind": "slow"},
+		{"x": 780.0, "y": 560.0, "r": 60.0, "left": 2.0, "total": 3.0, "owner": "p0", "kind": "burn"},
+	]
+	var pulls := [{"x": 500.0, "y": 680.0, "r": 90.0, "left": 1.0, "total": 2.0, "owner": "p0", "push": false}]
+	var stumps := [{"x": 120.0, "y": 660.0, "look": "ice"}, {"x": 900.0, "y": 660.0, "look": "lava"}]
+	return {"time": 3.0, "mode": "1v1", "field": [1000, 640], "players": players, "walls": walls,
+		"beams": beams, "zones": zones, "pulls": pulls, "stumps": stumps, "wave": 1, "next_wave": 5.0}
