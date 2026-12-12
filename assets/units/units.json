@@ -446,6 +446,14 @@
   "scale": 2.55,
   "walk_fps": 10.0
  },
+ "eagle": {
+  "cell": 64,
+  "h": 64,
+  "cols": 1,
+  "frames": {
+   "idle": 0
+  }
+ },
  "tree_air": {
   "cell": 64,
   "h": 64,

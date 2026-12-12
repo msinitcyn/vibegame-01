@@ -14,6 +14,7 @@
     Магазины (shop_<герой>, shop_neutral): один кадр, рисуется размером SHOP_SPRITE_SIZE.
     Медведи (bear_<герой>): листы кадров героев, у которых есть assets/sprites/bear_<герой>.json (bear_earth);
         выбор кадра — render.bear_frame (удар, бег, стоит).
+    Орёл (eagle): один кадр для ястреба Ветра; размер на поле задаёт клиент (wind.EAGLE_SIZE).
 """
 import json
 import os
@@ -95,6 +96,9 @@ def main():
         unit(name, info)
     for name in BEARS:
         unit(name, info)
+    eagle = ROOT / "assets" / "sprites" / "eagle.png"
+    if eagle.exists():                    # орёл-ястреб Ветра: один кадр, размер задаёт клиент
+        single("eagle", pygame.image.load(str(eagle)).convert_alpha(), info)
     for ground in GROUNDS:
         for prefix in ("tree", "tree2", "rock"):
             img, base = sprites.tree_image(ground, 255, prefix)

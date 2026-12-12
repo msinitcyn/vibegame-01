@@ -5,10 +5,11 @@ extends Node2D
 const Units = preload("res://scripts/render/units.gd")
 const Fx = preload("res://scripts/render/fx.gd")
 const Auras = preload("res://scripts/render/auras.gd")
+const Wind = preload("res://scripts/render/wind.gd")
 const GlowLayer = preload("res://scripts/render/glow_layer.gd")
 # Виды снимка со своей отрисовкой; остальные пока — простыми фигурами (KINDS).
 const DRAWN := ["players", "obstacles", "mobs", "shops", "fountains", "bullets", "hits", "money", "ammo_packs",
-	"artifacts", "supply", "mob_shots", "smokes", "rockets", "blasts", "rings", "fire_trail"]
+	"artifacts", "supply", "mob_shots", "smokes", "rockets", "blasts", "rings", "fire_trail", "winds", "summons"]
 const TREE_SEE_THROUGH := 110.0 / 255.0   # крона над кем-то — полупрозрачная
 const SHOP_SIZE := 40.0                   # SHOP_SPRITE_SIZE
 
@@ -52,6 +53,7 @@ var _bear_side := {}               # медведь -> влево (-1) или в
 var units                         # спрайты (units.gd), появляются вместе с assets
 var fx                            # эффекты (fx.gd)
 var auras                         # ауры эффектов (auras.gd)
+var wind                          # Ветер: касты, потоки, петля, орёл (wind.gd)
 var glow := GlowLayer.new()       # свечение: цвета складываются с тем, что под ним
 
 
@@ -131,6 +133,7 @@ func _draw() -> void:
 		units = Units.new(assets)
 		fx = Fx.new(assets)
 		auras = Auras.new(fx)
+		wind = Wind.new(fx, assets)
 	if units == null:
 		return
 	glow.begin()
@@ -201,6 +204,11 @@ func _draw() -> void:
 	for ring in state.get("rings", []):
 		fx.fire_ring(self, ring, now)
 	var players: Array = state.get("players", [])
+	for sm in state.get("summons", []):    # ястреб Ветра — со зоной, путём и молнией; прочие — пока кружком
+		if sm.get("kind") == "hawk":
+			wind.hawk(self, glow.rec, sm, now)
+		else:
+			_draw_summon_simple(sm)
 	for p in players:                      # лассо — под магами: от того, кто тянет, к пойманному
 		if p.get("effects") is Dictionary and p["effects"].has("lassoed"):
 			var puller = _player(p.get("lasso_by"))
@@ -225,6 +233,10 @@ func _draw() -> void:
 		if p.get("wings") != null and p.get("dead") == null:           # «Огненные крылья»: крылья за магом
 			fx.wings_flight(self, Vector2(p["x"], p["y"]), pr, float(p["wings"]), now)
 		_draw_player(p, players, t, now)
+	for p in players:                      # «Воздушная петля»: поводок поверх магов, цвет — героя соперника
+		if p.get("tether") is Array:
+			var foe = _nearest_foe(p, players)
+			wind.tether(self, p, _hero_color(foe if foe != null else p), now)
 	var under := []                        # кроны — поверх всех; над кем-то — полупрозрачные
 	for p in players:
 		if p.get("dead") == null:
@@ -238,6 +250,25 @@ func _draw() -> void:
 	trees.sort_custom(func(x, y): return x["y"] < y["y"])
 	for o in trees:
 		_draw_tree(o, heroes, under)
+	for p in players:                      # касты Ветра: телепорт, порыв, кража из магазина
+		var cast = p.get("cast")
+		if not cast is Dictionary:
+			continue
+		var is_me := me == null or str(p["id"]) == str(me)
+		if _hidden_now(p) and not is_me:
+			continue
+		var cdt: Dictionary = cast
+		var ck := clampf(float(cdt.get("p", 0)), 0.0, 1.0)
+		var cpos := Vector2(p["x"], p["y"])
+		var ccol := _hero_color(p)
+		var ckind := str(cdt.get("kind", ""))
+		if ckind == "teleport":
+			wind.teleport_cast(self, cpos, float(p["r"]), ck, p.get("aim"), now, ccol,
+				float(fx.cfg("TELEPORT_DIST", 360)))
+		elif ckind == "gust":
+			wind.gust_cast(self, cpos, float(p["r"]), ck, now, ccol)
+		elif ckind == "shopsteal":
+			wind.shopsteal_cast(self, cpos, _foe_shop(p), float(p["r"]), ck, now, ccol)
 	for p in players:                      # вспышки срабатывания артефактов поверх деревьев
 		var fire = p.get("fire_fx")
 		if not fire is Dictionary:
@@ -255,6 +286,16 @@ func _draw() -> void:
 			fx.release_mirage(self, glow.rec, k, origin)
 		elif kind == "nullified":         # обнулённый каст: иконка, перечёркнутая, серый дымок
 			fx.fizzle(self, k, origin, str(f.get("item", "")))
+		elif kind == "teleport":          # телепорт: хлопки на месте и в цели, полоса ветра
+			wind.teleport_release(self, origin, Vector2(p["x"], p["y"]), float(p["r"]), float(f.get("age", 0)),
+				_hero_color(p))
+		elif kind == "gust":              # порыв: кольцо дуг до радиуса порыва
+			wind.gust_release(self, origin, float(fx.cfg("GUST_R", 180)), float(f.get("age", 0)), _hero_color(p))
+		elif kind == "shopsteal":         # украденное летит из магазина к магу
+			wind.shopsteal_release(self, _foe_shop(p), Vector2(p["x"], p["y"]), str(f.get("item", "")),
+				float(f.get("age", 0)))
+	for w in state.get("winds", []):       # «Попутный ветер» — полоса потока
+		wind.draw_wind(self, w, now)
 	for b in state.get("blasts", []):      # взрыв ракеты
 		fx.blast(self, b, now)
 	for rk in state.get("rockets", []):    # ракета в полёте — над всеми
@@ -452,6 +493,28 @@ func _draw_invisible(p: Dictionary, name: String, pos: Vector2, r: float, t: flo
 	draw_arc(pos, r + 4, 0, TAU, 32, hc, 1)
 
 
+func _hero_color(p: Dictionary) -> Color:
+	return Fx.rgb(assets.content.get("config", {}).get("HERO_COLOR", {}).get(str(p.get("hero"))),
+		TEAM.get(str(p.get("team", p["id"])), Color.WHITE))
+
+
+func _draw_summon_simple(sm: Dictionary) -> void:
+	var c: Color = TEAM.get(_team_of(sm.get("owner")), Color(0.8, 0.8, 1.0))
+	draw_circle(Vector2(sm["x"], sm["y"]), float(sm.get("r", 10)), c)
+
+
+# Магазин соперника (куда тянется кража из магазина) или null.
+func _foe_shop(p: Dictionary):
+	var foe = _nearest_foe(p, state.get("players", []))
+	if foe == null:
+		return null
+	var side := str(foe.get("team", foe["id"])).rstrip("0123456789")
+	for s in state.get("shops", []):
+		if str(s.get("kind")) == side:
+			return Vector2(s["x"], s["y"])
+	return null
+
+
 # Скрыт от соперника: дым (p.hidden), невидимость или туман; выстрел/удар выдаёт (exposed).
 func _hidden_now(p: Dictionary) -> bool:
 	if p.get("hidden") == true:
@@ -508,8 +571,7 @@ func _draw_mob_attack(m: Dictionary) -> void:
 func _draw_player(p: Dictionary, players: Array, t: float, now: float) -> void:
 	var pos := Vector2(p["x"], p["y"])
 	var team := str(p.get("team", p["id"]))
-	var c: Color = Fx.rgb(assets.content.get("config", {}).get("HERO_COLOR", {}).get(str(p.get("hero"))),
-		TEAM.get(team, Color.WHITE))       # pygame: полоски и кольца — цвета героя, не стороны
+	var c: Color = _hero_color(p)          # pygame: полоски и кольца — цвета героя, не стороны
 	var name := "mage_%s" % p.get("hero")
 	var effects: Dictionary = p.get("effects", {}) if p.get("effects") is Dictionary else {}
 	var sees := me == null or str(p["id"]) == str(me)
@@ -542,6 +604,8 @@ func _draw_player(p: Dictionary, players: Array, t: float, now: float) -> void:
 			units.draw_unit(self, name, ghost[1], r, "dir1", true, false, false, Color(gc.r, gc.g, gc.b, 220.0 / 255.0 * pow(1 - ghost[0], 1.2)))
 		return
 	_draw_mirage(p, name, pos, r, t, now) # «Мираж»: копия, тающий настоящий, проявление от попадания
+	if effects.has("overclock"):          # «Разгон» Ветра: струи воздуха позади мага
+		wind.overclock_trail(self, pos, r, now, float(p.get("mx", 0)), float(p.get("my", 0)), c)
 	var melee := float(p.get("melee_flash", 0))
 	if melee > 0:                         # докуда достаёт удар — бледное кольцо (у медведя — дальше и ярче)
 		fx.reach_ring(self, pos, r, p, c, float(fx.cfg("BEAR_REACH", 45)) if bear else 0.0,

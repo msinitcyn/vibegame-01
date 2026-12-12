@@ -55,6 +55,15 @@ func _ready() -> void:
 		get_viewport().get_texture().get_image().save_png("user://light_sheet.png")
 		get_tree().quit()
 		return
+	if "--wind" in args:                  # Ветер одной сценкой (сверка с pygame)
+		view.plain = true
+		view.state = _wind_state()
+		view.queue_redraw()
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("user://wind_sheet.png")
+		get_tree().quit()
+		return
 	if "--auras" in args:                 # по одному PNG на ауру: user://aura_00.png, aura_01.png…
 		view.plain = true
 		for n in AURA_NAMES.size():
@@ -144,7 +153,7 @@ func _light_state() -> Dictionary:
 
 
 func _mage(id: String, x: float, y: float, effects: Dictionary, fire_fx = null, mirage = null,
-		zap = null, fade = null, real = null) -> Dictionary:
+		zap = null, fade = null, real = null, cast = null) -> Dictionary:
 	var p := {"id": id, "team": "blue", "hero": "light", "x": x, "y": y, "r": 20.0,
 		"hp": 80.0, "max_hp": 100.0, "mana": 40, "max_mana": 100, "aim": 0.3, "reach": 22,
 		"effects": effects, "shield_hits": 0, "hit_flash": 0.0, "melee_flash": 0.0, "shot": 0.0,
@@ -157,4 +166,30 @@ func _mage(id: String, x: float, y: float, effects: Dictionary, fire_fx = null, 
 		p["mirage_fade"] = fade
 	if real != null:
 		p["mirage_real"] = real
+	if cast != null:
+		p["cast"] = cast
 	return p
+
+
+# Ветер: касты (телепорт, порыв, кража), их срабатывания, «Воздушная петля», орёл и полоса потока.
+func _wind_state() -> Dictionary:
+	var players := [
+		_mage("p0", 200.0, 160.0, {}, null, null, null, null, null, {"kind": "teleport", "p": 0.6, "fired": false}),
+		_mage("p1", 500.0, 160.0, {}, null, null, null, null, null, {"kind": "gust", "p": 0.7, "fired": false}),
+		_mage("p2", 800.0, 160.0, {}, null, null, null, null, null, {"kind": "shopsteal", "p": 0.6, "fired": false}),
+		_mage("p3", 200.0, 380.0, {}, {"kind": "teleport", "age": 0.2, "x": 100.0, "y": 440.0, "item": "teleport"}),
+		_mage("p4", 500.0, 380.0, {}, {"kind": "gust", "age": 0.15, "x": 500.0, "y": 380.0, "item": "gust"}),
+		_mage("p5", 800.0, 380.0, {}, {"kind": "shopsteal", "age": 0.25, "x": 930.0, "y": 300.0, "item": "trial"}),
+		_mage("p6", 200.0, 600.0, {}),
+		_mage("p8", 930.0, 500.0, {}),
+	]
+	for p in players:
+		p["hero"] = "wind"
+	players[6]["tether"] = [250.0, 555.0, 80.0]
+	players[7]["team"] = "red"
+	var shops := [{"kind": "red", "x": 930.0, "y": 300.0, "r": 22.0}]
+	var summons := [{"id": 1, "owner": "p8", "kind": "hawk", "x": 500.0, "y": 600.0, "r": 12.0,
+		"dest": null, "zap": [0.1, 620.0, 630.0]}]
+	var winds := [{"x": 600.0, "y": 690.0, "ang": 0.0, "len": 320.0, "w": 80.0, "life": 1.2, "total": 3.0}]
+	return {"time": 3.0, "mode": "1v1", "field": [1000, 640], "players": players, "shops": shops,
+		"summons": summons, "winds": winds, "wave": 1, "next_wave": 5.0}
