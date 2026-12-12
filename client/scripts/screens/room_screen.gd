@@ -27,12 +27,29 @@ var units
 var _sig := ""
 var _hover := {"blue": "", "red": ""}
 var _cards := {}
+var _hits: Array = []      # [кнопка, действие]: клик ловим и в _input, если GUI не дошёл
 
 
 func setup(a) -> void:
 	app = a
 	set_anchors_preset(PRESET_FULL_RECT)
 	units = Units.new(a.assets)
+
+
+func _input(e: InputEvent) -> void:
+	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.pressed:
+		for h in _hits:
+			var b: Button = h[0]
+			if is_instance_valid(b) and b.is_visible_in_tree() and b.get_global_rect().has_point(e.position):
+				h[1].call()
+				get_viewport().set_input_as_handled()
+				return
+
+
+func _button(text: String, cb: Callable, size := 16) -> Button:
+	var b := UI.button(text, cb, size)
+	_hits.append([b, cb])
+	return b
 
 
 func show_room(r: Dictionary) -> void:
@@ -188,6 +205,7 @@ func _casts(hero: String) -> Array:
 
 func _refresh() -> void:
 	UI.clear(self)
+	_hits.clear()
 	_cards.clear()
 	_hover = {"blue": "", "red": ""}
 	var vp := get_viewport_rect().size
@@ -256,7 +274,7 @@ func _seat_bar(w: float) -> Control:
 	var title := UI.label(t.text("net.lobby_title"), 14, UI.ACCENT)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	center.add_child(title)
-	var leave := UI.button(t.text("net.btn_leave"), func(): app.leave_room(), 12)
+	var leave := _button(t.text("net.btn_leave"), func(): app.leave_room(), 12)
 	leave.custom_minimum_size = Vector2(86, 21)
 	center.add_child(leave)
 	row.add_child(center)
@@ -393,7 +411,7 @@ func _actions_row(side: String, half_w: float) -> Control:
 			row.add_child(UI.label(text, 14, UI.DIM))
 	for a in acts:
 		var action: String = str(a[0])
-		var b := UI.button(t.text(str(a[1])), func(): _send_draft(side, action), 16)
+		var b := _button(t.text(str(a[1])), func(): _send_draft(side, action), 16)
 		b.custom_minimum_size = Vector2(154, 34)
 		if action == "advance":
 			b.add_theme_color_override("font_color", UI.ACCENT)
@@ -593,12 +611,12 @@ class HeroTile extends Control:
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_STOP
 		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if interactive else Control.CURSOR_ARROW
-		gui_input.connect(_input)
+		gui_input.connect(_on_gui_input)
 		mouse_entered.connect(_entered)
 		mouse_exited.connect(_exited)
 		resized.connect(queue_redraw)
 
-	func _input(event: InputEvent) -> void:
+	func _on_gui_input(event: InputEvent) -> void:
 		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 			if on_click.is_valid():
 				on_click.call()

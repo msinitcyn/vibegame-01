@@ -66,6 +66,7 @@ var lobby_screen
 var room_screen
 var play_screen
 var recent_screen
+var music: AudioStreamPlayer
 var _ping_at := 0
 var _heard_at := 0
 var _lost_at := -1.0              # время обрыва (с) — пока пытаемся вернуться
@@ -177,6 +178,7 @@ func _load_cached_assets() -> void:
 		assets = Assets.new(pack.files_dir(), c)
 		assets.lang = str(Settings.get_value("lang", "code", "en"))
 		theme = UI.theme(assets)
+		_start_music()
 
 
 func open_menu() -> void:
@@ -213,12 +215,44 @@ func _startup_intro() -> bool:
 	return FileAccess.file_exists(pack.files_dir() + "records/movies/intro.rec.gz")
 
 
+func _start_music() -> void:
+	if assets == null or music != null:
+		return
+	var path := "music/background-normal-01.mp3"
+	var files: Dictionary = pack.manifest.get("files", {})
+	if not FileAccess.file_exists(pack.files_dir() + path):
+		path = ""
+		for p in files:
+			if str(p).begins_with("music/background-"):
+				path = str(p)
+				break
+	if path == "":
+		return
+	var stream = assets.sound(path)
+	if stream == null:
+		return
+	if "loop" in stream:
+		stream.loop = true
+	music = AudioStreamPlayer.new()
+	music.stream = stream
+	add_child(music)
+	var ml := float(Settings.get_value("audio", "music", 5))
+	music.volume_db = -80.0 if ml <= 0 else linear_to_db(ml / 10.0) - 6.0
+	music.play()
+
+
 func open_movie(name: String, back := Callable()) -> void:
 	if assets == null:
 		status.text = "нет пакета содержимого для ролика"
 		return
+	if music != null:
+		music.stop()
+	var resume := func():
+		_start_music()
+		if back.is_valid():
+			back.call()
 	var ms := ReplayScreen.new()
-	ms.setup(self, name, back, true)
+	ms.setup(self, name, resume, true)
 	_show(ms)
 
 
@@ -288,6 +322,9 @@ func apply_settings() -> void:
 		assets.lang = str(Settings.get_value("lang", "code", "en"))
 	if play_screen != null:
 		play_screen.sfx.level = float(Settings.get_value("audio", "sfx", 5))
+	if music != null:
+		var ml := float(Settings.get_value("audio", "music", 5))
+		music.volume_db = -80.0 if ml <= 0 else linear_to_db(ml / 10.0) - 6.0
 
 
 # «Играть с ботом» / «2 на 2»: свой сервер на этом компьютере, сразу комната с ботами, выбор героя — свой.
@@ -504,6 +541,7 @@ func _on_pack_ready() -> void:
 	play_screen.setup(self)
 	play_screen.visible = false
 	apply_settings()
+	_start_music()
 	_after_pack()
 
 
