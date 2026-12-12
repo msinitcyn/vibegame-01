@@ -22,17 +22,24 @@ static func key_fields(kind: String) -> Array:
 static func key_str(kind: String, obj: Dictionary) -> String:
 	var fields := key_fields(kind)
 	if fields.size() == 1:
-		return str(obj.get(fields[0]))
+		return _num_str(obj.get(fields[0]))
 	var vals := []
 	for f in fields:
 		vals.append(obj.get(f))
 	return JSON.stringify(vals)
 
 
+# Числа в ключах: JSON делает из 34 число 34.0, а сервер шлёт 34 — один и тот же ключ.
+static func _num_str(v) -> String:
+	if (v is float or v is int) and float(v) == floorf(float(v)):
+		return str(int(v))
+	return str(v)
+
+
 # Ключ из сообщения (del, order): значение или список значений.
 static func raw_key_str(kind: String, k) -> String:
 	if key_fields(kind).size() == 1:
-		return str(k)
+		return _num_str(k)
 	return JSON.stringify(k)
 
 
