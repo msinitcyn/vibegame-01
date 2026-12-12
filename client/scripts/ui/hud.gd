@@ -21,6 +21,7 @@ var me = null
 var names := {}
 var armed = null
 var keys := ["1", "2", "3", "4"]
+var banner := ""                 # крупная надпись посреди поля: отсчёт, «вы смотрите»
 
 
 func cfg(key: String, default = null):
@@ -61,6 +62,8 @@ func _draw() -> void:
 	if state == null or assets == null:
 		return
 	_wave_timer()
+	if banner != "":
+		_text_c(banner, Vector2(W / 2, 300), 48 if banner.length() < 4 else 22, Color(1, 1, 1, 0.9), true)
 	if state.get("winner") != null:                      # итог партии — поверх поля
 		draw_rect(Rect2(300, 360, 400, 80), Color(0, 0, 0, 0.7))
 		_text_c("winner: %s" % state.get("winner"), Vector2(W / 2, 410), 32, TEAM.get(state.get("winner"), WHITE), true)
@@ -74,6 +77,29 @@ func _draw() -> void:
 		_cells(p, cells, 40)
 		var inv_w: float = cells[-1].end.x - cells[0].position.x
 		_status_block(p, left, inv_w)
+
+
+# Ячейка своего мага под точкой экрана (номер) или -1.
+func cell_at(pos: Vector2, pid) -> int:
+	if state == null or pid == null:
+		return -1
+	var players: Array = state.get("players", [])
+	var cells: Array
+	if players.size() > 2:
+		var team := "blue" if str(pid).begins_with("blue") else "red"
+		cells = _team_rects(team == "blue", 0 if pid == team else 1)
+	else:
+		var p = null
+		for q in players:
+			if q["id"] == pid:
+				p = q
+		if p == null:
+			return -1
+		cells = _inventory_rects(p.get("team", pid) == "blue")
+	for i in cells.size():
+		if cells[i].has_point(pos):
+			return i
+	return -1
 
 
 # ------------------------------------------------------------------ таймер волн

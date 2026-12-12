@@ -1,67 +1,85 @@
-# Первая версия клиента: подключиться, скачать пакет содержимого, сыграть с ботом простыми фигурами.
-#   godot --path client -- --server ws://127.0.0.1:5560/
-# Экран: сверху полоса 84 пикс. (как у pygame-клиента), под ней поле.
-extends Node2D
+# Приложение: экраны и разбор сообщений сервера (протокол v2, docs/protocol.md).
+#   godot --path client [-- --server ws://host:5560/] [--bot | --mode 2v2] [--quit-on-end] [--shot файл.png секунд]
+# Порядок: адрес → подключение (hello v1: имя и номер сервера; hello v2: пакет) → пакет содержимого →
+# вход (ключ аккаунта / гость / экран «Как войти?») → лобби → комната (выбор героев) → партия.
+# Обрыв в комнате — переподключение раз в секунду до 30 с и возврат на своё место по ключу места.
+extends Node
 
 const Connection = preload("res://scripts/net/connection.gd")
-const Delta = preload("res://scripts/state/delta.gd")
-const Buffer = preload("res://scripts/state/buffer.gd")
 const Pack = preload("res://scripts/content/pack.gd")
 const Assets = preload("res://scripts/content/assets.gd")
-const FieldView = preload("res://scripts/render/field_view.gd")
-const Controls = preload("res://scripts/input/controls.gd")
-const Hud = preload("res://scripts/ui/hud.gd")
-const Sfx = preload("res://scripts/audio/sfx.gd")
+const Settings = preload("res://scripts/settings.gd")
+const UI = preload("res://scripts/ui/ui.gd")
+const ConnectScreen = preload("res://scripts/screens/connect_screen.gd")
+const EntryScreen = preload("res://scripts/screens/entry_screen.gd")
+const LobbyScreen = preload("res://scripts/screens/lobby_screen.gd")
+const RoomScreen = preload("res://scripts/screens/room_screen.gd")
+const PlayScreen = preload("res://scripts/screens/play_screen.gd")
 
-const HUD_H := 84
-const DEFAULT_SERVER := "ws://127.0.0.1:5560/"
-const REACH_FAR := 1e6
+const RECONNECT_FOR := 30.0
+const SILENCE := 3.0
 
-var url := DEFAULT_SERVER
-var mode := "1v1"                     # --mode 2v2: комната на четверых, на свободные места — боты
-var bots_seated := false
-var quit_on_end := false                # --quit-on-end: выйти, когда партия кончилась (проверки)
+var url := ""
 var conn
 var pack
 var assets
-var state: Variant = null
-var buffer = Buffer.new()
-var seat = null
-var phase := ""
-var status := "connecting…"
-var field: Node2D
-var started := false
-var controls = Controls.new()
-var hud: Node2D
-var sfx
+var theme: Theme
+var server_id := ""
+var server_name := ""
+var seat = null                   # своё место в комнате (null — зритель или не в комнате)
+var room_id = null
+var seat_token := ""
+var in_room := false
+var seat_names := {}
+var auto := ""                    # --bot / --mode 2v2: сразу партия с ботами (проверки)
+var quit_on_end := false
+var no_ready := false             # --no-ready: с --bot/--mode остаться на выборе героев (проверки)
+
+var screens: Control              # слой экранов-интерфейсов
+var status: Label                 # строка «подключаюсь…», «пакет 12/400», ошибки
+var connect_screen
+var entry_screen
+var lobby_screen
+var room_screen
+var play_screen
 var _ping_at := 0
-var view_state: Variant = null
-var font: Font = ThemeDB.fallback_font
+var _heard_at := 0
+var _lost_at := -1.0              # время обрыва (с) — пока пытаемся вернуться
+var _retry_at := 0.0
+var _bots_seated := false
 
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
-	var i := args.find("--server")
-	if i >= 0 and i + 1 < args.size():
-		url = args[i + 1]
-	quit_on_end = "--quit-on-end" in args
-	var m := args.find("--mode")
-	if m >= 0 and m + 1 < args.size():
-		mode = args[m + 1]
-	Controls.setup()
-	field = FieldView.new()
-	add_child(field)
-	hud = Hud.new()
-	add_child(hud)
-	sfx = Sfx.new()
-	add_child(sfx)
+	var bg := ColorRect.new()
+	bg.color = UI.BG
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var under := CanvasLayer.new()
+	under.layer = -1
+	under.add_child(bg)
+	add_child(under)
+	var layer := CanvasLayer.new()
+	layer.layer = 1
+	add_child(layer)
+	screens = Control.new()
+	screens.set_anchors_preset(Control.PRESET_FULL_RECT)
+	screens.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(screens)
+	status = UI.label("", 18, UI.DIM)
+	status.position = Vector2(20, 690)
+	layer.add_child(status)
 	pack = Pack.new()
 	add_child(pack)
-	pack.progress.connect(func(done, total): status = "content %d / %d" % [done, total])
+	pack.progress.connect(func(done, total): status.text = "content %d / %d" % [done, total])
 	pack.core_ready.connect(_on_pack_ready)
-	pack.failed.connect(func(why): status = "content error: " + why)
-	conn = Connection.new()
-	conn.open(url)
+	pack.failed.connect(func(why): status.text = "content error: " + why)
+	quit_on_end = "--quit-on-end" in args
+	no_ready = "--no-ready" in args
+	if "--bot" in args:
+		auto = "1v1"
+	var m := args.find("--mode")
+	if m >= 0 and m + 1 < args.size():
+		auto = args[m + 1]
 	var shot := args.find("--shot")             # --shot файл.png секунд: снимок экрана и выход (проверки)
 	if shot >= 0 and shot + 2 < args.size():
 		var path: String = args[shot + 1]
@@ -69,76 +87,157 @@ func _ready() -> void:
 			await RenderingServer.frame_post_draw
 			get_viewport().get_texture().get_image().save_png(path)
 			get_tree().quit())
+	connect_screen = ConnectScreen.new()
+	connect_screen.setup(self)
+	_show(connect_screen)
+	var i := args.find("--server")
+	if i >= 0 and i + 1 < args.size():
+		connect_to(args[i + 1])
 
 
-func _process(dt: float) -> void:
+func _show(screen: Control) -> void:
+	for c in screens.get_children():
+		screens.remove_child(c)
+	if screen != null:
+		screens.add_child(screen)
+		if theme != null:
+			screen.theme = theme
+	if play_screen != null:
+		play_screen.visible = screen == null
+
+
+# ------------------------------------------------------------------ связь
+
+func connect_to(address: String) -> void:
+	url = address
+	conn = Connection.new()
+	conn.open(url)
+	_heard_at = Time.get_ticks_msec()
+	status.text = "Connecting to %s…" % url
+
+
+func send(msg: Dictionary) -> void:
+	if conn != null:
+		conn.send(msg)
+
+
+func disconnect_to_menu() -> void:
+	if conn != null:
+		conn.close()
+	conn = null
+	in_room = false
+	seat = null
+	_lost_at = -1.0
+	status.text = ""
+	_show(connect_screen)
+
+
+func player_name() -> String:
+	return Settings.get_value("player", "name", "")
+
+
+func _process(_dt: float) -> void:
+	if conn == null:
+		return
 	for msg in conn.poll():
+		_heard_at = Time.get_ticks_msec()
 		_on_message(msg)
-	if conn.is_closed():
-		status = "disconnected: " + conn.error
-	view_state = buffer.view(dt)
-	if quit_on_end and state != null and state.get("winner") != null:
-		print("итог: winner=%s time=%.0f" % [state.get("winner"), state.get("time", 0.0)])
-		get_tree().quit()
-	field.state = view_state
-	if view_state != null:
-		var k: float = float(view_state.get("field", [1000, 640])[0]) / 1000.0
-		field.scale = Vector2.ONE / k
-		field.position = Vector2(0, HUD_H - HUD_H / k)
-	field.me = seat
-	field.queue_redraw()
-	hud.state = view_state
-	hud.me = seat
-	hud.armed = controls.armed
-	hud.visible = status == "" and view_state != null
-	hud.queue_redraw()
-	if assets != null:
-		sfx.loops(view_state)
-	queue_redraw()
-
-
-func _physics_process(_dt: float) -> void:
+	if conn == null:
+		return
 	var now := Time.get_ticks_msec()
-	if now - _ping_at > 1000:                 # без сообщений 3 с сервер считает связь оборванной
+	if conn.is_open() and now - _ping_at > 1000:          # без сообщений 3 с сервер считает связь оборванной
 		_ping_at = now
-		conn.send({"type": "ping", "t": now / 1000.0})
-	if phase == "play" and seat != null:
-		conn.send(_command())
+		send({"type": "ping", "t": now / 1000.0})
+	var silent: bool = conn.is_open() and now - _heard_at > SILENCE * 1000
+	if conn.is_closed() or silent:
+		_on_lost()
+	if quit_on_end and play_screen != null and play_screen.state != null and play_screen.state.get("winner") != null:
+		print("итог: winner=%s time=%.0f" % [play_screen.state.get("winner"), play_screen.state.get("time", 0.0)])
+		get_tree().quit()
 
+
+func _on_lost() -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	if not in_room or seat_token == "":                    # не в партии — просто к экрану адреса
+		var why: String = conn.error
+		disconnect_to_menu()
+		connect_screen.show_note(assets.text("net.lost") if assets else "Connection lost: " + why)
+		return
+	if _lost_at < 0:
+		_lost_at = now
+		conn.close()
+	if now - _lost_at > RECONNECT_FOR:
+		disconnect_to_menu()
+		connect_screen.show_note(assets.text("net.lost"))
+		return
+	status.text = assets.text_args("net.reconnecting", {"s": int(RECONNECT_FOR - (now - _lost_at))})
+	if now >= _retry_at:
+		_retry_at = now + 1.0
+		conn = Connection.new()
+		conn.open(url)
+		_heard_at = Time.get_ticks_msec()
+
+
+# ------------------------------------------------------------------ сообщения
 
 func _on_message(msg: Dictionary) -> void:
-	match msg.get("type"):
+	var kind: String = msg.get("type", "")
+	match kind:
 		"hello":
-			if msg.get("proto") != 2:
+			if msg.get("proto") != 2:                      # первое hello (форма v1): имя и номер сервера
+				server_id = str(msg.get("id", ""))
+				server_name = str(msg.get("server", ""))
 				return
 			if msg.get("proto2") != Connection.PROTO2:
-				status = "server speaks another protocol version — update the game"
+				status.text = "The server runs another game version — update the game"
 				return
-			pack.start(_content_base(msg), msg.get("content", ""))
+			if pack.core_done and pack.version == msg.get("content", ""):
+				_after_pack()                              # переподключение: пакет уже есть
+			else:
+				pack.start(_content_base(msg), msg.get("content", ""))
+		"auth":
+			if msg.get("ok"):
+				if msg.get("token"):
+					Settings.set_account(server_id, {"token": msg["token"], "user": msg.get("user", "")})
+					Settings.set_value("player", "name", msg.get("user", ""))
+				if not in_room:
+					enter_lobby()
+			else:
+				if msg.get("why") == "expired":
+					Settings.set_account(server_id, {})
+				_open_entry()
+				entry_screen.auth_failed(str(msg.get("why", "")))
+		"lobby", "lobby_chat", "lobby_chat_log", "challenged", "challenge_over", "declined":
+			if lobby_screen != null:
+				lobby_screen.on_message(msg)
 		"seat":
 			seat = msg.get("you")
+			room_id = msg.get("room", room_id)
+			seat_token = str(msg.get("token", seat_token))
+			if not in_room:
+				_enter_room()
+			play_screen.seat = seat
+		"watch":
+			seat = null
+			room_id = msg.get("room")
+			seat_token = ""
+			_enter_room()
 		"room_state":
-			phase = msg.get("phase", "")
-			var seats = msg.get("seats")
-			if seats is Dictionary:
-				for sid in seats:
-					var info = seats[sid]
-					if info is Dictionary:
-						hud.names[sid] = "bot" if info.get("who") == "bot" else info.get("name", sid)
-			if phase == "lobby" and seat != null:
-				if mode == "2v2" and not bots_seated:
-					bots_seated = true
-					for s in ["blue2", "red", "red2"]:
-						if s != seat:
-							conn.send({"type": "seat_bot", "seat": s, "on": true})
-				conn.send({"type": "ready", "ready": true})
+			_on_room_state(msg)
 		"static":
-			state = Delta.apply(state, {"static": msg["static"]})
+			play_screen.on_static(msg)
 		"snap":
-			state = Delta.apply(state, msg)
-			buffer.push(state)
-			if assets != null:
-				sfx.events(msg.get("events", []))
+			play_screen.on_snap(msg)
+		"room_closed":
+			_back_to_lobby(assets.text("lobby.closed." + str(msg.get("why"))))
+		"full":
+			lobby_screen.notice = assets.text("lobby.full")
+		"noroom":
+			if in_room:                                    # место не вернуть — в лобби
+				_back_to_lobby(assets.text("net.err.noroom"))
+		"bye":
+			disconnect_to_menu()
+			connect_screen.show_note(assets.text("net.err.bye"))
 
 
 func _content_base(hello: Dictionary) -> String:
@@ -150,42 +249,111 @@ func _content_base(hello: Dictionary) -> String:
 
 func _on_pack_ready() -> void:
 	assets = Assets.new(pack.files_dir(), pack.content)
-	controls.items_info = pack.content.get("items", {})
-	hud.assets = assets
-	sfx.setup(assets)
-	status = ""
-	if not started:
-		started = true
-		conn.send({"type": "lobby", "name": "godot"})
-		if mode == "2v2":
-			conn.send({"type": "team_game"})
-		else:
-			conn.send({"type": "bot_game", "level": "normal"})
+	theme = UI.theme(assets)
+	lobby_screen = LobbyScreen.new()
+	lobby_screen.setup(self)
+	room_screen = RoomScreen.new()
+	room_screen.setup(self)
+	entry_screen = EntryScreen.new()
+	entry_screen.setup(self)
+	play_screen = PlayScreen.new()
+	add_child(play_screen)
+	play_screen.setup(self)
+	play_screen.visible = false
+	_after_pack()
 
 
-func _me() -> Dictionary:
-	if view_state == null:
-		return {}
-	for p in view_state.get("players", []):
-		if p["id"] == seat:
-			return p
-	return {}
-
-
-func _command() -> Dictionary:
-	return controls.command(_me(), field.get_local_mouse_position())
-
-
-func _unhandled_input(event: InputEvent) -> void:
-	if phase == "play":
-		controls.handle(event, _me())
-
-
-func _draw() -> void:
-	draw_rect(Rect2(0, 0, 1000, HUD_H), Color(0.08, 0.08, 0.1))
-	if status != "":
-		draw_string(font, Vector2(20, 40), status, HORIZONTAL_ALIGNMENT_LEFT, -1, 20)
+# Пакет на месте: вход. Переподключение в партию — сразу на своё место.
+func _after_pack() -> void:
+	status.text = ""
+	var g := OS.get_cmdline_user_args().find("--guest")      # --guest ИМЯ: сразу в лобби гостем (проверки)
+	if g >= 0 and g + 1 < OS.get_cmdline_user_args().size() and _lost_at < 0:
+		Settings.set_value("player", "name", OS.get_cmdline_user_args()[g + 1])
+		Settings.set_account(server_id, {"guest": true})
+	var acc := Settings.account(server_id)
+	if _lost_at >= 0 and seat_token != "":
+		if acc.get("token"):
+			send({"type": "resume", "token": acc["token"]})
+		send({"type": "join", "room": room_id, "role": "player", "token": seat_token, "name": player_name()})
+		_lost_at = -1.0
 		return
-	if view_state == null or _me().is_empty():
-		draw_string(font, Vector2(20, 40), "waiting for the match… (%s)" % phase, HORIZONTAL_ALIGNMENT_LEFT, -1, 20)
+	if acc.get("token"):
+		send({"type": "resume", "token": acc["token"]})
+		status.text = assets.text_args("entry.entering", {"name": acc.get("user", "")})
+	elif acc.get("guest") or auto != "":
+		enter_lobby()
+	else:
+		_open_entry()
+
+
+func _open_entry() -> void:
+	send({"type": "wait"})                    # серверу: человек выбирает, как войти, — не закрывать
+	_show(entry_screen)
+
+
+func enter_lobby() -> void:
+	status.text = ""
+	send({"type": "lobby", "name": player_name() if player_name() else assets.text("acc.guest_default")})
+	_show(lobby_screen)
+	if auto == "1v1":
+		send({"type": "bot_game", "level": "normal"})
+	elif auto == "2v2":
+		send({"type": "team_game"})
+
+
+func _enter_room() -> void:
+	in_room = true
+	_bots_seated = false
+	play_screen.reset()
+	play_screen.seat = seat
+	lobby_screen.entered_room()
+	_show(room_screen)
+
+
+func leave_room() -> void:
+	send({"type": "leave"})
+	_back_to_lobby("")
+
+
+func _back_to_lobby(notice: String) -> void:
+	in_room = false
+	seat = null
+	seat_token = ""
+	auto = ""
+	play_screen.room = {}
+	lobby_screen.notice = notice
+	send({"type": "lobby", "name": player_name()})
+	_show(lobby_screen)
+
+
+func _on_room_state(msg: Dictionary) -> void:
+	if not in_room:
 		return
+	var seats = msg.get("seats")
+	if seats is Dictionary:
+		for sid in seats:
+			var info = seats[sid]
+			if info is Dictionary:
+				seat_names[sid] = "bot" if info.get("who") == "bot" else info.get("name", "")
+	play_screen.room = msg
+	play_screen.seat = seat
+	var phase: String = msg.get("phase", "")
+	if phase == "lobby":
+		if auto != "" and seat != null:
+			_auto_pick(msg)
+		room_screen.show_room(msg)
+		if room_screen.get_parent() != screens:
+			_show(room_screen)
+	elif not play_screen.visible:
+		_show(null)
+
+
+# Проверки (--bot, --mode 2v2): боты на свободные места и «готов» без экрана выбора.
+func _auto_pick(msg: Dictionary) -> void:
+	if msg.get("mode") == "2v2" and not _bots_seated:
+		_bots_seated = true
+		for s in ["blue2", "red", "red2"]:
+			if s != seat:
+				send({"type": "seat_bot", "seat": s, "on": true})
+	if not no_ready:
+		send({"type": "ready", "ready": true})

@@ -1,0 +1,154 @@
+# Экран партии: поле, панель, звук, управление. Данные — от приложения (main.gd):
+#   play.on_static(msg) / play.on_snap(msg) / play.room = room_state / play.seat = своё место (null — зритель)
+# Сверху поля — надписи фаз: отсчёт, итог с «Реванш» / «В лобби».
+extends Node2D
+
+const Delta = preload("res://scripts/state/delta.gd")
+const Buffer = preload("res://scripts/state/buffer.gd")
+const FieldView = preload("res://scripts/render/field_view.gd")
+const Controls = preload("res://scripts/input/controls.gd")
+const Hud = preload("res://scripts/ui/hud.gd")
+const Sfx = preload("res://scripts/audio/sfx.gd")
+const UI = preload("res://scripts/ui/ui.gd")
+const Shop = preload("res://scripts/ui/shop.gd")
+
+const HUD_H := 84
+
+var app
+var state: Variant = null
+var buffer = Buffer.new()
+var view_state: Variant = null
+var room := {}
+var seat = null
+var field: Node2D
+var hud: Node2D
+var sfx
+var controls = Controls.new()
+var over_box: Control
+var shop: Control
+var _ping_at := 0
+
+
+func setup(a) -> void:
+	app = a
+	Controls.setup()
+	field = FieldView.new()
+	add_child(field)
+	hud = Hud.new()
+	hud.assets = app.assets
+	add_child(hud)
+	sfx = Sfx.new()
+	add_child(sfx)
+	sfx.setup(app.assets)
+	controls.items_info = app.assets.content.get("items", {})
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	over_box = UI.hbox([
+		UI.button(app.assets.text("net.rematch"), func(): app.send({"type": "ready", "ready": true}), 20),
+		UI.button(app.assets.text("net.to_lobby"), func(): app.leave_room(), 20)], 16)
+	over_box.position = Vector2(370, 460)
+	over_box.theme = app.theme
+	over_box.visible = false
+	layer.add_child(over_box)
+	shop = Shop.new()
+	shop.setup(self)
+	shop.theme = app.theme
+	shop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(shop)
+
+
+func send(msg: Dictionary) -> void:
+	app.send(msg)
+
+
+var assets:
+	get:
+		return app.assets
+
+
+func reset() -> void:
+	state = null
+	view_state = null
+	buffer = Buffer.new()
+
+
+func on_static(msg: Dictionary) -> void:
+	state = Delta.apply(state, {"static": msg["static"]})
+
+
+func on_snap(msg: Dictionary) -> void:
+	if state == null:
+		return
+	state = Delta.apply(state, msg)
+	buffer.push(state)
+	sfx.events(msg.get("events", []))
+
+
+func me() -> Dictionary:
+	if view_state == null or seat == null:
+		return {}
+	for p in view_state.get("players", []):
+		if p["id"] == seat:
+			return p
+	return {}
+
+
+func _process(dt: float) -> void:
+	view_state = buffer.view(dt)
+	field.state = view_state
+	field.me = seat
+	if view_state != null:
+		var k: float = float(view_state.get("field", [1000, 640])[0]) / 1000.0
+		field.scale = Vector2.ONE / k
+		field.position = Vector2(0, HUD_H - HUD_H / k)
+	field.queue_redraw()
+	hud.state = view_state
+	hud.me = seat
+	hud.armed = controls.armed
+	hud.names = app.seat_names
+	hud.banner = overlay_text()
+	hud.queue_redraw()
+	sfx.loops(view_state)
+	over_box.visible = visible and room.get("phase") == "over" and seat != null
+	shop.visible = visible
+	shop.refresh(view_state, me(), room.get("phase", ""))
+	queue_redraw()
+
+
+func _physics_process(_dt: float) -> void:
+	if not visible:
+		return
+	if room.get("phase") == "play" and seat != null:
+		app.send(controls.command(me(), field.get_local_mouse_position()))
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not (visible and room.get("phase") == "play" and seat != null):
+		return
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		var slot: int = hud.cell_at(event.position, seat)
+		if slot >= 0:
+			var p := me()
+			var sells: Array = p.get("item_sell", [])
+			if p.get("in_shop") and p.get("shop") == p.get("team") and slot < sells.size() and sells[slot] != null:
+				app.send({"type": "buy", "kind": "sell:%d" % slot})
+			else:
+				controls._slot_press(slot, p)
+			get_viewport().set_input_as_handled()
+			return
+	controls.handle(event, me())
+
+
+func _draw() -> void:
+	# поверх поля (рисуется после детей — через отдельный слой не нужно: текст крупный, в центре)
+	pass
+
+
+func overlay_text() -> String:
+	var phase: String = room.get("phase", "")
+	if phase == "countdown":
+		var c: float = room.get("countdown", 0.0)
+		return str(ceili(c)) if c > 0 else app.assets.text("countdown.go")
+	if seat == null:
+		return app.assets.text("net.watching")
+	return ""
