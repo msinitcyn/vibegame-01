@@ -4,6 +4,7 @@
 extends Control
 
 const UI = preload("res://scripts/ui/ui.gd")
+const Settings = preload("res://scripts/settings.gd")
 
 var app
 var data := {}
@@ -32,7 +33,7 @@ func setup(a) -> void:
 	seek_btn = UI.button(t.text("lobby.seek"), _toggle_seek)
 	var buttons := UI.hbox([
 		seek_btn,
-		UI.button(t.text("lobby.bot"), func(): app.send({"type": "bot_game", "level": "normal"})),
+		UI.button(t.text("lobby.bot"), func(): app.send({"type": "bot_game", "level": str(Settings.get_value("bot", "level", "normal"))})),
 		UI.button(t.text("menu.team"), func(): app.send({"type": "team_game"})),
 		UI.button(t.text("replays.title"), func(): app.send({"type": "recent"})),
 		UI.button(t.text("lobby.tutorial"), func(): app.send({"type": "scenario_open", "name": "shooting"})),

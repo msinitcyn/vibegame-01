@@ -5,6 +5,7 @@ extends Control
 const Delta = preload("res://scripts/state/delta.gd")
 const FieldView = preload("res://scripts/render/field_view.gd")
 const UI = preload("res://scripts/ui/ui.gd")
+const Settings = preload("res://scripts/settings.gd")
 
 var app
 var field: Node2D
@@ -216,7 +217,8 @@ func _movie_setup() -> void:
 				stream.loop = true
 			music = AudioStreamPlayer.new()
 			music.stream = stream
-			music.volume_db = -10
+			var level := float(Settings.get_value("audio", "music", 5))
+			music.volume_db = -80.0 if level <= 0 else linear_to_db(level / 10.0) - 6.0
 			add_child(music)
 			music.play()
 

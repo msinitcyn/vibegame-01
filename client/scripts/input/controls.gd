@@ -162,7 +162,8 @@ func command(me: Dictionary, mouse: Vector2, foe = null, move_aim := false) -> D
 		if mirage is Array and mirage.size() == 2:
 			from = Vector2(mirage[0], mirage[1])
 		var stick := Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y))
-		if stick.length() > 0.6:           # правый стик — прицел
+		var stick_dead := 0.95 - 0.05 * float(Settings.get_value("aim", "stick", 6))
+		if stick.length() > stick_dead:     # правый стик — прицел, чувствительность из настроек
 			cmd["aim"] = stick.angle()
 			cmd["reach"] = REACH_FAR
 		elif _aim_reset and foe != null:   # R2 — прицел прямо на соперника
