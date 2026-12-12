@@ -4,6 +4,7 @@ extends Node2D
 
 const Units = preload("res://scripts/render/units.gd")
 const Fx = preload("res://scripts/render/fx.gd")
+const Settings = preload("res://scripts/settings.gd")
 const Auras = preload("res://scripts/render/auras.gd")
 const Wind = preload("res://scripts/render/wind.gd")
 const Water = preload("res://scripts/render/water.gd")
@@ -367,6 +368,40 @@ func _draw() -> void:
 		_draw_mob_attack(m)
 	for h in state.get("hits", []):        # попадания пуль — поверх всех
 		fx.hit(self, glow.rec, h["x"], h["y"], by_id.get(str(h.get("owner"))), str(h.get("on", "")), float(h.get("age", 0)))
+	_draw_ranges()
+
+
+# Радиусы из «Дополнительно»: каст — пунктиром, удар — сплошной, агр мобов — точками.
+func _draw_ranges() -> void:
+	var p = _player(me)
+	if p == null:
+		return
+	var pos := Vector2(p["x"], p["y"])
+	if bool(Settings.get_value("view", "cast_range", false)) and assets != null:
+		var items: Dictionary = assets.content.get("items", {})
+		for kind in p.get("items", []):
+			var r = items.get(kind, {}).get("range") if items.get(kind) is Dictionary else null
+			if r is float or r is int:
+				_ring(pos, float(r), Color8(150, 200, 255), true)
+	if bool(Settings.get_value("view", "attack_range", false)):
+		var cfg: Dictionary = assets.content.get("config", {}) if assets != null else {}
+		_ring(pos, float(p.get("r", 18)) + float(cfg.get("MELEE_RANGE", 22)), Color8(235, 235, 235), false)
+	if bool(Settings.get_value("view", "aggro_range", false)):
+		for m in state.get("mobs", []):
+			_ring(Vector2(m["x"], m["y"]), float(m.get("sight", 180)), Color8(255, 210, 90), true)
+
+
+func _ring(c: Vector2, r: float, color: Color, dotted: bool) -> void:
+	if r <= 0:
+		return
+	if dotted:
+		var step := 0.32
+		var a := 0.0
+		while a < TAU:
+			draw_arc(c, r, a, a + step * 0.55, 8, color, 1.0)
+			a += step
+	else:
+		draw_arc(c, r, 0, TAU, 96, color, 1.0)
 
 
 # Земля, на которой растёт дерево или лежит камень (render.tree_ground): look — "blue", "red/2", …

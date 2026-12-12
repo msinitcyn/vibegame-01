@@ -106,7 +106,8 @@ func handle(event: InputEvent, me: Dictionary) -> void:
 		return
 	if event.is_action_pressed(prefix + "fire"):
 		var a = _armed_slot(me)
-		if a != null:
+		var quick := bool(Settings.get_value("game", "quick_items", true))
+		if a != null and quick:
 			_slot = a                     # зарядный артефакт выбран — выстрел тратит его заряд
 		else:
 			_fire = true
@@ -129,7 +130,11 @@ func _slot_press(k: int, me: Dictionary) -> void:
 		armed = null
 		return
 	if int(items_info.get(kind, {}).get("charges", 0)) > 0:
-		armed = [k, kind]
+		if armed != null and armed[0] == k and not bool(Settings.get_value("game", "quick_items", true)):
+			_slot = k                     # быстрый выбор выключен: второе нажатие применяет заряд
+			armed = null
+		else:
+			armed = [k, kind]
 		return
 	_slot = k
 	armed = null
