@@ -7,11 +7,12 @@ const Fx = preload("res://scripts/render/fx.gd")
 const Auras = preload("res://scripts/render/auras.gd")
 const Wind = preload("res://scripts/render/wind.gd")
 const Water = preload("res://scripts/render/water.gd")
+const Dark = preload("res://scripts/render/dark.gd")
 const GlowLayer = preload("res://scripts/render/glow_layer.gd")
 # Виды снимка со своей отрисовкой; остальные пока — простыми фигурами (KINDS).
 const DRAWN := ["players", "obstacles", "mobs", "shops", "fountains", "bullets", "hits", "money", "ammo_packs",
 	"artifacts", "supply", "mob_shots", "smokes", "rockets", "blasts", "rings", "fire_trail", "winds", "summons",
-	"ice", "water", "acid", "surges"]
+	"ice", "water", "acid", "surges", "holes", "hands"]
 const TREE_SEE_THROUGH := 110.0 / 255.0   # крона над кем-то — полупрозрачная
 const SHOP_SIZE := 40.0                   # SHOP_SPRITE_SIZE
 
@@ -57,6 +58,7 @@ var fx                            # эффекты (fx.gd)
 var auras                         # ауры эффектов (auras.gd)
 var wind                          # Ветер: касты, потоки, петля, орёл (wind.gd)
 var water                         # Холод и вода: льдинки, лужи, дождь, «Волна» (water.gd)
+var dark                          # Тьма: дыра, руки, призрак, зомби, обмен мобов (dark.gd)
 var glow := GlowLayer.new()       # свечение: цвета складываются с тем, что под ним
 
 
@@ -138,6 +140,7 @@ func _draw() -> void:
 		auras = Auras.new(fx)
 		wind = Wind.new(fx, assets)
 		water = Water.new(fx, assets)
+		dark = Dark.new(fx, assets)
 	if units == null:
 		return
 	glow.begin()
@@ -195,8 +198,12 @@ func _draw() -> void:
 			_owner_color(piece.get("owner")), float(fx.cfg("ICE_LIFE", 6)), float(fx.cfg("ICE_R", 22)))
 	for w in state.get("water", []):       # лужи: вода и земля после обмена
 		water.puddle(self, w, now)
+	for h in state.get("holes", []):       # «Чёрная дыра»: вихрь и пунктир притяжения
+		dark.hole(self, h, now)
+	for f in state.get("hands", []):       # «Костяные руки»: поле рук из земли
+		dark.hands(self, f, now)
 	for m in state.get("mobs", []):
-		_draw_mob(m, t)
+		_draw_mob(m, t, now)
 	var shot_r := float(fx.cfg("MOB_SHOT_R", 4))
 	for sh in state.get("mob_shots", []):
 		var c := Vector2(sh["x"], sh["y"])
@@ -246,6 +253,11 @@ func _draw() -> void:
 		if p.get("tether") is Array:
 			var foe = _nearest_foe(p, players)
 			wind.tether(self, p, _hero_color(foe if foe != null else p), now)
+	for p in players:                      # «Откат»: куда маг вернётся
+		if p.get("ghost") is Array:
+			dark.ghost(self, p, _hero_color(p), now)
+	for f in state.get("hands", []):       # схватившие руки — пальцы поверх мага
+		dark.grips(self, f, now)
 	var under := []                        # кроны — поверх всех; над кем-то — полупрозрачные
 	for p in players:
 		if p.get("dead") == null:
@@ -364,11 +376,36 @@ func _draw_shop(shop: Dictionary) -> void:
 	units.draw_single(self, name, Vector2(int(shop["x"]) - SHOP_SIZE / 2, top), Vector2(SHOP_SIZE, SHOP_SIZE))
 
 
-func _draw_mob(m: Dictionary, t: float) -> void:
+func _draw_mob(m: Dictionary, t: float, now: float) -> void:
 	var name := "mob_%s_%s" % [m.get("tier", "weak"), "ranged" if m.get("ranged") else "melee"]
-	var tint := Color8(140, 235, 120) if m.get("zombie") else Color.WHITE
+	var zombie = m.get("zombie")
 	var pos := Vector2(m["x"], m["y"])
-	units.draw_unit(self, name, pos, m["r"], units.mob_frame(name, m, t), float(m.get("flash", 0)) > 0, false, false, tint)
+	var tint := Color8(140, 235, 120) if zombie else Color.WHITE
+	var rise := float(fx.cfg("ZOMBIE_RISE", 0.9))
+	var since := float(fx.cfg("ZOMBIE_TIME", 40.0)) - float(m.get("zombie_life", 0)) if zombie else 99.0
+	if zombie and since < rise:            # превращение: руны, туман, корчится и зеленеет
+		var k := maxf(0.0, since / rise)
+		dark.zombie_rise(self, pos, float(m["r"]), k, _owner_color(zombie))
+		var tw := int(float(fx.params("zombie").get("twitch", 2)) * sin(since * 40) * (1 - k))
+		var at := pos + Vector2(tw, 0)
+		units.draw_unit(self, name, at, m["r"], units.mob_frame(name, m, t), float(m.get("flash", 0)) > 0)
+		units.draw_unit(self, name, at, m["r"], units.mob_frame(name, m, t), false, false, false,
+			Color(140.0 / 255, 235.0 / 255, 120.0 / 255, k))
+		dark.zombie_mist(self, pos, float(m["r"]), k)
+	else:
+		if zombie:                          # зомби Тьмы: слабое облако и кольцо хозяина
+			var zr := float(m["r"])
+			draw_circle(pos, zr + 8, Fx.with_a(Color8(120, 220, 90), float(fx.params("zombie").get("aura_alpha", 60))))
+			draw_arc(pos, zr + 8, 0, TAU, 32, _owner_color(zombie), 3)
+		units.draw_unit(self, name, pos, m["r"], units.mob_frame(name, m, t), float(m.get("flash", 0)) > 0,
+			false, false, tint)
+	if float(m.get("frozen", 0)) > 0:      # «Заморозка» и на мобов
+		fx.freeze(self, pos, float(m["r"]), fx.since_start("freeze", float(m["frozen"])), float(m["frozen"]), now)
+	if float(m.get("peace", 0)) > 0:       # «Мир с мобами»: белый флажок
+		dark.peace_flag(self, pos.x, pos.y - float(m["r"]), 1 - float(m["peace"]) / float(fx.cfg("PEACE_FX", 1.4)), now)
+	if float(m.get("swap", 0)) > 0 and m.get("swap_by"):   # «Мобы на соперника»
+		dark.mobswap(self, pos, float(m["r"]), 1 - float(m["swap"]) / float(fx.cfg("MOBSWAP_FX", 1.2)),
+			m.get("swap_dir"), _owner_color(m["swap_by"]), now)
 	var color: Color
 	if m.get("zombie"):
 		color = TEAM.get(_team_of(m["zombie"]), Color.WHITE)

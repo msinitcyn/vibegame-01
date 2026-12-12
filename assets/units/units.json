@@ -454,6 +454,14 @@
    "idle": 0
   }
  },
+ "blackhole": {
+  "cell": 384,
+  "h": 384,
+  "cols": 1,
+  "frames": {
+   "idle": 0
+  }
+ },
  "tree_air": {
   "cell": 64,
   "h": 64,

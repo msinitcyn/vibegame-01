@@ -70,13 +70,14 @@ godot --headless --path client --script res://tests/run.gd -- test_delta   # о�
 
 ## Графика поля (группа 4)
 - `assets/fields/` — фон поля слоями (`tools/field_images.py`, рисует кодом pygame); клиент качает их по запросу.
-- `assets/units/` — листы спрайтов (`tools/unit_images.py`): маги, медведи, мобы, деревья, камни, магазины, орёл.
+- `assets/units/` — листы спрайтов (`tools/unit_images.py`): маги, медведи, мобы, деревья, камни, магазины, орёл, вихрь дыры.
 - `scripts/render/units.gd` — рисует спрайты и выбирает кадр (направление, шаг).
 - `scripts/render/fx.gd` — эффекты, перенесённые из `duel/fx/`: числа из `effects/*.json` пакета.
 - `scripts/render/auras.gd` — ауры эффектов на маге (38 штук из `duel/fx/arts.py` и `fx/light.py`).
 - `scripts/render/wind.gd` — Ветер: касты и срабатывания, потоки, «Воздушная петля», орёл (`duel/fx/wind*.py`).
 - `scripts/render/water.gd` — холод и вода: льдинки, лужи, ледяной дождь, «Волна», уклонение (`duel/fx/water.py`).
+- `scripts/render/dark.gd` — Тьма: чёрная дыра, костяные руки, призрак «Отката», зомби, обмен мобов (`duel/fx/darkkit.py`).
 - `scripts/render/glow_layer.gd` — свечение (сложение цветов).
 - `tools/fx_sheet.tscn` — сценка эффектов мага для проверки глазами: `godot --path client tools/fx_sheet.tscn`
-  (снимок — `user://fx_sheet.png`); `-- --auras` — по PNG на каждую ауру, `-- --light` — Свет, `-- --wind` — Ветер, `-- --cold` — холод и вода.
+  (снимок — `user://fx_sheet.png`); `-- --auras` — по PNG на каждую ауру, `-- --light` — Свет, `-- --wind` — Ветер, `-- --cold` — холод, `-- --dark` — Тьма.
 После правок спрайтов или карты `tools/field_images.py` и `tools/unit_images.py` запускают заново.

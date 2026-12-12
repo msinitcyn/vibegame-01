@@ -55,6 +55,15 @@ func _ready() -> void:
 		get_viewport().get_texture().get_image().save_png("user://light_sheet.png")
 		get_tree().quit()
 		return
+	if "--dark" in args:                  # Тьма: дыра, руки, призрак, зомби, обмен мобов
+		view.plain = true
+		view.state = _dark_state()
+		view.queue_redraw()
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("user://dark_sheet.png")
+		get_tree().quit()
+		return
 	if "--cold" in args:                  # Холод: льдинки, лужи, дождь, «Волна», уклонение
 		view.plain = true
 		view.state = _cold_state()
@@ -227,3 +236,30 @@ func _cold_state() -> Dictionary:
 	var surges := [{"x": 300.0, "y": 620.0, "ang": 0.0}]
 	return {"time": 3.0, "mode": "1v1", "field": [1000, 640], "players": players, "ice": ice,
 		"water": water, "acid": acid, "surges": surges, "wave": 1, "next_wave": 5.0}
+
+
+# Тьма: чёрная дыра, костяные руки (и захват), призрак «Отката», зомби, обмен мобов, мир с мобами.
+func _dark_state() -> Dictionary:
+	var players := [_mage("p0", 200.0, 300.0, {}), _mage("p1", 500.0, 300.0, {})]
+	for p in players:
+		p["hero"] = "dark"
+	players[0]["ghost"] = [200.0, 380.0]
+	var holes := [{"x": 200.0, "y": 170.0, "life": 3.0, "total": 6.0}]
+	var hands := [{"x": 500.0, "y": 300.0, "life": 4.0, "total": 5.0, "hands": [[500.0, 320.0, 500.0, 300.0, 0.15]]}]
+	var mobs := [
+		_mob(1, 200.0, 480.0, {"zombie": "p0", "zombie_life": 39.7}),
+		_mob(2, 400.0, 480.0, {"zombie": "p0", "zombie_life": 20.0}),
+		_mob(3, 600.0, 480.0, {"swap": 0.4, "swap_by": "p0", "swap_dir": 0.5, "target": "p1"}),
+		_mob(4, 800.0, 480.0, {"peace": 0.6}),
+		_mob(5, 500.0, 600.0, {"frozen": 2.0}),
+	]
+	return {"time": 3.0, "mode": "1v1", "field": [1000, 640], "players": players, "holes": holes,
+		"hands": hands, "mobs": mobs, "wave": 1, "next_wave": 5.0}
+
+
+func _mob(id: int, x: float, y: float, extra: Dictionary) -> Dictionary:
+	var m := {"id": id, "x": x, "y": y, "r": 16.0, "hp": 20, "max_hp": 20, "tier": "weak", "ranged": false,
+		"facing": 1, "flash": 0.0, "aim": null, "windup": 0.0, "swing": 0.0, "swing_dir": null,
+		"swing_hit": false, "target": null}
+	m.merge(extra)
+	return m

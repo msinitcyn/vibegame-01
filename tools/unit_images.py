@@ -99,6 +99,9 @@ def main():
     eagle = ROOT / "assets" / "sprites" / "eagle.png"
     if eagle.exists():                    # орёл-ястреб Ветра: один кадр, размер задаёт клиент
         single("eagle", pygame.image.load(str(eagle)).convert_alpha(), info)
+    hole = ROOT / "assets" / "sprites" / "blackhole.png"
+    if hole.exists():                     # вихрь «Чёрной дыры»: лист 4×4 по 96, кадры режет клиент
+        single("blackhole", pygame.image.load(str(hole)).convert_alpha(), info)
     for ground in GROUNDS:
         for prefix in ("tree", "tree2", "rock"):
             img, base = sprites.tree_image(ground, 255, prefix)
