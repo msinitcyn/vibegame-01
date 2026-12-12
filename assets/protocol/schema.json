@@ -1238,6 +1238,10 @@
     },
     "name": {
      "type": "string"
+    },
+    "seats": {
+     "type": "array",
+     "description": "места этому соединению (хотсит)"
     }
    },
    "required": [

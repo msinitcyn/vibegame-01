@@ -359,6 +359,15 @@ class Room(RunnerMixin):
             conn.send(protocol.watch(self.id))
             self.log(f"{conn.addr[0]}:{conn.addr[1]} смотрит (зрителей: {len(self.spectators)})")
             return True
+        wanted = join.get("seats")
+        if isinstance(wanted, list) and wanted:   # несколько мест одному соединению (хотсит, протокол v2)
+            ok = False
+            for w in wanted[:len(self.seats)]:
+                if isinstance(w, str) and w in self.seats and self.seats[w].free and not self.seats[w].bot:
+                    ok = self.seat(conn, dict(join, seats=None, seat=w), now) or ok
+            if not ok:
+                conn.send(protocol.full())
+            return ok
         token = join.get("token")
         pid = next((p for p, s in self.seats.items() if token and s.token == token), None)
         back = pid is not None
@@ -397,13 +406,14 @@ class Room(RunnerMixin):
         """Сообщения игроков и зрителей. Возвращает соединения, ушедшие из комнаты сами (leave) —
         сервер вернёт их в лобби."""
         left = self.read_spectators()
+        inbox = self.read_shared(now)
         for pid, s in self.seats.items():
             if s.conn is None:
                 if s.away_until is not None and now > s.away_until:
                     self.free_seat(pid, "не вернулся")
                 continue
             try:
-                gone = self.read_player(pid, s, now)
+                gone = self.read_player(pid, s, now, inbox.get(pid))
             except Exception as e:        # последний рубеж: ошибка одного соединения — как обрыв связи
                 self.log(f"{pid}: ошибка в сообщении — {e!r}")
                 gone = None
@@ -419,7 +429,32 @@ class Room(RunnerMixin):
             if s.conn.closed or now - s.last_seen > SILENCE:
                 why = "соединение закрыто" if s.conn.closed else f"тишина {now - s.last_seen:.1f} с"
                 self.drop(pid, why)
-        return left
+        return list(dict.fromkeys(left))      # соединение с несколькими местами — один раз
+
+    def read_shared(self, now):
+        """Соединения с несколькими местами (хотсит): прочитать один раз и раздать сообщения местам —
+        по полю seat (только своё место соединения), без него — первому месту; leave — всем."""
+        owners = {}
+        for pid, s in self.seats.items():
+            if s.conn:
+                owners.setdefault(id(s.conn), []).append(pid)
+        inbox = {}
+        for pids in owners.values():
+            if len(pids) < 2:
+                continue
+            msgs = self.seats[pids[0]].conn.recv()
+            for p in pids:
+                inbox[p] = []
+                if msgs:
+                    self.seats[p].last_seen = now
+            for m in msgs:
+                if protocol.kind(m) == "leave":
+                    for p in pids:
+                        inbox[p].append(m)
+                    continue
+                target = m.get("seat") if isinstance(m, dict) else None
+                inbox[target if target in pids else pids[0]].append(m)
+        return inbox
 
     def read_spectators(self):
         """Зрители ничего не шлют, кроме «ушёл»; закрытые соединения убираем."""
@@ -435,10 +470,10 @@ class Room(RunnerMixin):
         self.spectators = keep
         return left
 
-    def read_player(self, pid, s, now):
-        """Сообщения игрока за такт: команды, имя, готовность, герой, бот, выход.
-        Возвращает соединение, если игрок вышел из комнаты (leave)."""
-        for msg in s.conn.recv():
+    def read_player(self, pid, s, now, msgs=None):
+        """Сообщения игрока за такт: команды, имя, готовность, герой, бот, выход (msgs — уже прочитанные
+        для места соединения с несколькими местами). Возвращает соединение, если игрок вышел (leave)."""
+        for msg in (s.conn.recv() if msgs is None else msgs):
             s.last_seen = now
             kind = protocol.kind(msg)
             if kind == "cmd":
@@ -659,4 +694,4 @@ class Room(RunnerMixin):
                 "recent": list(self.recent)}
 
     def all_conns(self):
-        return list(self.conns.values()) + self.spectators
+        return list(dict.fromkeys(self.conns.values())) + self.spectators

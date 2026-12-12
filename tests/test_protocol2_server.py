@@ -112,3 +112,36 @@ def test_server_serves_content_pack(tmp_path):
                 assert e.code == 404
     finally:
         srv.close()
+
+
+def test_hotseat_one_connection_holds_both_seats():
+    srv = make_server()
+    try:
+        conn = Conn(socket.create_connection(("127.0.0.1", srv.port)))
+        client = Proto2Client()
+        got = []
+
+        def pump():
+            for m in conn.recv():
+                got.append(m)
+                client.handle(m)
+            return True
+
+        conn.send(hello_msg())
+        conn.send({"type": "create", "name": "двое", "seats": ["blue", "red"]})
+        wait(srv, lambda: pump() and sum(m["type"] == "seat" for m in got) == 2)
+        assert {m["you"] for m in got if m["type"] == "seat"} == {"blue", "red"}
+        room = srv.room
+        assert room.seats["blue"].conn is room.seats["red"].conn
+        for seat in ("blue", "red"):
+            conn.send({"type": "ready", "ready": True, "seat": seat})
+        wait(srv, lambda: pump() and room.phase == "play" and room.match.match_time > 0.2, timeout=10)
+        bx, rx = room.match.blue.x, room.match.red.x
+        wait(srv, lambda: (conn.send({"type": "cmd", "seat": "red", "move": [-1, 0]}) or pump())
+             and room.match.red.x < rx - 30, timeout=5)
+        assert abs(room.match.blue.x - bx) < 1                     # синему команд не слали — стоит
+        assert len(room.all_conns()) == 1
+        conn.send({"type": "leave"})
+        wait(srv, lambda: pump() and all(s.conn is None for s in room.seats.values()))
+    finally:
+        srv.close()

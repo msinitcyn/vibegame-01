@@ -118,14 +118,15 @@ class RunnerMixin:
             self.send_v2(fields)
             smokes = getattr(self.match, "smokes", None) if self.match is not None else None
             if not smokes:
-                broadcast(self.v1(list(self.conns.values()) + self.spectators),
+                broadcast(self.v1(list(dict.fromkeys(self.conns.values())) + self.spectators),
                           protocol.state(snap=snapshot(self.match), **fields))
                 return
             # дым: каждой команде — свой снимок (кого прячет облако, тех сервер ей не шлёт)
             teams = {p.id: p.team for p in self.match.players}
             by_team = {}
             for pid, conn in self.conns.items():
-                by_team.setdefault(teams.get(pid), []).append(conn)
+                if conn not in by_team.setdefault(teams.get(pid), []):
+                    by_team[teams.get(pid)].append(conn)
             for team, conns in by_team.items():
                 if self.v1(conns):
                     broadcast(self.v1(conns), protocol.state(snap=snapshot(self.match, team), **fields))

@@ -312,7 +312,7 @@ class LobbyMixin:
                     conn.send(protocol.full("rooms"))
                     where = "lobby"
                     continue
-                room.seat(conn, {"role": "player", "name": msg.get("name")}, now)
+                room.seat(conn, {"role": "player", "name": msg.get("name"), "seats": msg.get("seats")}, now)
                 self.leave_lobby(conn)
                 return "room"
             elif kind == "join":

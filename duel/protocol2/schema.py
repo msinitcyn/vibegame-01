@@ -216,7 +216,7 @@ _lob("register", C2S, "Регистрация.", F("name", "str"), F("password",
 _lob("login", C2S, "Вход.", F("name", "str"), F("password", "str"))
 _lob("logout", C2S, "Выход.", O("token", "str"))
 _lob("resume", C2S, "В лобби — вход по ключу (token); в комнате — снять паузу.", O("token", "str"))
-_lob("create", C2S, "Создать комнату.", O("name", "str"))
+_lob("create", C2S, "Создать комнату.", O("name", "str"), O("seats", "list", "места этому соединению (хотсит)"))
 _lob("leave", C2S, "Уйти (из комнаты — в лобби; из лобби — закрыть).", O("journal", "any"))
 _lob("buy", C2S, "Купить в магазине, на котором стоит маг.", F("kind", "str"), O("seat", "str"))
 _lob("ready", C2S, "Готов / не готов.", F("ready", "bool"))
