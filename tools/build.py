@@ -3,6 +3,7 @@
     .venv/bin/python tools/build.py           # Linux: dist/spellgunners-linux, install.sh, spellgunners.png, spellgunners-linux.tar.gz
     python tools\\build.py                     # Windows: dist\\spellgunners-windows.exe (+ spellgunners-setup.exe, если есть Inno Setup)
     .venv/bin/python tools/build.py --icon    # только перерисовать assets/icon.png
+    .venv/bin/python tools/build.py --server  # сервер без pygame: dist/spellgunners-server-linux (Windows — .exe)
 
 Нужны только для сборки: pip install pyinstaller pillow (Pillow — значок .ico для Windows).
 Версия — из переменной DUEL_VERSION (на GitHub — из метки v*), иначе из pyproject.toml.
@@ -25,6 +26,7 @@ WORK = ROOT / "build"
 ICON = ROOT / "assets" / "icon.png"
 WINDOWS = os.name == "nt"
 NAME = "spellgunners-windows" if WINDOWS else "spellgunners-linux"
+SERVER_NAME = "spellgunners-server-windows" if WINDOWS else "spellgunners-server-linux"
 
 
 def version():
@@ -119,8 +121,32 @@ def build():
         print(f"  {p.relative_to(ROOT)}  ({p.stat().st_size / 1e6:.1f} МБ)")
 
 
+def build_server():
+    """Сервер одним файлом: без pygame и окна; внутри — assets (из них сервер собирает пакет содержимого
+    для клиентов). Проверка сборки: spellgunners-server-linux --selftest."""
+    write_version()
+    WORK.mkdir(exist_ok=True)
+    DIST.mkdir(exist_ok=True)
+    sep = ";" if WINDOWS else ":"
+    args = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--onefile", "--console",
+            "--name", SERVER_NAME, "--distpath", str(DIST), "--workpath", str(WORK / "pyinstaller-server"),
+            "--specpath", str(WORK), "--add-data", f"{ROOT / 'assets'}{sep}assets",
+            "--hidden-import", "duel._version", "--exclude-module", "pygame",
+            "--paths", str(ROOT)]
+    try:
+        subprocess.check_call(args + [str(ROOT / "packaging" / "server_main.py")], cwd=ROOT)
+    finally:
+        (ROOT / "duel" / "_version.py").unlink(missing_ok=True)
+    out = DIST / (SERVER_NAME + (".exe" if WINDOWS else ""))
+    print("сервер готов, версия", version())
+    print(f"  {out.relative_to(ROOT)}  ({out.stat().st_size / 1e6:.1f} МБ)")
+    return out
+
+
 if __name__ == "__main__":
-    if "--icon" in sys.argv:
+    if "--server" in sys.argv:
+        build_server()
+    elif "--icon" in sys.argv:
         print("значок:", make_icon())
     else:
         build()

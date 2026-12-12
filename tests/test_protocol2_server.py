@@ -261,3 +261,8 @@ def test_scenario_room_shooting_lesson():
         wait(srv, lambda: pump() and not srv.solo_rooms)
     finally:
         srv.close()
+
+
+def test_server_selftest_passes():
+    from duel.server.selftest import run
+    assert run(log=lambda text: None) == 0

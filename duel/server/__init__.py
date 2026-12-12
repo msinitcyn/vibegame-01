@@ -789,6 +789,9 @@ def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == ["users"]:
         raise SystemExit(users_command(argv[1:]))
+    if argv[:1] == ["--selftest"]:
+        from .selftest import run
+        raise SystemExit(run())
     ap = argparse.ArgumentParser(prog="python -m duel.server", description="Сервер Spellgunners")
     ap.add_argument("--port", type=int, default=PORT)
     ap.add_argument("--name", default=None, help="имя сервера в списке (иначе — имя компьютера)")

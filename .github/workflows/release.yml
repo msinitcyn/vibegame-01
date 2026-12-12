@@ -3,6 +3,7 @@
 # Сначала — «Проверки» (ci.yml: тесты на Linux и Windows, OpenSpec) и сверка метки с версией;
 # сборка начинается, только если всё зелёное.
 #   Actions → «Сборка и выпуск» → Run workflow  — просто собрать (файлы — в результатах запуска)
+# Сервер — отдельный файл без pygame (spellgunners-server-linux, spellgunners-server-windows.exe).
 # Браузерная версия (задача web) — spellgunners-web.zip в выпуске; сервер кладёт её на свой сайт (deploy/site.sh).
 name: Сборка и выпуск
 
@@ -74,6 +75,20 @@ jobs:
           $p = Start-Process -FilePath dist\spellgunners-windows.exe -ArgumentList '--selftest' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "самопроверка не прошла: код $($p.ExitCode)" }
 
+      - name: Сборка сервера (без pygame)
+        run: python tools/build.py --server
+
+      - name: Самопроверка сервера (Linux)
+        if: runner.os == 'Linux'
+        run: ./dist/spellgunners-server-linux --selftest
+
+      - name: Самопроверка сервера (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath dist\spellgunners-server-windows.exe -ArgumentList '--selftest' -Wait -PassThru -NoNewWindow
+          if ($p.ExitCode -ne 0) { throw "самопроверка сервера не прошла: код $($p.ExitCode)" }
+
       - uses: actions/upload-artifact@v4
         with:
           name: spellgunners-${{ runner.os }}
@@ -84,6 +99,8 @@ jobs:
             dist/install.sh
             dist/spellgunners-windows.exe
             dist/spellgunners-setup.exe
+            dist/spellgunners-server-linux
+            dist/spellgunners-server-windows.exe
 
   release:
     if: github.ref_type == 'tag'
