@@ -5,7 +5,7 @@
 """
 from ..accounts import AuthError
 from ..config import CHAT_GAP, CHAT_MAX, LOBBY_CHAT_KEEP
-from ..net import version_tuple
+from ..net import FEATURES, version_tuple
 from . import protocol
 from .room import Room, clean_name
 
@@ -223,7 +223,11 @@ class LobbyMixin:
         where = None
         for msg in conn.recv():
             kind = protocol.kind(msg)
-            if kind == "rooms":
+            if kind == "hello":                   # клиент просит протокол v2 (тонкий клиент)
+                if msg.get("proto") == 2:
+                    conn.proto2 = True
+                    conn.send(protocol.hello2(self.name, self.version, FEATURES))
+            elif kind == "rooms":
                 where = "lobby"
                 self.send_rooms([conn])
             elif kind == "compress":              # игра просит сжатый поток (снимки ~в 30 раз меньше)

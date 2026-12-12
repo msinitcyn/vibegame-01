@@ -1,0 +1,86 @@
+"""Протокол v2 на сервере: клиент без правил играет с ботом, его состояние сходится с сервером."""
+import json
+import socket
+
+from duel.net import Conn
+from duel.protocol2 import schema, stream
+from tests.test_network import make_server, wait
+from tools.proto2_client import Proto2Client, hello_msg
+
+
+def _record_sent(monkeypatch):
+    """Что сервер отправил потоку v2 на каждом такте: {tick: снимок как по проводу}."""
+    sent = {}
+    orig = stream.Stream.messages
+
+    def messages(self, room, tick, match_key, snap, meta, events):
+        if snap is not None:
+            sent[tick] = json.loads(json.dumps(snap))
+        return orig(self, room, tick, match_key, snap, meta, events)
+    monkeypatch.setattr(stream.Stream, "messages", messages)
+    return sent
+
+
+def test_v2_client_plays_bot_game_and_state_matches_server(monkeypatch):
+    sent = _record_sent(monkeypatch)
+    srv = make_server()
+    try:
+        conn = Conn(socket.create_connection(("127.0.0.1", srv.port)))
+        client = Proto2Client()
+        got = []
+
+        def pump():
+            for msg in conn.recv():
+                got.append(msg)
+                client.handle(msg)
+                if msg["type"] == "snap":
+                    assert client.state == sent[msg["tick"]], f"такт {msg['tick']}"
+            return got
+
+        wait(srv, lambda: any(m["type"] == "hello" for m in pump()))
+        conn.send(hello_msg())
+        wait(srv, lambda: any(m["type"] == "hello" and m.get("proto") == 2 for m in pump()))
+        assert client.hello["proto2"] == schema.PROTO2
+        conn.send({"type": "lobby", "name": "v2"})
+        conn.send({"type": "bot_game", "level": "normal"})
+        wait(srv, lambda: pump() and client.seat is not None)
+        conn.send({"type": "ready", "ready": True})
+        wait(srv, lambda: pump() and client.room and client.room["phase"] == "play", timeout=10)
+        snaps = sum(1 for m in got if m["type"] == "snap")
+        wait(srv, lambda: (conn.send(client.command()) or pump())
+             and sum(1 for m in got if m["type"] == "snap") > snaps + 150, timeout=20)
+        kinds = {m["type"] for m in got}
+        assert {"room_state", "static", "snap"} <= kinds and "state" not in kinds      # v1-снимков нет
+        assert any(m["type"] == "snap" and not m["key"] for m in got)                  # разности идут
+        for m in got:                                                                   # все — по схеме
+            assert schema.validate(m, schema.S2C) == [], m["type"]
+    finally:
+        srv.close()
+
+
+def test_v1_spectator_keeps_full_state_next_to_v2_player(monkeypatch):
+    _record_sent(monkeypatch)
+    srv = make_server()
+    try:
+        v2 = Conn(socket.create_connection(("127.0.0.1", srv.port)))
+        client = Proto2Client()
+        v2.send(hello_msg())
+        v2.send({"type": "lobby", "name": "v2"})
+        v2.send({"type": "bot_game", "level": "normal"})
+        wait(srv, lambda: [client.handle(m) for m in v2.recv()] and client.seat is not None)
+        v1 = Conn(socket.create_connection(("127.0.0.1", srv.port)))
+        v1.send({"type": "join", "role": "spectator", "room": srv.room.id})
+        old = []
+        wait(srv, lambda: old.extend(v1.recv()) or any(m["type"] == "state" for m in old))
+        state = next(m for m in old if m["type"] == "state")
+        assert "players" in state["snap"] and "obstacles" in state["snap"]           # полный снимок v1
+        assert not any(m["type"] in ("snap", "static", "room_state") for m in old)
+        assert not client.outdated
+    finally:
+        srv.close()
+
+
+def test_client_sees_other_major_version_as_outdated():
+    c = Proto2Client()
+    c.handle({"type": "hello", "proto": 2, "proto2": schema.PROTO2 + 1, "server": "s", "version": "9", "features": []})
+    assert c.outdated

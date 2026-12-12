@@ -22,7 +22,7 @@ KEY_FIELDS = {
     "stumps": ("x", "y"),
     "supply": ("kind", "team", "x", "y"),
 }
-UNKEYED = frozenset(("zones", "pulls", "hits", "deflects"))   # пока без ключа — целиком (см. задачу 1.2)
+UNKEYED = frozenset()            # виды без ключа — целиком, если изменились (сейчас таких нет)
 # Статика: шлётся сообщением static при входе; опорные снимки её не повторяют, изменения — обычные разности
 STATIC = ("field", "obstacles", "shops", "fountains", "stumps")
 

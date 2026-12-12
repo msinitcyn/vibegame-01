@@ -1,0 +1,1770 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "Spellgunners protocol v2 (PROTO2=1)",
+ "$defs": {
+  "c2s_hello": {
+   "description": "Первое сообщение клиента v2: просит протокол v2.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "hello"
+    },
+    "proto": {
+     "type": "integer",
+     "description": "2 — протокол v2 (без поля — прежний v1)"
+    },
+    "proto2": {
+     "type": "integer",
+     "description": "основная версия v2 клиента (PROTO2)"
+    },
+    "client": {
+     "type": "string",
+     "description": "вид клиента: pygame, godot, web"
+    },
+    "version": {
+     "type": "string",
+     "description": "версия клиента"
+    },
+    "content": {
+     "type": "string",
+     "description": "хеш пакета содержимого в кеше клиента"
+    }
+   },
+   "required": [
+    "type",
+    "proto",
+    "proto2"
+   ]
+  },
+  "s2c_hello": {
+   "description": "Сервер здоровается сразу при подключении (форма v1: proto — номер v1); на hello клиента v2 отвечает вторым hello с proto=2 и proto2.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "hello"
+    },
+    "proto": {
+     "type": "integer",
+     "description": "2 — ответ v2; иначе — номер протокола v1"
+    },
+    "proto2": {
+     "type": "integer",
+     "description": "основная версия v2 сервера; другая — клиент пишет «обновите игру»"
+    },
+    "server": {
+     "type": "string",
+     "description": "имя сервера"
+    },
+    "version": {
+     "type": "string",
+     "description": "версия игры на сервере"
+    },
+    "features": {
+     "type": "array",
+     "description": "возможности сервера (строки)"
+    },
+    "content": {
+     "type": "string",
+     "description": "хеш пакета содержимого"
+    },
+    "content_url": {
+     "type": "string",
+     "description": "откуда скачать пакет (HTTP с того же адреса)"
+    }
+   },
+   "required": [
+    "type",
+    "proto",
+    "server",
+    "version",
+    "features"
+   ]
+  },
+  "c2s_join": {
+   "description": "Войти в комнату: игроком (одно или несколько мест — хотсит) или зрителем.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "join"
+    },
+    "room": {
+     "type": "integer",
+     "description": "номер комнаты; без него — быстрая комната или своя по token"
+    },
+    "seats": {
+     "type": "array",
+     "description": "места для этого соединения: [\"blue\", \"red\"] — хотсит"
+    },
+    "role": {
+     "type": "string",
+     "description": "player или spectator"
+    },
+    "token": {
+     "type": "string",
+     "description": "ключ места для переподключения"
+    },
+    "name": {
+     "type": "string",
+     "description": "имя игрока"
+    }
+   },
+   "required": [
+    "type"
+   ]
+  },
+  "s2c_room_state": {
+   "description": "Состояние комнаты — при изменении (поля — как у state v1, без снимка).",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "room_state"
+    },
+    "room": {
+     "type": "integer"
+    },
+    "phase": {
+     "type": "string",
+     "description": "lobby, countdown, play, over"
+    },
+    "game": {
+     "type": "integer",
+     "description": "номер партии в комнате"
+    },
+    "waiting": {
+     "type": "boolean",
+     "description": "ждём игроков (лобби комнаты)"
+    },
+    "paused": {
+     "type": "boolean"
+    },
+    "countdown": {
+     "type": "number",
+     "description": "отсчёт до начала или после паузы, с"
+    },
+    "hold": {
+     "description": "кто держит паузу"
+    },
+    "menus": {
+     "type": "object",
+     "description": "место → открыто меню"
+    },
+    "pauses": {
+     "type": "object",
+     "description": "место → сколько пауз осталось"
+    },
+    "can_hold": {
+     "type": "object",
+     "description": "место → может поставить паузу"
+    },
+    "stats": {
+     "type": "object",
+     "description": "место → статистика связи"
+    },
+    "seats": {
+     "description": "места: кто сидит, готов, герой"
+    },
+    "spectators": {
+     "type": "integer",
+     "description": "сколько зрителей"
+    },
+    "mode": {
+     "type": "string",
+     "description": "1v1, 2v2"
+    },
+    "captains": {
+     "type": "object"
+    },
+    "bot_level": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "bots": {
+     "description": "уровни ботов на местах"
+    },
+    "test_mode": {
+     "type": "boolean"
+    },
+    "pick": {
+     "type": [
+      "object",
+      "null"
+     ],
+     "description": "выбор героев (в лобби комнаты)"
+    }
+   },
+   "required": [
+    "type",
+    "room",
+    "phase"
+   ]
+  },
+  "s2c_static": {
+   "description": "Статика партии — при входе, переподключении и смене поля.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "static"
+    },
+    "room": {
+     "type": "integer"
+    },
+    "static": {
+     "type": "object",
+     "description": "field, obstacles, shops, fountains, stumps (см. «Объекты снимка»)"
+    }
+   },
+   "required": [
+    "type",
+    "room",
+    "static"
+   ]
+  },
+  "s2c_snap": {
+   "description": "Снимок такта: опорный (key) или разность от прошлого (см. duel/protocol2/delta.py).",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "snap"
+    },
+    "room": {
+     "type": "integer"
+    },
+    "tick": {
+     "type": "integer",
+     "description": "такт сервера (60 в секунду)"
+    },
+    "key": {
+     "type": "boolean",
+     "description": "true — опорный снимок: state целиком (без статики)"
+    },
+    "state": {
+     "type": "object",
+     "description": "опорный: все поля и списки объектов"
+    },
+    "top": {
+     "type": "object",
+     "description": "разность: изменившиеся поля верхнего уровня"
+    },
+    "untop": {
+     "type": "array",
+     "description": "разность: исчезнувшие поля верхнего уровня"
+    },
+    "lists": {
+     "type": "object",
+     "description": "разность: вид → {add, set, del, order}"
+    },
+    "whole": {
+     "type": "object",
+     "description": "разность: вид без ключа → список целиком"
+    },
+    "events": {
+     "type": "array",
+     "description": "события этого такта (звуки, надписи)"
+    }
+   },
+   "required": [
+    "type",
+    "room",
+    "tick",
+    "key"
+   ]
+  },
+  "c2s_cmd": {
+   "description": "Команда такта места (поля — как у Command, шлются только нужные).",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "cmd"
+    },
+    "seat": {
+     "type": "string",
+     "description": "место; без него — единственное место соединения"
+    },
+    "move": {
+     "type": [
+      "array",
+      "null"
+     ],
+     "description": "[dx, dy], каждое −1, 0 или 1"
+    },
+    "fire": {
+     "type": "boolean",
+     "description": "нажат выстрел"
+    },
+    "melee": {
+     "type": "boolean",
+     "description": "нажат ближний удар"
+    },
+    "slot": {
+     "type": [
+      "integer",
+      "null"
+     ],
+     "description": "ячейка инвентаря 0–3"
+    },
+    "aim": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "description": "прицел, радианы (ось Y вниз)"
+    },
+    "reach": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "description": "до курсора, пикс"
+    },
+    "pick": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "герой после гибели"
+    },
+    "swap": {
+     "type": [
+      "array",
+      "null"
+     ],
+     "description": "[из ячейки, в ячейку]"
+    },
+    "burn": {
+     "type": "boolean",
+     "description": "«Жжение земли»"
+    },
+    "summon_to": {
+     "type": [
+      "array",
+      "null"
+     ],
+     "description": "[x, y] — куда послать ястреба"
+    }
+   },
+   "required": [
+    "type"
+   ]
+  },
+  "c2s_replay_open": {
+   "description": "Открыть повтор комнатой повтора: имя из «Последних игр» или файл кусками.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "replay_open"
+    },
+    "name": {
+     "type": "string",
+     "description": "имя записи на сервере"
+    },
+    "i": {
+     "type": "integer",
+     "description": "номер куска загрузки"
+    },
+    "n": {
+     "type": "integer",
+     "description": "всего кусков"
+    },
+    "data": {
+     "type": "string",
+     "description": "кусок файла (base64)"
+    }
+   },
+   "required": [
+    "type"
+   ]
+  },
+  "c2s_replay_ctl": {
+   "description": "Управление повтором.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "replay_ctl"
+    },
+    "pause": {
+     "type": "boolean"
+    },
+    "speed": {
+     "type": "number",
+     "description": "0.25–8"
+    },
+    "seek": {
+     "type": "number",
+     "description": "секунда партии"
+    }
+   },
+   "required": [
+    "type"
+   ]
+  },
+  "c2s_scenario_open": {
+   "description": "Открыть комнату-сценарий (обучение, сценка с управлением).",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "scenario_open"
+    },
+    "name": {
+     "type": "string",
+     "description": "имя сценария"
+    }
+   },
+   "required": [
+    "type",
+    "name"
+   ]
+  },
+  "s2c_hint": {
+   "description": "Подсказка сценария.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "hint"
+    },
+    "key": {
+     "type": "string",
+     "description": "ключ текста в пакете содержимого"
+    },
+    "args": {
+     "type": "object",
+     "description": "подстановки"
+    }
+   },
+   "required": [
+    "type",
+    "key"
+   ]
+  },
+  "s2c_goal_done": {
+   "description": "Задание сценария выполнено.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "goal_done"
+    },
+    "goal": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type",
+    "goal"
+   ]
+  },
+  "s2c_rooms": {
+   "description": "Список комнат.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "rooms"
+    },
+    "server": {
+     "type": "string"
+    },
+    "rooms": {
+     "type": "array"
+    }
+   },
+   "required": [
+    "type",
+    "server",
+    "rooms"
+   ]
+  },
+  "s2c_lobby": {
+   "description": "Лобби: кто в нём, партии, боты.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "lobby"
+    },
+    "server": {
+     "type": "string"
+    },
+    "you": {},
+    "players": {
+     "type": "array"
+    },
+    "games": {
+     "type": "array"
+    },
+    "bots": {
+     "type": "array"
+    },
+    "levels": {
+     "type": "array"
+    },
+    "admin": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "type",
+    "server",
+    "you",
+    "players",
+    "games",
+    "bots",
+    "levels",
+    "admin"
+   ]
+  },
+  "s2c_lobby_chat_log": {
+   "description": "Чат лобби — последние строки.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "lobby_chat_log"
+    },
+    "lines": {
+     "type": "array"
+    }
+   },
+   "required": [
+    "type",
+    "lines"
+   ]
+  },
+  "s2c_lobby_chat": {
+   "description": "Строка чата лобби.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "lobby_chat"
+    },
+    "from": {},
+    "name": {
+     "type": "string"
+    },
+    "text": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type",
+    "from",
+    "name",
+    "text"
+   ]
+  },
+  "s2c_challenged": {
+   "description": "Вас вызвали на партию.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "challenged"
+    },
+    "from": {},
+    "name": {
+     "type": "string"
+    },
+    "left": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "type",
+    "from",
+    "name",
+    "left"
+   ]
+  },
+  "s2c_challenge_over": {
+   "description": "Вызов снят.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "challenge_over"
+    },
+    "from": {}
+   },
+   "required": [
+    "type",
+    "from"
+   ]
+  },
+  "s2c_declined": {
+   "description": "Вызов отклонён.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "declined"
+    },
+    "name": {
+     "type": "string"
+    },
+    "why": {
+     "type": [
+      "string",
+      "null"
+     ]
+    }
+   },
+   "required": [
+    "type",
+    "name"
+   ]
+  },
+  "s2c_seat": {
+   "description": "Место в комнате выдано.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "seat"
+    },
+    "room": {
+     "type": "integer"
+    },
+    "you": {
+     "type": "string"
+    },
+    "token": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type",
+    "room",
+    "you",
+    "token"
+   ]
+  },
+  "s2c_watch": {
+   "description": "Вошли зрителем.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "watch"
+    },
+    "room": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "type",
+    "room"
+   ]
+  },
+  "s2c_full": {
+   "description": "Мест или комнат нет.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "full"
+    },
+    "why": {
+     "type": [
+      "string",
+      "null"
+     ]
+    }
+   },
+   "required": [
+    "type"
+   ]
+  },
+  "s2c_noroom": {
+   "description": "Такой комнаты нет.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "noroom"
+    }
+   },
+   "required": [
+    "type"
+   ]
+  },
+  "s2c_room_closed": {
+   "description": "Комната закрыта.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "room_closed"
+    },
+    "why": {
+     "type": [
+      "string",
+      "null"
+     ]
+    }
+   },
+   "required": [
+    "type"
+   ]
+  },
+  "s2c_bots": {
+   "description": "Сети ИИ на сервере (админ).",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "bots"
+    },
+    "list": {
+     "type": "array"
+    },
+    "levels": {
+     "type": "array"
+    }
+   },
+   "required": [
+    "type",
+    "list",
+    "levels"
+   ]
+  },
+  "s2c_bot_error": {
+   "description": "Ошибка загрузки или удаления сети.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "bot_error"
+    },
+    "error": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type",
+    "error"
+   ]
+  },
+  "s2c_bot_uploaded": {
+   "description": "Сеть загружена.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "bot_uploaded"
+    },
+    "name": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type",
+    "name"
+   ]
+  },
+  "s2c_bot_deleted": {
+   "description": "Сеть удалена.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "bot_deleted"
+    },
+    "name": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type",
+    "name"
+   ]
+  },
+  "s2c_auth": {
+   "description": "Итог входа, регистрации, выхода.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "auth"
+    },
+    "ok": {
+     "type": "boolean"
+    },
+    "user": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "token": {
+     "type": "string"
+    },
+    "admin": {
+     "type": "boolean"
+    },
+    "why": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type",
+    "ok"
+   ]
+  },
+  "s2c_recent": {
+   "description": "«Последние игры» — список.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "recent"
+    },
+    "list": {
+     "type": "array"
+    }
+   },
+   "required": [
+    "type",
+    "list"
+   ]
+  },
+  "s2c_recent_part": {
+   "description": "Кусок записи «Последних игр».",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "recent_part"
+    },
+    "id": {
+     "type": "string"
+    },
+    "i": {
+     "type": "integer"
+    },
+    "n": {
+     "type": "integer"
+    },
+    "data": {
+     "type": "string"
+    },
+    "error": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type",
+    "id"
+   ]
+  },
+  "s2c_pong": {
+   "description": "Ответ на ping.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "pong"
+    },
+    "t": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "type",
+    "t"
+   ]
+  },
+  "s2c_chat": {
+   "description": "Строка чата комнаты.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "chat"
+    },
+    "from": {},
+    "name": {
+     "type": "string"
+    },
+    "text": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type",
+    "from",
+    "name",
+    "text"
+   ]
+  },
+  "s2c_bye": {
+   "description": "Сервер закрывает соединение.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "bye"
+    }
+   },
+   "required": [
+    "type"
+   ]
+  },
+  "c2s_compress": {
+   "description": "Включить сжатие потока сервер→клиент (zlib).",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "compress"
+    }
+   },
+   "required": [
+    "type"
+   ]
+  },
+  "c2s_crash": {
+   "description": "Отчёт о падении игры.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "crash"
+    },
+    "text": {
+     "type": "string"
+    },
+    "version": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type"
+   ]
+  },
+  "c2s_rooms": {
+   "description": "Запросить список комнат.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "rooms"
+    }
+   },
+   "required": [
+    "type"
+   ]
+  },
+  "c2s_lobby": {
+   "description": "Войти в лобби.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "lobby"
+    },
+    "name": {
+     "type": "string"
+    },
+    "version": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type"
+   ]
+  },
+  "c2s_recent": {
+   "description": "Запросить «Последние игры».",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "recent"
+    }
+   },
+   "required": [
+    "type"
+   ]
+  },
+  "c2s_recent_get": {
+   "description": "Скачать запись «Последних игр» (v2: смотреть — replay_open).",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "recent_get"
+    },
+    "id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type",
+    "id"
+   ]
+  },
+  "c2s_admin_bots": {
+   "description": "Список сетей ИИ (админ).",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "admin_bots"
+    }
+   },
+   "required": [
+    "type"
+   ]
+  },
+  "c2s_bot_upload": {
+   "description": "Загрузить сеть ИИ кусками (админ).",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "bot_upload"
+    },
+    "name": {
+     "type": "string"
+    },
+    "i": {
+     "type": "integer"
+    },
+    "n": {
+     "type": "integer"
+    },
+    "data": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type",
+    "name"
+   ]
+  },
+  "c2s_bot_delete": {
+   "description": "Удалить сеть ИИ (админ).",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "bot_delete"
+    },
+    "name": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type",
+    "name"
+   ]
+  },
+  "c2s_lobby_chat": {
+   "description": "Написать в чат лобби.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "lobby_chat"
+    },
+    "text": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type",
+    "text"
+   ]
+  },
+  "c2s_challenge": {
+   "description": "Вызвать игрока лобби.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "challenge"
+    },
+    "to": {}
+   },
+   "required": [
+    "type",
+    "to"
+   ]
+  },
+  "c2s_cancel": {
+   "description": "Снять свой вызов.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "cancel"
+    }
+   },
+   "required": [
+    "type"
+   ]
+  },
+  "c2s_answer": {
+   "description": "Ответить на вызов.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "answer"
+    },
+    "from": {},
+    "accept": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "type",
+    "from",
+    "accept"
+   ]
+  },
+  "c2s_seek": {
+   "description": "Искать соперника.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "seek"
+    }
+   },
+   "required": [
+    "type"
+   ]
+  },
+  "c2s_unseek": {
+   "description": "Перестать искать.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "unseek"
+    }
+   },
+   "required": [
+    "type"
+   ]
+  },
+  "c2s_team_game": {
+   "description": "Командная партия (2×2) из лобби.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "team_game"
+    }
+   },
+   "required": [
+    "type"
+   ]
+  },
+  "c2s_bot_game": {
+   "description": "Партия с ботом.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "bot_game"
+    },
+    "level": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type"
+   ]
+  },
+  "c2s_wait": {
+   "description": "Человек выбирает, как войти — не закрывать соединение.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "wait"
+    }
+   },
+   "required": [
+    "type"
+   ]
+  },
+  "c2s_register": {
+   "description": "Регистрация.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "register"
+    },
+    "name": {
+     "type": "string"
+    },
+    "password": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type",
+    "name",
+    "password"
+   ]
+  },
+  "c2s_login": {
+   "description": "Вход.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "login"
+    },
+    "name": {
+     "type": "string"
+    },
+    "password": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type",
+    "name",
+    "password"
+   ]
+  },
+  "c2s_logout": {
+   "description": "Выход.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "logout"
+    },
+    "token": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type"
+   ]
+  },
+  "c2s_resume": {
+   "description": "В лобби — вход по ключу (token); в комнате — снять паузу.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "resume"
+    },
+    "token": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type"
+   ]
+  },
+  "c2s_create": {
+   "description": "Создать комнату.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "create"
+    },
+    "name": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type"
+   ]
+  },
+  "c2s_leave": {
+   "description": "Уйти (из комнаты — в лобби; из лобби — закрыть).",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "leave"
+    },
+    "journal": {}
+   },
+   "required": [
+    "type"
+   ]
+  },
+  "c2s_buy": {
+   "description": "Купить в магазине, на котором стоит маг.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "buy"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "seat": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type",
+    "kind"
+   ]
+  },
+  "c2s_ready": {
+   "description": "Готов / не готов.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "ready"
+    },
+    "ready": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "type",
+    "ready"
+   ]
+  },
+  "c2s_name": {
+   "description": "Сменить имя.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "name"
+    },
+    "name": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type",
+    "name"
+   ]
+  },
+  "c2s_hero": {
+   "description": "Смотреть героя (старый выбор).",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "hero"
+    },
+    "hero": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type",
+    "hero"
+   ]
+  },
+  "c2s_draft": {
+   "description": "Действие выбора героев.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "draft"
+    },
+    "action": {
+     "type": "string"
+    },
+    "hero": {
+     "type": "string"
+    },
+    "side": {
+     "type": "string"
+    },
+    "pool": {
+     "type": "array"
+    }
+   },
+   "required": [
+    "type",
+    "action"
+   ]
+  },
+  "c2s_pick": {
+   "description": "Выбор героя после гибели.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "pick"
+    },
+    "hero": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type",
+    "hero"
+   ]
+  },
+  "c2s_seat_bot": {
+   "description": "Бот на место (2×2).",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "seat_bot"
+    },
+    "seat": {
+     "type": "string"
+    },
+    "on": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "type",
+    "seat",
+    "on"
+   ]
+  },
+  "c2s_switch": {
+   "description": "Пересесть на свободное место (2×2).",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "switch"
+    },
+    "seat": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type",
+    "seat"
+   ]
+  },
+  "c2s_bot": {
+   "description": "Позвать бота на свободное место (1×1).",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "bot"
+    }
+   },
+   "required": [
+    "type"
+   ]
+  },
+  "c2s_bot_level": {
+   "description": "Уровень или сеть бота.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "bot_level"
+    },
+    "level": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type",
+    "level"
+   ]
+  },
+  "c2s_net_report": {
+   "description": "Журнал связи после разрыва.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "net_report"
+    },
+    "journal": {}
+   },
+   "required": [
+    "type"
+   ]
+  },
+  "c2s_ping": {
+   "description": "Пинг и статистика связи.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "ping"
+    },
+    "t": {
+     "type": "number"
+    },
+    "stats": {
+     "type": "object"
+    }
+   },
+   "required": [
+    "type",
+    "t"
+   ]
+  },
+  "c2s_chat": {
+   "description": "Написать в чат комнаты.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "chat"
+    },
+    "text": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type",
+    "text"
+   ]
+  },
+  "c2s_test_mode": {
+   "description": "Тестовые команды вкл/выкл.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "test_mode"
+    },
+    "on": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "type",
+    "on"
+   ]
+  },
+  "c2s_test": {
+   "description": "Тестовая команда (с ботом или в тестовом режиме).",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "test"
+    },
+    "do": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type",
+    "do"
+   ]
+  },
+  "c2s_menu": {
+   "description": "Открыл/закрыл меню (пауза в партии с ботом).",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "menu"
+    },
+    "open": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "type",
+    "open"
+   ]
+  },
+  "c2s_pause": {
+   "description": "Пауза.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "pause"
+    }
+   },
+   "required": [
+    "type"
+   ]
+  }
+ },
+ "s2c": {
+  "oneOf": [
+   {
+    "$ref": "#/$defs/s2c_hello"
+   },
+   {
+    "$ref": "#/$defs/s2c_room_state"
+   },
+   {
+    "$ref": "#/$defs/s2c_static"
+   },
+   {
+    "$ref": "#/$defs/s2c_snap"
+   },
+   {
+    "$ref": "#/$defs/s2c_hint"
+   },
+   {
+    "$ref": "#/$defs/s2c_goal_done"
+   },
+   {
+    "$ref": "#/$defs/s2c_rooms"
+   },
+   {
+    "$ref": "#/$defs/s2c_lobby"
+   },
+   {
+    "$ref": "#/$defs/s2c_lobby_chat_log"
+   },
+   {
+    "$ref": "#/$defs/s2c_lobby_chat"
+   },
+   {
+    "$ref": "#/$defs/s2c_challenged"
+   },
+   {
+    "$ref": "#/$defs/s2c_challenge_over"
+   },
+   {
+    "$ref": "#/$defs/s2c_declined"
+   },
+   {
+    "$ref": "#/$defs/s2c_seat"
+   },
+   {
+    "$ref": "#/$defs/s2c_watch"
+   },
+   {
+    "$ref": "#/$defs/s2c_full"
+   },
+   {
+    "$ref": "#/$defs/s2c_noroom"
+   },
+   {
+    "$ref": "#/$defs/s2c_room_closed"
+   },
+   {
+    "$ref": "#/$defs/s2c_bots"
+   },
+   {
+    "$ref": "#/$defs/s2c_bot_error"
+   },
+   {
+    "$ref": "#/$defs/s2c_bot_uploaded"
+   },
+   {
+    "$ref": "#/$defs/s2c_bot_deleted"
+   },
+   {
+    "$ref": "#/$defs/s2c_auth"
+   },
+   {
+    "$ref": "#/$defs/s2c_recent"
+   },
+   {
+    "$ref": "#/$defs/s2c_recent_part"
+   },
+   {
+    "$ref": "#/$defs/s2c_pong"
+   },
+   {
+    "$ref": "#/$defs/s2c_chat"
+   },
+   {
+    "$ref": "#/$defs/s2c_bye"
+   }
+  ]
+ },
+ "c2s": {
+  "oneOf": [
+   {
+    "$ref": "#/$defs/c2s_hello"
+   },
+   {
+    "$ref": "#/$defs/c2s_join"
+   },
+   {
+    "$ref": "#/$defs/c2s_cmd"
+   },
+   {
+    "$ref": "#/$defs/c2s_replay_open"
+   },
+   {
+    "$ref": "#/$defs/c2s_replay_ctl"
+   },
+   {
+    "$ref": "#/$defs/c2s_scenario_open"
+   },
+   {
+    "$ref": "#/$defs/c2s_compress"
+   },
+   {
+    "$ref": "#/$defs/c2s_crash"
+   },
+   {
+    "$ref": "#/$defs/c2s_rooms"
+   },
+   {
+    "$ref": "#/$defs/c2s_lobby"
+   },
+   {
+    "$ref": "#/$defs/c2s_recent"
+   },
+   {
+    "$ref": "#/$defs/c2s_recent_get"
+   },
+   {
+    "$ref": "#/$defs/c2s_admin_bots"
+   },
+   {
+    "$ref": "#/$defs/c2s_bot_upload"
+   },
+   {
+    "$ref": "#/$defs/c2s_bot_delete"
+   },
+   {
+    "$ref": "#/$defs/c2s_lobby_chat"
+   },
+   {
+    "$ref": "#/$defs/c2s_challenge"
+   },
+   {
+    "$ref": "#/$defs/c2s_cancel"
+   },
+   {
+    "$ref": "#/$defs/c2s_answer"
+   },
+   {
+    "$ref": "#/$defs/c2s_seek"
+   },
+   {
+    "$ref": "#/$defs/c2s_unseek"
+   },
+   {
+    "$ref": "#/$defs/c2s_team_game"
+   },
+   {
+    "$ref": "#/$defs/c2s_bot_game"
+   },
+   {
+    "$ref": "#/$defs/c2s_wait"
+   },
+   {
+    "$ref": "#/$defs/c2s_register"
+   },
+   {
+    "$ref": "#/$defs/c2s_login"
+   },
+   {
+    "$ref": "#/$defs/c2s_logout"
+   },
+   {
+    "$ref": "#/$defs/c2s_resume"
+   },
+   {
+    "$ref": "#/$defs/c2s_create"
+   },
+   {
+    "$ref": "#/$defs/c2s_leave"
+   },
+   {
+    "$ref": "#/$defs/c2s_buy"
+   },
+   {
+    "$ref": "#/$defs/c2s_ready"
+   },
+   {
+    "$ref": "#/$defs/c2s_name"
+   },
+   {
+    "$ref": "#/$defs/c2s_hero"
+   },
+   {
+    "$ref": "#/$defs/c2s_draft"
+   },
+   {
+    "$ref": "#/$defs/c2s_pick"
+   },
+   {
+    "$ref": "#/$defs/c2s_seat_bot"
+   },
+   {
+    "$ref": "#/$defs/c2s_switch"
+   },
+   {
+    "$ref": "#/$defs/c2s_bot"
+   },
+   {
+    "$ref": "#/$defs/c2s_bot_level"
+   },
+   {
+    "$ref": "#/$defs/c2s_net_report"
+   },
+   {
+    "$ref": "#/$defs/c2s_ping"
+   },
+   {
+    "$ref": "#/$defs/c2s_chat"
+   },
+   {
+    "$ref": "#/$defs/c2s_test_mode"
+   },
+   {
+    "$ref": "#/$defs/c2s_test"
+   },
+   {
+    "$ref": "#/$defs/c2s_menu"
+   },
+   {
+    "$ref": "#/$defs/c2s_pause"
+   }
+  ]
+ }
+}

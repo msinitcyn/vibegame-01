@@ -503,7 +503,7 @@ class CombatRules:
     def hit_at(self, b, what, unit=None, owner=None):
         """Запомнить попадание для анимации (в правилах не участвует): рисуется на цели unit
         (её место — в снимке), а если цели нет — там, где была пуля."""
-        self.hits.append([b.x, b.y, owner or b.owner, what, 0.0, unit])
+        self.hits.append([b.x, b.y, owner or b.owner, what, 0.0, unit, self.next_id()])
         if what == "mage":                    # попали в мага (или двойника — звучит так же) — звук
             self.emit("hit_mage", (owner or b.owner).id)
 

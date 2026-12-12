@@ -21,7 +21,7 @@ SERVER_TO_CLIENT = frozenset({
     "bot_uploaded", "bot_deleted", "auth", "recent", "recent_part", "pong", "chat", "bye", "z",
 })
 CLIENT_TO_SERVER = frozenset({
-    "rooms", "compress", "crash", "lobby", "recent", "recent_get", "admin_bots", "bot_upload",
+    "hello", "rooms", "compress", "crash", "lobby", "recent", "recent_get", "admin_bots", "bot_upload",
     "bot_delete", "lobby_chat", "challenge", "cancel", "answer", "seek", "unseek", "team_game",
     "bot_game", "wait", "register", "login", "resume", "logout", "create", "join", "leave",
     "cmd", "buy", "ready", "name", "hero", "draft", "seat_bot", "switch", "pick", "bot", "bot_level",
@@ -89,6 +89,13 @@ def full(why=None):
 
 def noroom():
     return message("noroom")
+
+
+def hello2(server, version, features, content=None, content_url=None):
+    """Ответ на hello клиента v2 (duel/protocol2/schema.py)."""
+    from ..protocol2.schema import PROTO2
+    return message("hello", proto=2, proto2=PROTO2, server=server, version=version, features=list(features),
+                   content=content, content_url=content_url)
 
 
 def state(room, tick, game, phase, waiting, paused, countdown, hold, menus, pauses, can_hold,

@@ -3,6 +3,7 @@
 `RunnerMixin` — примесь `Room` без собственного состояния: читает и пишет поля комнаты. Вынесено
 из `room.py`, чтобы места и фазы не смешивались с ходом партии и ботами.
 """
+from ..protocol2.stream import Stream
 from collections import deque
 
 from .. import config, testcmd
@@ -114,9 +115,10 @@ class RunnerMixin:
                 test_mode=self.test_mode, events=self.events,
                 pick=self.pick.to_dict() if self.phase == "lobby" else None)
             self.events = []
+            self.send_v2(fields)
             smokes = getattr(self.match, "smokes", None) if self.match is not None else None
             if not smokes:
-                broadcast(list(self.conns.values()) + self.spectators,
+                broadcast(self.v1(list(self.conns.values()) + self.spectators),
                           protocol.state(snap=snapshot(self.match), **fields))
                 return
             # дым: каждой команде — свой снимок (кого прячет облако, тех сервер ей не шлёт)
@@ -125,9 +127,38 @@ class RunnerMixin:
             for pid, conn in self.conns.items():
                 by_team.setdefault(teams.get(pid), []).append(conn)
             for team, conns in by_team.items():
-                broadcast(conns, protocol.state(snap=snapshot(self.match, team), **fields))
-            if self.spectators:
-                broadcast(self.spectators, protocol.state(snap=snapshot(self.match), **fields))
+                if self.v1(conns):
+                    broadcast(self.v1(conns), protocol.state(snap=snapshot(self.match, team), **fields))
+            if self.v1(self.spectators):
+                broadcast(self.v1(self.spectators), protocol.state(snap=snapshot(self.match), **fields))
+
+    @staticmethod
+    def v1(conns):
+        return [c for c in conns if not getattr(c, "proto2", False)]
+
+    def send_v2(self, fields):
+        """Протокол v2: каждому соединению — свой поток (room_state при изменении, static, разности).
+        Снимок — глазами команды места (дым), зрителям — полный; один снимок на взгляд за такт."""
+        teams = {p.id: p.team for p in self.match.players} if self.match is not None else {}
+        viewers = []
+        for pid, conn in self.conns.items():
+            if getattr(conn, "proto2", False) and conn not in [c for c, _ in viewers]:
+                viewers.append((conn, teams.get(pid)))
+        viewers += [(c, None) for c in self.spectators if getattr(c, "proto2", False)]
+        if not viewers:
+            return
+        meta = {k: v for k, v in fields.items() if k not in ("room", "tick", "events")}
+        smokes = self.match is not None and getattr(self.match, "smokes", None)
+        snaps = {}
+        for conn, team in viewers:
+            view = team if smokes else None       # как v1: свой снимок команде — только при дыме
+            if self.match is not None and view not in snaps:
+                snaps[view] = snapshot(self.match, view)
+            stream = getattr(conn, "stream2", None)
+            if stream is None:
+                stream = conn.stream2 = Stream()
+            for msg in stream.messages(self.id, self.tick_no, (self.id, self.games, id(self.match)), snaps.get(view), meta, fields["events"]):
+                conn.send(msg)
 
     def rec(self):
         """Запись идущей партии (заводится в первом такте боя)."""

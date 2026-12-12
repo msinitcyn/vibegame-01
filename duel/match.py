@@ -227,7 +227,8 @@ class Match(CombatRules, ItemsRules, TerrainRules, VisionRules, EconomyRules, Mo
         """Все объекты поля, кроме магов."""
         return (self.bullets + self.mobs + self.mob_shots + self.artifacts + self.ammo_packs + self.money
                 + self.walls + self.clones + self.beams + self.ice + self.rings + self.sentries
-                + self.water + self.acid + self.rockets + self.blasts + self.smokes + self.winds + self.surges + self.holes + self.bone_hands + self.fire_trail + self.summons + self.obstacles + self.shops)
+                + self.water + self.acid + self.rockets + self.blasts + self.smokes + self.winds + self.surges + self.holes + self.bone_hands + self.fire_trail + self.summons + self.obstacles + self.shops
+                + self.zones + self.pull_zones)
 
     def number_new(self):
         """Выдать номера объектам, появившимся за шаг (в порядке появления в списках)."""

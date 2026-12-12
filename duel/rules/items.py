@@ -240,7 +240,7 @@ class ItemsRules:
         foe = self.target_enemy(p)            # 1×1 — соперник; 2×2 — враг ближе к курсору (прицелу)
         if art.target == "foe" and "immune" in foe.effects:
             self.emit("immune", foe.id, kind)     # «Дубовая кора»: на Природу не действует
-            self.deflects.append([kind, p.x, p.y, foe, 0.0])   # заклинание летит и отскакивает от коры
+            self.deflects.append([kind, p.x, p.y, foe, 0.0, self.next_id()])   # заклинание летит и отскакивает от коры
             return
         for step in art.steps:
             self.apply_step(p, foe, step)

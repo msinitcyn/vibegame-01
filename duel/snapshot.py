@@ -160,18 +160,18 @@ def _snapshot(match):
             "shop": shop_of[p.id].kind if shop_of[p.id] else None,
             "respawn": _t(max(0.0, p.respawn_at - m.match_time)) if getattr(p, "respawn_at", None) else None,
         } for p in m.players],
-        "zones": [{"x": _xy(z.x), "y": _xy(z.y), "r": _xy(z.radius), "left": _t(z.life), "total": _t(z.total),
+        "zones": [{"id": z.id, "x": _xy(z.x), "y": _xy(z.y), "r": _xy(z.radius), "left": _t(z.life), "total": _t(z.total),
                    "owner": z.owner.id, "kind": ("holy" if z.follow else "slow" if z.enemy == "slow" else "burn")}
                   for z in m.zones if z.alive],
-        "pulls": [{"x": _xy(z.x), "y": _xy(z.y), "r": _xy(z.radius), "left": _t(z.life), "total": _t(z.total),
+        "pulls": [{"id": z.id, "x": _xy(z.x), "y": _xy(z.y), "r": _xy(z.radius), "left": _t(z.life), "total": _t(z.total),
                    "owner": z.owner.id, "push": z.push} for z in m.pull_zones if z.alive],
         "bullets": [{"id": b.id, "x": _xy(b.x), "y": _xy(b.y), "owner": b.owner.id,
                      "a": round(math.atan2(b.vy, b.vx), 2), **({"drop": 1} if getattr(b, "drop", False) else {})}
                     for b in m.bullets],
-        "deflects": [{"kind": k, "x": _xy(x), "y": _xy(y), "to": to.id, "age": _t(age)}
-                     for k, x, y, to, age in m.deflects],
-        "hits": [{"x": _xy(u.x if u is not None else x), "y": _xy(u.y if u is not None else y),
-                  "owner": o.id, "on": what, "age": _t(age)} for x, y, o, what, age, u in m.hits],
+        "deflects": [{"id": i, "kind": k, "x": _xy(x), "y": _xy(y), "to": to.id, "age": _t(age)}
+                     for k, x, y, to, age, i in m.deflects],
+        "hits": [{"id": i, "x": _xy(u.x if u is not None else x), "y": _xy(u.y if u is not None else y),
+                  "owner": o.id, "on": what, "age": _t(age)} for x, y, o, what, age, u, i in m.hits],
         "mobs": [{
             "id": x.id, "x": _xy(x.x), "y": _xy(x.y), "r": _xy(x.radius), "hp": x.hp,
             "max_hp": x.max_hp, "ranged": x.ranged, "tier": getattr(x, "tier", "weak"),
