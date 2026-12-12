@@ -25,6 +25,10 @@ var hud: Node2D
 var sfx
 var controls = Controls.new()
 var over_box: Control
+var replay_box: Control
+var replay_pause: Button
+var replay_paused := false
+var replay_speed := 1.0
 var shop: Control
 var _ping_at := 0
 var my_shots := 0                 # сколько раз выстрелил свой маг (для проверок)
@@ -53,6 +57,16 @@ func setup(a) -> void:
 	over_box.theme = app.theme
 	over_box.visible = false
 	layer.add_child(over_box)
+	replay_box = UI.hbox([
+		_ctl_button("−10 s", func(): _seek(-10.0)),
+		_ctl_button("+10 s", func(): _seek(10.0)),
+		_ctl_button("1×", func(): _cycle_speed()),
+		_ctl_button("Pause", func(): _toggle_pause()),
+		_ctl_button(app.assets.text("replays.leave"), func(): app.open_lobby())], 8)
+	replay_box.position = Vector2(330, 660)
+	replay_box.theme = app.theme
+	replay_box.visible = false
+	layer.add_child(replay_box)
 	shop = Shop.new()
 	shop.setup(self)
 	shop.theme = app.theme
@@ -115,8 +129,11 @@ func _process(dt: float) -> void:
 	hud.banner = overlay_text()
 	hud.queue_redraw()
 	sfx.loops(view_state)
+	var replay: bool = room.get("phase") == "replay"
 	over_box.visible = visible and room.get("phase") == "over" and seat != null
-	shop.visible = visible
+	hud.visible = not replay
+	replay_box.visible = visible and replay
+	shop.visible = visible and not replay
 	shop.refresh(view_state, me(), room.get("phase", ""))
 	queue_redraw()
 
@@ -150,8 +167,32 @@ func _draw() -> void:
 	pass
 
 
+func _ctl_button(text: String, on_press: Callable) -> Button:
+	return UI.button(text, on_press, 16)
+
+
+# Перемотка повтора: seek — секунда партии (сервер пересчитывает от контрольной точки).
+func _seek(by: float) -> void:
+	var t: float = float(view_state.get("time", 0)) if view_state != null else 0.0
+	app.send({"type": "replay_ctl", "seek": maxf(0.0, t + by)})
+
+
+func _toggle_pause() -> void:
+	replay_paused = not replay_paused
+	replay_pause.text = app.assets.text("replays.play" if replay_paused else "replays.pause")
+	app.send({"type": "replay_ctl", "pause": replay_paused})
+
+
+func _cycle_speed() -> void:
+	replay_speed = [1.0, 2.0, 4.0, 0.5][([1.0, 2.0, 4.0, 0.5].find(replay_speed) + 1) % 4]
+	replay_box.get_child(2).text = ("%g×" % replay_speed)
+	app.send({"type": "replay_ctl", "speed": replay_speed})
+
+
 func overlay_text() -> String:
 	var phase: String = room.get("phase", "")
+	if phase == "replay":
+		return ""
 	if phase == "countdown":
 		var c: float = room.get("countdown", 0.0)
 		return str(ceili(c)) if c > 0 else app.assets.text("countdown.go")

@@ -20,6 +20,7 @@ const MenuScreen = preload("res://scripts/screens/menu_screen.gd")
 const SettingsScreen = preload("res://scripts/screens/settings_screen.gd")
 const HelpScreen = preload("res://scripts/screens/help_screen.gd")
 const ReplayScreen = preload("res://scripts/screens/replay_screen.gd")
+const RecentScreen = preload("res://scripts/screens/recent_screen.gd")
 const LocalServer = preload("res://scripts/net/local_server.gd")
 
 const RECONNECT_FOR := 30.0
@@ -44,6 +45,8 @@ var _fire_at := 0
 var no_ready := false             # --no-ready: с --bot/--mode остаться на выборе героев (проверки)
 var replay_name := ""             # --replay ИМЯ: проиграть запись records/demos/<имя>.rec.gz (проверки)
 var movie_name := ""              # --movie ИМЯ: проиграть ролик records/movies/<имя>.rec.gz (проверки)
+var recent_test := false          # --recent: открыть «Последние игры» (проверки)
+var replay_room := ""             # --replay-room ИМЯ: открыть повтор сервера (проверки)
 var hero := ""                    # --hero ИМЯ: герой при автоматическом выборе (проверки)
 
 var screens: Control              # слой экранов-интерфейсов
@@ -58,6 +61,7 @@ var entry_screen
 var lobby_screen
 var room_screen
 var play_screen
+var recent_screen
 var _ping_at := 0
 var _heard_at := 0
 var _lost_at := -1.0              # время обрыва (с) — пока пытаемся вернуться
@@ -108,6 +112,10 @@ func _ready() -> void:
 	var mv := args.find("--movie")              # --movie ИМЯ: проиграть ролик (проверки)
 	if mv >= 0 and mv + 1 < args.size():
 		movie_name = args[mv + 1]
+	recent_test = "--recent" in args
+	var rr := args.find("--replay-room")        # --replay-room ИМЯ: открыть повтор сервера (проверки)
+	if rr >= 0 and rr + 1 < args.size():
+		replay_room = args[rr + 1]
 	var shot := args.find("--shot")             # --shot файл.png секунд: снимок экрана и выход (проверки)
 	if shot >= 0 and shot + 2 < args.size():
 		var path: String = args[shot + 1]
@@ -177,6 +185,24 @@ func open_movie(name: String, back := Callable()) -> void:
 	var ms := ReplayScreen.new()
 	ms.setup(self, name, back, true)
 	_show(ms)
+
+
+# Повтор «Последних игр»: сервер пересчитывает партию и шлёт поток снимков.
+func open_replay_room(rec: String) -> void:
+	if rec == "":
+		return
+	in_room = true
+	seat = null
+	seat_token = ""
+	play_screen.reset()
+	play_screen.seat = null
+	play_screen.room = {}
+	_show(null)
+	send({"type": "replay_open", "name": rec})
+
+
+func open_lobby() -> void:
+	_back_to_lobby("")
 
 
 func open_replay(rec: String, back := Callable()) -> void:
@@ -374,6 +400,12 @@ func _on_message(msg: Dictionary) -> void:
 			_enter_room()
 		"room_state":
 			_on_room_state(msg)
+		"recent":
+			recent_screen.build(msg.get("list", []))
+			_show(recent_screen)
+		"replay_error":
+			status.text = "replay: " + str(msg.get("why", ""))
+			open_lobby()
 		"static":
 			play_screen.on_static(msg)
 		"snap":
@@ -404,6 +436,8 @@ func _on_pack_ready() -> void:
 		play_screen.queue_free()
 	lobby_screen = LobbyScreen.new()
 	lobby_screen.setup(self)
+	recent_screen = RecentScreen.new()
+	recent_screen.setup(self)
 	room_screen = RoomScreen.new()
 	room_screen.setup(self)
 	entry_screen = EntryScreen.new()
@@ -448,6 +482,12 @@ func enter_lobby() -> void:
 	status.text = ""
 	send({"type": "lobby", "name": player_name() if player_name() else assets.text("acc.guest_default")})
 	_show(lobby_screen)
+	if replay_room != "":
+		open_replay_room(replay_room)
+		return
+	if recent_test:
+		send({"type": "recent"})
+		return
 	if auto == "1v1":
 		send({"type": "bot_game", "level": "normal"})
 	elif auto == "2v2":
