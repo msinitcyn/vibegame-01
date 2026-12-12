@@ -1,0 +1,75 @@
+# Буфер снимков для плавной картинки: рисуем момент «последний снимок − DELAY» и ведём x, y между
+# двумя соседними снимками (у объектов с одним ключом). Как pygame-клиент (задержка ~0,1 с).
+#
+#   buf.push(state)            # после каждого snap (state — собранное Delta.apply состояние)
+#   var view = buf.view(dt)    # раз в кадр: состояние для отрисовки (списки с x, y на нужный момент)
+extends RefCounted
+
+const Delta = preload("res://scripts/state/delta.gd")
+const DELAY := 0.1
+const KEEP := 12
+const SMOOTH := ["players", "mobs", "bullets", "mob_shots", "rockets", "summons", "clones", "money"]
+
+var snaps: Array = []          # [{t, state}] по возрастанию времени
+var clock := -1.0              # время партии, которое рисуем
+
+
+func push(state: Dictionary) -> void:
+	var t: float = state.get("time", 0.0)
+	if not snaps.is_empty() and t < snaps[-1]["t"]:
+		snaps.clear()              # новая партия / перемотка
+		clock = -1.0
+	snaps.append({"t": t, "state": state})
+	if snaps.size() > KEEP:
+		snaps.pop_front()
+
+
+func latest():
+	return null if snaps.is_empty() else snaps[-1]["state"]
+
+
+func view(dt: float):
+	if snaps.is_empty():
+		return null
+	var newest: float = snaps[-1]["t"]
+	var target := newest - DELAY
+	if clock < 0.0 or absf(clock - target) > 0.5:
+		clock = target
+	else:
+		clock += dt
+		clock += (target - clock) * 0.1      # мягко подтягиваемся к цели (сеть неровная)
+	if clock <= snaps[0]["t"]:
+		return snaps[0]["state"]
+	for i in range(snaps.size() - 1, 0, -1):
+		var a = snaps[i - 1]
+		var b = snaps[i]
+		if clock >= a["t"]:
+			if clock >= b["t"]:
+				return b["state"]
+			var k: float = (clock - a["t"]) / maxf(b["t"] - a["t"], 0.0001)
+			return _mix(a["state"], b["state"], k)
+	return snaps[-1]["state"]
+
+
+static func _mix(a: Dictionary, b: Dictionary, k: float) -> Dictionary:
+	var out := b.duplicate()
+	for kind in SMOOTH:
+		if not b.has(kind) or not a.has(kind):
+			continue
+		var before := {}
+		for o in a[kind]:
+			before[Delta.key_str(kind, o)] = o
+		var list := []
+		for o in b[kind]:
+			var was = before.get(Delta.key_str(kind, o))
+			if was == null or not o.has("x") or not was.has("x"):
+				list.append(o)
+				continue
+			var m: Dictionary = o.duplicate()
+			m["x"] = lerpf(was["x"], o["x"], k)
+			m["y"] = lerpf(was["y"], o["y"], k)
+			if o.get("aim") is float and was.get("aim") is float:
+				m["aim"] = lerp_angle(was["aim"], o["aim"], k)
+			list.append(m)
+		out[kind] = list
+	return out

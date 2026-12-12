@@ -118,3 +118,12 @@ def test_rules_do_not_load_pygame():
             "print('ok')\n" % str(ROOT))
     r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, r.stderr
+
+
+def test_static_objects_numbered_before_first_step():
+    """Сервер шлёт статику (камни, магазины) до первого такта — у них уже должны быть разные номера."""
+    from duel.match import Match
+    from duel.snapshot import snapshot
+    snap = snapshot(Match(seed=1))
+    ids = [o["id"] for o in snap["obstacles"] + snap["shops"]]
+    assert None not in ids and len(set(ids)) == len(ids)

@@ -94,7 +94,7 @@ def _smoke(match, snap, team):
 def _obstacle(o):
     """Препятствие в снимке. Камни стоят всю партию — запись не пересобирается, пока поля те же (копия:
     снимок могут править)."""
-    key = (o.x, o.y, o.angle, o.start, o.length, o.thick, o.facing, o.life, o.hp, o.flash, o.hidden, o.look, o.owner)
+    key = (o.id, o.x, o.y, o.angle, o.start, o.length, o.thick, o.facing, o.life, o.hp, o.flash, o.hidden, o.look, o.owner)
     cached = o.__dict__.get("_snap")
     if cached is None or cached[0] != key:
         cached = o._snap = (key, {

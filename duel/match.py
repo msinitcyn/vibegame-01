@@ -86,6 +86,7 @@ class Match(CombatRules, ItemsRules, TerrainRules, VisionRules, EconomyRules, Mo
         self.field = field.for_mode(mode)     # своё поле партии: правила берут размеры через F()
         with field.use(self.field):
             self._init(hp, seed, heroes)
+        self.number_new()                     # номера камням и магазинам сразу: сервер шлёт статику до первого такта
         self.flow = MatchFlow(self, self.life_provider)   # гибель/выбор/итог — в duel/flow.py
 
     def _init(self, hp, seed, heroes):
