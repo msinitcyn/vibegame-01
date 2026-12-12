@@ -164,7 +164,7 @@ func _physics_process(_dt: float) -> void:
 	if not visible:
 		return
 	if room.get("phase") in ["play", "scenario"] and seat != null:
-		app.send(controls.command(me(), field.get_local_mouse_position()))
+		app.send(controls.command(me(), field.get_local_mouse_position(), _nearest_foe_pos()))
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -187,6 +187,24 @@ func _unhandled_input(event: InputEvent) -> void:
 func _draw() -> void:
 	# поверх поля (рисуется после детей — через отдельный слой не нужно: текст крупный, в центре)
 	pass
+
+
+# Ближайший живой противник (для R2 «прицел на соперника»).
+func _nearest_foe_pos():
+	var p = me()
+	if p == null or view_state == null:
+		return null
+	var mine := str(p.get("team", p.get("id")))
+	var best = null
+	var bd := INF
+	for q in view_state.get("players", []):
+		if str(q.get("team", q.get("id"))) == mine or q.get("dead") != null:
+			continue
+		var d: float = Vector2(q["x"], q["y"]).distance_squared_to(Vector2(p["x"], p["y"]))
+		if d < bd:
+			bd = d
+			best = Vector2(q["x"], q["y"])
+	return best
 
 
 func _ctl_button(text: String, on_press: Callable) -> Button:

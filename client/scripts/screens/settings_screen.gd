@@ -53,6 +53,8 @@ func _main() -> void:
 		UI.hbox([UI.label(_t("settings.fullscreen", "Full screen"), 18), full], 16),
 		UI.hbox([UI.label(_t("settings.lang", "Language").replace("{lang}", lang.to_upper()), 18),
 			UI.button("EN / RU / FI", func(): _cycle_lang(), 18)], 16),
+		UI.hbox([UI.label(_t("settings.aim_mode", "Aim").replace("{mode}", str(Settings.get_value("settings", "aim_mode", "mouse"))), 18),
+			UI.button("Mouse / Movement", func(): _cycle_aim(), 18)], 16),
 		UI.hbox([UI.button(_t("settings.keys", "Keys…"), func(): keys_mode = true; build(), 18)], 16),
 		UI.button(_t("settings.back", "Back"), func(): app.open_menu(), 20)], 18)
 	box.position = Vector2(250, 140)
@@ -64,6 +66,12 @@ func _cycle_lang() -> void:
 	var i := LANGS.find(lang)
 	Settings.set_value("lang", "code", LANGS[(i + 1) % LANGS.size()])
 	app.apply_settings()
+	build()
+
+
+func _cycle_aim() -> void:
+	var mode := str(Settings.get_value("settings", "aim_mode", "mouse"))
+	Settings.set_value("settings", "aim_mode", "move" if mode == "mouse" else "mouse")
 	build()
 
 
@@ -87,7 +95,7 @@ func _keys() -> void:
 
 func _reset() -> void:
 	for action in Controls.DEFAULTS:
-		Settings.set_value("keys", action, null)
+		Settings.set_value("keys", action, -1)
 	Controls.setup(Controls.load_bindings())
 	waiting = ""
 	build()

@@ -23,6 +23,8 @@ var _fire := false
 var _melee := false
 var _burn := false
 var _slot = null
+var _aim_reset := false        # R2: прицел на соперника
+var _last_move := Vector2.ZERO
 
 
 # Раскладка с сохранёнными клавишами: в DEFAULTS первая клавиша действия — физическая, её и меняем;
@@ -31,8 +33,8 @@ static func load_bindings() -> Dictionary:
 	var out := {}
 	for action in DEFAULTS:
 		var keys: Array = DEFAULTS[action].duplicate()
-		var saved = Settings.get_value("keys", action, null)
-		if saved is int or saved is float:
+		var saved = Settings.get_value("keys", action, -1)
+		if (saved is int or saved is float) and int(saved) > 0:
 			keys[0] = int(saved)
 		out[action] = keys
 	return out
@@ -53,6 +55,41 @@ static func setup(bindings: Dictionary = DEFAULTS) -> void:
 				var ev := InputEventKey.new()
 				ev.physical_keycode = key
 				InputMap.action_add_event(name, ev)
+	# Геймпад: левый стик и крестовина — ходьба, правый стик — прицел (читается в command),
+	# RB — выстрел, LB/L2 — удар, X/Y/B/A — ячейки, R2 — прицел на соперника.
+	InputMap.action_set_deadzone("g_up", 0.45)
+	InputMap.action_set_deadzone("g_down", 0.45)
+	InputMap.action_set_deadzone("g_left", 0.45)
+	InputMap.action_set_deadzone("g_right", 0.45)
+	_joy_axis("g_up", JOY_AXIS_LEFT_Y, -1.0)
+	_joy_axis("g_down", JOY_AXIS_LEFT_Y, 1.0)
+	_joy_axis("g_left", JOY_AXIS_LEFT_X, -1.0)
+	_joy_axis("g_right", JOY_AXIS_LEFT_X, 1.0)
+	_joy_button("g_up", JOY_BUTTON_DPAD_UP)
+	_joy_button("g_down", JOY_BUTTON_DPAD_DOWN)
+	_joy_button("g_left", JOY_BUTTON_DPAD_LEFT)
+	_joy_button("g_right", JOY_BUTTON_DPAD_RIGHT)
+	_joy_button("g_fire", JOY_BUTTON_RIGHT_SHOULDER)
+	_joy_button("g_melee", JOY_BUTTON_LEFT_SHOULDER)
+	_joy_axis("g_melee", JOY_AXIS_TRIGGER_LEFT, 1.0)
+	for i in 4:
+		_joy_button("g_item%d" % (i + 1), [JOY_BUTTON_X, JOY_BUTTON_Y, JOY_BUTTON_B, JOY_BUTTON_A][i])
+	if not InputMap.has_action("g_aim_reset"):
+		InputMap.add_action("g_aim_reset")
+	_joy_axis("g_aim_reset", JOY_AXIS_TRIGGER_RIGHT, 1.0)
+
+
+static func _joy_button(action: String, button: int) -> void:
+	var ev := InputEventJoypadButton.new()
+	ev.button_index = button
+	InputMap.action_add_event(action, ev)
+
+
+static func _joy_axis(action: String, axis: int, value: float) -> void:
+	var ev := InputEventJoypadMotion.new()
+	ev.axis = axis
+	ev.axis_value = value
+	InputMap.action_add_event(action, ev)
 
 
 func handle(event: InputEvent, me: Dictionary) -> void:
@@ -68,6 +105,8 @@ func handle(event: InputEvent, me: Dictionary) -> void:
 		_melee = true
 	elif event.is_action_pressed("g_burn"):
 		_burn = true
+	elif event.is_action_pressed("g_aim_reset"):
+		_aim_reset = true
 	else:
 		for k in 4:
 			if event.is_action_pressed("g_item%d" % (k + 1)):
@@ -104,7 +143,7 @@ func move() -> Array:
 
 
 # me — свой маг из снимка (пусто — ещё нет); mouse — курсор в координатах поля.
-func command(me: Dictionary, mouse: Vector2) -> Dictionary:
+func command(me: Dictionary, mouse: Vector2, foe = null) -> Dictionary:
 	var cmd := {"type": "cmd", "move": move(), "fire": _fire, "melee": _melee, "burn": _burn}
 	if _slot != null:
 		cmd["slot"] = _slot
@@ -113,11 +152,28 @@ func command(me: Dictionary, mouse: Vector2) -> Dictionary:
 		var mirage = me.get("mirage")              # «Мираж»: колдует копия
 		if mirage is Array and mirage.size() == 2:
 			from = Vector2(mirage[0], mirage[1])
-		var to := mouse - from
-		cmd["aim"] = to.angle()
-		cmd["reach"] = snappedf(to.length(), 0.1)
+		var stick := Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y))
+		if stick.length() > 0.6:           # правый стик — прицел
+			cmd["aim"] = stick.angle()
+			cmd["reach"] = REACH_FAR
+		elif _aim_reset and foe != null:   # R2 — прицел прямо на соперника
+			var to := Vector2(foe) - from
+			cmd["aim"] = to.angle()
+			cmd["reach"] = snappedf(to.length(), 0.1)
+		elif str(Settings.get_value("settings", "aim_mode", "mouse")) == "move":
+			var mv := move()               # клавиатура без мыши: прицел по движению
+			if not (mv[0] == 0 and mv[1] == 0):
+				_last_move = Vector2(mv[0], mv[1])
+			if _last_move != Vector2.ZERO:
+				cmd["aim"] = _last_move.angle()
+				cmd["reach"] = REACH_FAR
+		else:
+			var to := mouse - from
+			cmd["aim"] = to.angle()
+			cmd["reach"] = snappedf(to.length(), 0.1)
 	_fire = false
 	_melee = false
 	_burn = false
+	_aim_reset = false
 	_slot = null
 	return cmd
