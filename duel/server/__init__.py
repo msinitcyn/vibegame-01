@@ -702,7 +702,10 @@ class Server(LobbyMixin, TransportMixin):
         while self.running:
             # не дольше 0,1 с, чтобы stop() из другого потока срабатывал быстро
             wait = min(0.1, max(0.0, next_tick - time.monotonic()))
-            socks = [self.listener] + ([self.ws_listener] if self.ws_listener else []) + self.all_conns()
+            # ждём только то, что читаем сразу: подключения, лобби, новичков. Сокеты комнат читаются в такте —
+            # их непрочитанная команда будила бы select мгновенно, и цикл крутился бы вхолостую до такта
+            socks = [self.listener] + ([self.ws_listener] if self.ws_listener else []) + list(self.lobby) \
+                + [c for c, _ in self.newcomers]
             if self.finder_sock:
                 socks.append(self.finder_sock)
             select.select([x for x in socks if open_fd(x)], [], [], wait)   # закрытый сокет — fileno -1: ValueError
