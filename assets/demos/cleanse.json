@@ -1,32 +1,74 @@
 {
-  "heroes": {
-    "blue": "light",
-    "red": "frost"
+ "heroes": {
+  "blue": "light",
+  "red": "frost"
+ },
+ "view": [
+  320,
+  86,
+  380,
+  180
+ ],
+ "length": 3.6,
+ "speed": 0.8,
+ "setup": {
+  "blue": {
+   "x": 400,
+   "y": 150
   },
-  "view": [
-    320,
-    86,
-    380,
-    180
-  ],
-  "length": 3.6,
-  "speed": 0.8,
-  "setup": {
-    "blue": {
-      "x": 400,
-      "y": 150
-    },
-    "red": {
-      "x": 620,
-      "y": 150
-    }
+  "red": {
+   "x": 620,
+   "y": 150
+  }
+ },
+ "script": [
+  {
+   "t": 0.0,
+   "do": "aim",
+   "who": "blue",
+   "at": "red"
   },
-  "script": [
-    {"t": 0.0, "do": "aim", "who": "blue", "at": "red"},
-    {"t": 0.0, "do": "aim", "who": "red", "at": "blue"},
-    {"t": 0.3, "do": "cast", "who": "red", "item": "foe_freeze"},
-    {"t": [0.5, 1.3], "do": "move", "who": "blue", "dir": [0, 1]},
-    {"t": 1.4, "do": "cast", "who": "blue", "item": "cleanse"},
-    {"t": [1.8, 2.8], "do": "move", "who": "blue", "dir": [1, 0]}
-  ]
+  {
+   "t": 0.0,
+   "do": "aim",
+   "who": "red",
+   "at": "blue"
+  },
+  {
+   "t": 0.3,
+   "do": "cast",
+   "who": "red",
+   "item": "foe_freeze"
+  },
+  {
+   "t": [
+    0.5,
+    1.3
+   ],
+   "do": "move",
+   "who": "blue",
+   "dir": [
+    0,
+    1
+   ]
+  },
+  {
+   "t": 1.4,
+   "do": "cast",
+   "who": "blue",
+   "item": "cleanse"
+  },
+  {
+   "t": [
+    1.8,
+    2.8
+   ],
+   "do": "move",
+   "who": "blue",
+   "dir": [
+    1,
+    0
+   ]
+  }
+ ]
 }

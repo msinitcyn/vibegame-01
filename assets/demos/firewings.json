@@ -1,15 +1,52 @@
 {
-  "heroes": {"blue": "fire", "red": "frost"},
-  "view": [250, 110, 500, 250],
-  "length": 4.5,
-  "setup": {
-    "blue": {"x": 330, "y": 240},
-    "red": {"x": 430, "y": 240}
+ "heroes": {
+  "blue": "fire",
+  "red": "frost"
+ },
+ "view": [
+  250,
+  110,
+  500,
+  250
+ ],
+ "length": 4.5,
+ "setup": {
+  "blue": {
+   "x": 330,
+   "y": 240
   },
-  "script": [
-    {"t": 0.0, "do": "aim", "who": "blue", "at": [600, 240]},
-    {"t": 0.0, "do": "aim", "who": "red", "at": "blue"},
-    {"t": 0.8, "do": "cast", "who": "blue", "item": "firewings"},
-    {"t": 1.5, "do": "aim", "who": "red", "at": "blue"}
-  ]
+  "red": {
+   "x": 430,
+   "y": 240
+  }
+ },
+ "script": [
+  {
+   "t": 0.0,
+   "do": "aim",
+   "who": "blue",
+   "at": [
+    600,
+    240
+   ]
+  },
+  {
+   "t": 0.0,
+   "do": "aim",
+   "who": "red",
+   "at": "blue"
+  },
+  {
+   "t": 0.8,
+   "do": "cast",
+   "who": "blue",
+   "item": "firewings"
+  },
+  {
+   "t": 1.5,
+   "do": "aim",
+   "who": "red",
+   "at": "blue"
+  }
+ ]
 }

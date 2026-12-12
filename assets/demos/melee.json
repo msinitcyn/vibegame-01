@@ -1,42 +1,66 @@
 {
-  "heroes": {
-    "blue": "nature",
-    "red": "fire"
+ "heroes": {
+  "blue": "earth",
+  "red": "fire"
+ },
+ "view": [
+  340,
+  90,
+  320,
+  160
+ ],
+ "length": 3.8,
+ "mortal_mobs": true,
+ "setup": {
+  "blue": {
+   "x": 470,
+   "y": 170
   },
-  "view": [
-    340,
-    90,
-    320,
-    160
-  ],
-  "length": 3.8,
-  "mortal_mobs": true,
-  "setup": {
-    "blue": {
-      "x": 470,
-      "y": 170
-    },
-    "red": {
-      "x": 900,
-      "y": 600,
-      "offstage": true
-    },
-    "mobs": [
-      {
-        "x": 512,
-        "y": 166,
-        "hp": 12
-      },
-      {
-        "x": 440,
-        "y": 202,
-        "hp": 12
-      }
-    ]
+  "red": {
+   "x": 900,
+   "y": 600,
+   "offstage": true
   },
-  "script": [
-    {"t": 0.0, "do": "aim", "who": "blue", "at": [540, 166]},
-    {"t": [0.5, 3.2], "every": 0.75, "do": "melee", "who": "blue"},
-    {"t": 1.9, "do": "aim", "who": "blue", "at": [420, 210]}
+  "mobs": [
+   {
+    "x": 512,
+    "y": 166,
+    "hp": 12
+   },
+   {
+    "x": 440,
+    "y": 202,
+    "hp": 12
+   }
   ]
+ },
+ "script": [
+  {
+   "t": 0.0,
+   "do": "aim",
+   "who": "blue",
+   "at": [
+    540,
+    166
+   ]
+  },
+  {
+   "t": [
+    0.5,
+    3.2
+   ],
+   "every": 0.75,
+   "do": "melee",
+   "who": "blue"
+  },
+  {
+   "t": 1.9,
+   "do": "aim",
+   "who": "blue",
+   "at": [
+    420,
+    210
+   ]
+  }
+ ]
 }

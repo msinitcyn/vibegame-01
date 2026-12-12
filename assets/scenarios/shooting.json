@@ -1,20 +1,56 @@
 {
-  "heroes": {"blue": "fire", "red": "frost"},
-  "player": "blue",
-  "mortal_mobs": true,
-  "setup": {
-    "blue": {"x": 320, "y": 404},
-    "red": {"x": 900, "y": 160, "offstage": true},
-    "mobs": [
-      {"x": 400, "y": 250, "hp": 2},
-      {"x": 620, "y": 404, "hp": 2},
-      {"x": 400, "y": 560, "hp": 2}
-    ]
+ "heroes": {
+  "blue": "fire",
+  "red": "frost"
+ },
+ "player": "blue",
+ "mortal_mobs": true,
+ "setup": {
+  "blue": {
+   "x": 320,
+   "y": 404
   },
-  "goals": [{"id": "targets", "kind": "clear"}],
-  "hints": [
-    {"t": 0.5, "key": "scenario.shooting.aim"},
-    {"t": 4.0, "key": "scenario.shooting.move"},
-    {"goal": "targets", "key": "scenario.shooting.done"}
+  "red": {
+   "x": 900,
+   "y": 160,
+   "offstage": true
+  },
+  "mobs": [
+   {
+    "x": 400,
+    "y": 250,
+    "hp": 2
+   },
+   {
+    "x": 620,
+    "y": 404,
+    "hp": 2
+   },
+   {
+    "x": 400,
+    "y": 560,
+    "hp": 2
+   }
   ]
+ },
+ "goals": [
+  {
+   "id": "targets",
+   "kind": "clear"
+  }
+ ],
+ "hints": [
+  {
+   "t": 0.5,
+   "key": "scenario.shooting.aim"
+  },
+  {
+   "t": 4.0,
+   "key": "scenario.shooting.move"
+  },
+  {
+   "goal": "targets",
+   "key": "scenario.shooting.done"
+  }
+ ]
 }

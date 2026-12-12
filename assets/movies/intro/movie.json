@@ -170,7 +170,7 @@
       "length": 2.8,
       "transition": "wipe",
       "heroes": {
-        "blue": "nature",
+        "blue": "earth",
         "red": "dark"
       },
       "camera": [
@@ -666,7 +666,7 @@
       "battle": {
         "seed": 12,
         "heroes": [
-          "nature",
+          "earth",
           "light"
         ],
         "skip": 21,

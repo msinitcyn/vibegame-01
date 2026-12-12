@@ -1,31 +1,61 @@
 {
-  "heroes": {
-    "blue": "earth",
-    "red": "fire"
+ "heroes": {
+  "blue": "earth",
+  "red": "fire"
+ },
+ "view": [
+  370,
+  86,
+  420,
+  210
+ ],
+ "length": 5.0,
+ "speed": 0.7,
+ "setup": {
+  "blue": {
+   "x": 420,
+   "y": 130
   },
-  "view": [
-    370,
-    86,
-    420,
-    210
-  ],
-  "length": 5.0,
-  "speed": 0.7,
-  "setup": {
-    "blue": {
-      "x": 420,
-      "y": 130
-    },
-    "red": {
-      "x": 745,
-      "y": 140
-    }
+  "red": {
+   "x": 745,
+   "y": 140
+  }
+ },
+ "script": [
+  {
+   "t": 0.0,
+   "do": "burn",
+   "who": "blue"
   },
-  "script": [
-    {"t": 0.0, "do": "burn", "who": "blue"},
-    {"t": 0.0, "do": "aim", "who": "blue", "at": "red"},
-    {"t": 0.0, "do": "aim", "who": "red", "at": "blue"},
-    {"t": 0.8, "do": "cast", "who": "blue", "item": "landswap"},
-    {"t": [1.4, 2.8], "do": "move", "who": "red", "dir": [-1, 0]}
-  ]
+  {
+   "t": 0.0,
+   "do": "aim",
+   "who": "blue",
+   "at": "red"
+  },
+  {
+   "t": 0.0,
+   "do": "aim",
+   "who": "red",
+   "at": "blue"
+  },
+  {
+   "t": 0.8,
+   "do": "cast",
+   "who": "blue",
+   "item": "landswap"
+  },
+  {
+   "t": [
+    1.4,
+    2.8
+   ],
+   "do": "move",
+   "who": "red",
+   "dir": [
+    -1,
+    0
+   ]
+  }
+ ]
 }

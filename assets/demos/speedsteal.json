@@ -1,30 +1,65 @@
 {
-  "heroes": {
-    "blue": "earth",
-    "red": "fire"
+ "heroes": {
+  "blue": "earth",
+  "red": "fire"
+ },
+ "view": [
+  320,
+  86,
+  380,
+  190
+ ],
+ "length": 3.4,
+ "speed": 0.7,
+ "setup": {
+  "blue": {
+   "x": 318,
+   "y": 124
   },
-  "view": [
-    320,
-    86,
-    380,
-    190
-  ],
-  "length": 3.4,
-  "speed": 0.7,
-  "setup": {
-    "blue": {
-      "x": 318,
-      "y": 124
-    },
-    "red": {
-      "x": 318,
-      "y": 166
-    }
+  "red": {
+   "x": 318,
+   "y": 166
+  }
+ },
+ "script": [
+  {
+   "t": 0.0,
+   "do": "aim",
+   "who": "red",
+   "at": [
+    700,
+    166
+   ]
   },
-  "script": [
-    {"t": 0.0, "do": "aim", "who": "red", "at": [700, 166]},
-    {"t": 0.2, "do": "cast", "who": "blue", "item": "speedsteal"},
-    {"t": [0.5, 2.7], "do": "move", "who": "blue", "dir": [1, 0]},
-    {"t": [0.5, 2.7], "do": "move", "who": "red", "dir": [1, 0]}
-  ]
+  {
+   "t": 0.2,
+   "do": "cast",
+   "who": "blue",
+   "item": "speedsteal"
+  },
+  {
+   "t": [
+    0.5,
+    2.7
+   ],
+   "do": "move",
+   "who": "blue",
+   "dir": [
+    1,
+    0
+   ]
+  },
+  {
+   "t": [
+    0.5,
+    2.7
+   ],
+   "do": "move",
+   "who": "red",
+   "dir": [
+    1,
+    0
+   ]
+  }
+ ]
 }
