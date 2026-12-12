@@ -96,7 +96,7 @@ func _keys() -> void:
 func _reset() -> void:
 	for action in Controls.DEFAULTS:
 		Settings.set_value("keys", action, -1)
-	Controls.setup(Controls.load_bindings())
+	Controls.setup("g_", Controls.load_bindings())
 	waiting = ""
 	build()
 
@@ -106,7 +106,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		Settings.set_value("keys", waiting, int(event.physical_keycode))
-		Controls.setup(Controls.load_bindings())
+		Controls.setup("g_", Controls.load_bindings())
 		waiting = ""
 		build()
 		get_viewport().set_input_as_handled()

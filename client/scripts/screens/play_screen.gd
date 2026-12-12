@@ -24,6 +24,8 @@ var field: Node2D
 var hud: Node2D
 var sfx
 var controls = Controls.new()
+var controls2 = Controls.new()
+var hotseat := false
 var over_box: Control
 var replay_box: Control
 var replay_pause: Button
@@ -40,7 +42,9 @@ var my_shots := 0                 # сколько раз выстрелил с�
 
 func setup(a) -> void:
 	app = a
-	Controls.setup(Controls.load_bindings())
+	Controls.setup("g_", Controls.load_bindings())
+	Controls.setup("g2_", Controls.RED_DEFAULTS)
+	controls2.prefix = "g2_"
 	field = FieldView.new()
 	field.assets = app.assets
 	field.pack = app.pack
@@ -164,12 +168,22 @@ func _physics_process(_dt: float) -> void:
 	if not visible:
 		return
 	if room.get("phase") in ["play", "scenario"] and seat != null:
-		app.send(controls.command(me(), field.get_local_mouse_position(), _nearest_foe_pos()))
+		var cmd: Dictionary = controls.command(me(), field.get_local_mouse_position(), _nearest_foe_pos())
+		cmd["seat"] = seat
+		app.send(cmd)
+		if hotseat:
+			var red = player_by("red")
+			if red != null:
+				var cmd2: Dictionary = controls2.command(red, field.get_local_mouse_position(), _nearest_foe_pos(), true)
+				cmd2["seat"] = "red"
+				app.send(cmd2)
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not (visible and room.get("phase") in ["play", "scenario"] and seat != null):
 		return
+	if hotseat:
+		controls2.handle(event, player_by("red") if player_by("red") != null else {})
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var slot: int = hud.cell_at(event.position, seat)
 		if slot >= 0:
@@ -190,6 +204,15 @@ func _draw() -> void:
 
 
 # Ближайший живой противник (для R2 «прицел на соперника»).
+func player_by(pid: String):
+	if view_state == null:
+		return null
+	for q in view_state.get("players", []):
+		if str(q.get("id")) == pid:
+			return q
+	return null
+
+
 func _nearest_foe_pos():
 	var p = me()
 	if p == null or view_state == null:

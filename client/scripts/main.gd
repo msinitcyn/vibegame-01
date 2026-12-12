@@ -47,6 +47,8 @@ var replay_name := ""             # --replay ИМЯ: проиграть запи
 var movie_name := ""              # --movie ИМЯ: проиграть ролик records/movies/<имя>.rec.gz (проверки)
 var recent_test := false          # --recent: открыть «Последние игры» (проверки)
 var replay_room := ""             # --replay-room ИМЯ: открыть повтор сервера (проверки)
+var hotseat := false                 # за одним компьютером (два места на одном соединении)
+var _hotseat_ready := {}             # какие места уже отправлены «готов» (по одному за такт)
 var tutorial_test := false         # --tutorial: сразу открыть обучение стрельбе (проверки)
 var settings_test := ""           # --settings / --settings-keys: открыть настройки (проверки)
 var hero := ""                    # --hero ИМЯ: герой при автоматическом выборе (проверки)
@@ -140,6 +142,7 @@ func _ready() -> void:
 	help_screen = HelpScreen.new()
 	help_screen.setup(self)
 	apply_settings()
+	hotseat = auto == "hotseat"
 	open_menu()
 	if settings_test != "":
 		open_settings()
@@ -271,6 +274,7 @@ func apply_settings() -> void:
 
 # «Играть с ботом» / «2 на 2»: свой сервер на этом компьютере, сразу комната с ботами, выбор героя — свой.
 func play_local(mode: String) -> void:
+	hotseat = mode == "hotseat"
 	var u := LocalServer.start()
 	if u == "":
 		menu_screen.show_note("Cannot start a local server (no spellgunners-server next to the game)")
@@ -517,6 +521,9 @@ func enter_lobby() -> void:
 	status.text = ""
 	send({"type": "lobby", "name": player_name() if player_name() else assets.text("acc.guest_default")})
 	_show(lobby_screen)
+	if auto == "hotseat":
+		send({"type": "create", "name": player_name() if player_name() else "hotseat", "seats": ["blue", "red"]})
+		return
 	if tutorial_test:
 		open_scenario("shooting")
 		return
@@ -550,6 +557,7 @@ func leave_room() -> void:
 
 
 func _back_to_lobby(notice: String) -> void:
+	_hotseat_ready.clear()
 	in_room = false
 	seat = null
 	seat_token = ""
@@ -571,6 +579,9 @@ func _on_room_state(msg: Dictionary) -> void:
 			var info = seats[sid]
 			if info is Dictionary:
 				seat_names[sid] = "bot" if info.get("who") == "bot" else info.get("name", "")
+	if hotseat:
+		seat = "blue"
+		play_screen.hotseat = true
 	play_screen.room = msg
 	play_screen.seat = seat
 	var phase: String = msg.get("phase", "")
@@ -591,6 +602,13 @@ func _auto_pick(msg: Dictionary) -> void:
 		for s in ["blue2", "red", "red2"]:
 			if s != seat:
 				send({"type": "seat_bot", "seat": s, "on": true})
+	if not no_ready and hotseat:
+		for s in ["blue", "red"]:
+			if not _hotseat_ready.has(s):
+				_hotseat_ready[s] = true
+				send({"type": "ready", "ready": true, "seat": s})
+				break
+		return
 	if not no_ready:
 		if hero != "":                         # свой герой: просмотр и «забил» одним сообщением
 			var side := "blue" if str(seat).begins_with("blue") else "red"

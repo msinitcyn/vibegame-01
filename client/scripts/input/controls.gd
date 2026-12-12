@@ -17,6 +17,13 @@ const DEFAULTS := {
 	"item1": [KEY_1], "item2": [KEY_2], "item3": [KEY_3], "item4": [KEY_4],
 }
 
+# Правая раскладка за одним компьютером: стрелки, Enter, RShift, RCtrl, 9/0/-/= — без мыши.
+const RED_DEFAULTS := {
+	"up": [KEY_UP], "down": [KEY_DOWN], "left": [KEY_LEFT], "right": [KEY_RIGHT],
+	"fire": [KEY_ENTER], "melee": [KEY_SHIFT], "burn": [KEY_CTRL],
+	"item1": [KEY_9], "item2": [KEY_0], "item3": [KEY_MINUS], "item4": [KEY_EQUAL],
+}
+
 var items_info := {}          # content.json items: kind -> {charges, ...}
 var armed = null              # [ячейка, артефакт] — выбран зарядный артефакт
 var _fire := false
@@ -25,6 +32,7 @@ var _burn := false
 var _slot = null
 var _aim_reset := false        # R2: прицел на соперника
 var _last_move := Vector2.ZERO
+var prefix := "g_"              # g_ — левая раскладка, g2_ — правая (хотсит)
 
 
 # Раскладка с сохранёнными клавишами: в DEFAULTS первая клавиша действия — физическая, её и меняем;
@@ -40,9 +48,9 @@ static func load_bindings() -> Dictionary:
 	return out
 
 
-static func setup(bindings: Dictionary = DEFAULTS) -> void:
+static func setup(prefix := "g_", bindings: Dictionary = DEFAULTS) -> void:
 	for action in bindings:
-		var name: String = "g_" + str(action)
+		var name: String = prefix + str(action)
 		if InputMap.has_action(name):
 			InputMap.erase_action(name)
 		InputMap.add_action(name)
@@ -57,26 +65,27 @@ static func setup(bindings: Dictionary = DEFAULTS) -> void:
 				InputMap.action_add_event(name, ev)
 	# Геймпад: левый стик и крестовина — ходьба, правый стик — прицел (читается в command),
 	# RB — выстрел, LB/L2 — удар, X/Y/B/A — ячейки, R2 — прицел на соперника.
-	InputMap.action_set_deadzone("g_up", 0.45)
-	InputMap.action_set_deadzone("g_down", 0.45)
-	InputMap.action_set_deadzone("g_left", 0.45)
-	InputMap.action_set_deadzone("g_right", 0.45)
-	_joy_axis("g_up", JOY_AXIS_LEFT_Y, -1.0)
-	_joy_axis("g_down", JOY_AXIS_LEFT_Y, 1.0)
-	_joy_axis("g_left", JOY_AXIS_LEFT_X, -1.0)
-	_joy_axis("g_right", JOY_AXIS_LEFT_X, 1.0)
-	_joy_button("g_up", JOY_BUTTON_DPAD_UP)
-	_joy_button("g_down", JOY_BUTTON_DPAD_DOWN)
-	_joy_button("g_left", JOY_BUTTON_DPAD_LEFT)
-	_joy_button("g_right", JOY_BUTTON_DPAD_RIGHT)
-	_joy_button("g_fire", JOY_BUTTON_RIGHT_SHOULDER)
-	_joy_button("g_melee", JOY_BUTTON_LEFT_SHOULDER)
-	_joy_axis("g_melee", JOY_AXIS_TRIGGER_LEFT, 1.0)
-	for i in 4:
-		_joy_button("g_item%d" % (i + 1), [JOY_BUTTON_X, JOY_BUTTON_Y, JOY_BUTTON_B, JOY_BUTTON_A][i])
-	if not InputMap.has_action("g_aim_reset"):
-		InputMap.add_action("g_aim_reset")
-	_joy_axis("g_aim_reset", JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	InputMap.action_set_deadzone(prefix + "up", 0.45)
+	InputMap.action_set_deadzone(prefix + "down", 0.45)
+	InputMap.action_set_deadzone(prefix + "left", 0.45)
+	InputMap.action_set_deadzone(prefix + "right", 0.45)
+	if not InputMap.has_action(prefix + "aim_reset"):
+		InputMap.add_action(prefix + "aim_reset")
+	if prefix == "g_":
+		_joy_axis("g_up", JOY_AXIS_LEFT_Y, -1.0)
+		_joy_axis("g_down", JOY_AXIS_LEFT_Y, 1.0)
+		_joy_axis("g_left", JOY_AXIS_LEFT_X, -1.0)
+		_joy_axis("g_right", JOY_AXIS_LEFT_X, 1.0)
+		_joy_button("g_up", JOY_BUTTON_DPAD_UP)
+		_joy_button("g_down", JOY_BUTTON_DPAD_DOWN)
+		_joy_button("g_left", JOY_BUTTON_DPAD_LEFT)
+		_joy_button("g_right", JOY_BUTTON_DPAD_RIGHT)
+		_joy_button("g_fire", JOY_BUTTON_RIGHT_SHOULDER)
+		_joy_button("g_melee", JOY_BUTTON_LEFT_SHOULDER)
+		_joy_axis("g_melee", JOY_AXIS_TRIGGER_LEFT, 1.0)
+		for i in 4:
+			_joy_button("g_item%d" % (i + 1), [JOY_BUTTON_X, JOY_BUTTON_Y, JOY_BUTTON_B, JOY_BUTTON_A][i])
+		_joy_axis("g_aim_reset", JOY_AXIS_TRIGGER_RIGHT, 1.0)
 
 
 static func _joy_button(action: String, button: int) -> void:
@@ -95,21 +104,21 @@ static func _joy_axis(action: String, axis: int, value: float) -> void:
 func handle(event: InputEvent, me: Dictionary) -> void:
 	if event.is_echo():
 		return
-	if event.is_action_pressed("g_fire"):
+	if event.is_action_pressed(prefix + "fire"):
 		var a = _armed_slot(me)
 		if a != null:
 			_slot = a                     # зарядный артефакт выбран — выстрел тратит его заряд
 		else:
 			_fire = true
-	elif event.is_action_pressed("g_melee"):
+	elif event.is_action_pressed(prefix + "melee"):
 		_melee = true
-	elif event.is_action_pressed("g_burn"):
+	elif event.is_action_pressed(prefix + "burn"):
 		_burn = true
-	elif event.is_action_pressed("g_aim_reset"):
+	elif event.is_action_pressed(prefix + "aim_reset"):
 		_aim_reset = true
 	else:
 		for k in 4:
-			if event.is_action_pressed("g_item%d" % (k + 1)):
+			if event.is_action_pressed(prefix + "item%d" % (k + 1)):
 				_slot_press(k, me)
 
 
@@ -143,7 +152,7 @@ func move() -> Array:
 
 
 # me — свой маг из снимка (пусто — ещё нет); mouse — курсор в координатах поля.
-func command(me: Dictionary, mouse: Vector2, foe = null) -> Dictionary:
+func command(me: Dictionary, mouse: Vector2, foe = null, move_aim := false) -> Dictionary:
 	var cmd := {"type": "cmd", "move": move(), "fire": _fire, "melee": _melee, "burn": _burn}
 	if _slot != null:
 		cmd["slot"] = _slot
@@ -160,7 +169,7 @@ func command(me: Dictionary, mouse: Vector2, foe = null) -> Dictionary:
 			var to := Vector2(foe) - from
 			cmd["aim"] = to.angle()
 			cmd["reach"] = snappedf(to.length(), 0.1)
-		elif str(Settings.get_value("settings", "aim_mode", "mouse")) == "move":
+		elif move_aim or str(Settings.get_value("settings", "aim_mode", "mouse")) == "move":
 			var mv := move()               # клавиатура без мыши: прицел по движению
 			if not (mv[0] == 0 and mv[1] == 0):
 				_last_move = Vector2(mv[0], mv[1])
