@@ -11,9 +11,11 @@ const SHADOW := Color(0, 0, 0, 110.0 / 255.0)
 
 var assets
 var info := {}                         # units.json
+var _params := {}                      # effects/<имя>.json (медведь: run_fps, время превращения)
 var _aim_until := {}                   # маг -> [до какого времени, угол в градусах]
 var _last_dir := {}                    # маг -> угол
 var _mob_dir := {}                     # моб -> [x, y, когда сдвинулся, направление 0..3]
+var _bear_face := {}                   # медведь -> куда бежал последним (стоит — так и смотрит)
 
 
 func _init(a) -> void:
@@ -21,6 +23,23 @@ func _init(a) -> void:
 	var path: String = a.dir + "units/units.json" if a != null else ""
 	if path != "" and FileAccess.file_exists(path):
 		info = JSON.parse_string(FileAccess.get_file_as_string(path))
+
+
+# Числа эффекта (effects/<name>.json); нет файла — пусто, берутся значения по умолчанию.
+func params(name: String) -> Dictionary:
+	if not _params.has(name):
+		var data = null
+		var raw := PackedByteArray()
+		if assets != null:
+			raw = assets.bytes("effects/%s.json" % name)
+		if raw.size() > 0:
+			data = JSON.parse_string(raw.get_string_from_utf8())
+		_params[name] = data if data is Dictionary else {}
+	return _params[name]
+
+
+func cfg(key: String, default = null):
+	return assets.content.get("config", {}).get(key, default) if assets != null else default
 
 
 func has(name: String) -> bool:
@@ -60,6 +79,38 @@ func draw_unit(ci: CanvasItem, name: String, center: Vector2, r: float, frame: S
 	if flip:
 		rect = Rect2(rect.position + Vector2(full, 0), Vector2(-full, full))
 	ci.draw_texture_rect_region(reg[0], rect, reg[1], tint)
+
+
+# Существо «в мареве» (fx.mage.haze_blit): полупрозрачное, полоски по 2 пикселя спрайта дрожат синусом.
+# Нужно невидимости: маг растворяется и проявляется. amp — размах дрожи в пикселях экрана.
+func draw_unit_hazed(ci: CanvasItem, name: String, center: Vector2, r: float, frame: String,
+		alpha: float, time: float, amp: float, edge := false, flip := false) -> void:
+	if not info.has(name):
+		return
+	var e: Dictionary = info[name]
+	var size := float(roundi(roundi(r * 2.0 * SPRITE_TO_HITBOX) * float(e["scale"])))
+	var variant := "_edge" if edge else ""
+	var reg := _region(name, frame, variant)
+	if reg[0] == null:
+		return
+	var px := size / float(e["cell"])
+	var cell: Vector2 = reg[1].size
+	var full: float = cell.x * px
+	var left := center.x - full / 2.0
+	var top := center.y - full / 2.0
+	var tint := Color(1, 1, 1, clampf(alpha, 0, 255) / 255.0)
+	var y := 0.0
+	while y < cell.y:
+		var h := minf(2.0, cell.y - y)
+		var dx := roundf(amp * sin(time * 14.0 + y * 0.45))
+		var x := left + dx
+		var w := full
+		if flip:
+			x = left + full + dx
+			w = -full
+		var strip := Rect2(reg[1].position + Vector2(0, y), Vector2(cell.x, h))
+		ci.draw_texture_rect_region(reg[0], Rect2(Vector2(x, top + y * px), Vector2(w, h * px)), strip, tint)
+		y += 2.0
 
 
 func _ellipse(ci: CanvasItem, c: Vector2, rx: float, ry: float, color: Color) -> void:
@@ -158,3 +209,38 @@ func mob_frame(name: String, m: Dictionary, time: float) -> String:
 		if steps:
 			return "dir%d_walk%d" % [d, int(time * float(info[name].get("walk_fps", 10))) % steps + 1]
 	return "dir%d" % d
+
+
+# Кадр медведя (render.bear_frame): удар (atk1…, иначе swipe_wind/swipe), бег (вбок run, строго вниз/вверх
+# down_run/up_run, если нарисованы) или стоит (смотрит, куда бежал). time — время партии.
+func bear_frame(name: String, p: Dictionary, time: float) -> String:
+	var frames: Dictionary = info[name]["frames"] if info.has(name) else {}
+	if float(p.get("melee_flash", 0)) > 0:
+		var k := 1.0 - float(p["melee_flash"]) / float(cfg("MELEE_FLASH", 0.25))
+		var atk := _frame_count(frames, "atk")
+		if atk > 0:
+			return "atk%d" % mini(atk, int(k * atk) + 1)
+		return "swipe_wind" if k < 0.3 else "swipe"
+	var mx := float(p.get("mx", 0))
+	var my := float(p.get("my", 0))
+	var prefix := "run"
+	if mx == 0 and my != 0:
+		prefix = "down_run" if my > 0 else "up_run"
+		if not frames.has(prefix + "1"):
+			prefix = "run"
+	if mx != 0 or my != 0:
+		_bear_face[str(p["id"])] = prefix
+	if p.get("moving"):
+		var runs := _frame_count(frames, prefix)
+		if runs == 0:
+			runs = 4
+		return "%s%d" % [prefix, int(time * float(params("bear").get("run_fps", 11))) % runs + 1]
+	var idle: String = {"down_run": "idle_down", "up_run": "idle_up"}.get(str(_bear_face.get(str(p["id"]), "")), "idle")
+	return idle if frames.has(idle) else "idle"
+
+
+func _frame_count(frames: Dictionary, prefix: String) -> int:
+	var n := 0
+	while frames.has("%s%d" % [prefix, n + 1]):
+		n += 1
+	return n

@@ -1,0 +1,87 @@
+# Сценка эффектов мага для проверки глазами: рисует поле с магами под разными эффектами и сохраняет снимок.
+#   flatpak run --command=godot org.godotengine.Godot --path client tools/fx_sheet.tscn [-- --me blue]
+# Снимок — user://fx_sheet.png (у flatpak: app_userdata/Spellgunners/). Данные — из уже скачанного пакета.
+# --me ИМЯ — чьими глазами смотреть (по умолчанию зритель: видно всех, включая невидимок).
+extends Node2D
+
+const Pack = preload("res://scripts/content/pack.gd")
+const Assets = preload("res://scripts/content/assets.gd")
+const FieldView = preload("res://scripts/render/field_view.gd")
+
+const HERO := "fire"
+
+
+func _ready() -> void:
+	var pack := Pack.new()
+	var file := pack.files_dir() + "content.json"
+	if not FileAccess.file_exists(file):
+		print("нет пакета содержимого: ", file)
+		get_tree().quit(1)
+		return
+	var content = JSON.parse_string(FileAccess.get_file_as_string(file))
+	if not content is Dictionary:
+		print("content.json не разобрать")
+		get_tree().quit(1)
+		return
+	var assets := Assets.new(pack.files_dir(), content)
+	var view := FieldView.new()
+	view.assets = assets
+	view.pack = pack
+	view.me = null
+	var args := OS.get_cmdline_user_args()
+	var i := args.find("--me")
+	if i >= 0 and i + 1 < args.size():
+		view.me = args[i + 1]
+	view.state = _state()
+	add_child(view)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("user://fx_sheet.png")
+	get_tree().quit()
+
+
+# Раскладка 4×4: каждый маг — один эффект. «red_invis» — невидимка-соперник (его не видно), «blue_invis» — свой.
+func _state() -> Dictionary:
+	var players := []
+	var cells := [
+		["freeze", {"freeze": 2.5}],
+		["peace", {"mobpeace": 7.8}],
+		["oak", {"immune": 5.4}],
+		["nofire", {"nofire": 1.9}],
+		["slowfoe", {"slowfoe": 4.5}],
+		["shrink", {"shrink": 6.8}],
+		["invert", {"invert": 4.6}],
+		["noitems", {"noitems": 4.5}],
+		["grow2", {"grow2": 6.8}],
+		["blue_invis", {"invisible": 1.0}],
+		["red_invis", {"invisible": 1.0}],
+		["vanish", {"invisible": 5.7}],
+		["reveal", {}],
+		["ash", {}],
+		["ashrise", {}],
+		["bear", {"bear": 5.0}, "earth"],
+		["bear_run", {"bear": 5.0}, "earth", true],
+		["bear_transform", {"bear": 9.65}, "earth"],
+	]
+	var i := 0
+	for cell in cells:
+		var x := 110 + (i % 5) * 195
+		var y := 180 + (i / 5) * 140
+		var hero: String = cell[2] if cell.size() > 2 else HERO
+		var moving: bool = cell.size() > 3
+		var id := "blue" if cell[0] == "blue_invis" else ("red_invis" if cell[0] == "red_invis" else "p%d" % i)
+		var p := {"id": id, "team": "blue" if id.begins_with("blue") else "red",
+			"hero": hero, "x": x, "y": y, "r": 16.0, "hp": 80.0, "max_hp": 100.0, "mana": 40, "max_mana": 100,
+			"aim": 0.3, "reach": 22, "effects": cell[1], "shield_hits": 0, "hit_flash": 0.0,
+			"melee_flash": 0.0, "shot": 0.0, "burn": null, "dead": null, "moving": moving,
+			"mx": 1.0 if moving else 0.0, "my": 0.0}
+		if cell[0] == "reveal":
+			p["reveal"] = 0.25
+		if cell[0] == "ash":
+			p["ash"] = 5.0
+		if cell[0] == "ashrise":
+			p["ash_rise"] = 1.15
+		players.append(p)
+		i += 1
+	return {"time": 3.0, "mode": "1v1", "field": [1000, 640], "players": players, "wave": 1, "next_wave": 5.0}

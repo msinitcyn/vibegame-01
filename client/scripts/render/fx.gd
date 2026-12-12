@@ -56,8 +56,8 @@ static func _ring(ci: CanvasItem, c: Vector2, r: float, color: Color, width: flo
 		ci.draw_arc(c, r - width / 2.0, 0, TAU, maxi(12, int(r)), color, width)
 
 
-static func _poly(ci: CanvasItem, pts: Array, color: Color) -> void:
-	var arr := PackedVector2Array(pts)
+static func _poly(ci: CanvasItem, pts, color: Color) -> void:
+	var arr: PackedVector2Array = pts if pts is PackedVector2Array else PackedVector2Array(pts)
 	if Geometry2D.triangulate_polygon(arr).size() > 0:
 		ci.draw_colored_polygon(arr, color)
 
@@ -512,11 +512,12 @@ func bash(ci: CanvasItem, pos: Vector2, r: float, aim, k: float) -> void:
 
 
 # Докуда достаёт удар — бледное кольцо цвета стороны (render.draw_player).
-func reach_ring(ci: CanvasItem, pos: Vector2, r: float, p: Dictionary, color: Color) -> void:
+func reach_ring(ci: CanvasItem, pos: Vector2, r: float, p: Dictionary, color: Color,
+		extra := 0.0, alpha := -1.0) -> void:
 	var k := minf(1.0, float(p["melee_flash"]) / float(cfg("MELEE_FLASH", 0.25)))
 	var gear: Array = p.get("gear", []) if p.get("gear") is Array else []
-	var reach := float(p.get("reach", cfg("MELEE_RANGE", 30))) + float(cfg("GEAR_REACH", 0)) * gear.count("sword")
-	var a := float(params("sword").get("reach_ring_alpha", 90))
+	var reach: float = float(p.get("reach", cfg("MELEE_RANGE", 30))) + extra + float(cfg("GEAR_REACH", 0)) * gear.count("sword")
+	var a: float = alpha if alpha >= 0 else float(params("sword").get("reach_ring_alpha", 90))
 	_ring(ci, pos, r + reach, with_a(color, a * k), 3)
 
 
@@ -1099,6 +1100,355 @@ func wings_trail(ci: CanvasItem, t: Dictionary, time: float) -> void:
 		_poly(ci, [f + Vector2(-4, 2), f + Vector2(sway, -hgt - 1), f + Vector2(4, 2)], W_INK)
 		_poly(ci, [f + Vector2(-3, 1), f + Vector2(sway, -hgt), f + Vector2(3, 1)], W_FLAME)
 		_poly(ci, [f + Vector2(-1.5, 1), f + Vector2(sway * 0.6, -hgt * 0.5), f + Vector2(1.5, 1)], W_CORE)
+
+
+# «Из пепла»: ореол открытого окна — поверх мага (fx/ash.draw_ward), вспышка выхода из огня (draw_flash).
+func ash_ward(ci: CanvasItem, pos: Vector2, r: float, left: float, total: float, time: float) -> void:
+	var pulse := 0.5 + 0.5 * sin(time * 7)
+	var R := int(r * 1.7)
+	_ring(ci, pos, R + 1, with_a(A_DEEP, 230), 4)
+	_ring(ci, pos, R, with_a(A_GOLD, 190 + 60 * pulse), 2)
+	for i in 10:                                       # языки огня бегут по ободу вверх
+		var a := time * 2.2 + i * TAU / 10.0
+		var f := pos + Vector2(cos(a), sin(a)) * R
+		var h := 4.0 + 4.0 * (0.5 + 0.5 * sin(time * 13 + i * 1.9))
+		ci.draw_circle(f, int(h * 0.7), with_a(A_FLAME, 220))
+		ci.draw_circle(f + Vector2(0, -h * 0.4), maxi(1, int(h * 0.3)), with_a(A_WHITE, 220))
+	for i in 8:                                        # угли поднимаются
+		var ph := fmod(time * 0.8 + i / 8.0, 1.0)
+		var e := pos + Vector2(sin(i * 2.7 + ph * 5) * r * 1.2, r * 0.9 - ph * r * 3.0)
+		ci.draw_rect(Rect2(e, Vector2(2, 2)), A_GOLD if i % 2 != 0 else A_FLAME)
+	var k := clampf(left / total, 0, 1) if total > 0 else 0.0
+	if k > 0:                                          # дуга над головой: сколько окна осталось
+		var c := pos + Vector2(0, -r * 3.6)
+		var cr := int(r * 1.3 / 2.0)
+		ci.draw_circle(c, cr + 2, Color8(40, 14, 8))
+		ci.draw_arc(c, cr, PI / 2, PI / 2 + TAU * k, 32, A_GOLD, 3)
+		ci.draw_circle(c, 2, A_FLAME)
+
+
+func ash_flash(ci: CanvasItem, pos: Vector2, r: float, since: float) -> void:
+	var k := (since - ASH_APPEAR) / 0.25
+	if k < 0 or k >= 1:
+		return
+	_ring(ci, pos, int(r * (1.0 + 2.5 * k)), with_a(A_GOLD, 220 * (1 - k)), maxf(2, int(r * 0.6)))
+
+
+# --- невидимость (render.draw_invisible, fx/mage.haze_blit, invis_sparks, invis_ring) ---
+
+func invis_sparks(ci: CanvasItem, pos: Vector2, r: float, k: float, rising: bool) -> void:
+	var P := params("invisible")
+	var col := rgb(P.get("spark_color"), Color8(255, 240, 160))
+	var n := int(P.get("sparkles", 14))
+	for i in n:
+		var a := i * 2.39996
+		var q := k if rising else 1.0 - k
+		var d := r * (0.4 + 1.2 * q)
+		var p := pos + Vector2(cos(a) * d, sin(a) * d * 0.6 - (r * 1.4 * q if rising else 0.0))
+		var s := 2.0 if i % 3 else 3.0
+		if (i + int(k * 20)) % 4:
+			ci.draw_line(p - Vector2(s, 0), p + Vector2(s, 0), col, 1)
+			ci.draw_line(p - Vector2(0, s), p + Vector2(0, s), col, 1)
+
+
+func invis_ring(ci: CanvasItem, pos: Vector2, r: float, k: float) -> void:
+	var P := params("invisible")
+	var col := rgb(P.get("ring_color"), Color8(255, 251, 224))
+	var rr := int(r * (2.2 - 1.6 * k))
+	if rr > 2:
+		_ring(ci, pos, rr, with_a(col, 230 * (1 - k)), 2)
+
+
+# --- состояние мага, draw_effects (fx/mage.py, fx/spells.py) ---
+
+# «Заморозка»: лёд нарастает снизу, держит глыбой, в конце трескается и разлетается осколками.
+func freeze(ci: CanvasItem, pos: Vector2, r: float, since: float, left: float, time: float) -> void:
+	var P := params("ice")
+	var ice := rgb(P.get("ice_color"), Color8(168, 220, 255))
+	var light := rgb(P.get("ice_light"), Color8(234, 248, 255))
+	var dark := rgb(P.get("ice_dark"), Color8(90, 156, 210))
+	var crack := rgb(P.get("crack_color"), Color8(255, 255, 255))
+	var grow := clampf(since / maxf(0.01, float(P.get("freeze_grow", 0.35))), 0, 1)
+	var shatter_t := float(P.get("freeze_shatter", 0.35))
+	var w := r * 2.4
+	var h := r * 2.6
+	if left > shatter_t:                               # глыба растёт снизу вверх
+		var bottom := h / 2.0
+		var top := bottom - h * grow
+		var block := PackedVector2Array([pos + Vector2(-w / 2, bottom), pos + Vector2(-w / 2 + 3, top + 4),
+			pos + Vector2(-w / 4, top), pos + Vector2(w / 3, top + 2), pos + Vector2(w / 2, top + 6),
+			pos + Vector2(w / 2 - 2, bottom)])
+		_poly(ci, block, with_a(ice, float(P.get("block_alpha", 120))))
+		ci.draw_polyline(block + PackedVector2Array([block[0]]), with_a(light, 230), 2)
+		ci.draw_line(pos + Vector2(-w / 2 + 5, bottom - 4), pos + Vector2(-w / 2 + 7, top + 8), with_a(light, 200), 2)
+		ci.draw_line(pos + Vector2(-w / 2 + 10, bottom - 8), pos + Vector2(-w / 2 + 11, top + 14), with_a(light, 140), 1)
+		for i in 3:                                    # иней сверху мерцает
+			var x := -w / 3 + i * w / 3
+			if int(time * 6 + i) % 3 == 0:
+				star(ci, pos + Vector2(x, top + 3), 4, 3, 0, with_a(crack, 230), 0, 1)
+		if grow < 1:                                   # растущий край — острые кристаллы
+			for i in 5:
+				var x := -w / 2 + (i + 0.5) * w / 5
+				_poly(ci, [pos + Vector2(x - 3, top + 3), pos + Vector2(x, top - 5), pos + Vector2(x + 3, top + 3)],
+					with_a(light, 230))
+		if left < shatter_t + 0.4:                     # вот-вот треснет
+			ci.draw_polyline(PackedVector2Array([pos + Vector2(-2, top + 6), pos + Vector2(3, -4),
+				pos + Vector2(-3, 4), pos + Vector2(4, bottom - 4)]), with_a(crack, 255), 1)
+			ci.draw_line(pos + Vector2(3, -4), pos + Vector2(w / 3, -2), with_a(dark, 255), 1)
+	else:                                              # раскол: осколки летят во все стороны
+		var q := 1 - left / maxf(0.01, shatter_t)
+		var n := int(P.get("shards", 10))
+		for i in n:
+			var a := i * TAU / n + 0.4
+			var d := r * (0.6 + 2.0 * q)
+			var p := pos + Vector2(cos(a) * d, sin(a) * d + 10 * q * q)
+			var s := 4 * (1 - q) + 2
+			var sh := PackedVector2Array([p + Vector2(-s, s * 0.4), p + Vector2(cos(a * 3) * s, -s),
+				p + Vector2(s, s * 0.6)])
+			_poly(ci, sh, with_a(ice, 230 * (1 - q)))
+			ci.draw_polyline(sh + PackedVector2Array([sh[0]]), with_a(light, 255 * (1 - q)), 1)
+
+
+# «Дубовая кора»: пластины коры встают вокруг мага, дышат, в конце опадают.
+func oak(ci: CanvasItem, pos: Vector2, r: float, since: float, left: float, time: float) -> void:
+	var P := params("oak")
+	var bark := rgb(P.get("bark"), Color8(122, 82, 48))
+	var dark := rgb(P.get("dark"), Color8(59, 36, 20))
+	var light := rgb(P.get("light"), Color8(176, 132, 79))
+	var leaf := rgb(P.get("leaf"), Color8(127, 207, 90))
+	var n := int(P.get("plates", 11))
+	var grow := float(P.get("grow", 0.55))
+	var fall := float(P.get("fall", 0.6))
+	var ring := r + float(P.get("gap", 12))
+	var end := maxf(0.0, 1.0 - left / fall) if left < fall else 0.0
+	for i in n:
+		var a := PI / 2.0 + (i - (n - 1) / 2.0) * TAU / n
+		var order := absf(i - (n - 1) / 2.0) / ((n - 1) / 2.0)
+		var g := clampf((since / grow) * 1.6 - order * 0.6, 0, 1)      # снизу раньше
+		if g <= 0:
+			continue
+		var breathe := 1.0 + 0.04 * sin(time * 2.2 + i)
+		var drop := end * r * (1.4 + 0.3 * (i % 3))
+		var rad := ring * breathe * (0.6 + 0.4 * ease_out(g))
+		var c := pos + Vector2(cos(a) * rad, sin(a) * rad + drop)
+		var alpha := 255.0 * minf(1.0, g * 1.5) * (1 - end)
+		if alpha <= 0:
+			continue
+		var tan := Vector2(-sin(a), cos(a))
+		var nor := Vector2(cos(a), sin(a))
+		var hw := ring * PI / n * 0.92 * ease_out(g)
+		var hh := r * 0.32 * ease_out(g) + 1
+		var tilt := end * (0.6 if i % 2 else -0.6)
+		tan = tan.rotated(tilt)
+		var pts := PackedVector2Array()
+		for k2 in [[-1, -0.7], [-0.8, 1], [0.8, 1], [1, -0.7], [0.6, -1], [-0.6, -1]]:
+			pts.append(c + tan * hw * k2[0] + nor * hh * k2[1])
+		_poly(ci, pts, with_a(dark, alpha))
+		var inner := PackedVector2Array()
+		for p in pts:
+			inner.append(c + (p - c) * 0.78)
+		_poly(ci, inner, with_a(bark, alpha))
+		for k2 in [-0.4, 0.15]:                        # прожилки вдоль пластины
+			ci.draw_line(c + tan * hw * -0.6 + nor * hh * k2, c + tan * hw * 0.5 + nor * hh * (k2 + 0.15),
+				with_a(light, alpha * 0.8), 1)
+		if g >= 1 and end == 0 and (i * 7 + int(time * 1.5)) % 5 == 0:   # пробился листочек
+			ci.draw_colored_polygon(_leaf_poly(c + nor * hh, 0, 3.5, 2.0), with_a(leaf, 230))
+	var nl := int(P.get("leaves", 8))
+	var q := since / 0.9
+	if q > 0 and q < 1:                                # при появлении листья разлетаются и падают
+		for j in nl:
+			var a := j * TAU / nl + 0.5
+			var d := ring * (0.8 + 1.4 * ease_out(q))
+			var p := pos + Vector2(cos(a) * d, sin(a) * d + q * q * r * 1.2)
+			ci.draw_colored_polygon(_leaf_poly(p, 0, 4.0, 2.4), with_a(leaf, 240 * (1 - q)))
+
+
+# «Мир с мобами»: светлая волна при применении, потом сияние и оливковые листочки.
+func mob_peace(ci: CanvasItem, glow, pos: Vector2, r: float, since: float, left: float, time: float) -> void:
+	var P := params("peace")
+	var light := rgb(P.get("light"), Color8(255, 242, 200))
+	var leaf := rgb(P.get("leaf"), Color8(156, 207, 110))
+	var fade := minf(1.0, minf(since / 0.3, maxf(0.0, left) / 0.6))
+	halo(glow, pos, r, light, float(P.get("glow_alpha", 70)) / 255.0 * fade * (0.8 + 0.2 * sin(time * 3)))
+	var wave_r := float(P.get("wave", 190))
+	var wt := float(P.get("wave_time", 0.8))
+	var q := since / wt
+	if q >= 0 and q < 1:                               # волна расходится
+		for lag in [[0.0, 3.0], [0.18, 2.0]]:
+			var k: float = q - lag[0]
+			if k > 0 and k < 1:
+				_ring(ci, pos, r + (wave_r - r) * ease_out(k), with_a(light, 220 * (1 - k)), lag[1])
+	var n := int(P.get("leaves", 4))
+	for i in n:                                        # листочки кружат вокруг
+		var a := time * 1.3 + i * TAU / n
+		var d := r + 10 + 3 * sin(time * 2 + i)
+		var c := pos + Vector2(cos(a) * d, sin(a) * d * 0.8)
+		ci.draw_colored_polygon(_leaf_poly(c, a + PI / 2, 5, 3), with_a(leaf, 230 * fade))
+		ci.draw_line(c - Vector2(4, 0), c + Vector2(4, 0), with_a(INK, 120 * fade), 1)
+
+
+static func _leaf_poly(c: Vector2, a: float, w: float, h: float) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for i in 8:
+		pts.append(c + Vector2(cos(TAU * i / 8.0) * w, sin(TAU * i / 8.0) * h).rotated(a))
+	return pts
+
+
+# «Соперник не стреляет»: облачко с перечёркнутым автоматом над магом.
+func nofire(ci: CanvasItem, pos: Vector2, r: float, since: float, left: float, time: float) -> void:
+	var P := params("nofire")
+	var pop := minf(1.0, since / 0.25)
+	var scale := 0.6 + 0.4 * ease_out(pop) + 0.08 * sin(minf(1.0, since / 0.35) * PI)
+	var alpha := 255.0 * minf(1.0, maxf(0.0, left) / 0.4)
+	if alpha <= 0:
+		return
+	var w := 46.0 * scale
+	var h := 30.0 * scale
+	var c := pos + Vector2(r * 2.1, -r * 2.5 + sin(time * 2.4) * 1.5)
+	var puffs := [[-0.32, 0.1, 0.3], [0.0, -0.12, 0.36], [0.32, 0.08, 0.3], [0.0, 0.22, 0.32]]
+	for outline in [true, false]:
+		for pf in puffs:
+			var rr: float = float(pf[2]) * w + (2.0 if outline else 0.0)
+			ci.draw_circle(c + Vector2(pf[0] * w, pf[1] * h), int(rr), with_a(INK if outline else Color8(245, 245, 250), alpha))
+	var g := scale
+	var gun := PackedVector2Array([c + Vector2(-11, -2) * g, c + Vector2(9, -2) * g, c + Vector2(9, 1) * g,
+		c + Vector2(-3, 1) * g, c + Vector2(-5, 6) * g, c + Vector2(-9, 6) * g, c + Vector2(-7, 1) * g,
+		c + Vector2(-11, 1) * g])
+	_poly(ci, gun, with_a(Color8(70, 74, 86), alpha))
+	var red := with_a(Color8(215, 50, 50), alpha)
+	var rr2 := 10.0 * g
+	_ring(ci, c + Vector2(0, 1), rr2, red, maxf(2, 2.5 * g))
+	var off := rr2 * 0.7
+	ci.draw_line(c + Vector2(-off, 1 + off), c + Vector2(off, 1 - off), red, maxf(2, 2.5 * g))
+
+
+# «Остановка пуль»: медленные кольца и крошечные часы у соперника.
+func slowfoe(ci: CanvasItem, pos: Vector2, r: float, since: float, left: float, time: float) -> void:
+	if left <= 0:
+		return
+	var P := params("slowfoe")
+	var ring := rgb(P.get("ring_color"), Color8(120, 210, 170))
+	var spark := rgb(P.get("spark_color"), Color8(216, 255, 240))
+	var clock := rgb(P.get("clock_color"), Color8(190, 238, 216))
+	var cast := maxf(0.01, float(P.get("cast_time", 0.38)))
+	if since < cast:                                   # каст: кольцо разлетается и гаснет
+		var k := clampf(since / cast, 0, 1)
+		var radius := int(r * (0.7 + 2.4 * k))
+		_ring(ci, pos, radius, with_a(ring, 210 * (1 - k)), 3)
+		_ring(ci, pos, maxf(2, radius - 7), with_a(spark, 130 * (1 - k)), 1)
+		for i in 8:
+			var a := time * 2 + i * PI / 4
+			var d := r * (0.7 + 2.7 * k)
+			ci.draw_line(pos + Vector2(cos(a), sin(a)) * (d - 6), pos + Vector2(cos(a), sin(a)) * d,
+				with_a(spark, 180 * (1 - k)), 2)
+	var phase := fmod(time * float(P.get("pulse", 1.8)), 1.0)
+	var rings := int(P.get("rings", 2))
+	for i in rings:                                    # медленные кольца у ног
+		var k := fmod(phase + i / float(maxi(1, rings)), 1.0)
+		_ring(ci, pos, r * (1.0 + 0.9 * k), with_a(ring, float(P.get("ring_alpha", 90)) * (1 - k)), 2)
+	var gy := pos.y - r - int(P.get("clock_gap", 15))   # часы над головой
+	var cr := maxi(5, int(r / 3.0))
+	ci.draw_circle(Vector2(pos.x, gy), cr + 2, INK)
+	_ring(ci, Vector2(pos.x, gy), cr, with_a(clock, 220), 2)
+	var hand := -PI / 2 + sin(time * 0.9) * 1.1
+	ci.draw_line(Vector2(pos.x, gy), Vector2(pos.x + cos(hand) * (cr - 2), gy + sin(hand) * (cr - 2)), spark, 2)
+	ci.draw_circle(Vector2(pos.x, gy), 2, spark)
+
+
+# «Уменьшение»: кольца сжимаются к магу, искры летят внутрь; потом — лёгкая пульсация.
+func shrink(ci: CanvasItem, pos: Vector2, r: float, since: float, left: float, time: float) -> void:
+	if left <= 0:
+		return
+	var P := params("shrink")
+	var ring := rgb(P.get("ring_color"), Color8(114, 230, 230))
+	var spark := rgb(P.get("spark_color"), Color8(216, 255, 255))
+	var cast := maxf(0.01, float(P.get("cast_time", 0.45)))
+	if since < cast:
+		var k := clampf(since / cast, 0, 1)
+		for i in 3:
+			var q := clampf(k - i * 0.12, 0, 1)
+			_ring(ci, pos, r * (2.3 - 1.25 * q), with_a(ring, 190 * (1 - q) + 35), 3)
+		for i in 10:
+			var a := i * PI / 5 + time * 0.8
+			var d := r * (2.2 - 1.5 * k) + 4
+			ci.draw_line(pos + Vector2(cos(a), sin(a)) * d, pos + Vector2(cos(a), sin(a)) * (d - 6),
+				with_a(spark, 220 * (1 - k)), 2)
+		return
+	var phase := fmod(time * float(P.get("pulse", 2.2)), 1.0)
+	_ring(ci, pos, r * (1.15 + 0.12 * sin(phase * TAU)), with_a(ring, 80), 1)
+
+
+# «Перевод стрелок»: вокруг соперника вращаются две стрелки в противоположные стороны.
+func invert(ci: CanvasItem, pos: Vector2, r: float, since: float, left: float, time: float) -> void:
+	if left <= 0:
+		return
+	var P := params("invert")
+	var ring := rgb(P.get("ring_color"), Color8(192, 120, 255))
+	var arrow := rgb(P.get("arrow_color"), Color8(255, 224, 138))
+	var cast := maxf(0.01, float(P.get("cast_time", 0.4)))
+	if since < cast:
+		var k := clampf(since / cast, 0, 1)
+		_ring(ci, pos, r * (1.1 + 1.8 * k), with_a(ring, 220 * (1 - k)), 3)
+	var spin := time * float(P.get("turn", 1.6))
+	var rad := r + 10
+	for i in int(P.get("arrows", 2)):
+		var direction := 1.0 if i == 0 else -1.0
+		var a0 := spin * direction + i * PI
+		var span := 1.5
+		if direction > 0:
+			ci.draw_arc(pos, rad, a0, a0 + span, 20, with_a(arrow, 230), 3)
+		else:
+			ci.draw_arc(pos, rad, a0 - span, a0, 20, with_a(arrow, 230), 3)
+		var tip := a0 + span * direction
+		var tp := pos + Vector2(cos(tip), sin(tip)) * rad
+		var dx := Vector2(cos(tip + direction * 0.35), sin(tip + direction * 0.35))
+		var nx := Vector2(-dx.y, dx.x)
+		_poly(ci, [tp, tp - dx * 8 + nx * 4, tp - dx * 8 - nx * 4], arrow)
+
+
+# «Без артефактов»: над соперником висит перечёркнутая сумка, у ног — красное кольцо.
+func noitems(ci: CanvasItem, pos: Vector2, r: float, since: float, left: float, time: float) -> void:
+	if left <= 0:
+		return
+	var P := params("noitems")
+	var ring := rgb(P.get("ring_color"), Color8(255, 130, 170))
+	var box := rgb(P.get("box_color"), Color8(255, 208, 221))
+	var slash := rgb(P.get("slash_color"), Color8(255, 68, 102))
+	var cast := maxf(0.01, float(P.get("cast_time", 0.42)))
+	if since < cast:
+		var k := clampf(since / cast, 0, 1)
+		_ring(ci, pos, r * (1.1 + 1.6 * k), with_a(ring, 220 * (1 - k)), 3)
+	var bob := sin(time * 2.2) * float(P.get("bob", 3))
+	var by := pos.y - r - 18 + bob
+	var w := maxf(12, r + 4)
+	var h := maxf(9, int(r * 0.75))
+	var rect := Rect2(pos.x - w / 2, by - h / 2, w, h)
+	ci.draw_rect(rect.grow(2), INK)
+	ci.draw_rect(rect, with_a(box, 220), false, 2)
+	ci.draw_line(rect.position + Vector2(0, rect.size.y), rect.position + Vector2(rect.size.x, 0), with_a(slash, 240), 3)
+	ci.draw_line(rect.position + Vector2(3, rect.size.y / 2), rect.position + Vector2(rect.size.x - 3, rect.size.y / 2),
+		with_a(ring, 120), 1)
+
+
+# «Соперник ×2»: от мага разлетается фиолетово-золотое кольцо, потом — пульс большого тела.
+func grow(ci: CanvasItem, pos: Vector2, r: float, since: float, left: float, time: float) -> void:
+	if left <= 0:
+		return
+	var P := params("grow")
+	var ring := rgb(P.get("ring_color"), Color8(192, 120, 255))
+	var spark := rgb(P.get("spark_color"), Color8(255, 224, 138))
+	var cast := maxf(0.01, float(P.get("cast_time", 0.5)))
+	if since < cast:
+		var k := clampf(since / cast, 0, 1)
+		var radius := r * (1.0 + float(P.get("expand", 2.2)) * k)
+		_ring(ci, pos, radius, with_a(ring, 220 * (1 - k)), 4)
+		for i in 10:
+			var a := i * TAU / 10.0 + k * 1.4
+			var d := radius * (0.75 + 0.25 * k)
+			ci.draw_line(pos + Vector2(cos(a), sin(a)) * (d - 8), pos + Vector2(cos(a), sin(a)) * d,
+				with_a(spark, 220 * (1 - k)), 2)
+	var phase := fmod(time * 1.7, 1.0)
+	_ring(ci, pos, r * (1.02 + 0.12 * phase), with_a(ring, 90 * (1 - phase)), 2)
 
 
 # «Из пепла» (fx/ash.py): пока окно открыто — за магом жаркое свечение; смерть и возрождение — взрыв, костёр,

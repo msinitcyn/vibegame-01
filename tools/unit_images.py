@@ -12,6 +12,8 @@
         sprites.sprite: размер на экране = round(round(r·2·1.15) · scale) пикселей на клетку.
     Деревья, камни (tree_<земля>, tree2_<земля>, rock_<земля>): один кадр, "base" — строка основания (низ).
     Магазины (shop_<герой>, shop_neutral): один кадр, рисуется размером SHOP_SPRITE_SIZE.
+    Медведи (bear_<герой>): листы кадров героев, у которых есть assets/sprites/bear_<герой>.json (bear_earth);
+        выбор кадра — render.bear_frame (удар, бег, стоит).
 """
 import json
 import os
@@ -34,6 +36,8 @@ from duel.heroes import PLAYABLE_HEROES  # noqa: E402
 OUT = ROOT / "assets" / "units"
 GROUNDS = ("air", "ash", "grass", "ice", "lava", "light", "neutral")
 MOBS = [f"mob_{t}_{k}" for t in ("weak", "medium", "strong") for k in ("melee", "ranged")]
+# Медведи героев, у которых есть свой лист кадров (bear_earth): остальные — старый 32-пиксельный bear.
+BEARS = [f"bear_{h}" for h in PLAYABLE_HEROES if (ROOT / "assets" / "sprites" / f"bear_{h}.json").exists()]
 
 
 def sheet(frames, path, pad=0):
@@ -88,6 +92,8 @@ def main():
         name = HERO_SPRITE[hero]
         unit(name, info, SPRITE_GLOW.get(name, sprites.UNIT_EDGE))
     for name in MOBS:
+        unit(name, info)
+    for name in BEARS:
         unit(name, info)
     for ground in GROUNDS:
         for prefix in ("tree", "tree2", "rock"):

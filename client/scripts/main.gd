@@ -1,5 +1,6 @@
 # Приложение: экраны и разбор сообщений сервера (протокол v2, docs/protocol.md).
-#   godot --path client [-- --server ws://host:5560/] [--bot | --mode 2v2] [--quit-on-end] [--shot файл.png секунд]
+#   godot --path client [-- --server ws://host:5560/] [--bot | --mode 2v2] [--hero ИМЯ] [--quit-on-end]
+#                       [--shot файл.png секунд]
 # Порядок: адрес → подключение (hello v1: имя и номер сервера; hello v2: пакет) → пакет содержимого →
 # вход (ключ аккаунта / гость / экран «Как войти?») → лобби → комната (выбор героев) → партия.
 # Обрыв в комнате — переподключение раз в секунду до 30 с и возврат на своё место по ключу места.
@@ -40,6 +41,7 @@ var quit_on_end := false
 var autofire := false
 var _fire_at := 0
 var no_ready := false             # --no-ready: с --bot/--mode остаться на выборе героев (проверки)
+var hero := ""                    # --hero ИМЯ: герой при автоматическом выборе (проверки)
 
 var screens: Control              # слой экранов-интерфейсов
 var status: Label                 # строка «подключаюсь…», «пакет 12/400», ошибки
@@ -93,6 +95,9 @@ func _ready() -> void:
 	var m := args.find("--mode")
 	if m >= 0 and m + 1 < args.size():
 		auto = args[m + 1]
+	var h := args.find("--hero")                # --hero ИМЯ: герой при автоматическом выборе (проверки)
+	if h >= 0 and h + 1 < args.size():
+		hero = args[h + 1]
 	var shot := args.find("--shot")             # --shot файл.png секунд: снимок экрана и выход (проверки)
 	if shot >= 0 and shot + 2 < args.size():
 		var path: String = args[shot + 1]
@@ -466,4 +471,7 @@ func _auto_pick(msg: Dictionary) -> void:
 			if s != seat:
 				send({"type": "seat_bot", "seat": s, "on": true})
 	if not no_ready:
+		if hero != "":                         # свой герой: просмотр и «забил» одним сообщением
+			var side := "blue" if str(seat).begins_with("blue") else "red"
+			send({"type": "draft", "side": side, "action": "advance", "hero": hero})
 		send({"type": "ready", "ready": true})

@@ -11,3 +11,5 @@ ai_runs/
 assets/ai/
 logs/
 notes/
+.runtime/
+.godot-data/

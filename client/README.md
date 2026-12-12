@@ -35,8 +35,9 @@ godot --path client -- --server ws://127.0.0.1:5560/    # сразу подкл�
 
 Ключи для проверок (после `--`): `--bot` или `--mode 2v2` — сразу партия с ботами (выбор героев
 пропускается; без `--server` — на своём сервере, тогда выбор героя свой, если нет `--quit-on-end`;
-`--no-ready` — остаться на выборе), `--guest ИМЯ` — войти гостем, `--autofire` — щелчок ЛКМ раз в 0,5 с через ввод Godot, `--quit-on-end` — выйти
-по концу партии, `--shot user://shot.png 8` — через 8 с сохранить снимок экрана и выйти.
+`--no-ready` — остаться на выборе), `--hero ИМЯ` — герой при автоматическом выборе (`fire`, `light`, `wind`,
+`frost`, `dark`, `earth`), `--guest ИМЯ` — войти гостем, `--autofire` — щелчок ЛКМ раз в 0,5 с через ввод Godot,
+`--quit-on-end` — выйти по концу партии, `--shot user://shot.png 8` — через 8 с сохранить снимок экрана и выйти.
 
 ## Тесты
 
@@ -69,8 +70,10 @@ godot --headless --path client --script res://tests/run.gd -- test_delta   # о�
 
 ## Графика поля (группа 4)
 - `assets/fields/` — фон поля слоями (`tools/field_images.py`, рисует кодом pygame); клиент качает их по запросу.
-- `assets/units/` — листы спрайтов (`tools/unit_images.py`): маги, мобы, деревья, камни, магазины.
+- `assets/units/` — листы спрайтов (`tools/unit_images.py`): маги, медведи, мобы, деревья, камни, магазины.
 - `scripts/render/units.gd` — рисует спрайты и выбирает кадр (направление, шаг).
 - `scripts/render/fx.gd` — эффекты, перенесённые из `duel/fx/`: числа из `effects/*.json` пакета.
 - `scripts/render/glow_layer.gd` — свечение (сложение цветов).
-После правок спрайтов или карты оба скрипта из `tools/` запускают заново.
+- `tools/fx_sheet.tscn` — сценка эффектов мага для проверки глазами: `godot --path client tools/fx_sheet.tscn`
+  (снимок — `user://fx_sheet.png`, рядом для сравнения можно собрать тот же кадр pygame-клиентом).
+После правок спрайтов или карты `tools/field_images.py` и `tools/unit_images.py` запускают заново.

@@ -46,6 +46,7 @@ var assets                        # ресурсы пакета (null — тол
 var pack                          # для докачки фона по запросу (папка fields/ пакета)
 var _fields = null                # fields.json: где лежат слои фона
 var _asked := {}
+var _bear_side := {}               # медведь -> влево (-1) или вправо (1) бежал последним (стоит — так смотрит)
 var units                         # спрайты (units.gd), появляются вместе с assets
 var fx                            # эффекты (fx.gd)
 var glow := GlowLayer.new()       # свечение: цвета складываются с тем, что под ним
@@ -329,6 +330,105 @@ func _team_of(pid) -> String:
 	return str(pid).rstrip("0123456789")
 
 
+# Медведь Природы (render.draw_bear): свой крупный лист bear_<герой>, поэтому размер — bear.scale ×
+# BEAR_SHEET_SCALE. Первые мгновения — превращение из мага.
+func _bear_scale() -> float:
+	return float(fx.params("bear").get("scale", 1.45)) * float(fx.cfg("BEAR_SHEET_SCALE", 0.55))
+
+
+func _draw_bear(p: Dictionary, name: String, bname: String, pos: Vector2, r: float, t: float,
+		scale: float) -> void:
+	var P: Dictionary = fx.params("bear")
+	var aim = p.get("aim")
+	var facing := 1 if aim == null or cos(aim) >= 0 else -1
+	var mx := float(p.get("mx", 0))
+	if mx != 0:                           # бежал вбок — так и смотрит, когда встал
+		_bear_side[str(p["id"])] = 1 if mx > 0 else -1
+	if float(p.get("melee_flash", 0)) <= 0:
+		facing = int(_bear_side.get(str(p["id"]), facing))
+	var white := float(p.get("hit_flash", 0)) > 0
+	var frame: String = units.bear_frame(bname, p, t)
+	var since: float = fx.since_start("bear", float(p["effects"]["bear"]))
+	var T := float(P.get("transform_time", 0.8))
+	if since >= 0 and since < T:
+		_bear_transform(p, name, bname, pos, r, since / T, scale, frame, white, facing, t)
+		return
+	units.draw_unit(self, bname, pos + Vector2(0, -r * (scale - 1.0) * 0.4), r * scale, frame, white, false, facing < 0)
+
+
+func _bear_transform(p: Dictionary, name: String, bname: String, pos: Vector2, r: float, k: float, scale: float,
+		frame: String, white: bool, facing: int, t: float) -> void:
+	var P: Dictionary = fx.params("bear")
+	var center := pos + Vector2(0, -r * (scale - 1.0) * 0.4)
+	if k < 0.45:                          # маг белеет и раздувается
+		var q := k / 0.45
+		units.draw_unit(self, name, pos, r * (1.0 + float(P.get("swell", 0.35)) * q),
+			units.mage_frame(name, p, t), white or q > 0.35, true)
+	else:                                 # медведь вырастает из вспышки
+		var q := (k - 0.45) / 0.55
+		units.draw_unit(self, bname, center, r * scale * (0.6 + 0.4 * minf(1.0, q * 1.4)), frame,
+			white or q < 0.3, false, facing < 0)
+	if k > 0.3 and k < 0.9:               # кольцо силы Природы
+		var q := (k - 0.3) / 0.6
+		draw_arc(pos, r * (0.8 + 1.6 * q), 0, TAU, 32,
+			Fx.with_a(Fx.rgb(P.get("ring_color"), Color8(110, 225, 100)), 220 * (1 - q)), 3)
+		if q < 0.35:
+			draw_circle(pos, r * (1.2 - q),
+				Fx.with_a(Fx.rgb(P.get("flash_color"), Color8(255, 255, 255)), 200 * (1 - q / 0.35)))
+	if k > 0.4:                           # клочья шерсти
+		var q := (k - 0.4) / 0.6
+		var colors: Array = P.get("fur_colors", ["#4a2e1c"])
+		if colors.is_empty():
+			colors = ["#4a2e1c"]
+		var n := int(P.get("tufts", 14))
+		var fly := float(P.get("tuft_fly", 2.2))
+		for i in n:
+			var a := i * 2.39996 + 0.3
+			var d := r * (0.5 + fly * q * (0.7 + 0.3 * (i * 7 % 5) / 4.0))
+			var c := pos + Vector2(cos(a) * d, sin(a) * d + 8 * q * q)
+			var sz := maxi(1, int(4 * (1 - q)))
+			draw_rect(Rect2(c - Vector2(sz, sz), Vector2(2 * sz, 2 * sz)),
+				Fx.rgb(colors[i % colors.size()], Color8(74, 46, 28)))
+
+
+# Невидимка (render.draw_invisible): первые мгновения видят все — маг растворяется в мареве, искры летят вверх,
+# кольцо сжимается; потом себе — дрожащий силуэт, сопернику — ничего.
+func _draw_invisible(p: Dictionary, name: String, pos: Vector2, r: float, t: float, now: float, sees: bool) -> void:
+	if not units.has(name):
+		return
+	var P: Dictionary = fx.params("invisible")
+	var since: float = fx.since_start("invisible", float(p["effects"]["invisible"]))
+	var vanish := float(P.get("vanish_time", 0.6))
+	var ghost := float(P.get("ghost_alpha", 105))
+	var haze := float(P.get("haze", 2.5))
+	var bname := "bear_%s" % p.get("hero")
+	var as_bear: bool = p.get("effects", {}).has("bear") and units.has(bname)
+	var dname := bname if as_bear else name
+	var center := pos
+	var radius := r
+	var frame: String
+	if as_bear:                           # невидимый медведь — тоже медведь
+		var scale := _bear_scale()
+		center = pos + Vector2(0, -r * (scale - 1.0) * 0.4)
+		radius = r * scale
+		frame = units.bear_frame(bname, p, t)
+	else:
+		frame = units.mage_frame(name, p, t)
+	if since >= 0 and since < vanish:
+		var k := since / vanish
+		units.draw_unit_hazed(self, dname, center, radius, frame,
+			255.0 - (255.0 - (ghost if sees else 0.0)) * k, t, haze * k, not as_bear)
+		fx.invis_ring(self, pos, r, k)
+		fx.invis_sparks(self, pos, r, k, true)
+		return
+	if not sees:
+		return
+	units.draw_unit_hazed(self, dname, center, radius, frame, ghost + 20 * sin(now * 5), t, haze, not as_bear)
+	var hc: Color = Fx.rgb(assets.content.get("config", {}).get("HERO_COLOR", {}).get(str(p.get("hero"))),
+		TEAM.get(str(p.get("team", p["id"])), Color.WHITE))
+	draw_arc(pos, r + 4, 0, TAU, 32, hc, 1)
+
+
 # Замах моба (красный «!» и ореол, ближе удар — ярче) и дуга удара (render.draw_mob_attack).
 func _draw_mob_attack(m: Dictionary) -> void:
 	var pos := Vector2(m["x"], m["y"])
@@ -353,6 +453,17 @@ func _draw_player(p: Dictionary, players: Array, t: float, now: float) -> void:
 	var team := str(p.get("team", p["id"]))
 	var c: Color = TEAM.get(team, Color.WHITE)
 	var name := "mage_%s" % p.get("hero")
+	var effects: Dictionary = p.get("effects", {}) if p.get("effects") is Dictionary else {}
+	var sees := me == null or str(p["id"]) == str(me)
+	var hidden: bool = p.get("hidden") == true
+	if not hidden:                        # невидимость и туман: выстрел выдаёт (exposed)
+		hidden = (effects.has("invisible") or effects.has("fog")) and float(p.get("exposed", 0)) <= 0
+	if hidden:
+		if effects.has("invisible"):      # невидимка: сопернику — ничего, себе — дрожащий силуэт
+			_draw_invisible(p, name, pos, p["r"], t, now, sees)
+			return
+		if not sees:                      # в тумане: соперник не видит
+			return
 	var best := INF                       # ближайший живой противник — куда смотреть стоя
 	for q in players:
 		if str(q.get("team", q["id"])) != team and q.get("dead") == null:
@@ -361,6 +472,9 @@ func _draw_player(p: Dictionary, players: Array, t: float, now: float) -> void:
 				best = dd
 				p["foe_at"] = [q["x"], q["y"]]
 	var r: float = p["r"]
+	var bname := "bear_%s" % p.get("hero")
+	var bear: bool = effects.has("bear") and units.has(bname)     # медведь Природы (свой лист bear_<герой>)
+	var bear_scale := _bear_scale() if bear else 1.0
 	if p.get("dead") != null:             # погиб: тело лежит, вылетает дух («dead» — секунд после смерти)
 		var a := 150.0 / 255.0 * float(fx.params("spirit").get("corpse_alpha", 150)) / 150.0
 		draw_set_transform(pos + Vector2(0, r * 0.45), -PI / 2)
@@ -371,10 +485,10 @@ func _draw_player(p: Dictionary, players: Array, t: float, now: float) -> void:
 			var gc: Color = ghost[2]
 			units.draw_unit(self, name, ghost[1], r, "dir1", true, false, false, Color(gc.r, gc.g, gc.b, 220.0 / 255.0 * pow(1 - ghost[0], 1.2)))
 		return
-	var effects: Dictionary = p.get("effects", {}) if p.get("effects") is Dictionary else {}
 	var melee := float(p.get("melee_flash", 0))
-	if melee > 0:                         # докуда достаёт удар — бледное кольцо
-		fx.reach_ring(self, pos, r, p, c)
+	if melee > 0:                         # докуда достаёт удар — бледное кольцо (у медведя — дальше и ярче)
+		fx.reach_ring(self, pos, r, p, c, float(fx.cfg("BEAR_REACH", 45)) if bear else 0.0,
+			220.0 if bear else -1.0)
 	var heal := float(p.get("heal_fx", 0))
 	var heal_k := 1 - heal / float(fx.cfg("HEAL_FX", 1.2)) if heal > 0 else -1.0
 	if heal_k >= 0:
@@ -383,10 +497,22 @@ func _draw_player(p: Dictionary, players: Array, t: float, now: float) -> void:
 	var clean_k := 1 - clean / float(fx.cfg("CLEANSE_FX", 1.0)) if clean > 0 else -1.0
 	if clean_k >= 0:
 		fx.cleanse_back(glow.rec, pos, r, clean_k)
-	units.draw_unit(self, name, pos, r, units.mage_frame(name, p, t), float(p.get("hit_flash", 0)) > 0, true)
-	if melee > 0:                         # удар оружием — дуга и вспышка
-		fx.bash(self, pos, r, p.get("aim"), 1 - melee / float(fx.cfg("MELEE_FLASH", 0.25)))
+	if bear:                              # медведь: превращение, кадр удара/бега, без посоха и лучей
+		_draw_bear(p, name, bname, pos, r, t, bear_scale)
 	else:
+		var frame: String = units.mage_frame(name, p, t)
+		var reveal := float(p.get("reveal", 0))
+		var reveal_t := float(fx.cfg("REVEAL_TIME", 0.5))
+		if reveal > 0:                    # проявляется после невидимости: из марева и искр
+			var k := 1.0 - reveal / reveal_t
+			var amp := float(fx.params("invisible").get("haze", 2.5)) * (reveal / reveal_t)
+			units.draw_unit_hazed(self, name, pos, r, frame, 255.0 * k, t, amp, true)
+			fx.invis_sparks(self, pos, r, k, false)
+		else:
+			units.draw_unit(self, name, pos, r, frame, float(p.get("hit_flash", 0)) > 0, true)
+	if melee > 0 and not bear:             # удар оружием — дуга и вспышка (у медведя свой кадр удара)
+		fx.bash(self, pos, r, p.get("aim"), 1 - melee / float(fx.cfg("MELEE_FLASH", 0.25)))
+	elif not bear:
 		var shot := float(p.get("shot", 0)) / float(fx.cfg("SHOT_FLASH", 0.1))
 		if effects.has("rapid"):          # скорострельность: раскалённый ствол, огненные дуги
 			var aim = p.get("aim")
@@ -396,6 +522,25 @@ func _draw_player(p: Dictionary, players: Array, t: float, now: float) -> void:
 			fx.muzzle(self, pos, r, shot, p["aim"])
 	if p.get("burn"):                     # горит на чужой земле — стихией хозяина земли
 		fx.burn(self, pos, r, p["burn"], now)
+	if effects.has("freeze"):             # заморозка: глыба льда, в конце — осколки
+		fx.freeze(self, pos, r, fx.since_start("freeze", float(effects["freeze"])), float(effects["freeze"]), now)
+	if effects.has("mobpeace"):           # мир с мобами: волну и листочки видит и сам маг
+		fx.mob_peace(self, glow.rec, pos, r, fx.since_start("mobpeace", float(effects["mobpeace"])),
+			float(effects["mobpeace"]), now)
+	if effects.has("immune"):             # дубовая кора
+		fx.oak(self, pos, r, fx.since_start("immune", float(effects["immune"])), float(effects["immune"]), now)
+	if effects.has("nofire"):             # не стреляет: облачко с перечёркнутым автоматом
+		fx.nofire(self, pos, r, fx.since_start("nofire", float(effects["nofire"])), float(effects["nofire"]), now)
+	if effects.has("slowfoe"):            # «Остановка пуль»: кольца и часы у мага
+		fx.slowfoe(self, pos, r, fx.since_start("slowfoe", float(effects["slowfoe"])), float(effects["slowfoe"]), now)
+	if effects.has("shrink"):             # «Уменьшение»: кольца сжимаются к магу
+		fx.shrink(self, pos, r, fx.since_start("shrink", float(effects["shrink"])), float(effects["shrink"]), now)
+	if effects.has("invert"):             # «Перевод стрелок»: две стрелки в разные стороны
+		fx.invert(self, pos, r, fx.since_start("invert", float(effects["invert"])), float(effects["invert"]), now)
+	if effects.has("noitems"):            # «Без артефактов»: перечёркнутая сумка
+		fx.noitems(self, pos, r, fx.since_start("noitems", float(effects["noitems"])), float(effects["noitems"]), now)
+	if effects.has("grow2"):              # «Соперник ×2»: разлетающееся кольцо
+		fx.grow(self, pos, r, fx.since_start("grow2", float(effects["grow2"])), float(effects["grow2"]), now)
 	var gap := float(fx.cfg("SHIELD_GAP", 10))
 	if effects.has("shield"):             # пузырь щита; заряды — сколько пуль ещё выдержит
 		var left := float(effects["shield"])
@@ -421,7 +566,13 @@ func _draw_player(p: Dictionary, players: Array, t: float, now: float) -> void:
 	if charge > 0:                        # старт: посох зарядился
 		var aim = p.get("aim")
 		fx.charge(self, glow.rec, pos, r, 1 - charge / float(fx.cfg("CHARGE_FX", 1.0)), now, 1 if aim == null or cos(aim) >= 0 else -1)
-	var top: float = fx.hp_bar_top(pos.y, p["r"])
+	var ash := float(p.get("ash", 0))
+	if ash > 0:                           # «Из пепла»: над магом ореол и дуга — сколько окна осталось
+		fx.ash_ward(self, pos, r, ash, float(fx.cfg("ASH_TIME", 20)), now)
+	if p.get("ash_rise") != null:         # вышел из огня — золотая вспышка поверх мага
+		fx.ash_flash(self, pos, r, float(p["ash_rise"]))
+	var bar_scale := float(fx.params("bear").get("scale", 1.45)) if bear else 1.0   # полоски — как у pygame
+	var top: float = fx.hp_bar_top(pos.y, r * bar_scale)
 	fx.hp_bar(self, pos.x, top, float(p.get("hp", 0)), float(p.get("max_hp", 1)), int(p.get("shield_hits", 0)),
 		c, float(p.get("hit_flash", 0)) > 0, font)
 	if p.get("max_mana"):
