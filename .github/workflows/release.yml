@@ -102,9 +102,47 @@ jobs:
             dist/spellgunners-server-linux
             dist/spellgunners-server-windows.exe
 
+  godot:
+    # клиент на Godot: веб, Linux, Windows одним job на Ubuntu (экспорт шаблонами)
+    needs: [ci, checks]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.7.2
+          use-dotnet: false
+          include-templates: true
+
+      - name: Импорт проекта
+        run: godot --headless --path client --import
+
+      - name: Экспорт (Web, Linux, Windows)
+        run: |
+          mkdir -p client/export/web client/export/linux client/export/windows dist
+          godot --headless --path client --export-release "Web" client/export/web/index.html
+          godot --headless --path client --export-release "Linux" client/export/linux/spellgunners-godot.x86_64
+          godot --headless --path client --export-release "Windows" client/export/windows/spellgunners-godot.exe
+          (cd client/export/web && zip -q -r ../../../dist/spellgunners-web-godot.zip .)
+          tar -czf dist/spellgunners-linux-godot.tar.gz -C client/export/linux .
+          (cd client/export/windows && zip -q -r ../../../dist/spellgunners-windows-godot.zip .)
+          ls -l dist
+
+      - name: Самопроверка Linux-сборки (запускается)
+        run: ./client/export/linux/spellgunners-godot.x86_64 --headless --quit
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: spellgunners-godot
+          path: |
+            dist/spellgunners-web-godot.zip
+            dist/spellgunners-linux-godot.tar.gz
+            dist/spellgunners-windows-godot.zip
+
   release:
     if: github.ref_type == 'tag'
-    needs: [build, web]
+    needs: [build, web, godot]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
