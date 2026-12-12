@@ -193,6 +193,12 @@ func _draw() -> void:
 		if o["kind"] == "trees":           # терновник Земли
 			earth.thorns(self, o, now)
 			continue
+		if o["kind"] == "column":          # колонна арены: статуя на постаменте
+			_draw_column(o)
+			continue
+		if o["kind"] == "wall_block":      # каменная стенка поперёк прицела
+			_draw_wall_block(o)
+			continue
 		if o["kind"] == "rock":
 			_draw_rock(o, heroes)
 			continue
@@ -375,6 +381,77 @@ func _tree_ground(look, heroes: Dictionary) -> String:
 func _named(prefix: String, ground: String) -> String:
 	var name := "%s_%s" % [prefix, ground]
 	return name if units.has(name) else prefix + "_neutral"
+
+
+# Колонна арены: тень, постамент, статуя и полупрозрачный камень поверх (render.draw_column).
+func _draw_column(o: Dictionary) -> void:
+	var pos := Vector2(o["x"], o["y"])
+	var r: float = o["r"]
+	_fx_ellipse(pos + Vector2(0, r * 0.55), r + 4, r * 0.35, Color8(16, 12, 20))
+	_fx_ellipse(pos + Vector2(0, r * 0.6), r + 2, r * 0.275, Color8(110, 110, 120))
+	var name := "mob_weak_ranged" if str(o.get("look")) == "ranged" else "mob_weak_melee"
+	units.draw_unit(self, name, pos, r, "idle", false, false, int(o.get("facing", 1)) < 0)
+	draw_circle(pos, r + 1, Color(150.0 / 255, 150.0 / 255, 160.0 / 255, 170.0 / 255))
+
+
+func _fx_ellipse(c: Vector2, rx: float, ry: float, color: Color) -> void:
+	var pts := PackedVector2Array()
+	for i in 20:
+		pts.append(c + Vector2(cos(TAU * i / 20.0) * rx, sin(TAU * i / 20.0) * ry))
+	Fx._poly(self, pts, color)
+
+
+func _outline(pts, color: Color, width := 1.0) -> void:
+	var arr: PackedVector2Array = pts if pts is PackedVector2Array else PackedVector2Array(pts)
+	if arr.size() > 1:
+		draw_polyline(arr + PackedVector2Array([arr[0]]), color, width)
+
+
+# Каменная стенка: кладка поперёк прицела, трещины по урону, белая вспышка, полоса цвета хозяина.
+func _draw_wall_block(o: Dictionary) -> void:
+	var length: float = o.get("len", 0.0)
+	if length <= 0:
+		return
+	var a: float = o["angle"]
+	var half: float = o["r"]
+	var dir := Vector2(cos(a), sin(a))
+	var nrm := Vector2(-dir.y, dir.x)
+	var origin := Vector2(o["x"], o["y"])
+	var pt := func(t: float, s: float) -> Vector2:
+		return origin + dir * t + nrm * s
+	var stone := Color8(128, 126, 134)
+	var stone_dark := Color8(86, 84, 94)
+	var stone_light := Color8(170, 168, 178)
+	var white: bool = float(o.get("flash", 0)) > 0
+	Fx._poly(self, [pt.call(-2, -half - 2), pt.call(length + 2, -half - 2), pt.call(length + 2, half + 2),
+		pt.call(-2, half + 2)], Color8(16, 12, 20))
+	var outline := [pt.call(0, -half), pt.call(length, -half), pt.call(length, half), pt.call(0, half)]
+	Fx._poly(self, outline, Color8(235, 235, 240) if white else stone)
+	var brick := maxf(14.0, half * 1.6)
+	var rows := [[-half, 0.0], [0.0, half]]
+	for row in 2:
+		var s0: float = rows[row][0]
+		var s1: float = rows[row][1]
+		var t := -brick / 2.0 if row == 0 else 0.0
+		while t < length:
+			var a0 := maxf(0.0, t)
+			var a1 := minf(length, t + brick)
+			if a1 - a0 > 2:
+				var shade := stone_light if (int(t / brick) + row) % 2 else stone
+				Fx._poly(self, [pt.call(a0 + 1, s0 + 1), pt.call(a1 - 1, s0 + 1), pt.call(a1 - 1, s1 - 1),
+					pt.call(a0 + 1, s1 - 1)], Color8(235, 235, 240) if white else shade)
+			t += brick
+	_outline(outline, stone_dark, 2)
+	if o.get("owner") != null:             # чья стенка — полоса цвета хозяина по верху
+		draw_line(pt.call(2, -half + 1), pt.call(length - 2, -half + 1), _owner_color(o["owner"]), 2)
+	var hp = o.get("hp")
+	var top = o.get("max_hp")
+	if hp != null and top:
+		var cracks := int(round((1.0 - float(hp) / float(top)) * 4))
+		for k in cracks:
+			var t := length * (k + 1) / float(cracks + 1)
+			draw_polyline(PackedVector2Array([pt.call(t - 4, -half + 2), pt.call(t + 3, -2), pt.call(t - 2, 3),
+				pt.call(t + 4, half - 2)]), Color8(40, 36, 44), 2)
 
 
 func _draw_rock(o: Dictionary, heroes: Dictionary) -> void:

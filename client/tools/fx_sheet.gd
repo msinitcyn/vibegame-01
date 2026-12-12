@@ -347,5 +347,11 @@ func _props_state() -> Dictionary:
 	]
 	var pulls := [{"x": 500.0, "y": 680.0, "r": 90.0, "left": 1.0, "total": 2.0, "owner": "p0", "push": false}]
 	var stumps := [{"x": 120.0, "y": 660.0, "look": "ice"}, {"x": 900.0, "y": 660.0, "look": "lava"}]
+	var obstacles := [
+		{"id": 1, "kind": "column", "x": 150.0, "y": 250.0, "r": 20.0, "look": "ranged", "facing": 1, "hidden": false},
+		{"id": 2, "kind": "wall_block", "x": 700.0, "y": 430.0, "angle": 0.3, "len": 200.0, "r": 12.0,
+			"hp": 30, "max_hp": 60, "flash": 0.0, "owner": "p0", "hidden": false},
+	]
 	return {"time": 3.0, "mode": "1v1", "field": [1000, 640], "players": players, "walls": walls,
-		"beams": beams, "zones": zones, "pulls": pulls, "stumps": stumps, "wave": 1, "next_wave": 5.0}
+		"beams": beams, "zones": zones, "pulls": pulls, "stumps": stumps, "obstacles": obstacles,
+		"wave": 1, "next_wave": 5.0}
