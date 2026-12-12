@@ -472,3 +472,179 @@ func fountain(ci: CanvasItem, f: Dictionary, now: float) -> void:
 	var w := maxi(4, r / 8)
 	ci.draw_rect(Rect2(c.x - w / 2, c.y - arm, w, 2 * arm), Color8(245, 250, 255, 200))
 	ci.draw_rect(Rect2(c.x - arm, c.y - w / 2, 2 * arm, w), Color8(245, 250, 255, 200))
+
+
+# --- на маге (fx/mage.py) ---
+
+# Сколько прошло с начала эффекта по тому, сколько осталось (render.since_start).
+func since_start(effect: String, left: float) -> float:
+	return float(cfg("DURATION", {}).get(effect, left)) - left
+
+
+static func ease_out(k: float) -> float:
+	return 1 - pow(1 - k, 3)
+
+
+# Светящееся пятно (fx.halo): круги, цвет прибавляется к тому, что под ним — пишется в слой свечения.
+static func halo(glow, pos: Vector2, r: float, color: Color, strength: float, rings := 4) -> void:
+	if strength <= 0:
+		return
+	for i in range(rings, 0, -1):
+		var w := minf(1.0, strength * (0.3 + 0.17 * (rings - i)))
+		glow.draw_circle(pos, r * (0.8 + 0.3 * i), Color(color.r * w, color.g * w, color.b * w))
+
+
+# Удар оружием: после замаха — белая дуга перед героем и лучи вспышки (draw_bash). k — доля удара 0..1.
+func bash(ci: CanvasItem, pos: Vector2, r: float, aim, k: float) -> void:
+	if k < 0.3:
+		return
+	var t := (k - 0.3) / 0.7
+	var base: float = aim if aim != null else 0.0
+	var alpha := 230.0 * (1 - t)
+	var dist := r * (1.3 + 0.5 * t)
+	for i in 7:
+		var a := base - deg_to_rad(55) + deg_to_rad(55) * (i / 6.0) * minf(1.0, t * 2.5)
+		ci.draw_circle(pos + Vector2(cos(a), sin(a)) * dist, maxf(2, int(r * 0.16 * (1 - i / 9.0))), with_a(Color.WHITE, alpha))
+	var hit_at := pos + Vector2(cos(base), sin(base)) * dist
+	for j in 6:
+		var a := j * PI / 3 + t
+		ci.draw_line(hit_at, hit_at + Vector2(cos(a), sin(a)) * r * 0.45 * (0.5 + t), Color8(255, 240, 200, int(alpha)), 2)
+
+
+# Докуда достаёт удар — бледное кольцо цвета стороны (render.draw_player).
+func reach_ring(ci: CanvasItem, pos: Vector2, r: float, p: Dictionary, color: Color) -> void:
+	var k := minf(1.0, float(p["melee_flash"]) / float(cfg("MELEE_FLASH", 0.25)))
+	var gear: Array = p.get("gear", []) if p.get("gear") is Array else []
+	var reach := float(p.get("reach", cfg("MELEE_RANGE", 30))) + float(cfg("GEAR_REACH", 0)) * gear.count("sword")
+	var a := float(params("sword").get("reach_ring_alpha", 90))
+	_ring(ci, pos, r + reach, with_a(color, a * k), 3)
+
+
+# Вспышка выстрела у навершия посоха (draw_muzzle + flash). k — 1 в миг выстрела, гаснет к 0.
+func muzzle(ci: CanvasItem, pos: Vector2, r: float, k: float, aim: float) -> void:
+	var P := params("shot")
+	var size := r * float(P.get("size", 0.9)) * (0.5 + 0.5 * k)
+	var tips: Array = cfg("STAFF_TIP", [[1, 0], [0, 1], [-1, 0], [0, -1]])
+	var tip_off: Array = tips[roundi(fposmod(rad_to_deg(aim), 360.0) / 90.0) % 4]
+	var tip := pos + Vector2(tip_off[0], tip_off[1]) * r
+	var rays := int(P.get("rays", 5))
+	var outer := rgb(P.get("outer_color"), Color8(255, 154, 48))
+	for i in rays:
+		var a := (i - (rays - 1) / 2.0) * 0.45 + aim
+		var ln := size * (1.0 if i == (rays - 1) / 2 else 0.6)
+		ci.draw_line(tip, tip + Vector2(cos(a), sin(a)) * ln, outer, 3)
+	ci.draw_circle(tip, maxf(2, int(size * 0.45)), rgb(P.get("flash_color"), Color8(255, 242, 160)))
+	ci.draw_circle(tip, maxf(1, int(size * 0.22)), rgb(P.get("core_color"), Color.WHITE))
+
+
+# Пузырь щита: соты, блик, заряды по ободу, рябь от погашенного удара (draw_shield).
+func shield(ci: CanvasItem, pos: Vector2, r: float, gap: float, left: float, since: float, hits: int,
+		flash: float, time: float) -> void:
+	var P := params("shield")
+	var col := rgb(P.get("color"), Color8(170, 220, 255))
+	var rim := rgb(P.get("rim_color"), Color8(234, 248, 255))
+	var grow := clampf(since / maxf(0.01, float(P.get("grow_time", 0.3))), 0, 1)
+	var R := (r + gap) * (0.6 + 0.4 * grow)
+	if left < 1.5 and int(left * 8) % 2 == 0:
+		return
+	ci.draw_circle(pos, R, with_a(col, float(P.get("fill_alpha", 45)) + 80 * flash))
+	var ha := float(P.get("hex_alpha", 70))
+	var step := maxf(6.0, R / 2.5)
+	for i in range(-3, 4):
+		for j in range(-3, 4):
+			var h := pos + Vector2(i * step * 1.5, j * step * sqrt(3) + (posmod(i, 2)) * step * sqrt(3) / 2)
+			if h.distance_to(pos) < R - step * 0.6:
+				var pts := PackedVector2Array()
+				for q in 7:
+					pts.append(h + Vector2(cos(q * PI / 3), sin(q * PI / 3)) * step * 0.55)
+				ci.draw_polyline(pts, with_a(rim, ha), 1)
+	_ring(ci, pos, R, with_a(rim, 230), 2)
+	var a0 := -time * 2.5                      # бегущий блик (pygame считает дугу против часовой)
+	ci.draw_arc(pos, R - 3, a0 - 0.9, a0, 10, with_a(Color.WHITE, 220), 2)
+	if flash > 0:
+		_ring(ci, pos, R, with_a(Color.WHITE, 255 * flash), 3)
+		_ring(ci, pos, R + (1 - flash) * 8, with_a(rim, 200 * flash), 2)
+	if grow < 1:
+		_ring(ci, pos, R, with_a(Color.WHITE, 255 * (1 - grow)), 4)
+	for k in maxi(0, hits):
+		var a := -PI / 2 + time * 1.2 + k * TAU / maxi(1, hits)
+		var d := pos + Vector2(cos(a), sin(a)) * R
+		ci.draw_circle(d, 3, INK)
+		ci.draw_circle(d, 2, rim)
+
+
+func shield_break(ci: CanvasItem, pos: Vector2, r: float, gap: float, k: float) -> void:
+	var P := params("shield")
+	var col := rgb(P.get("color"), Color8(170, 220, 255))
+	var rim := rgb(P.get("rim_color"), Color8(234, 248, 255))
+	var n := int(P.get("shards", 12))
+	for i in n:
+		var a := i * TAU / n + 0.2
+		var c := pos + Vector2(cos(a), sin(a)) * (r + gap) * (1 + 1.2 * k)
+		var s := 5 * (1 - k) + 1
+		var pts := [c + Vector2(cos(a + 1.6), sin(a + 1.6)) * s, c + Vector2(cos(a), sin(a)) * s * 1.6,
+			c + Vector2(cos(a - 1.6), sin(a - 1.6)) * s]
+		_poly(ci, pts, col)
+		ci.draw_polyline(PackedVector2Array(pts + [pts[0]]), rim, 1)
+
+
+# Лечение: под магом — сияние и расходящееся кольцо; поверх — всплывающие плюсы и искры (draw_heal_back/front).
+func heal_back(ci: CanvasItem, glow, pos: Vector2, r: float, k: float) -> void:
+	var P := params("heal")
+	var col := rgb(P.get("color"), Color8(255, 90, 120))
+	var light := rgb(P.get("light"), Color8(255, 210, 220))
+	halo(glow, pos, r, col, float(P.get("glow_alpha", 120)) / 255.0 * minf(1.0, k / 0.2) * (1 - k))
+	_ring(ci, pos, r * (1.0 + (float(P.get("ring_to", 2.4)) - 1.0) * ease_out(k)), with_a(light, 230 * (1 - k)), maxf(1, int(4 * (1 - k))))
+
+
+func heal_front(ci: CanvasItem, pos: Vector2, r: float, k: float, time: float) -> void:
+	var P := params("heal")
+	var col := rgb(P.get("color"), Color8(255, 90, 120))
+	var light := rgb(P.get("light"), Color8(255, 210, 220))
+	var n := int(P.get("crosses", 6))
+	var rise := float(P.get("rise", 2.4))
+	for i in n:
+		var q := k * 1.25 - i * 0.05
+		if q <= 0 or q >= 1:
+			continue
+		var x := pos.x + cos(i * TAU / n + 0.4) * r * (0.7 + 0.3 * (i % 2))
+		var y := pos.y + r * 0.6 - ease_out(q) * r * rise * (0.8 + 0.2 * (i % 3))
+		var s := r * float(P.get("cross_size", 0.42)) * (0.7 + 0.6 * sin(PI * minf(1.0, q * 1.5)))
+		cross(ci, x, y, s, col if i % 2 else light, 255 * pow(1 - q, 0.7))
+	for i in 8:
+		var a := i * PI / 4 + time * 3
+		if (i + int(time * 12)) % 3:
+			ci.draw_circle(pos + Vector2(cos(a), sin(a)) * r * (1.1 + 0.6 * k), 2, with_a(light, 220 * (1 - k)))
+
+
+static func cross(ci: CanvasItem, x: float, y: float, s: float, col: Color, alpha: float) -> void:
+	var w := maxi(2, int(s * 0.38))
+	for pair in [[INK, 2], [col, 0]]:
+		var c: Color = with_a(pair[0], alpha)
+		var g: int = pair[1]
+		ci.draw_rect(Rect2(int(x - s / 2 - g), int(y - w / 2.0 - g), int(s + 2 * g), w + 2 * g), c)
+		ci.draw_rect(Rect2(int(x - w / 2.0 - g), int(y - s / 2 - g), w + 2 * g, int(s + 2 * g)), c)
+
+
+# Гибель: вспышка и кольцо в миг смерти, дух поднимается, покачиваясь и тая, за ним искры (draw_death).
+# Тело и сам дух рисует поле (спрайтом), здесь — время и место духа: вернёт [k, где дух] или [] — дух улетел.
+func death(ci: CanvasItem, glow, pos: Vector2, r: float, since: float) -> Array:
+	var P := params("spirit")
+	var T := float(P.get("time", 1.6))
+	var col := rgb(P.get("color"), Color8(180, 220, 255))
+	var spark := rgb(P.get("spark"), Color.WHITE)
+	var k := minf(1.0, since / T)
+	if since < 0.35:
+		var q := since / 0.35
+		halo(glow, pos, r, col, (1 - q) * 0.9)
+		_ring(ci, pos, r * (1 + 2 * q), with_a(spark, 220 * (1 - q)), 3)
+	if k >= 1:
+		return []
+	var g := Vector2(pos.x + sin(since * 5) * float(P.get("sway", 10)) * k, pos.y - ease_out(k) * float(P.get("rise", 110)))
+	halo(glow, g, r * 0.8, col, 0.5 * (1 - k))
+	for i in 7:
+		var q := fmod(since * 1.8 + i / 7.0, 1.0)
+		var a := 230 * (1 - q) * (1 - k)
+		if a > 10:
+			ci.draw_circle(Vector2(g.x + sin(i * 2.3 + since * 3) * r * 0.6, g.y + r * 0.6 + q * r * 1.6), 2, with_a(spark, a))
+	return [k, g, col]

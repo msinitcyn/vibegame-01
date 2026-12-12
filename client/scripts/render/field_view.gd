@@ -313,12 +313,42 @@ func _draw_player(p: Dictionary, players: Array, t: float, now: float) -> void:
 			if dd < best:
 				best = dd
 				p["foe_at"] = [q["x"], q["y"]]
-	if p.get("dead") != null:
-		units.draw_unit(self, name, pos, p["r"], "dir1", false, false, false, Color(1, 1, 1, 0.45))
+	var r: float = p["r"]
+	if p.get("dead") != null:             # погиб: тело лежит, вылетает дух («dead» — секунд после смерти)
+		var a := 150.0 / 255.0 * float(fx.params("spirit").get("corpse_alpha", 150)) / 150.0
+		draw_set_transform(pos + Vector2(0, r * 0.45), -PI / 2)
+		units.draw_unit(self, name, Vector2.ZERO, r, "dir0", false, false, false, Color(70 / 255.0, 70 / 255.0, 80 / 255.0, a))
+		draw_set_transform(Vector2.ZERO)
+		var ghost: Array = fx.death(self, glow.rec, pos, r, float(p["dead"]))
+		if not ghost.is_empty():
+			var gc: Color = ghost[2]
+			units.draw_unit(self, name, ghost[1], r, "dir1", true, false, false, Color(gc.r, gc.g, gc.b, 220.0 / 255.0 * pow(1 - ghost[0], 1.2)))
 		return
-	units.draw_unit(self, name, pos, p["r"], units.mage_frame(name, p, t), float(p.get("hit_flash", 0)) > 0, true)
+	var effects: Dictionary = p.get("effects", {}) if p.get("effects") is Dictionary else {}
+	var melee := float(p.get("melee_flash", 0))
+	if melee > 0:                         # докуда достаёт удар — бледное кольцо
+		fx.reach_ring(self, pos, r, p, c)
+	var heal := float(p.get("heal_fx", 0))
+	var heal_k := 1 - heal / float(fx.cfg("HEAL_FX", 1.2)) if heal > 0 else -1.0
+	if heal_k >= 0:
+		fx.heal_back(self, glow.rec, pos, r, heal_k)
+	units.draw_unit(self, name, pos, r, units.mage_frame(name, p, t), float(p.get("hit_flash", 0)) > 0, true)
+	if melee > 0:                         # удар оружием — дуга и вспышка
+		fx.bash(self, pos, r, p.get("aim"), 1 - melee / float(fx.cfg("MELEE_FLASH", 0.25)))
+	elif float(p.get("shot", 0)) > 0 and p.get("aim") != null:      # вспышка у навершия посоха
+		fx.muzzle(self, pos, r, float(p["shot"]) / float(fx.cfg("SHOT_FLASH", 0.1)), p["aim"])
 	if p.get("burn"):                     # горит на чужой земле — стихией хозяина земли
-		fx.burn(self, pos, p["r"], p["burn"], now)
+		fx.burn(self, pos, r, p["burn"], now)
+	var gap := float(fx.cfg("SHIELD_GAP", 10))
+	if effects.has("shield"):             # пузырь щита; заряды — сколько пуль ещё выдержит
+		var left := float(effects["shield"])
+		fx.shield(self, pos, r, gap, left, fx.since_start("shield", left),
+			ceili(float(p.get("shield_hits", 0)) / float(fx.cfg("BULLET_DAMAGE", 2))),
+			float(p.get("shield_flash", 0)) / float(fx.cfg("SHIELD_FLASH", 0.25)), now)
+	if float(p.get("shield_break", 0)) > 0:
+		fx.shield_break(self, pos, r, gap, 1 - float(p["shield_break"]) / (float(fx.cfg("SHIELD_FLASH", 0.25)) * 1.5))
+	if heal_k >= 0:
+		fx.heal_front(self, pos, r, heal_k, now)
 	var top: float = fx.hp_bar_top(pos.y, p["r"])
 	fx.hp_bar(self, pos.x, top, float(p.get("hp", 0)), float(p.get("max_hp", 1)), int(p.get("shield_hits", 0)),
 		c, float(p.get("hit_flash", 0)) > 0, font)
