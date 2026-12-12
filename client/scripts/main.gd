@@ -202,6 +202,8 @@ func _open_replay() -> void:
 func _startup_intro() -> bool:
 	if not bool(Settings.get_value("ui", "intro_on_start", true)):
 		return false
+	if "--intro" in OS.get_cmdline_user_args():   # отладочный показ ролика вместе с --shot
+		return true
 	for flag in ["--shot", "--bot", "--mode", "--server", "--replay", "--movie", "--help-screen",
 			"--settings", "--settings-keys", "--tutorial", "--recent", "--replay-room"]:
 		if flag in OS.get_cmdline_user_args():
