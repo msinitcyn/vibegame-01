@@ -55,6 +55,15 @@ func _ready() -> void:
 		get_viewport().get_texture().get_image().save_png("user://light_sheet.png")
 		get_tree().quit()
 		return
+	if "--cold" in args:                  # Холод: льдинки, лужи, дождь, «Волна», уклонение
+		view.plain = true
+		view.state = _cold_state()
+		view.queue_redraw()
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("user://cold_sheet.png")
+		get_tree().quit()
+		return
 	if "--wind" in args:                  # Ветер одной сценкой (сверка с pygame)
 		view.plain = true
 		view.state = _wind_state()
@@ -193,3 +202,28 @@ func _wind_state() -> Dictionary:
 	var winds := [{"x": 600.0, "y": 690.0, "ang": 0.0, "len": 320.0, "w": 80.0, "life": 1.2, "total": 3.0}]
 	return {"time": 3.0, "mode": "1v1", "field": [1000, 640], "players": players, "shops": shops,
 		"summons": summons, "winds": winds, "wave": 1, "next_wave": 5.0}
+
+
+# Холод: льдинки «Ледяной тропы», её каст, лужи, ледяной дождь, «Волна», кольца уклонения.
+func _cold_state() -> Dictionary:
+	var players := [
+		_mage("p0", 200.0, 200.0, {"icewalk": 7.75}),
+		_mage("p1", 500.0, 200.0, {}),
+		_mage("p2", 800.0, 200.0, {}),
+	]
+	for p in players:
+		p["hero"] = "frost"
+	players[1]["evade_flash"] = 0.2
+	var ice := [
+		{"id": 1, "owner": "p0", "x": 140.0, "y": 420.0, "life": 5.8},
+		{"id": 2, "owner": "p0", "x": 180.0, "y": 450.0, "life": 4.0},
+		{"id": 3, "owner": "p0", "x": 220.0, "y": 480.0, "life": 2.0},
+	]
+	var water := [
+		{"x": 500.0, "y": 430.0, "r": 55.0, "life": 0.8, "earth": false},
+		{"x": 500.0, "y": 560.0, "r": 55.0, "life": 0.5, "earth": true},
+	]
+	var acid := [{"x": 800.0, "y": 450.0, "r": 90.0, "life": 3.5}]
+	var surges := [{"x": 300.0, "y": 620.0, "ang": 0.0}]
+	return {"time": 3.0, "mode": "1v1", "field": [1000, 640], "players": players, "ice": ice,
+		"water": water, "acid": acid, "surges": surges, "wave": 1, "next_wave": 5.0}

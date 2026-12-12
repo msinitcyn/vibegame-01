@@ -75,7 +75,8 @@ godot --headless --path client --script res://tests/run.gd -- test_delta   # о�
 - `scripts/render/fx.gd` — эффекты, перенесённые из `duel/fx/`: числа из `effects/*.json` пакета.
 - `scripts/render/auras.gd` — ауры эффектов на маге (38 штук из `duel/fx/arts.py` и `fx/light.py`).
 - `scripts/render/wind.gd` — Ветер: касты и срабатывания, потоки, «Воздушная петля», орёл (`duel/fx/wind*.py`).
+- `scripts/render/water.gd` — холод и вода: льдинки, лужи, ледяной дождь, «Волна», уклонение (`duel/fx/water.py`).
 - `scripts/render/glow_layer.gd` — свечение (сложение цветов).
 - `tools/fx_sheet.tscn` — сценка эффектов мага для проверки глазами: `godot --path client tools/fx_sheet.tscn`
-  (снимок — `user://fx_sheet.png`); `-- --auras` — по PNG на каждую ауру, `-- --light` — Свет, `-- --wind` — Ветер.
+  (снимок — `user://fx_sheet.png`); `-- --auras` — по PNG на каждую ауру, `-- --light` — Свет, `-- --wind` — Ветер, `-- --cold` — холод и вода.
 После правок спрайтов или карты `tools/field_images.py` и `tools/unit_images.py` запускают заново.

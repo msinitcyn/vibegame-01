@@ -6,10 +6,12 @@ const Units = preload("res://scripts/render/units.gd")
 const Fx = preload("res://scripts/render/fx.gd")
 const Auras = preload("res://scripts/render/auras.gd")
 const Wind = preload("res://scripts/render/wind.gd")
+const Water = preload("res://scripts/render/water.gd")
 const GlowLayer = preload("res://scripts/render/glow_layer.gd")
 # Виды снимка со своей отрисовкой; остальные пока — простыми фигурами (KINDS).
 const DRAWN := ["players", "obstacles", "mobs", "shops", "fountains", "bullets", "hits", "money", "ammo_packs",
-	"artifacts", "supply", "mob_shots", "smokes", "rockets", "blasts", "rings", "fire_trail", "winds", "summons"]
+	"artifacts", "supply", "mob_shots", "smokes", "rockets", "blasts", "rings", "fire_trail", "winds", "summons",
+	"ice", "water", "acid", "surges"]
 const TREE_SEE_THROUGH := 110.0 / 255.0   # крона над кем-то — полупрозрачная
 const SHOP_SIZE := 40.0                   # SHOP_SPRITE_SIZE
 
@@ -54,6 +56,7 @@ var units                         # спрайты (units.gd), появляют�
 var fx                            # эффекты (fx.gd)
 var auras                         # ауры эффектов (auras.gd)
 var wind                          # Ветер: касты, потоки, петля, орёл (wind.gd)
+var water                         # Холод и вода: льдинки, лужи, дождь, «Волна» (water.gd)
 var glow := GlowLayer.new()       # свечение: цвета складываются с тем, что под ним
 
 
@@ -134,6 +137,7 @@ func _draw() -> void:
 		fx = Fx.new(assets)
 		auras = Auras.new(fx)
 		wind = Wind.new(fx, assets)
+		water = Water.new(fx, assets)
 	if units == null:
 		return
 	glow.begin()
@@ -186,6 +190,11 @@ func _draw() -> void:
 			draw_line(p + d * o["start"], p + d * (o["start"] + o["len"]), Color(0.55, 0.5, 0.45), o["r"] * 2.0)
 		else:
 			draw_circle(p, o["r"], Color(0.5, 0.47, 0.42))
+	for piece in state.get("ice", []):      # льдинки «Ледяной тропы» — под магами
+		water.ice_piece(self, piece["x"], piece["y"], float(piece["life"]), int(piece.get("id") or 0),
+			_owner_color(piece.get("owner")), float(fx.cfg("ICE_LIFE", 6)), float(fx.cfg("ICE_R", 22)))
+	for w in state.get("water", []):       # лужи: вода и земля после обмена
+		water.puddle(self, w, now)
 	for m in state.get("mobs", []):
 		_draw_mob(m, t)
 	var shot_r := float(fx.cfg("MOB_SHOT_R", 4))
@@ -294,6 +303,10 @@ func _draw() -> void:
 		elif kind == "shopsteal":         # украденное летит из магазина к магу
 			wind.shopsteal_release(self, _foe_shop(p), Vector2(p["x"], p["y"]), str(f.get("item", "")),
 				float(f.get("age", 0)))
+	for a in state.get("acid", []):        # «Ледяной дождь»: наледь, градины, туча
+		water.acid(self, a, now)
+	for sw in state.get("surges", []):     # «Волна» — катящиеся фронты
+		water.surge(self, sw, now)
 	for w in state.get("winds", []):       # «Попутный ветер» — полоса потока
 		wind.draw_wind(self, w, now)
 	for b in state.get("blasts", []):      # взрыв ракеты
@@ -498,6 +511,11 @@ func _hero_color(p: Dictionary) -> Color:
 		TEAM.get(str(p.get("team", p["id"])), Color.WHITE))
 
 
+func _owner_color(pid) -> Color:
+	var p = _player(pid)
+	return _hero_color(p) if p != null else Color.WHITE
+
+
 func _draw_summon_simple(sm: Dictionary) -> void:
 	var c: Color = TEAM.get(_team_of(sm.get("owner")), Color(0.8, 0.8, 1.0))
 	draw_circle(Vector2(sm["x"], sm["y"]), float(sm.get("r", 10)), c)
@@ -606,6 +624,11 @@ func _draw_player(p: Dictionary, players: Array, t: float, now: float) -> void:
 	_draw_mirage(p, name, pos, r, t, now) # «Мираж»: копия, тающий настоящий, проявление от попадания
 	if effects.has("overclock"):          # «Разгон» Ветра: струи воздуха позади мага
 		wind.overclock_trail(self, pos, r, now, float(p.get("mx", 0)), float(p.get("my", 0)), c)
+	if effects.has("icewalk"):            # каст «Ледяной тропы»: шипы из-под ног
+		var ice_since: float = fx.since_start("icewalk", float(effects["icewalk"]))
+		var ice_t := float(fx.params("ice").get("walk_cast_time", 0.5))
+		if ice_since >= 0 and ice_since < ice_t:
+			water.icewalk_cast(self, pos, r, ice_since / ice_t)
 	var melee := float(p.get("melee_flash", 0))
 	if melee > 0:                         # докуда достаёт удар — бледное кольцо (у медведя — дальше и ярче)
 		fx.reach_ring(self, pos, r, p, c, float(fx.cfg("BEAR_REACH", 45)) if bear else 0.0,
@@ -643,6 +666,8 @@ func _draw_player(p: Dictionary, players: Array, t: float, now: float) -> void:
 			fx.muzzle(self, pos, r, shot, p["aim"])
 	if p.get("burn"):                     # горит на чужой земле — стихией хозяина земли
 		fx.burn(self, pos, r, p["burn"], now)
+	if effects.has("icewalk"):            # «Ледяная тропа»: снежинки у ног
+		water.snow_at_feet(self, pos, r, now)
 	if effects.has("freeze"):             # заморозка: глыба льда, в конце — осколки
 		fx.freeze(self, pos, r, fx.since_start("freeze", float(effects["freeze"])), float(effects["freeze"]), now)
 	if effects.has("mobpeace"):           # мир с мобами: волну и листочки видит и сам маг
@@ -674,6 +699,8 @@ func _draw_player(p: Dictionary, players: Array, t: float, now: float) -> void:
 		fx.speed(self, pos, r, now)
 	auras.draw(self, glow.rec, p, now)    # значки-ауры артефактов (fx/arts.draw_auras)
 	fx.zap(self, glow.rec, p, now)        # «Статика»: выстрелил — молния в стрелка
+	if float(p.get("evade_flash", 0)) > 0:  # «Промахи»: водяные кольца после уклонения
+		water.evasion(self, p, 0.45 - float(p["evade_flash"]))
 	var clear := float(p.get("clear_fx", 0))
 	if clear > 0:                         # «Убрать пули соперника»: волна от мага
 		fx.clearfoe(self, pos, r, 1 - clear / float(fx.cfg("CLEAR_FX", 0.6)), now)
