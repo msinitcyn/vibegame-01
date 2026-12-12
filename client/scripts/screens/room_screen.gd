@@ -31,8 +31,10 @@ func _side_of(pid) -> String:
 func _refresh() -> void:
 	var t = app.assets
 	UI.clear(root)
-	root.add_child(UI.label(t.text("net.lobby_title") + "  —  " + t.text_args("net.room_on",
-		{"server": app.server_name, "room": int(room.get("room", 0))}), 22, UI.ACCENT))
+	var title: String = t.text("net.lobby_title")
+	if not app.local:                     # своя игра — без «сервер, комната»
+		title += "  —  " + t.text_args("net.room_on", {"server": app.server_name, "room": int(room.get("room", 0))})
+	root.add_child(UI.label(title, 22, UI.ACCENT))
 	var pick: Dictionary = room.get("pick", {}) if room.get("pick") is Dictionary else {}
 	var seats: Dictionary = room.get("seats", {}) if room.get("seats") is Dictionary else {}
 	var cols := UI.hbox([], 30)

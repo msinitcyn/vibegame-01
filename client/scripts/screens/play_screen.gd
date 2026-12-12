@@ -27,6 +27,7 @@ var controls = Controls.new()
 var over_box: Control
 var shop: Control
 var _ping_at := 0
+var my_shots := 0                 # сколько раз выстрелил свой маг (для проверок)
 
 
 func setup(a) -> void:
@@ -45,7 +46,7 @@ func setup(a) -> void:
 	add_child(layer)
 	over_box = UI.hbox([
 		UI.button(app.assets.text("net.rematch"), func(): app.send({"type": "ready", "ready": true}), 20),
-		UI.button(app.assets.text("net.to_lobby"), func(): app.leave_room(), 20)], 16)
+		UI.button(app.assets.text("net.to_menu" if app.local else "net.to_lobby"), func(): app.leave_room(), 20)], 16)
 	over_box.position = Vector2(370, 460)
 	over_box.theme = app.theme
 	over_box.visible = false
@@ -82,6 +83,9 @@ func on_snap(msg: Dictionary) -> void:
 	state = Delta.apply(state, msg)
 	buffer.push(state)
 	sfx.events(msg.get("events", []))
+	for ev in msg.get("events", []):
+		if ev is Array and ev.size() > 1 and ev[0] == "shot" and ev[1] == seat:
+			my_shots += 1
 
 
 func me() -> Dictionary:

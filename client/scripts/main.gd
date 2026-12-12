@@ -15,6 +15,10 @@ const EntryScreen = preload("res://scripts/screens/entry_screen.gd")
 const LobbyScreen = preload("res://scripts/screens/lobby_screen.gd")
 const RoomScreen = preload("res://scripts/screens/room_screen.gd")
 const PlayScreen = preload("res://scripts/screens/play_screen.gd")
+const MenuScreen = preload("res://scripts/screens/menu_screen.gd")
+const SettingsScreen = preload("res://scripts/screens/settings_screen.gd")
+const HelpScreen = preload("res://scripts/screens/help_screen.gd")
+const LocalServer = preload("res://scripts/net/local_server.gd")
 
 const RECONNECT_FOR := 30.0
 const SILENCE := 3.0
@@ -33,11 +37,18 @@ var in_room := false
 var seat_names := {}
 var auto := ""                    # --bot / --mode 2v2: сразу партия с ботами (проверки)
 var quit_on_end := false
+var autofire := false
+var _fire_at := 0
 var no_ready := false             # --no-ready: с --bot/--mode остаться на выборе героев (проверки)
 
 var screens: Control              # слой экранов-интерфейсов
 var status: Label                 # строка «подключаюсь…», «пакет 12/400», ошибки
 var connect_screen
+var menu_screen
+var settings_screen
+var help_screen
+var local := false               # игра на своём сервере (из меню): после партии — в меню, а не в лобби
+var _connect_until := 0.0        # свой сервер ещё поднимается — пробуем подключиться до этого времени
 var entry_screen
 var lobby_screen
 var room_screen
@@ -54,6 +65,7 @@ func _ready() -> void:
 	var bg := ColorRect.new()
 	bg.color = UI.BG
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE         # иначе фон съедает щелчки — выстрел мышью не доходит
 	var under := CanvasLayer.new()
 	under.layer = -1
 	under.add_child(bg)
@@ -75,6 +87,7 @@ func _ready() -> void:
 	pack.failed.connect(func(why): status.text = "content error: " + why)
 	quit_on_end = "--quit-on-end" in args
 	no_ready = "--no-ready" in args
+	autofire = "--autofire" in args
 	if "--bot" in args:
 		auto = "1v1"
 	var m := args.find("--mode")
@@ -87,12 +100,87 @@ func _ready() -> void:
 			await RenderingServer.frame_post_draw
 			get_viewport().get_texture().get_image().save_png(path)
 			get_tree().quit())
+	_load_cached_assets()
 	connect_screen = ConnectScreen.new()
 	connect_screen.setup(self)
-	_show(connect_screen)
+	menu_screen = MenuScreen.new()
+	menu_screen.setup(self)
+	settings_screen = SettingsScreen.new()
+	settings_screen.setup(self)
+	help_screen = HelpScreen.new()
+	help_screen.setup(self)
+	apply_settings()
+	open_menu()
 	var i := args.find("--server")
 	if i >= 0 and i + 1 < args.size():
 		connect_to(args[i + 1])
+	elif auto != "":
+		play_local(auto)
+
+
+# Пакет, скачанный раньше (любым сервером), — тексты и шрифт для меню до подключения.
+func _load_cached_assets() -> void:
+	var c = JSON.parse_string(FileAccess.get_file_as_string(pack.files_dir() + "content.json")) \
+		if FileAccess.file_exists(pack.files_dir() + "content.json") else null
+	if c is Dictionary:
+		assets = Assets.new(pack.files_dir(), c)
+		theme = UI.theme(assets)
+
+
+func open_menu() -> void:
+	menu_screen.build()
+	_show(menu_screen)
+
+
+func open_online() -> void:
+	if OS.get_name() == "Web":                    # браузер — сразу сервер сайта, с которого открыта страница
+		var host = JavaScriptBridge.eval("location.host")
+		var secure = JavaScriptBridge.eval("location.protocol") == "https:"
+		connect_to(("wss://%s/" if secure else "ws://%s/") % host)
+		return
+	connect_screen.build()
+	_show(connect_screen)
+
+
+func open_settings() -> void:
+	settings_screen.build()
+	_show(settings_screen)
+
+
+func open_help() -> void:
+	help_screen.build()
+	_show(help_screen)
+
+
+func quit() -> void:
+	LocalServer.stop()
+	get_tree().quit()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_PREDELETE:
+		LocalServer.stop()
+
+
+func apply_settings() -> void:
+	var full: bool = Settings.get_value("video", "fullscreen", false)
+	if OS.get_name() != "Web" and DisplayServer.get_name() != "headless":
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if full else DisplayServer.WINDOW_MODE_WINDOWED)
+	if play_screen != null:
+		play_screen.sfx.level = float(Settings.get_value("audio", "sfx", 5))
+
+
+# «Играть с ботом» / «2 на 2»: свой сервер на этом компьютере, сразу комната с ботами, выбор героя — свой.
+func play_local(mode: String) -> void:
+	var u := LocalServer.start()
+	if u == "":
+		menu_screen.show_note("Cannot start a local server (no spellgunners-server next to the game)")
+		return
+	local = true
+	auto = mode
+	no_ready = no_ready or not quit_on_end     # проверки (--quit-on-end) — без выбора героя
+	connect_to(u)
+	_connect_until = Time.get_ticks_msec() / 1000.0 + 20.0
 
 
 func _show(screen: Control) -> void:
@@ -128,8 +216,10 @@ func disconnect_to_menu() -> void:
 	in_room = false
 	seat = null
 	_lost_at = -1.0
+	_connect_until = 0.0
+	local = false
 	status.text = ""
-	_show(connect_screen)
+	open_menu()
 
 
 func player_name() -> String:
@@ -149,10 +239,24 @@ func _process(_dt: float) -> void:
 		_ping_at = now
 		send({"type": "ping", "t": now / 1000.0})
 	var silent: bool = conn.is_open() and now - _heard_at > SILENCE * 1000
+	if conn.is_closed() and not conn.ever_open() and now / 1000.0 < _connect_until:
+		if now - _heard_at > 500:                          # свой сервер ещё поднимается — ещё попытка
+			conn = Connection.new()
+			conn.open(url)
+			_heard_at = now
+		return
 	if conn.is_closed() or silent:
 		_on_lost()
+	if autofire and play_screen != null and play_screen.visible and now - _fire_at > 500:
+		_fire_at = now                                     # --autofire: щелчок ЛКМ через ввод Godot (проверка пути мыши)
+		for pressed in [true, false]:
+			var ev := InputEventMouseButton.new()
+			ev.button_index = MOUSE_BUTTON_LEFT
+			ev.pressed = pressed
+			ev.position = Vector2(700, 400)
+			Input.parse_input_event(ev)
 	if quit_on_end and play_screen != null and play_screen.state != null and play_screen.state.get("winner") != null:
-		print("итог: winner=%s time=%.0f" % [play_screen.state.get("winner"), play_screen.state.get("time", 0.0)])
+		print("итог: winner=%s time=%.0f my_shots=%d" % [play_screen.state.get("winner"), play_screen.state.get("time", 0.0), play_screen.my_shots])
 		get_tree().quit()
 
 
@@ -161,14 +265,14 @@ func _on_lost() -> void:
 	if not in_room or seat_token == "":                    # не в партии — просто к экрану адреса
 		var why: String = conn.error
 		disconnect_to_menu()
-		connect_screen.show_note(assets.text("net.lost") if assets else "Connection lost: " + why)
+		menu_screen.show_note(assets.text("net.lost") if assets else "Connection lost: " + why)
 		return
 	if _lost_at < 0:
 		_lost_at = now
 		conn.close()
 	if now - _lost_at > RECONNECT_FOR:
 		disconnect_to_menu()
-		connect_screen.show_note(assets.text("net.lost"))
+		menu_screen.show_note(assets.text("net.lost"))
 		return
 	status.text = assets.text_args("net.reconnecting", {"s": int(RECONNECT_FOR - (now - _lost_at))})
 	if now >= _retry_at:
@@ -237,7 +341,7 @@ func _on_message(msg: Dictionary) -> void:
 				_back_to_lobby(assets.text("net.err.noroom"))
 		"bye":
 			disconnect_to_menu()
-			connect_screen.show_note(assets.text("net.err.bye"))
+			menu_screen.show_note(assets.text("net.err.bye"))
 
 
 func _content_base(hello: Dictionary) -> String:
@@ -250,6 +354,8 @@ func _content_base(hello: Dictionary) -> String:
 func _on_pack_ready() -> void:
 	assets = Assets.new(pack.files_dir(), pack.content)
 	theme = UI.theme(assets)
+	if play_screen != null:
+		play_screen.queue_free()
 	lobby_screen = LobbyScreen.new()
 	lobby_screen.setup(self)
 	room_screen = RoomScreen.new()
@@ -260,6 +366,7 @@ func _on_pack_ready() -> void:
 	add_child(play_screen)
 	play_screen.setup(self)
 	play_screen.visible = false
+	apply_settings()
 	_after_pack()
 
 
@@ -312,6 +419,9 @@ func _enter_room() -> void:
 
 func leave_room() -> void:
 	send({"type": "leave"})
+	if local:
+		disconnect_to_menu()
+		return
 	_back_to_lobby("")
 
 

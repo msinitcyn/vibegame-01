@@ -34,6 +34,10 @@ func is_open() -> bool:
 	return ws.get_ready_state() == WebSocketPeer.STATE_OPEN
 
 
+func ever_open() -> bool:
+	return _was_open
+
+
 func is_closed() -> bool:
 	return ws.get_ready_state() == WebSocketPeer.STATE_CLOSED
 
