@@ -18,11 +18,13 @@ var speed := 1.0
 var paused := false
 var label: Label
 var record_name := ""
+var on_back := Callable()
 
 
-func setup(a, rec: String) -> void:
+func setup(a, rec: String, back := Callable()) -> void:
 	app = a
 	record_name = rec
+	on_back = back
 
 
 func _ready() -> void:
@@ -134,7 +136,10 @@ func _unhandled_input(e: InputEvent) -> void:
 			paused = not paused
 			_update_label()
 		elif e.keycode == KEY_ESCAPE:
-			app.open_menu()
+			if on_back.is_valid():
+				on_back.call()
+			else:
+				app.open_menu()
 		elif e.keycode == KEY_RIGHT:
 			_advance()
 		elif e.keycode == KEY_LEFT:

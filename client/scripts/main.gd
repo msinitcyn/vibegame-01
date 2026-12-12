@@ -100,6 +100,7 @@ func _ready() -> void:
 	var h := args.find("--hero")                # --hero ИМЯ: герой при автоматическом выборе (проверки)
 	if h >= 0 and h + 1 < args.size():
 		hero = args[h + 1]
+	var show_help := "--help-screen" in args   # --help-screen: сразу открыть справку (проверки)
 	var rp := args.find("--replay")             # --replay ИМЯ: проиграть запись (проверки)
 	if rp >= 0 and rp + 1 < args.size():
 		replay_name = args[rp + 1]
@@ -121,6 +122,9 @@ func _ready() -> void:
 	help_screen.setup(self)
 	apply_settings()
 	open_menu()
+	if show_help:
+		open_help()
+		return
 	if replay_name != "":
 		_open_replay()
 		return
@@ -156,11 +160,15 @@ func open_online() -> void:
 
 
 func _open_replay() -> void:
+	open_replay(replay_name)
+
+
+func open_replay(rec: String, back := Callable()) -> void:
 	if assets == null:
 		status.text = "нет пакета содержимого для записи"
 		return
 	var rs := ReplayScreen.new()
-	rs.setup(self, replay_name)
+	rs.setup(self, rec, back)
 	_show(rs)
 
 
