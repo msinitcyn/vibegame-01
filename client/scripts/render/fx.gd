@@ -755,3 +755,416 @@ func charge(ci: CanvasItem, glow, pos: Vector2, r: float, k: float, time: float,
 	for i in 6:
 		var ph := fmod(i / 6.0 + k * 1.3, 1.0)
 		ci.draw_circle(tip + Vector2(sin(i * 2.1 + time * 3) * r * 0.6, -ph * r * 1.6), maxi(1, int(3 * (1 - ph))), CHARGE_LIGHT)
+
+
+# --- Огонь ---
+
+# Случайное, но одинаковое для номера i число 0..1 (как в pygame: (sin(i·a)·b) mod 1).
+static func rnd(i: int, a: float, b: float) -> float:
+	return fposmod(sin(i * a) * b, 1.0)
+
+
+# «Дым»: облако пепла — клубы плывут и дрожат, внутри искры; вырастает и рассеивается (fx/smoke.py).
+func smoke(ci: CanvasItem, sm: Dictionary, time: float) -> void:
+	var c := Vector2(sm["x"], sm["y"])
+	var r := float(sm["r"])
+	var age := float(sm["total"]) - float(sm["life"])
+	var grow := minf(1.0, age / 0.35)
+	var k := grow * minf(1.0, float(sm["life"]) / 0.8)
+	ci.draw_circle(c, int(r * (0.55 + 0.45 * grow)), Color8(70, 66, 64, int(150 * k)))
+	for i in 26:
+		var r1 := rnd(i, 12.9898, 43758.5453)
+		var r2 := rnd(i, 78.233, 9631.17)
+		var a := r2 * TAU + time * (0.15 + 0.2 * r1) * (1 if i % 2 else -1)
+		var d := r * (0.25 + 0.7 * sqrt(r1)) * (0.6 + 0.4 * grow)
+		var p := c + Vector2(cos(a) * d + sin(time * 1.3 + i) * 5, sin(a) * d + cos(time * 1.1 + i * 1.7) * 5)
+		var pr := int((18 + 22 * r2) * (0.7 + 0.3 * grow) * (1 + 0.08 * sin(time * 2 + i)))
+		var sh := 85 + int(55 * r1)
+		ci.draw_circle(p, pr, Color8(sh, sh - 4, sh - 8, int(120 * k)))
+		ci.draw_circle(p - Vector2(pr, pr) * 0.3, maxi(1, pr / 2), Color8(sh + 30, sh + 26, sh + 20, int(50 * k)))
+	for i in 10:
+		var q := fmod(time * 0.4 + i / 10.0, 1.0)
+		var a := i * 2.4 + time * 0.2
+		ci.draw_rect(Rect2(c + Vector2(cos(a) * r * 0.6 * q, sin(a) * r * 0.6 * q - q * 20), Vector2(2, 2)),
+			Color8(255, 150, 60, int(160 * k * (1 - q))))
+
+
+# «Ракета»: куда упадёт — пунктирный круг и крест, ближе падение — ярче (fx/rocket.draw_mark).
+func rocket_mark(ci: CanvasItem, rk: Dictionary, time: float) -> void:
+	var k := float(rk["k"])
+	var c := Vector2(int(rk["tx"]), int(rk["ty"]))
+	var r := int(rk["r"])
+	var alpha := int(70 + 150 * k * (0.6 + 0.4 * (0.5 + 0.5 * sin(time * (6 + 14 * k)))))
+	ci.draw_circle(c, r, Color8(255, 90, 30, int(25 + 45 * k)))
+	var n := 28
+	for i in range(0, n, 2):
+		var a0 := i * TAU / n + time * 0.8
+		var a1 := (i + 1) * TAU / n + time * 0.8
+		ci.draw_line(c + Vector2(cos(a0), sin(a0)) * r, c + Vector2(cos(a1), sin(a1)) * r, Color8(255, 230, 160, alpha), 3)
+	var arm := 10
+	ci.draw_line(c + Vector2(-arm, -arm), c + Vector2(arm, arm), Color8(255, 240, 200, alpha), 3)
+	ci.draw_line(c + Vector2(-arm, arm), c + Vector2(arm, -arm), Color8(255, 240, 200, alpha), 3)
+
+
+# Ракета в полёте: тень на земле, ракета над ней на высоте дуги, носом по ходу (draw_rocket).
+func rocket(ci: CanvasItem, rk: Dictionary) -> void:
+	var g := Vector2(rk["x"], rk["y"])
+	var pts := PackedVector2Array()
+	for i in 16:
+		pts.append(g + Vector2(cos(TAU * i / 16) * 15, sin(TAU * i / 16) * 6))
+	ci.draw_colored_polygon(pts, Color8(0, 0, 0, 90))
+	var tex = assets.texture("sprites/rocket.png")
+	if tex == null:
+		return
+	ci.draw_set_transform(g - Vector2(0, float(rk["h"])), atan2(float(rk["vy"]), float(rk["vx"])))
+	ci.draw_texture_rect(tex, Rect2(-22, -11, 44, 22), false)
+	ci.draw_set_transform(Vector2.ZERO)
+
+
+# Взрыв ракеты: вспышка, языки огня по кругу опадают, дым кверху (draw_blast).
+func blast(ci: CanvasItem, b: Dictionary, time: float) -> void:
+	var c := Vector2(b["x"], b["y"])
+	var r := float(b["r"])
+	var age := float(b["total"]) - float(b["life"])
+	var k := age / maxf(0.01, float(b["total"]))
+	if age < 0.15:
+		ci.draw_circle(c, int(r * (0.4 + 0.6 * age / 0.15)), Color8(255, 240, 190, int(200 * (1 - age / 0.15))))
+	ci.draw_circle(c, r, Color8(255, 80, 20, int(90 * (1 - k))))
+	_ring(ci, c, r, Color8(60, 20, 10, int(120 * (1 - k))), 3)
+	var fade := 1 - k
+	var ink := Color8(20, 10, 8)
+	for i in 40:
+		var r1 := rnd(i, 12.9898, 43758.5453)
+		var r2 := rnd(i, 78.233, 12345.678)
+		var d := r * sqrt(r1) * minf(1.0, 0.3 + age / 0.2)
+		var f := c + Vector2(cos(r2 * TAU), sin(r2 * TAU)) * d
+		var hgt := (10 + 16 * r2) * (0.6 + 0.4 * (0.5 + 0.5 * sin(time * (12 + r1 * 8) + i))) * fade
+		if hgt < 2:
+			continue
+		var sway := sin(time * 7 + i) * 3
+		var outer := [f + Vector2(-5, 2), f + Vector2(sway, -hgt), f + Vector2(5, 2)]
+		_poly(ci, [outer[0] + Vector2(0, 1), outer[1] + Vector2(0, 1), outer[2] + Vector2(0, 1)], ink)
+		_poly(ci, outer, Color8(230, 60, 15))
+		_poly(ci, [f + Vector2(-2.5, 1), f + Vector2(sway * 0.6, -hgt * 0.55), f + Vector2(2.5, 1)], Color8(255, 190, 60))
+	for i in 8:
+		var q := fmod(k + i / 8.0, 1.0)
+		ci.draw_circle(c + Vector2(sin(i * 2.1) * r * 0.6, -q * 50 + cos(i * 1.3) * r * 0.3), int(6 + q * 8),
+			Color8(40, 34, 34, int(70 * (1 - q) * fade)))
+
+
+# «Скорострельность»: ствол раскалён — жар и искры, вокруг мага крутятся огненные дуги; в начале — кольцо
+# с полосами скорости (draw_rapid). since — сколько прошло с начала эффекта.
+func rapid(ci: CanvasItem, pos: Vector2, r: float, facing: int, since: float, time: float, shot: float) -> void:
+	var P := params("rapid")
+	var hot := rgb(P.get("hot_color"), Color8(255, 150, 40))
+	var core := rgb(P.get("core_color"), Color8(255, 235, 150))
+	var spin := float(P.get("spin", 9.0))
+	var burst := float(P.get("burst_time", 0.45))
+	var px := r * 2 * 1.15 / 32.0
+	var tip := pos + Vector2(facing * 14 * px, 4 * px)
+	var pulse := 0.5 + 0.5 * sin(time * 22)
+	var heat := minf(1.0, 0.55 + 0.45 * pulse + shot * 0.6)
+	ci.draw_circle(tip, int(r * (0.32 + 0.1 * pulse)), with_a(hot, 90 * heat))
+	ci.draw_circle(tip, maxi(2, int(r * 0.13)), with_a(core, 170 * heat))
+	for i in int(P.get("sparks", 5)):
+		var q := fmod(time * 1.9 + i / 5.0 + fmod(i * 0.37, 0.2), 1.0)
+		var s := tip + Vector2(-facing * q * r * 0.5 + sin(time * 7 + i * 2.3) * 3, -q * r * 1.1)
+		ci.draw_circle(s, maxi(1, int(3 * (1 - q) + 1)), with_a(core if q < 0.3 else hot, 230 * (1 - q)))
+	var R := r + 9
+	for i in 3:
+		var a0 := time * spin + i * TAU / 3
+		var pts := PackedVector2Array()
+		for j in 6:
+			pts.append(pos + Vector2(cos(a0 + j * 0.12) * R, sin(a0 + j * 0.12) * R * 0.85))
+		ci.draw_polyline(pts, with_a(INK, 140), 5)
+		ci.draw_polyline(pts, with_a(hot, 240), 3)
+		ci.draw_circle(pts[5], 3, core)
+	if since >= 0 and since < burst:
+		var k := since / burst
+		var rr := int(r + 6 + ease_out(k) * r * 1.6)
+		var a := 255 * (1 - k)
+		_ring(ci, pos, rr, with_a(hot, a), maxi(1, int(5 * (1 - k)) + 1))
+		for i in 10:
+			var ang := i * TAU / 10 + 0.3
+			var d := Vector2(cos(ang), sin(ang))
+			ci.draw_line(pos + d * rr * 0.75, pos + d * (rr * 0.75 + r * 0.7 * (1 - k)), with_a(core, a), 2)
+
+
+# «Огненный круг»: обугленное кольцо, рваные языки пламени вспыхивают от одной точки и обегают круг, искры, дым;
+# перед концом пламя опадает (fx/spells.draw_fire_ring).
+func fire_ring(ci: CanvasItem, ring: Dictionary, time: float) -> void:
+	var P := params("firering")
+	var c := Vector2(ring["x"], ring["y"])
+	var R := float(cfg("FIRE_RING_R", 90))
+	var heat := int(cfg("FIRE_RING_HEAT", 20))
+	var life := float(ring["life"])
+	var since := float(cfg("FIRE_RING_TIME", 6)) - life
+	var ignite := minf(1.0, since / maxf(0.01, float(P.get("ignite_time", 0.45))))
+	var fade := minf(1.0, life)
+	var char_c := rgb(P.get("char_color"), Color8(42, 12, 6))
+	var deep := rgb(P.get("deep_color"), Color8(160, 24, 8))
+	var flame := rgb(P.get("flame_color"), Color8(255, 90, 20))
+	var core := rgb(P.get("core_color"), Color8(255, 210, 74))
+	var tip := rgb(P.get("tip_color"), Color8(255, 244, 180))
+	_ring(ci, c, R + heat / 2.0 + heat / 2.0, with_a(flame, 40 * fade), maxi(1, heat))
+	for i in 12:
+		var a := i * TAU / 12 + time * 0.3
+		var q := fmod(time * 0.6 + i / 12.0, 1.0)
+		ci.draw_circle(c + Vector2(cos(a) * R, sin(a) * R - 10 - q * 40), int(6 + q * 10),
+			Color8(30, 24, 24, int(float(P.get("smoke_alpha", 60)) * (1 - q) * ignite)))
+	_ring(ci, c, R, INK, 10)
+	_ring(ci, c, R, char_c, 7)
+	_ring(ci, c, R, deep, 3)
+	var n := int(P.get("tongues", 44))
+	var hmin := float(P.get("height_min", 12))
+	var hmax := float(P.get("height_max", 30))
+	var order := range(n)
+	order.sort_custom(func(x, y): return sin(x * TAU / n) < sin(y * TAU / n))      # дальние (верх) — раньше
+	for i in order:
+		var a: float = i * TAU / n
+		var around := absf(fposmod(a - PI / 2 + PI, TAU) - PI) / PI
+		if around > ignite:
+			continue
+		var r1 := rnd(i, 12.9898, 43758.5453)
+		var flick := 0.5 + 0.5 * sin(time * (13 + r1 * 9) + i * 2.1)
+		var hgt := (hmin + (hmax - hmin) * (0.35 + 0.65 * r1) * (0.6 + 0.4 * flick)) * fade
+		var f := c + Vector2(cos(a), sin(a)) * R
+		var sway := sin(time * 7 + i) * 4
+		var w := 6.0
+		var outer := [f + Vector2(-w, 3), f + Vector2(-w * 0.4, -hgt * 0.45), f + Vector2(-w * 0.6 + sway * 0.5, -hgt * 0.7),
+			f + Vector2(sway, -hgt), f + Vector2(w * 0.3 + sway * 0.6, -hgt * 0.6), f + Vector2(w * 0.8, -hgt * 0.75 + 4),
+			f + Vector2(w, 3)]
+		_poly(ci, outer, INK)
+		var shrunk := []
+		for p in outer:
+			shrunk.append(Vector2(p.x + (f.x - p.x) * 0.15, p.y + (f.y - p.y) * 0.08))
+		_poly(ci, shrunk, deep)
+		_poly(ci, [f + Vector2(-w * 0.7, 2), f + Vector2(-w * 0.2 + sway * 0.3, -hgt * 0.55),
+			f + Vector2(sway * 0.8, -hgt * 0.8), f + Vector2(w * 0.7, 2)], flame)
+		_poly(ci, [f + Vector2(-w * 0.4, 2), f + Vector2(sway * 0.5, -hgt * 0.45), f + Vector2(w * 0.4, 2)], core)
+		ci.draw_line(f + Vector2(0, 1), f + Vector2(sway * 0.3, -hgt * 0.25), tip, 1)
+	for i in int(P.get("embers", 18)):
+		var a := i * 2.39996
+		var q := fmod(time * 0.9 + i / 18.0, 1.0)
+		if ignite >= 1 and q < 0.9:
+			ci.draw_rect(Rect2(c.x + cos(a) * R + sin(time * 3 + i) * 6, c.y + sin(a) * R - q * 50, 2, 2), tip if i % 3 == 0 else core)
+
+
+# Верёвка лассо от a к b: провис дугой вниз и бегущие волны (fx/spells.lasso_points).
+static func lasso_points(a: Vector2, b: Vector2, slack: float, amp: float, waves: float, phase: float, n := 24) -> PackedVector2Array:
+	var d := b - a
+	var length := maxf(d.length(), 1.0)
+	var nrm := Vector2(-d.y, d.x) / length
+	if nrm.y < 0:
+		nrm = -nrm
+	var pts := PackedVector2Array()
+	for i in n + 1:
+		var s := float(i) / n
+		var env := sin(s * PI)
+		pts.append(a + d * s + nrm * (slack * env + amp * sin(s * PI * 2 * waves + phase) * env))
+	return pts
+
+
+# «Огненное лассо»: бросок петли, захват, натянутая горящая верёвка с волнами и искрами, горящая петля на
+# жертве; в конце гаснет (fx/spells.draw_lasso). color — цвет стороны того, кто тянет.
+func lasso(ci: CanvasItem, victim: Dictionary, puller: Dictionary, color: Color, time: float) -> void:
+	var P := params("lasso")
+	var total := float(cfg("DURATION", {}).get("lassoed", 1.0))
+	var left := float(victim.get("effects", {}).get("lassoed", 0))
+	var elapsed := maxf(0.0, total - left)
+	var throw_t := float(P.get("throw_time", 0.25))
+	var catch_t := float(P.get("catch_time", 0.18))
+	var fade_t := float(P.get("fade_time", 0.3))
+	var ak := clampf(left / fade_t, 0, 1) if fade_t > 0 else 1.0
+	var facing := 1 if victim["x"] >= puller["x"] else -1
+	var hand := Vector2(puller["x"] + facing * puller["r"] * 0.7, puller["y"] - puller["r"] * 0.15)
+	var v := Vector2(victim["x"], victim["y"])
+	var vr := float(victim["r"])
+	var throw_k := minf(1.0, elapsed / throw_t) if throw_t > 0 else 1.0
+	var t := hand + (v - hand) * ease_out(throw_k)
+	var tense := clampf((elapsed - throw_t) / maxf(catch_t, 0.01), 0, 1)
+	var slack := float(P.get("slack", 34)) * (1 - tense) * (0.4 + 0.6 * throw_k)
+	var amp := float(P.get("wave_amp", 5)) * (0.3 + 0.7 * tense)
+	var pts := lasso_points(hand, t, slack, amp, float(P.get("waves", 3)), time * float(P.get("wave_speed", 9)))
+	var a := 255 * ak
+	var glow := rgb(P.get("glow_color"), Color8(255, 106, 26))
+	var flame := rgb(P.get("flame_color"), Color8(255, 138, 42))
+	var core := rgb(P.get("core_color"), Color8(255, 240, 160))
+	var outline := rgb(P.get("outline_color"), Color8(26, 14, 16))
+	var fw := int(P.get("flame_width", 6))
+	ci.draw_polyline(pts, with_a(glow, float(P.get("glow_alpha", 70)) * ak), int(P.get("glow_width", 14)))
+	ci.draw_polyline(pts, with_a(outline, a), fw + 3)
+	ci.draw_polyline(pts, with_a(flame, a), fw)
+	ci.draw_polyline(pts, with_a(color, a * 0.6), maxi(1, fw - 3))
+	ci.draw_polyline(pts, with_a(core, a * (0.75 + 0.25 * sin(time * 31))), int(P.get("core_width", 2)))
+	var colors := []
+	for c in P.get("ember_colors", ["#fff4b0", "#ffb040", "#ff5a20"]):
+		colors.append(rgb(c, Color8(255, 200, 80)))
+	var embers := int(P.get("embers", 16))
+	var n := embers if throw_k >= 1 else int(embers * throw_k / 2)
+	for i in n:
+		var life := fposmod(i * 0.618 + time * float(P.get("ember_speed", 0.9)), 1.0)
+		var s := 1 - life
+		var j := mini(pts.size() - 2, int(s * (pts.size() - 1)))
+		var f := s * (pts.size() - 1) - j
+		var e := pts[j] + (pts[j + 1] - pts[j]) * f
+		e += Vector2(3 * sin(i * 2.3 + time * 5), -(life * float(P.get("ember_rise", 12)) + 2 * sin(i * 1.7 + time * 6)))
+		ci.draw_circle(e, 2 if life < 0.5 else 1, with_a(colors[mini(colors.size() - 1, int(life * colors.size()))], a * (1 - life)))
+	var size := float(P.get("loop_size", 1.35))
+	var catch_size := float(P.get("loop_catch_size", 2.6))
+	var rr := vr * catch_size * 0.6 if throw_k < 1 else vr * (size + (catch_size - size) * (1 - tense))
+	var spin := time * float(P.get("loop_spin", 4.0))
+	_ring(ci, t, int(rr) + 5 + 3, with_a(glow, 80 * ak), 6)
+	_ring(ci, t, int(rr) + 2, with_a(outline, a), 5)
+	_ring(ci, t, int(rr) + 1, with_a(flame, a), 3)
+	var ticks := int(P.get("loop_ticks", 10))
+	for k in ticks:
+		var ang := spin + k * TAU / ticks
+		var h := 4 + 3 * sin(time * 13 + k * 1.9)
+		var b := t + Vector2(cos(ang), sin(ang)) * rr
+		var w := Vector2(cos(ang + PI / 2), sin(ang + PI / 2)) * 2.2
+		_poly(ci, [b + w, b + Vector2(cos(ang) * h, sin(ang) * h - h * 0.6), b - w], with_a(flame, a))
+		ci.draw_circle(b, 1, with_a(core, a))
+	var hand_t := float(P.get("hand_flash", 0.2))
+	if elapsed < hand_t:
+		var k := 1 - elapsed / hand_t
+		_ring(ci, hand, int(6 + 14 * (1 - k)), with_a(core, 220 * k), 3)
+	var catch_flash := float(P.get("catch_flash", 0.22))
+	var since := elapsed - throw_t
+	if since >= 0 and since < catch_flash:
+		var k := 1 - since / catch_flash
+		_ring(ci, t, int(rr + 4 + 16 * (1 - k)), with_a(core, 200 * k), 3)
+
+
+# «Огненные крылья» (fx/wings.py): в полёте — крылья назад по ходу, шлейф пламени, искры; на земле — горящий след.
+const W_INK := Color8(30, 10, 6)
+const W_DEEP := Color8(200, 50, 10)
+const W_FLAME := Color8(255, 120, 30)
+const W_CORE := Color8(255, 210, 90)
+const W_TIP := Color8(255, 245, 200)
+
+
+func wings_flight(ci: CanvasItem, pos: Vector2, r: float, angle: float, time: float) -> void:
+	r = maxf(r, 16)
+	var back := angle + PI
+	var bd := Vector2(cos(back), sin(back))
+	var side_d := Vector2(cos(back + PI / 2), sin(back + PI / 2))
+	for i in 14:
+		var q := i / 14.0
+		var p := pos + bd * (r * 0.6 + q * r * 3.2) + side_d * sin(time * 30 + i * 1.7) * 4 * q
+		var col := W_CORE if q < 0.3 else (W_FLAME if q < 0.65 else W_DEEP)
+		ci.draw_circle(p, maxi(2, int(r * (0.75 - 0.6 * q))), with_a(col, 230 * (1 - q)))
+	var flap := sin(time * 22) * 0.18
+	for side in [-1, 1]:
+		var root := pos + Vector2(-r * 0.1, side * r * 0.5).rotated(angle)
+		var pts := [root]
+		for j in 5:
+			var a: float = back - side * (0.35 + 0.24 * j + flap)
+			pts.append(root + Vector2(cos(a), sin(a)) * r * (3.4 - 0.35 * j))
+		pts.append(root + bd * r * 0.6)
+		var shadow := []
+		for p in pts:
+			shadow.append(p + Vector2.ONE)
+		_poly(ci, shadow, W_INK)
+		_poly(ci, pts, W_DEEP)
+		for pair in [[0.7, W_FLAME], [0.4, W_CORE]]:
+			var inner := [root]
+			for p in pts.slice(1, pts.size() - 1):
+				inner.append(root + (p - root) * pair[0])
+			inner.append(pts[-1])
+			_poly(ci, inner, pair[1])
+		for p in pts.slice(1, pts.size() - 1):
+			ci.draw_circle(p, 2, W_TIP)
+	for i in 10:
+		var q := fmod(time * 3 + i / 10.0, 1.0)
+		var a := back + sin(i * 2.3) * 0.7
+		ci.draw_rect(Rect2(pos + Vector2(cos(a), sin(a)) * r * (0.8 + 3 * q), Vector2(2, 2)), W_TIP if i % 2 else W_CORE)
+
+
+func wings_trail(ci: CanvasItem, t: Dictionary, time: float) -> void:
+	var c := Vector2(t["x"], t["y"])
+	var r := float(t["r"])
+	var k := minf(1.0, float(t["life"]))
+	var seed := int(t.get("id") if t.get("id") != null else 0)
+	ci.draw_circle(c, int(r * 0.8), Color8(40, 14, 8, int(70 * maxf(0.3, k))))
+	ci.draw_circle(c, int(r * 0.6), Color8(255, 100, 20, int(60 * k)))
+	for i in 4:
+		var r1 := rnd(seed + i, 12.9898, 43758.5453)
+		var f := c + Vector2((r1 - 0.5) * r * 1.2, (fmod(r1 * 7.3, 1.0) - 0.5) * r * 0.8)
+		var hgt := (8 + 10 * r1) * (0.6 + 0.4 * (0.5 + 0.5 * sin(time * (11 + r1 * 7) + i * 2))) * k
+		if hgt < 2:
+			ci.draw_rect(Rect2(f, Vector2(2, 2)), W_FLAME)
+			continue
+		var sway := sin(time * 6 + i + seed) * 2
+		_poly(ci, [f + Vector2(-4, 2), f + Vector2(sway, -hgt - 1), f + Vector2(4, 2)], W_INK)
+		_poly(ci, [f + Vector2(-3, 1), f + Vector2(sway, -hgt), f + Vector2(3, 1)], W_FLAME)
+		_poly(ci, [f + Vector2(-1.5, 1), f + Vector2(sway * 0.6, -hgt * 0.5), f + Vector2(1.5, 1)], W_CORE)
+
+
+# «Из пепла» (fx/ash.py): пока окно открыто — за магом жаркое свечение; смерть и возрождение — взрыв, костёр,
+# маг выходит из огня (APPEAR), за ним раскрываются огненные крылья.
+const A_DEEP := Color8(210, 70, 20)
+const A_FLAME := Color8(255, 140, 40)
+const A_GOLD := Color8(255, 205, 80)
+const A_WHITE := Color8(255, 248, 220)
+const ASH_RISE_TIME := 2.0
+const ASH_APPEAR := 1.0
+
+
+func ash_ward_back(ci: CanvasItem, pos: Vector2, r: float, time: float) -> void:
+	var pulse := 0.5 + 0.5 * sin(time * 7)
+	var R := int(r * 1.7)
+	var cols := [A_DEEP, A_FLAME, A_GOLD]
+	var alphas := [60, 90, 130]
+	for i in 3:
+		ci.draw_circle(pos, int(R * (1 - 0.25 * i)), with_a(cols[i], alphas[i] * (0.7 + 0.3 * pulse)))
+	_ellipse_ring(ci, pos + Vector2(0, int(r * 0.6) + int(r) / 2.0), R, int(r) / 2.0, with_a(A_GOLD, 220), 3)
+
+
+func ash_rise(ci: CanvasItem, pos: Vector2, r: float, since: float) -> void:
+	if since < 0 or since >= ASH_RISE_TIME:
+		return
+	if since < 0.5:                                    # взрыв
+		var k := since / 0.5
+		var ek := 1 - pow(1 - k, 3)
+		var R := int(r * (1.5 + 5.5 * ek))
+		var a := 255 * (1 - k)
+		ci.draw_circle(pos, R, with_a(A_DEEP, a * 0.6))
+		ci.draw_circle(pos, int(R * 0.75), with_a(A_FLAME, a * 0.8))
+		ci.draw_circle(pos, int(R * 0.5), with_a(A_GOLD, a))
+		if k < 0.4:
+			ci.draw_circle(pos, int(R * 0.35), with_a(A_WHITE, 255 * (1 - k / 0.4)))
+		_ring(ci, pos, R, with_a(A_GOLD, a), 3)
+		for i in 16:
+			var ang := i * TAU / 16 + 0.3 * sin(i * 3.1)
+			var d := r * (1 + 7 * ek) * (0.8 + 0.3 * sin(i * 1.7))
+			ci.draw_circle(pos + Vector2(cos(ang), sin(ang)) * d, 3, with_a(A_WHITE if i % 2 else A_GOLD, a))
+	if since < ASH_APPEAR + 0.3:                       # костёр на месте мага
+		var fade := 1.0 if since < ASH_APPEAR else (ASH_APPEAR + 0.3 - since) / 0.3
+		var grow := minf(1.0, since / 0.25)
+		var pts := PackedVector2Array()
+		for i in 20:
+			pts.append(pos + Vector2(0, r * 0.85) + Vector2(cos(TAU * i / 20) * r * 1.6, sin(TAU * i / 20) * r * 0.55))
+		ci.draw_colored_polygon(pts, with_a(A_DEEP, 200 * fade))
+		for tongue in [[-0.75, 0.6, 1.3], [0.75, 0.65, 2.1], [0.0, 1.0, 0.0]]:
+			for i in 16:
+				var q := i / 16.0
+				var rad := maxi(2, int(r * (1.0 - 0.75 * q) * grow * (0.75 + 0.25 * sin(since * 25 + i + tongue[2]))))
+				var col: Color = A_WHITE if q < 0.12 and tongue[0] == 0.0 else (A_GOLD if q < 0.45 else (A_FLAME if q < 0.8 else A_DEEP))
+				var p := pos + Vector2(tongue[0] * r * (1 - 0.6 * q) + sin(since * 9 + q * 6 + tongue[2]) * r * 0.3 * q,
+					r * 0.7 - r * 4.5 * tongue[1] * grow * q)
+				ci.draw_circle(p, rad, with_a(col, 255 * fade))
+	if since >= ASH_APPEAR:                            # крылья за вышедшим из огня
+		var k := (since - ASH_APPEAR) / (ASH_RISE_TIME - ASH_APPEAR)
+		var fade := 1.0 if k < 0.6 else (1 - k) / 0.4
+		var spread := minf(1.0, k * 2.5)
+		for side in [-1, 1]:
+			for j in 6:
+				var a: float = -PI / 2 + side * (0.3 + 0.24 * j) * (0.4 + 0.6 * spread)
+				var ln := r * (4.4 - 0.5 * j) * (0.3 + 0.7 * spread)
+				var s := pos + Vector2(side * r * 0.3, -r * 0.4)
+				for n in 18:
+					var q := n / 17.0
+					ci.draw_circle(s + Vector2(cos(a), sin(a)) * ln * q, maxi(1, int(r * 0.5 * (1 - 0.7 * q))),
+						with_a(A_GOLD if q < 0.35 else (A_FLAME if q < 0.75 else A_DEEP), 255 * fade))
+				ci.draw_circle(s + Vector2(cos(a), sin(a)) * ln, 2, with_a(A_WHITE, 255 * fade))

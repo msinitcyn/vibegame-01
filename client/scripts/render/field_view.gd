@@ -7,7 +7,7 @@ const Fx = preload("res://scripts/render/fx.gd")
 const GlowLayer = preload("res://scripts/render/glow_layer.gd")
 # Виды снимка со своей отрисовкой; остальные пока — простыми фигурами (KINDS).
 const DRAWN := ["players", "obstacles", "mobs", "shops", "fountains", "bullets", "hits", "money", "ammo_packs",
-	"artifacts", "supply", "mob_shots"]
+	"artifacts", "supply", "mob_shots", "smokes", "rockets", "blasts", "rings", "fire_trail"]
 const TREE_SEE_THROUGH := 110.0 / 255.0   # крона над кем-то — полупрозрачная
 const SHOP_SIZE := 40.0                   # SHOP_SPRITE_SIZE
 
@@ -149,6 +149,8 @@ func _draw() -> void:
 				c = TEAM[o["team"]].darkened(0.2)
 			var r: float = o["r"] if o.get("r") is float else look[1]
 			draw_circle(Vector2(o["x"], o["y"]), r, c)
+	for rk in state.get("rockets", []):    # куда упадёт ракета — метка на земле
+		fx.rocket_mark(self, rk, now)
 	for f in state.get("fountains", []):
 		fx.fountain(self, f, now)
 	for shop in state.get("shops", []):
@@ -189,10 +191,32 @@ func _draw() -> void:
 			fx.drop(self, bl["x"], bl["y"], ang)
 		else:
 			fx.bullet(self, glow.rec, bl["x"], bl["y"], ang, by_id.get(str(bl.get("owner"))), now, int(bl.get("id") if bl.get("id") != null else 0), br)
+	for ring in state.get("rings", []):
+		fx.fire_ring(self, ring, now)
 	var players: Array = state.get("players", [])
+	for p in players:                      # лассо — под магами: от того, кто тянет, к пойманному
+		if p.get("effects") is Dictionary and p["effects"].has("lassoed"):
+			var puller = _player(p.get("lasso_by"))
+			if puller == null:
+				puller = _nearest_foe(p, players)
+			if puller != null:
+				fx.lasso(self, p, puller, TEAM.get(str(puller.get("team", puller["id"])), Color.WHITE), now)
+	for ft in state.get("fire_trail", []):
+		fx.wings_trail(self, ft, now)
+	for sm in state.get("smokes", []):     # дым — под магами
+		fx.smoke(self, sm, now)
 	for p in players:
 		if p.get("hidden"):
 			continue
+		var pr := float(p.get("r", 12))
+		if float(p.get("ash", 0)) > 0 and p.get("dead") == null:       # «Из пепла»: свечение за магом
+			fx.ash_ward_back(self, Vector2(p["x"], p["y"]), pr, now)
+		if p.get("ash_rise") != null:                                  # возрождение: взрыв, костёр, крылья
+			fx.ash_rise(self, Vector2(p["x"], p["y"]), pr, float(p["ash_rise"]))
+			if float(p["ash_rise"]) < Fx.ASH_APPEAR:                   # ещё в огне — мага не видно
+				continue
+		if p.get("wings") != null and p.get("dead") == null:           # «Огненные крылья»: крылья за магом
+			fx.wings_flight(self, Vector2(p["x"], p["y"]), pr, float(p["wings"]), now)
 		_draw_player(p, players, t, now)
 	var under := []                        # кроны — поверх всех; над кем-то — полупрозрачные
 	for p in players:
@@ -207,6 +231,10 @@ func _draw() -> void:
 	trees.sort_custom(func(x, y): return x["y"] < y["y"])
 	for o in trees:
 		_draw_tree(o, heroes, under)
+	for b in state.get("blasts", []):      # взрыв ракеты
+		fx.blast(self, b, now)
+	for rk in state.get("rockets", []):    # ракета в полёте — над всеми
+		fx.rocket(self, rk)
 	for m in state.get("mobs", []):        # замахи и удары мобов — поверх магов
 		_draw_mob_attack(m)
 	for h in state.get("hits", []):        # попадания пуль — поверх всех
@@ -274,6 +302,25 @@ func _draw_mob(m: Dictionary, t: float) -> void:
 		color, float(m.get("flash", 0)) > 0, font)
 
 
+func _player(pid):
+	for p in state.get("players", []):
+		if pid != null and str(p["id"]) == str(pid):
+			return p
+	return null
+
+
+func _nearest_foe(p: Dictionary, players: Array):
+	var best = null
+	var bd := INF
+	for q in players:
+		if str(q.get("team", q["id"])) != str(p.get("team", p["id"])):
+			var d := Vector2(p["x"], p["y"]).distance_squared_to(Vector2(q["x"], q["y"]))
+			if d < bd:
+				bd = d
+				best = q
+	return best
+
+
 # Чей это игрок («blue2» — союзник синих) -> сторона.
 func _team_of(pid) -> String:
 	for p in state.get("players", []):
@@ -339,8 +386,14 @@ func _draw_player(p: Dictionary, players: Array, t: float, now: float) -> void:
 	units.draw_unit(self, name, pos, r, units.mage_frame(name, p, t), float(p.get("hit_flash", 0)) > 0, true)
 	if melee > 0:                         # удар оружием — дуга и вспышка
 		fx.bash(self, pos, r, p.get("aim"), 1 - melee / float(fx.cfg("MELEE_FLASH", 0.25)))
-	elif float(p.get("shot", 0)) > 0 and p.get("aim") != null:      # вспышка у навершия посоха
-		fx.muzzle(self, pos, r, float(p["shot"]) / float(fx.cfg("SHOT_FLASH", 0.1)), p["aim"])
+	else:
+		var shot := float(p.get("shot", 0)) / float(fx.cfg("SHOT_FLASH", 0.1))
+		if effects.has("rapid"):          # скорострельность: раскалённый ствол, огненные дуги
+			var aim = p.get("aim")
+			fx.rapid(self, pos, r, 1 if aim == null or cos(aim) >= 0 else -1,
+				fx.since_start("rapid", float(effects["rapid"])), now, shot)
+		if shot > 0 and p.get("aim") != null:      # вспышка у навершия посоха
+			fx.muzzle(self, pos, r, shot, p["aim"])
 	if p.get("burn"):                     # горит на чужой земле — стихией хозяина земли
 		fx.burn(self, pos, r, p["burn"], now)
 	var gap := float(fx.cfg("SHIELD_GAP", 10))
