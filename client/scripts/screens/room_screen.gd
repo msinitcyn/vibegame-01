@@ -1,79 +1,288 @@
-# Лобби комнаты: места, выбор героев (задача 3.3) — образец duel/pick (модель), duel/pick_control.py.
-# room_state.pick: {pool, stages: ["lock", "ready"], sides: {blue|red: {preview, hero, stage, bot, owners}}}.
-# Своя сторона (если мы в owners): щелчок по герою — preview; «Забить» / «Готов» — advance; отмена — back.
-# 2×2: на свободное место — бот (seat_bot), убрать — снова.
+# Лобби комнаты и выбор героев — по образцу duel/screen_pick.py: один экран на две половины.
+#
+# У стороны своя земля-фон (content config HERO_LAND), сетка героев пула со спрайтами (units.gd), карточка
+# выбранного героя (heroes.card_stats и иконки кастов icons/<вид>.png) и кнопки этапов внизу половины.
+# Ряд мест сверху: имена, «(you)», бот/свободно; в 2×2 на свободное место — бот (seat_bot).
+#
+# Данные — room_state.pick из duel/pick/model.py: {pool, stages: ["lock", "ready"], exclusion,
+# sides: {blue|red: {preview, hero, stage, bot, owners}}}. Клик по герою — draft/preview, кнопка этапа —
+# draft/advance|back. За одним компьютером (app.hotseat) кликабельны обе половины, по сети — только своя;
+# в хотсите к сообщению добавлено поле seat, чтобы сервер отдал его нужному месту (duel/server/room.py).
 extends Control
 
 const UI = preload("res://scripts/ui/ui.gd")
+const Units = preload("res://scripts/render/units.gd")
+
+const TOP := 52.0                     # ряд мест сверху
+const MARGIN := 12.0                  # отступ половины
+const GAP := 6.0                      # между героями в сетке
+const GRID_MAX := 66.0                # значок героя, пикс (меньше, если не влезает по ширине)
+const GRID_COLS := 8                  # больше в ряд не ставим: 24 героя — 3 ряда
+const ACTION_H := 38.0                # строка кнопок стороны
+const CARD_GAP := 10.0                # сетка → карточка, карточка → кнопки
 
 var app
 var room := {}
-var root: VBoxContainer
+var units
+var _sig := ""
+var _hover := {"blue": "", "red": ""}
+var _cards := {}
 
 
 func setup(a) -> void:
 	app = a
 	set_anchors_preset(PRESET_FULL_RECT)
-	root = UI.vbox([], 10)
-	root.position = Vector2(30, 20)
-	add_child(root)
+	units = Units.new(a.assets)
 
 
 func show_room(r: Dictionary) -> void:
 	room = r
-	_refresh()
+	var sig := JSON.stringify({
+		"mode": r.get("mode"),
+		"pick": r.get("pick"),
+		"seats": r.get("seats"),
+	})
+	if sig != _sig:
+		_sig = sig
+		_refresh()
 
 
-func _side_of(pid) -> String:
-	return "" if pid == null else ("blue" if str(pid).begins_with("blue") else "red")
+# ------------------------------------------------------------------ данные
 
+func _pick() -> Dictionary:
+	var p = room.get("pick")
+	return p if p is Dictionary else {}
+
+
+func _seats() -> Dictionary:
+	var s = room.get("seats")
+	return s if s is Dictionary else {}
+
+
+func _side_info(side: String) -> Dictionary:
+	var sides = _pick().get("sides", {})
+	var info = sides.get(side) if sides is Dictionary else null
+	return info if info is Dictionary else {}
+
+
+func _stages() -> Array:
+	var s = _pick().get("stages", ["lock", "ready"])
+	return s if s is Array else ["lock", "ready"]
+
+
+func _info_hero(side: String) -> String:
+	var info := _side_info(side)
+	var h = info.get("hero")
+	return str(h) if h != null and str(h) != "" else ""
+
+
+func _held(side: String) -> String:
+	var info := _side_info(side)
+	if bool(info.get("bot")):
+		return _info_hero(side)
+	return _info_hero(side) if int(info.get("stage", 0)) > 0 else ""
+
+
+func _current(side: String) -> String:
+	var h := _held(side)
+	if h != "":
+		return h
+	var p = _side_info(side).get("preview")
+	return str(p) if p != null else ""
+
+
+func _blocked(side: String) -> Dictionary:
+	var out := {}
+	var other := "red" if side == "blue" else "blue"
+	var oh := _held(other)
+	if oh == "":
+		return out
+	var by_hero: bool = str(_pick().get("exclusion", "faction")) == "hero"
+	for h in _pick().get("pool", []):
+		var hero := str(h)
+		if (by_hero and hero == oh) or (not by_hero and _faction(hero) == _faction(oh)):
+			out[hero] = true
+	return out
+
+
+func _faction(hero: String) -> String:
+	var f = app.assets.content.get("heroes", {}).get("faction", {}).get(hero)
+	return str(f) if f != null else hero
+
+
+func _interactive(side: String) -> bool:
+	if app.seat == null:
+		return false
+	if app.hotseat:                       # за одним компьютером обе половины — свои
+		return true
+	var owners = _side_info(side).get("owners", [])
+	return owners is Array and owners.has(str(app.seat))
+
+
+func _actions(side: String) -> Array:
+	var info := _side_info(side)
+	if not _interactive(side):
+		return []
+	var stages := _stages()
+	var out := []
+	if bool(info.get("bot")):
+		if _info_hero(side) == "":
+			if not _blocked(side).has(str(info.get("preview", ""))):
+				out.append(["advance", "pick.do.bot"])
+		else:
+			out.append(["back", "pick.undo.bot"])
+		return out
+	var stage: int = int(info.get("stage", 0))
+	if stage < stages.size() and (stage > 0 or not _blocked(side).has(str(info.get("preview", "")))):
+		out.append(["advance", "pick.do." + str(stages[stage])])
+	if stage > 0:
+		out.append(["back", "pick.undo." + str(stages[stage - 1])])
+	return out
+
+
+func _status_text(side: String) -> String:
+	var t = app.assets
+	var info := _side_info(side)
+	if bool(info.get("bot")):
+		return t.text("pick.chosen") if _info_hero(side) != "" else t.text("pick.bot_side")
+	var stage: int = int(info.get("stage", 0))
+	if stage >= _stages().size():
+		return t.text("pick.ready_done")
+	if stage > 0:
+		return t.text("pick.chosen")
+	return t.text("pick.choosing")
+
+
+func _cfg() -> Dictionary:
+	return app.assets.content.get("config", {})
+
+
+func _hero_color(hero: String) -> Color:
+	var c = _cfg().get("HERO_COLOR", {}).get(hero)
+	if c is Array and c.size() >= 3:
+		return Color8(int(c[0]), int(c[1]), int(c[2]))
+	return UI.TEXT
+
+
+func _sprite(hero: String) -> String:
+	return str(_cfg().get("HERO_SPRITE", {}).get(hero, ""))
+
+
+func _land_texture(hero: String):
+	var hl = _cfg().get("HERO_LAND", {}).get(hero)
+	if hl is Array and hl.size() > 0:
+		return app.assets.texture("sprites/%s.png" % str(hl[0]))
+	return null
+
+
+func _casts(hero: String) -> Array:
+	var shops: Dictionary = app.assets.content.get("shops", {})
+	var shop = shops.get(hero)
+	if shop == null:
+		shop = shops.get(_faction(hero))
+	var casts = shop.get("casts", []) if shop is Dictionary else []
+	return casts if casts is Array else []
+
+
+# ------------------------------------------------------------------ кадр
 
 func _refresh() -> void:
+	UI.clear(self)
+	_cards.clear()
+	_hover = {"blue": "", "red": ""}
+	var vp := get_viewport_rect().size
+	var w: float = maxf(vp.x, 800.0)
+	var h: float = maxf(vp.y, 600.0)
+	add_child(_seat_bar(w))
+
+	var half_w := w / 2.0
+	var half_h := h - TOP
+	var actions_y := half_h - MARGIN - ACTION_H
+	for i in 2:
+		var side: String = "blue" if i == 0 else "red"
+		var half := Control.new()
+		half.position = Vector2(i * half_w, TOP)
+		half.size = Vector2(half_w, half_h)
+		half.clip_contents = true
+		add_child(half)
+
+		var bg := LandBack.new()
+		bg.tex = _land_texture(_current(side))
+		bg.tint = _hero_color(_current(side))
+		bg.size = Vector2(half_w, half_h)
+		half.add_child(bg)
+
+		var grid := _hero_grid(side, half_w)
+		half.add_child(grid)
+
+		var card := PanelContainer.new()
+		card.position = Vector2(MARGIN, grid.position.y + grid.size.y + CARD_GAP)
+		card.size = Vector2(half_w - 2.0 * MARGIN, actions_y - CARD_GAP - card.position.y)
+		half.add_child(card)
+		_cards[side] = card
+		_build_card(side)
+
+		var row := _actions_row(side, half_w)
+		row.position = Vector2(0, actions_y)
+		half.add_child(row)
+
+
+func _seat_bar(w: float) -> Control:
 	var t = app.assets
-	UI.clear(root)
-	var title: String = t.text("net.lobby_title")
-	if not app.local:                     # своя игра — без «сервер, комната»
-		title += "  —  " + t.text_args("net.room_on", {"server": app.server_name, "room": int(room.get("room", 0))})
-	root.add_child(UI.label(title, 22, UI.ACCENT))
-	var pick: Dictionary = room.get("pick", {}) if room.get("pick") is Dictionary else {}
-	var seats: Dictionary = room.get("seats", {}) if room.get("seats") is Dictionary else {}
-	var cols := UI.hbox([], 30)
-	for side in ["blue", "red"]:
-		cols.add_child(_side_column(side, pick, seats))
-	root.add_child(cols)
-	var mine := _side_of(app.seat)
-	var side_info: Dictionary = pick.get("sides", {}).get(mine, {})
-	if app.seat != null and _is_owner(side_info):
-		root.add_child(_hero_grid(pick, mine, side_info))
-		root.add_child(_actions(pick, mine, side_info))
-	elif app.seat == null:
-		root.add_child(UI.label(t.text("net.watch_hint"), 16, UI.DIM))
-	root.add_child(UI.hbox([UI.button(t.text("net.btn_leave"), func(): app.leave_room())]))
+	var bar := Control.new()
+	bar.size = Vector2(w, TOP)
+	var bg := ColorRect.new()
+	bg.color = Color8(14, 16, 22)
+	bg.size = bar.size
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.add_child(bg)
+	var line := ColorRect.new()
+	line.color = Color8(70, 64, 44)
+	line.position = Vector2(0, TOP - 2.0)
+	line.size = Vector2(w, 2)
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.add_child(line)
+
+	var row := UI.hbox([], 12)
+	row.position = Vector2(12, 3)
+	row.size = Vector2(w - 24, TOP - 8)
+	var left := _seat_group("blue")
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(left)
+
+	var center := VBoxContainer.new()
+	center.add_theme_constant_override("separation", 2)
+	center.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var title := UI.label(t.text("net.lobby_title"), 14, UI.ACCENT)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	center.add_child(title)
+	var leave := UI.button(t.text("net.btn_leave"), func(): app.leave_room(), 12)
+	leave.custom_minimum_size = Vector2(86, 21)
+	center.add_child(leave)
+	row.add_child(center)
+
+	var right := _seat_group("red")
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(right)
+	bar.add_child(row)
+	return bar
 
 
-func _is_owner(side_info: Dictionary) -> bool:
-	return app.seat in side_info.get("owners", [])
-
-
-func _side_column(side: String, pick: Dictionary, seats: Dictionary) -> Control:
+func _seat_group(side: String) -> Control:
 	var t = app.assets
-	var info: Dictionary = pick.get("sides", {}).get(side, {})
-	var col := UI.vbox([], 6)
-	col.custom_minimum_size = Vector2(440, 0)
-	var hero = info.get("hero") if info.get("hero") else info.get("preview")
-	var stage: int = int(info.get("stage", 0))
-	var state_txt: String = t.text("pick.ready_done") if stage >= 2 else (t.text("pick.locked") if stage == 1 else t.text("pick.choosing"))
-	if info.get("bot"):
-		state_txt += "  (" + t.text("pick.bot_side") + ")"
-	col.add_child(UI.label("%s: %s" % [t.text("hero." + str(hero)) if hero else "—", state_txt], 20, UI.TEAM[side]))
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 1)
+	var seats := _seats()
 	for pid in [side, side + "2"]:
 		if not seats.has(pid):
 			continue
-		var s: Dictionary = seats[pid]
+		var s = seats[pid]
+		if not (s is Dictionary):
+			s = {}
 		var who: String
 		match s.get("who"):
 			"human":
-				who = s.get("name", "") if s.get("name") else t.text("acc.guest_default")
+				who = str(s.get("name", "")) if s.get("name") else t.text("acc.guest_default")
 			"bot":
 				who = t.text("name.bot")
 			"away":
@@ -82,54 +291,385 @@ func _side_column(side: String, pick: Dictionary, seats: Dictionary) -> Control:
 				who = t.text("net.free_seat")
 		if pid == app.seat:
 			who += "  (" + t.text("net.you") + ")"
-		var row := UI.hbox([UI.label("%s: %s" % [t.text("name." + pid), who], 16)])
-		if room.get("mode") == "2v2" and app.seat != null and s.get("who") in [null, "bot"]:
-			var on: bool = s.get("who") == null
-			row.add_child(UI.button(t.text("team.add_bot" if on else "team.remove_bot"), func():
-				app.send({"type": "seat_bot", "seat": pid, "on": on})))
-		col.add_child(row)
+		var line := HBoxContainer.new()
+		line.alignment = BoxContainer.ALIGNMENT_BEGIN if side == "blue" else BoxContainer.ALIGNMENT_END
+		line.add_theme_constant_override("separation", 6)
+		line.add_child(UI.label("%s: %s" % [t.text("name." + str(pid)), who], 14, UI.TEAM[side]))
+		var on: bool = s.get("who") == null
+		if room.get("mode") == "2v2" and app.seat != null \
+				and (s.get("who") == null or s.get("who") == "bot"):
+			var bot := UI.button(t.text("team.add_bot" if on else "team.remove_bot"),
+				func(): app.send({"type": "seat_bot", "seat": pid, "on": on}), 11)
+			bot.custom_minimum_size = Vector2(58, 20)
+			line.add_child(bot)
+		col.add_child(line)
 	return col
 
 
-func _hero_grid(pick: Dictionary, side: String, info: Dictionary) -> Control:
-	var t = app.assets
-	var grid := GridContainer.new()
-	grid.columns = 6
-	grid.add_theme_constant_override("h_separation", 8)
-	var locked: bool = int(info.get("stage", 0)) > 0
-	var colors: Dictionary = app.assets.content.get("config", {}).get("HERO_COLOR", {})
-	for hero in pick.get("pool", []):
-		var b := UI.button(t.text("hero." + str(hero)), func():
-			app.send({"type": "draft", "side": side, "action": "preview", "hero": hero}), 18)
-		b.custom_minimum_size = Vector2(140, 48)
-		b.disabled = locked
-		var c = colors.get(hero)
-		if c is Array:
-			b.add_theme_color_override("font_color", Color8(int(c[0]), int(c[1]), int(c[2])))
-		if hero == info.get("preview"):
-			b.add_theme_stylebox_override("normal", _selected_box())
-		grid.add_child(b)
+# ------------------------------------------------------------------ сетка героев
+
+func _hero_grid(side: String, half_w: float) -> Control:
+	var grid := Control.new()
+	var pool = _pick().get("pool", [])
+	if not (pool is Array):
+		pool = []
+	var n: int = pool.size()
+	if n == 0:
+		return grid
+	var cols: int = maxi(1, mini(n, GRID_COLS))
+	var size: float = minf(GRID_MAX, (half_w - 2.0 * MARGIN - (cols - 1) * GAP) / cols)
+	var rows: int = ceili(float(n) / cols)
+	var gw: float = cols * size + (cols - 1) * GAP
+	var gh: float = rows * size + (rows - 1) * GAP
+	grid.position = Vector2((half_w - gw) / 2.0, 10.0)
+	grid.size = Vector2(gw, gh)
+
+	var info := _side_info(side)
+	var cur := _current(side)
+	var held := _held(side)
+	var blocked := _blocked(side)
+	var can_click: bool = _interactive(side) and int(info.get("stage", 0)) == 0
+	for i in n:
+		var hero := str(pool[i])
+		var tile := HeroTile.new()
+		tile.units = units
+		tile.hero = hero
+		tile.sprite = _sprite(hero)
+		tile.color = _hero_color(hero)
+		tile.flip = side == "red"
+		tile.selected = hero == cur
+		tile.held = hero == held
+		tile.blocked = blocked.has(hero)
+		tile.interactive = can_click
+		tile.position = Vector2((i % cols) * (size + GAP), (i / cols) * (size + GAP))
+		tile.size = Vector2(size, size)
+		tile.tooltip_text = _t("hero." + hero, hero)
+		tile.on_click = _clicker(side, hero)
+		tile.on_hover = _hoverer(side, hero)
+		grid.add_child(tile)
 	return grid
 
 
-func _selected_box() -> StyleBoxFlat:
+func _clicker(side: String, hero: String) -> Callable:
+	return func():
+		if not _interactive(side) or int(_side_info(side).get("stage", 0)) > 0:
+			return
+		_send_draft(side, "preview", hero)
+
+
+func _hoverer(side: String, hero: String) -> Callable:
+	return func(on: bool):
+		var now := hero if on else ""
+		if _hover[side] == now:
+			return
+		_hover[side] = now
+		if _cards.has(side):
+			_build_card(side)
+
+
+func _send_draft(side: String, action: String, hero := "") -> void:
+	var msg := {"type": "draft", "side": side, "action": action}
+	if hero != "":
+		msg["hero"] = hero
+	if app.hotseat:                   # одно соединение на два места: сервер раздаёт по полю seat
+		msg["seat"] = side
+	app.send(msg)
+
+
+func _actions_row(side: String, half_w: float) -> Control:
+	var t = app.assets
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 10)
+	row.size = Vector2(half_w, ACTION_H)
+	var acts := _actions(side)
+	if acts.is_empty():
+		var text := ""
+		if app.seat == null:
+			text = t.text("net.watching") if side == "blue" else ""
+		elif not _interactive(side):
+			text = _status_text(side)
+		if text != "":
+			row.add_child(UI.label(text, 14, UI.DIM))
+	for a in acts:
+		var action: String = str(a[0])
+		var b := UI.button(t.text(str(a[1])), func(): _send_draft(side, action), 16)
+		b.custom_minimum_size = Vector2(154, 34)
+		if action == "advance":
+			b.add_theme_color_override("font_color", UI.ACCENT)
+		row.add_child(b)
+	return row
+
+
+# ------------------------------------------------------------------ карточка героя
+
+func _display_hero(side: String) -> String:
+	var hover: String = _hover[side]
+	if hover != "" and int(_side_info(side).get("stage", 0)) == 0:
+		return hover
+	return _current(side)
+
+
+func _build_card(side: String) -> void:
+	var t = app.assets
+	var card: PanelContainer = _cards.get(side)
+	if card == null:
+		return
+	UI.clear(card)
+	var hero := _display_hero(side)
+	if hero == "":
+		card.add_child(UI.label("—", 18, UI.DIM))
+		return
+	var color := _hero_color(hero)
+	card.add_theme_stylebox_override("panel", _card_style(color))
+
+	var info := _side_info(side)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	card.add_child(box)
+
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 8)
+	var name := UI.label(_t("hero." + hero, hero), 21, color)
+	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name.clip_text = true
+	header.add_child(name)
+	var status := _status_text(side)
+	var status_color := UI.DIM
+	var blocked: bool = _blocked(side).has(hero) and int(info.get("stage", 0)) == 0 \
+		and not bool(info.get("bot"))
+	if blocked:
+		status = t.text("pick.locked")
+		status_color = Color8(230, 160, 160)
+	elif status == t.text("pick.ready_done"):
+		status_color = UI.ACCENT
+	header.add_child(UI.label(status, 14, status_color))
+	box.add_child(header)
+
+	var body := HBoxContainer.new()
+	body.add_theme_constant_override("separation", 8)
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_child(body)
+
+	var view := SpriteView.new()
+	view.units = units
+	view.sprite = _sprite(hero)
+	view.flip = side == "red"
+	view.custom_minimum_size = Vector2(136, 136)
+	view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	view.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_child(view)
+
+	var right := VBoxContainer.new()
+	right.add_theme_constant_override("separation", 5)
+	right.custom_minimum_size = Vector2(286, 0)
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right.add_child(_casts_grid(hero))
+	right.add_child(_stats_box(hero))
+	body.add_child(right)
+
+	if card.size.y > 480.0:           # высокий экран (6 героев) — есть место и для описания
+		var desc := _t("hero.%s.desc" % hero, "")
+		if desc != "":
+			var l := UI.label(desc, 14, UI.DIM)
+			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			box.add_child(l)
+
+
+func _casts_grid(hero: String) -> Control:
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 5)
+	for kind in _casts(hero):
+		var k := str(kind)
+		var tex = app.assets.texture("icons/%s.png" % k)
+		var cell: Control
+		if tex != null:
+			var icon := TextureRect.new()
+			icon.texture = tex
+			icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			icon.custom_minimum_size = Vector2(40, 40)
+			cell = icon
+		else:
+			var l := UI.label(k.substr(0, 2), 12, UI.TEXT)
+			l.custom_minimum_size = Vector2(40, 40)
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			cell = l
+		cell.tooltip_text = app.assets.item_name(k)
+		grid.add_child(cell)
+	return grid
+
+
+func _stats_box(hero: String) -> Control:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 1)
+	var rows = app.assets.content.get("heroes", {}).get("card_stats", {}).get(hero, [])
+	if not (rows is Array):
+		return box
+	for row in rows:
+		if not (row is Array) or row.size() < 2:
+			continue
+		var line := HBoxContainer.new()
+		line.add_theme_constant_override("separation", 6)
+		var label := UI.label(_t("stat." + str(row[0]), str(row[0])), 12, UI.DIM)
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		label.clip_text = true
+		line.add_child(label)
+		var value := UI.label(str(row[1]), 12, Color8(150, 210, 255))
+		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		value.custom_minimum_size = Vector2(64, 0)
+		line.add_child(value)
+		var growth := str(row[2]) if row.size() > 2 else ""
+		if growth != "":
+			var g := UI.label(growth, 11, Color8(120, 200, 120))
+			g.custom_minimum_size = Vector2(96, 0)
+			g.clip_text = true
+			line.add_child(g)
+		box.add_child(line)
+	return box
+
+
+func _card_style(color: Color) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
-	s.bg_color = Color8(60, 55, 30)
-	s.border_color = UI.ACCENT
+	s.bg_color = Color(0.055, 0.062, 0.084, 0.9)
+	s.border_color = color
 	s.set_border_width_all(2)
-	s.set_corner_radius_all(6)
+	s.set_corner_radius_all(10)
+	s.content_margin_left = 10
+	s.content_margin_right = 10
+	s.content_margin_top = 7
+	s.content_margin_bottom = 7
 	return s
 
 
-func _actions(pick: Dictionary, side: String, info: Dictionary) -> Control:
-	var t = app.assets
-	var stages: Array = pick.get("stages", ["lock", "ready"])
-	var stage: int = int(info.get("stage", 0))
-	var row := UI.hbox([], 12)
-	if stage < stages.size():
-		row.add_child(UI.button(t.text("pick.do." + str(stages[stage])), func():
-			app.send({"type": "draft", "side": side, "action": "advance"}), 20))
-	if stage > 0:
-		row.add_child(UI.button(t.text("pick.undo." + str(stages[stage - 1])), func():
-			app.send({"type": "draft", "side": side, "action": "back"}), 20))
-	return row
+func _t(key: String, fallback: String) -> String:
+	if app.assets == null:
+		return fallback
+	var s: String = app.assets.text(key)
+	return fallback if s == key else s
+
+
+# ------------------------------------------------------------------ рисование
+
+# Земля-фон половины: бесшовный кусок текстуры земли героя (sprites/bg_*.png) и затемнение.
+class LandBack extends Control:
+	var tex: Texture2D
+	var tint := Color(0.3, 0.3, 0.3)
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+
+	func _draw() -> void:
+		draw_rect(Rect2(Vector2.ZERO, size), tint.darkened(0.72))
+		if tex != null:
+			draw_texture_rect(tex, Rect2(Vector2.ZERO, size), true)
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.03, 0.035, 0.05, 0.42))
+
+
+# Значок героя в сетке: цвет земли, спрайт (units.gd), имя героя в подсказке, «✓»/«LOCKED» и рамка выбора.
+class HeroTile extends Control:
+	const ACCENT := Color8(255, 210, 80)
+	const LOCKED := Color8(230, 160, 160)
+	const CHECK := Color8(190, 175, 255)
+
+	var units
+	var hero := ""
+	var sprite := ""
+	var color := Color.WHITE
+	var flip := false
+	var selected := false
+	var held := false
+	var blocked := false
+	var interactive := false
+	var on_click := Callable()
+	var on_hover := Callable()
+	var _over := false
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if interactive else Control.CURSOR_ARROW
+		gui_input.connect(_input)
+		mouse_entered.connect(_entered)
+		mouse_exited.connect(_exited)
+		resized.connect(queue_redraw)
+
+	func _input(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+			if on_click.is_valid():
+				on_click.call()
+			accept_event()
+
+	func _entered() -> void:
+		_over = true
+		queue_redraw()
+		if on_hover.is_valid():
+			on_hover.call(true)
+
+	func _exited() -> void:
+		_over = false
+		queue_redraw()
+		if on_hover.is_valid():
+			on_hover.call(false)
+
+	func _draw() -> void:
+		draw_rect(Rect2(Vector2.ZERO, size), color.darkened(0.62))
+		if blocked:
+			draw_rect(Rect2(Vector2.ZERO, size), Color(0.05, 0.05, 0.07, 0.55))
+		elif not selected:
+			draw_rect(Rect2(Vector2.ZERO, size), Color(0.03, 0.04, 0.06, 0.18))
+		if units != null and sprite != "":
+			var tint := Color(1, 1, 1, 0.35 if blocked else 1.0)
+			_draw_unit(tint)
+		var border := color if selected else (ACCENT if _over else Color(0.24, 0.26, 0.34))
+		draw_rect(Rect2(Vector2(1.5, 1.5), size - Vector2(3, 3)), border, false, 3.0 if selected else 1.5)
+		if blocked:
+			_tag("LOCKED", LOCKED)
+		elif held:
+			_tag("✓", CHECK)
+
+	# units.draw_unit с отрицательной шириной в Godot 4.7 не зеркалит, а сдвигает спрайт вправо:
+	# красную половину отражаем холстом.
+	func _draw_unit(tint: Color) -> void:
+		if flip:
+			draw_set_transform(Vector2(size.x, 0), 0.0, Vector2(-1, 1))
+			units.draw_unit(self, sprite, size * 0.5, size.x * 0.18, "idle", false, true, false, tint)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		else:
+			units.draw_unit(self, sprite, size * 0.5, size.x * 0.18, "idle", false, true, false, tint)
+
+	func _tag(text: String, col: Color) -> void:
+		var f := get_theme_default_font()
+		if f == null:
+			return
+		draw_string(f, Vector2(0, size.y - 3), text, HORIZONTAL_ALIGNMENT_CENTER, size.x, 11, col)
+
+
+# Крупный спрайт героя на карточке.
+class SpriteView extends Control:
+	var units
+	var sprite := ""
+	var flip := false
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		resized.connect(queue_redraw)
+
+	func _draw() -> void:
+		var m := minf(size.x, size.y)
+		if m <= 0:
+			return
+		draw_circle(size * 0.5, m * 0.42, Color(0.04, 0.05, 0.07, 0.55))
+		if units != null and sprite != "":
+			if flip:
+				draw_set_transform(Vector2(size.x, 0), 0.0, Vector2(-1, 1))
+				units.draw_unit(self, sprite, size * 0.5 + Vector2(0, m * 0.05), m * 0.16,
+					"idle", false, true, false)
+				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			else:
+				units.draw_unit(self, sprite, size * 0.5 + Vector2(0, m * 0.05), m * 0.16,
+					"idle", false, true, false)
