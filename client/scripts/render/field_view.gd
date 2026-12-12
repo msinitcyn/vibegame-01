@@ -238,6 +238,23 @@ func _draw() -> void:
 	trees.sort_custom(func(x, y): return x["y"] < y["y"])
 	for o in trees:
 		_draw_tree(o, heroes, under)
+	for p in players:                      # вспышки срабатывания артефактов поверх деревьев
+		var fire = p.get("fire_fx")
+		if not fire is Dictionary:
+			continue
+		var is_me := me == null or str(p["id"]) == str(me)
+		if _hidden_now(p) and not is_me:
+			continue
+		var f: Dictionary = fire
+		var k := clampf(float(f.get("age", 0)) / float(fx.cfg("FIRE_FX_TIME", 0.8)), 0.0, 1.0)
+		var origin := Vector2(f["x"], f["y"])
+		var kind := str(f.get("kind", ""))
+		if kind == "trial":               # «Испытание»: рывок и удар мечом
+			fx.release_trial(self, glow.rec, k, origin, Vector2(p["x"], p["y"]), float(p["r"]))
+		elif kind == "mirage":            # каст «Миража»: два золотых кольца
+			fx.release_mirage(self, glow.rec, k, origin)
+		elif kind == "nullified":         # обнулённый каст: иконка, перечёркнутая, серый дымок
+			fx.fizzle(self, k, origin, str(f.get("item", "")))
 	for b in state.get("blasts", []):      # взрыв ракеты
 		fx.blast(self, b, now)
 	for rk in state.get("rockets", []):    # ракета в полёте — над всеми
@@ -435,6 +452,40 @@ func _draw_invisible(p: Dictionary, name: String, pos: Vector2, r: float, t: flo
 	draw_arc(pos, r + 4, 0, TAU, 32, hc, 1)
 
 
+# Скрыт от соперника: дым (p.hidden), невидимость или туман; выстрел/удар выдаёт (exposed).
+func _hidden_now(p: Dictionary) -> bool:
+	if p.get("hidden") == true:
+		return true
+	var e: Dictionary = p.get("effects", {}) if p.get("effects") is Dictionary else {}
+	return (e.has("invisible") or e.has("fog")) and float(p.get("exposed", 0)) <= 0
+
+
+# «Мираж» (render.draw_player): себе — нить к копии и дрожащая копия; сопернику — тающий настоящий маг
+# и короткое проявление, если в него попали.
+func _draw_mirage(p: Dictionary, name: String, pos: Vector2, r: float, t: float, now: float) -> void:
+	var sees := me == null or str(p["id"]) == str(me)
+	var m = p.get("mirage")
+	if m is Array and sees and p.get("mirage_fade") == null:
+		var copy := Vector2(m[0], m[1])
+		fx.mirage_link(self, pos, copy, now)
+		var frame: String = units.mage_frame(name, p, t)
+		units.draw_unit_hazed(self, name, copy, r, frame, 125 + 18 * sin(now * 6), t, 2.0, true)
+	var fade = p.get("mirage_fade")
+	if fade is Array and fade.size() >= 3:
+		var c := Vector2(fade[0], fade[1])
+		var k := clampf(float(fade[2]), 0.0, 1.0)
+		var frame: String = units.mage_frame(name, p, t)
+		units.draw_unit_hazed(self, name, c, r, frame, 255 * (1 - k), t, 2.5 * k, true)
+		fx.invis_sparks(self, c, r, k, true)
+	var real = p.get("mirage_real")
+	if real is Array and real.size() >= 3:
+		var c := Vector2(real[0], real[1])
+		var k := clampf(float(real[2]) / float(fx.cfg("MIRAGE_REVEAL", 0.3)), 0.0, 1.0)
+		var frame: String = units.mage_frame(name, p, t)
+		units.draw_unit_hazed(self, name, c, r, frame, 200 * (1 - k), t, 1.0, true)
+		fx.halo(glow.rec, c, r * 0.7, Color8(250, 250, 240), 0.3 * (1 - k), 2)
+
+
 # Замах моба (красный «!» и ореол, ближе удар — ярче) и дуга удара (render.draw_mob_attack).
 func _draw_mob_attack(m: Dictionary) -> void:
 	var pos := Vector2(m["x"], m["y"])
@@ -462,9 +513,7 @@ func _draw_player(p: Dictionary, players: Array, t: float, now: float) -> void:
 	var name := "mage_%s" % p.get("hero")
 	var effects: Dictionary = p.get("effects", {}) if p.get("effects") is Dictionary else {}
 	var sees := me == null or str(p["id"]) == str(me)
-	var hidden: bool = p.get("hidden") == true
-	if not hidden:                        # невидимость и туман: выстрел выдаёт (exposed)
-		hidden = (effects.has("invisible") or effects.has("fog")) and float(p.get("exposed", 0)) <= 0
+	var hidden := _hidden_now(p)          # дым, невидимость, туман; выстрел выдаёт (exposed)
 	if hidden:
 		if effects.has("invisible"):      # невидимка: сопернику — ничего, себе — дрожащий силуэт
 			_draw_invisible(p, name, pos, p["r"], t, now, sees)
@@ -492,6 +541,7 @@ func _draw_player(p: Dictionary, players: Array, t: float, now: float) -> void:
 			var gc: Color = ghost[2]
 			units.draw_unit(self, name, ghost[1], r, "dir1", true, false, false, Color(gc.r, gc.g, gc.b, 220.0 / 255.0 * pow(1 - ghost[0], 1.2)))
 		return
+	_draw_mirage(p, name, pos, r, t, now) # «Мираж»: копия, тающий настоящий, проявление от попадания
 	var melee := float(p.get("melee_flash", 0))
 	if melee > 0:                         # докуда достаёт удар — бледное кольцо (у медведя — дальше и ярче)
 		fx.reach_ring(self, pos, r, p, c, float(fx.cfg("BEAR_REACH", 45)) if bear else 0.0,
@@ -559,6 +609,7 @@ func _draw_player(p: Dictionary, players: Array, t: float, now: float) -> void:
 	if effects.has("speed"):
 		fx.speed(self, pos, r, now)
 	auras.draw(self, glow.rec, p, now)    # значки-ауры артефактов (fx/arts.draw_auras)
+	fx.zap(self, glow.rec, p, now)        # «Статика»: выстрелил — молния в стрелка
 	var clear := float(p.get("clear_fx", 0))
 	if clear > 0:                         # «Убрать пули соперника»: волна от мага
 		fx.clearfoe(self, pos, r, 1 - clear / float(fx.cfg("CLEAR_FX", 0.6)), now)

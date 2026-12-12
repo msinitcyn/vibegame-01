@@ -46,6 +46,15 @@ func _ready() -> void:
 	view.state = _state()
 	add_child(view)
 	await get_tree().process_frame
+	if "--light" in args:                 # эффекты Света одной сценкой (сверка с pygame)
+		view.plain = true
+		view.state = _light_state()
+		view.queue_redraw()
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("user://light_sheet.png")
+		get_tree().quit()
+		return
 	if "--auras" in args:                 # по одному PNG на ауру: user://aura_00.png, aura_01.png…
 		view.plain = true
 		for n in AURA_NAMES.size():
@@ -118,3 +127,34 @@ func _state() -> Dictionary:
 		players.append(p)
 		i += 1
 	return {"time": 3.0, "mode": "1v1", "field": [1000, 640], "players": players, "wave": 1, "next_wave": 5.0}
+
+
+# Эффекты Света: «Испытание», «Мираж» (копия, таяние, проявление), «Обнуление», «Статика».
+# 3×2: у каждого мага своё поле снимка — fire_fx, mirage, mirage_fade/real, zap.
+func _light_state() -> Dictionary:
+	var players := [
+		_mage("p0", 200.0, 250.0, {}, {"kind": "trial", "age": 0.2, "x": 120.0, "y": 330.0, "item": "trial"}),
+		_mage("p1", 500.0, 250.0, {}, null, [620.0, 200.0]),
+		_mage("p2", 800.0, 250.0, {}, {"kind": "nullified", "age": 0.35, "x": 800.0, "y": 250.0, "item": "trial"}),
+		_mage("p3", 200.0, 550.0, {}, null, null, [0.08, 100.0, 480.0]),
+		_mage("p4", 560.0, 520.0, {}, null, null, null, [500.0, 550.0, 0.45]),
+		_mage("p5", 760.0, 520.0, {}, null, null, null, null, [800.0, 550.0, 0.12]),
+	]
+	return {"time": 3.0, "mode": "1v1", "field": [1000, 640], "players": players, "wave": 1, "next_wave": 5.0}
+
+
+func _mage(id: String, x: float, y: float, effects: Dictionary, fire_fx = null, mirage = null,
+		zap = null, fade = null, real = null) -> Dictionary:
+	var p := {"id": id, "team": "blue", "hero": "light", "x": x, "y": y, "r": 20.0,
+		"hp": 80.0, "max_hp": 100.0, "mana": 40, "max_mana": 100, "aim": 0.3, "reach": 22,
+		"effects": effects, "shield_hits": 0, "hit_flash": 0.0, "melee_flash": 0.0, "shot": 0.0,
+		"burn": null, "dead": null, "moving": false, "mx": 0.0, "my": 0.0, "fire_fx": fire_fx}
+	if mirage != null:
+		p["mirage"] = mirage
+	if zap != null:
+		p["zap"] = zap
+	if fade != null:
+		p["mirage_fade"] = fade
+	if real != null:
+		p["mirage_real"] = real
+	return p

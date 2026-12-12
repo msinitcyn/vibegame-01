@@ -1518,3 +1518,118 @@ func ash_rise(ci: CanvasItem, pos: Vector2, r: float, since: float) -> void:
 					ci.draw_circle(s + Vector2(cos(a), sin(a)) * ln * q, maxi(1, int(r * 0.5 * (1 - 0.7 * q))),
 						with_a(A_GOLD if q < 0.35 else (A_FLAME if q < 0.75 else A_DEEP), 255 * fade))
 				ci.draw_circle(s + Vector2(cos(a), sin(a)) * ln, 2, with_a(A_WHITE, 255 * fade))
+
+
+# --- Свет (duel/fx/light.py): «Статика», «Испытание», «Обнуление», «Мираж» ---
+
+const ZAP_TIME := 0.3
+const STATIC_COL := Color8(200, 230, 255)
+const TRIAL_COL := Color8(255, 214, 110)
+const NULL_COL := Color8(255, 130, 170)
+const MIRAGE_COL := Color8(255, 236, 170)
+
+
+# Ломаная молния из a в b: тёмная обводка, цветная середина, белая сердцевина (light._bolt).
+func _bolt(ci: CanvasItem, a: Vector2, b: Vector2, col: Color, seed: float, n := 7, amp := 9.0, width := 3.0) -> void:
+	var d := a.distance_to(b)
+	if d < 0.001:
+		return
+	var dx := b.x - a.x
+	var dy := b.y - a.y
+	var nx := -dy / d
+	var ny := dx / d
+	var pts := PackedVector2Array([a])
+	for i in range(1, n):
+		var off := sin(seed * 12.9898 + i * 78.233) * amp
+		pts.append(Vector2(a.x + dx * i / n + nx * off, a.y + dy * i / n + ny * off))
+	pts.append(b)
+	ci.draw_polyline(pts, INK, width + 3)
+	ci.draw_polyline(pts, col, width + 1)
+	ci.draw_polyline(pts, Color8(250, 250, 240), maxf(1, width - 2))
+
+
+# «Статика»: выстрелил — молния от Света в стрелка и искры вокруг него (p["zap"] = [возраст, x, y]).
+func zap(ci: CanvasItem, glow, p: Dictionary, time: float) -> void:
+	var z = p.get("zap")
+	if not z is Array or z.size() < 3:
+		return
+	var k := clampf(float(z[0]) / ZAP_TIME, 0.0, 1.0)
+	var pos := Vector2(p["x"], p["y"])
+	var from := Vector2(z[1], z[2])
+	var seed := int(time * 30)
+	var r: float = p.get("r", 12)
+	if k < 0.6:
+		_bolt(ci, from, pos, STATIC_COL, seed, 8, 10, 3)
+	halo(glow, pos, r * (0.9 + 0.5 * k), STATIC_COL, 0.28 * (1 - k), 2)
+	for i in 5:                                       # искры разлетаются от стрелка
+		var a := i * TAU / 5.0 + seed * 0.7
+		var e := pos + Vector2(cos(a), sin(a)) * r * (0.6 + 1.2 * ease_out(k))
+		ci.draw_line(e, e + Vector2(cos(a), sin(a)) * 6 * (1 - k), STATIC_COL, 2)
+
+
+# «Испытание»: золотой след рывка (тени мага по пути) и дуга удара мечом у цели.
+func release_trial(ci: CanvasItem, glow, k: float, origin: Vector2, me: Vector2, r: float) -> void:
+	if k < 0.55:
+		var a := 1 - k / 0.55
+		ci.draw_line(origin, me, with_a(TRIAL_COL, 200 * a), r * 0.9)
+		ci.draw_line(origin, me, with_a(Color8(255, 255, 235), 230 * a), 3)
+		for i in range(1, 4):                         # тени по пути
+			var t := i / 4.0
+			var c := origin + (me - origin) * t
+			if r * 0.8 > 0:
+				_ring(ci, c, r * 0.8, with_a(TRIAL_COL, 110 * a * t), 2)
+	if k < 0.7:                                       # дуга меча — по направлению рывка
+		var ang := (me - origin).angle()
+		var s := 1 - k / 0.7
+		var sweep := 1.8 * ease_out(minf(1.0, k / 0.35))
+		ci.draw_arc(me, r * 2.0, ang + 0.9 - sweep, ang + 0.9, 24, INK, 7)
+		ci.draw_arc(me, r * 2.0, ang + 0.9 - sweep, ang + 0.9, 24, TRIAL_COL, 4)
+		halo(glow, me + Vector2(cos(ang), sin(ang)) * r * 1.4, r * 0.8 * s,
+			Color8(250, 250, 240), 0.6 * s, 3)
+
+
+# Каст «Миража»: из точки каста расходятся два золотых кольца — маг «раздваивается».
+func release_mirage(ci: CanvasItem, glow, k: float, origin: Vector2) -> void:
+	for j in 2:
+		var t := clampf(k * 1.5 - j * 0.25, 0.0, 1.0)
+		if t > 0 and t < 1:
+			var rad := 12 + 50 * ease_out(t)
+			_ring(ci, origin, rad, MIRAGE_COL, maxf(1, 4 * (1 - t)))
+	halo(glow, origin, 16, MIRAGE_COL, 0.3 * (1 - k), 2)
+
+
+# Каст под «Обнулением»: иконка всплывает, сереет, её перечёркивает, вокруг — серый дымок.
+func fizzle(ci: CanvasItem, k: float, origin: Vector2, item: String) -> void:
+	if k < 0.85 and item != "" and assets != null:
+		var it: Dictionary = assets.content.get("items", {}).get(item, {})
+		var path := str(it.get("icon", ""))
+		if path != "":
+			var tex = assets.texture(path)
+			if tex != null:
+				var t := k / 0.85
+				var cy := origin.y - 52 - 18 * ease_out(t)
+				var s := 28.0 * (1 - 0.3 * t)
+				ci.draw_texture_rect(tex, Rect2(Vector2(origin.x - s / 2, cy - s / 2), Vector2(s, s)), false)
+				if t > 0.25:
+					var d := 13 * minf(1.0, (t - 0.25) / 0.2)
+					ci.draw_line(Vector2(origin.x - d, cy + d), Vector2(origin.x + d, cy - d), INK, 6)
+					ci.draw_line(Vector2(origin.x - d, cy + d), Vector2(origin.x + d, cy - d), NULL_COL, 3)
+	for i in 7:                                       # серый дымок вокруг мага
+		var a := i * TAU / 7.0 + 0.4
+		var d := 10 + 26 * ease_out(k)
+		ci.draw_circle(origin + Vector2(cos(a), sin(a)) * d, maxf(1, 6 * (1 - k)), Color8(120, 115, 125))
+
+
+# Себе: тонкая пунктирная нить от мага к копии (где сопернику виден маг).
+func mirage_link(ci: CanvasItem, a: Vector2, b: Vector2, time: float) -> void:
+	var d := a.distance_to(b)
+	if d < 8:
+		return
+	var n := int(d / 12)
+	var shift := fmod(time * 30, 12)
+	for i in n:
+		var t0 := (i * 12 + shift) / d
+		var t1 := minf(1.0, t0 + 5 / d)
+		if t0 >= 1:
+			break
+		ci.draw_line(a + (b - a) * t0, a + (b - a) * t1, MIRAGE_COL, 1)
