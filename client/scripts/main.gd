@@ -159,6 +159,9 @@ func _ready() -> void:
 	if replay_name != "":
 		_open_replay()
 		return
+	if _startup_intro():
+		open_movie("intro", func(): open_menu())
+		return
 	var i := args.find("--server")
 	if i >= 0 and i + 1 < args.size():
 		connect_to(args[i + 1])
@@ -193,6 +196,19 @@ func open_online() -> void:
 
 func _open_replay() -> void:
 	open_replay(replay_name)
+
+
+# Вступительный ролик при запуске (как в pygame): не в сети и не в отладочных режимах.
+func _startup_intro() -> bool:
+	if not bool(Settings.get_value("ui", "intro_on_start", true)):
+		return false
+	for flag in ["--shot", "--bot", "--mode", "--server", "--replay", "--movie", "--help-screen",
+			"--settings", "--settings-keys", "--tutorial", "--recent", "--replay-room"]:
+		if flag in OS.get_cmdline_user_args():
+			return false
+	if assets == null or pack == null:
+		return false
+	return FileAccess.file_exists(pack.files_dir() + "records/movies/intro.rec.gz")
 
 
 func open_movie(name: String, back := Callable()) -> void:
