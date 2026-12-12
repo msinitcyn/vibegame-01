@@ -420,6 +420,23 @@
     "name"
    ]
   },
+  "s2c_replay_error": {
+   "description": "Повтор не открыть.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "replay_error"
+    },
+    "error": {
+     "type": "string",
+     "description": "noreplay — нет такой записи, bad — битый файл, version — другая версия игры, full — занято"
+    }
+   },
+   "required": [
+    "type",
+    "error"
+   ]
+  },
   "s2c_hint": {
    "description": "Подсказка сценария.",
    "type": "object",
@@ -1555,6 +1572,9 @@
    },
    {
     "$ref": "#/$defs/s2c_snap"
+   },
+   {
+    "$ref": "#/$defs/s2c_replay_error"
    },
    {
     "$ref": "#/$defs/s2c_hint"

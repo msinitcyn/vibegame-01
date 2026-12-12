@@ -228,6 +228,10 @@ class LobbyMixin:
                     conn.proto2 = True
                     conn.send(protocol.hello2(self.name, self.version, FEATURES, self.content,
                                               self.content_url, self.content_port))
+            elif kind == "replay_open":           # протокол v2: смотреть повтор комнатой повтора
+                if self.open_replay(conn, msg):
+                    return "room"
+                where = where or "lobby"
             elif kind == "rooms":
                 where = "lobby"
                 self.send_rooms([conn])

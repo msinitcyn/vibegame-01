@@ -15,6 +15,7 @@
 import argparse
 import base64
 import gc
+import gzip
 import json
 import os
 import re
@@ -46,6 +47,8 @@ from .transport import MAX_CONNS, MAX_PENDING, TransportMixin, create_listeners,
 
 RECENT_KEEP = 50                  # «Последние игры»: столько последних сетевых партий (повторы хранятся столько же)
 RECENT_CHUNK = 48 * 1024          # повтор — кусками не длиннее (сообщение — не длиннее MAX_LINE = 64 КБ)
+REPLAY_ID_FROM = 10000            # номера комнат повтора (не пересекаются с обычными)
+REPLAY_PARTS = 64                 # присланный повтор — не больше стольких кусков RECENT_CHUNK (~3 МБ)
 RECENT_NAME = re.compile(r"^\d{8}-\d{6}-net(-bot)?-\d+(-\d+)?\.json\.gz$")   # только сетевые; путь не подсунуть
 
 JOIN_WAIT = 5.0                   # новичок без запроса столько секунд — закрываем
@@ -88,6 +91,8 @@ class Server(LobbyMixin, TransportMixin):
         # TCP — для обычных игр, WebSocket — для браузера (wss через прокси): тот же протокол в кадрах
         self.listener, self.port, self.ws_listener, self.ws_port = create_listeners(host, port, ws_port)
         self.name = clean_name(name) or socket.gethostname()[:16]
+        self.replay_rooms = {}        # комнаты повтора (протокол v2): номер -> ReplayRoom
+        self.next_replay = REPLAY_ID_FROM
         self.content, self.content_port, self.content_url, self.content_httpd = None, None, content_url, None
         if content_dir is not None:           # пакет содержимого для клиентов v2: собрать и раздавать
             from ..content_pack import build
@@ -145,7 +150,7 @@ class Server(LobbyMixin, TransportMixin):
 
     def all_conns(self):
         out = list(self.lobby) + [c for c, _ in self.newcomers]
-        for r in self.rooms.values():
+        for r in list(self.rooms.values()) + list(self.replay_rooms.values()):
             out += r.all_conns()
         return list(dict.fromkeys(out))       # без повторов (новичок мог уже попасть в лобби)
 
@@ -481,12 +486,89 @@ class Server(LobbyMixin, TransportMixin):
             if room.empty:
                 del self.rooms[room.id]
                 self.log(f"комната {room.id} пуста — убрана")
+        self.tick_replays(now)
         for mid in [frm for frm, ch in self.challenges.items()
                     if not self.find_member(frm) or not self.find_member(ch["to"])]:
             self.drop_challenges(mid)                # вызвавший или вызванный пропал
         if self.tick_no % LIST_EVERY == 0 and self.lobby:
             self.send_rooms([c for c in self.lobby if getattr(c, "member", None) is None])
             self.push_lobby()
+
+    def tick_replays(self, now):
+        for room in list(self.replay_rooms.values()):
+            try:
+                for conn in room.read(now):
+                    conn.stream2 = None
+                    self.back_to_lobby(conn)
+                if not room.empty:
+                    room.tick()
+            except Exception:
+                self.log(f"ошибка в комнате повтора {room.id}:\n{traceback.format_exc()}")
+                for conn in room.all_conns():
+                    conn.close()
+                room.viewers = []
+            if room.empty:
+                room.close()
+                del self.replay_rooms[room.id]
+
+    def open_replay(self, conn, msg):
+        """replay_open: повтор из «Последних игр» (name) или присланный кусками (i, n, data).
+        True — соединение ушло в комнату повтора."""
+        from .replay_room import MAX_REPLAY_ROOMS, ReplayError, ReplayRoom
+        if isinstance(msg.get("n"), int):
+            raw = self.collect_upload(conn, msg)
+            if raw is None:
+                return False                  # ждём остальные куски (или ошибка уже отправлена)
+            try:
+                data = json.loads(gzip.decompress(raw))
+            except (OSError, ValueError, EOFError):
+                conn.send(protocol.replay_error("bad"))
+                return False
+        else:
+            name = msg.get("name")
+            folder = self.recent_folder()
+            if folder is None or not isinstance(name, str) or not RECENT_NAME.match(name):
+                conn.send(protocol.replay_error("noreplay"))
+                return False
+            try:
+                data = replay_load(folder / name)
+            except (OSError, ValueError, EOFError):
+                conn.send(protocol.replay_error("noreplay"))
+                return False
+        if len(self.replay_rooms) >= MAX_REPLAY_ROOMS:
+            conn.send(protocol.replay_error("full"))
+            return False
+        try:
+            room = ReplayRoom(self.next_replay, data, conn, self.log)
+        except ReplayError as e:
+            conn.send(protocol.replay_error(str(e)))
+            return False
+        self.replay_rooms[room.id] = room
+        self.next_replay += 1
+        conn.stream2 = None
+        self.leave_lobby(conn)
+        self.log(f"{conn.addr[0]}: смотрит повтор (комната {room.id})")
+        return True
+
+    def collect_upload(self, conn, msg):
+        """Куски присланного повтора; все пришли — байты файла, иначе None."""
+        i, n, part = msg.get("i"), msg.get("n"), msg.get("data")
+        if not (isinstance(i, int) and isinstance(n, int) and isinstance(part, str)) or not 0 <= i < n <= REPLAY_PARTS:
+            conn.send(protocol.replay_error("bad"))
+            conn.replay_parts = None
+            return None
+        parts = getattr(conn, "replay_parts", None)
+        if i == 0 or parts is None:
+            parts = conn.replay_parts = {}
+        parts[i] = part
+        if len(parts) < n:
+            return None
+        conn.replay_parts = None
+        try:
+            return base64.b64decode("".join(parts[k] for k in range(n)), validate=True)
+        except (KeyError, ValueError):
+            conn.send(protocol.replay_error("bad"))
+            return None
 
     def back_to_lobby(self, conn):
         """Соединение снова в лобби сервера (ушло из комнаты или комнату закрыли)."""

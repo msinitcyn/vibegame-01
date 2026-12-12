@@ -145,3 +145,77 @@ def test_hotseat_one_connection_holds_both_seats():
         wait(srv, lambda: pump() and all(s.conn is None for s in room.seats.values()))
     finally:
         srv.close()
+
+
+def _bot_replay(folder, seconds=20.0, seed=3):
+    """Записать партию двух ботов, как сервер: logs/replays/<время>-net-bot-<сид>.json.gz."""
+    from duel.brain import SmartBot
+    from duel.commands import Command
+    from duel.match import Match, STEP
+    from duel.replay import Recorder
+    m = Match(seed=seed, heroes={"blue": "fire", "red": "frost"})
+    rec = Recorder(m, "net-bot", room=1, players={"blue": "bot", "red": "bot"})
+    bots = {p.id: SmartBot(m, p.id, "hard", seed + i) for i, p in enumerate(m.players)}
+    for _ in range(int(seconds / STEP)):
+        cmds = {pid: Command(*b.act()) for pid, b in bots.items()}
+        rec.tick(cmds)
+        m.step(STEP, cmds)
+        if m.winner:
+            break
+    return rec.save(folder, m), m
+
+
+def test_replay_room_streams_pause_speed_and_seek(tmp_path):
+    from duel.server.replay_room import CHECKPOINT_EVERY
+    path, played = _bot_replay(tmp_path)
+    srv = make_server(dump_dir=tmp_path)
+    try:
+        conn = Conn(socket.create_connection(("127.0.0.1", srv.port)))
+        client = Proto2Client()
+        got = []
+
+        def pump():
+            for m in conn.recv():
+                got.append(m)
+                client.handle(m)
+                assert schema.validate(m, schema.S2C) == [], m
+            return True
+
+        conn.send(hello_msg())
+        conn.send({"type": "replay_open", "name": "nope.json.gz"})
+        wait(srv, lambda: pump() and any(m["type"] == "replay_error" for m in got))
+        conn.send({"type": "replay_open", "name": path.name})
+        wait(srv, lambda: pump() and client.state and client.state["time"] > 1.0, timeout=10)
+        room = next(iter(srv.replay_rooms.values()))
+        conn.send({"type": "replay_ctl", "speed": 8})
+        wait(srv, lambda: pump() and client.state["time"] > CHECKPOINT_EVERY + 3, timeout=10)
+        conn.send({"type": "replay_ctl", "seek": 2.0})                     # назад — от точки перемотки
+        wait(srv, lambda: pump() and client.state["time"] < 4.0, timeout=10)
+        conn.send({"type": "replay_ctl", "pause": True})
+        wait(srv, lambda: pump() and client.room.get("paused"))
+        t = client.state["time"]
+        for _ in range(20):
+            srv.step()
+        pump()
+        assert client.state["time"] == t                                   # на паузе стоит
+        conn.send({"type": "replay_ctl", "seek": 999, "pause": False})    # вперёд до конца
+        wait(srv, lambda: pump() and client.room["replay"]["done"], timeout=20)
+        assert client.state["winner"] == played.winner
+        assert abs(client.state["time"] - round(played.match_time, 2)) < 0.05
+        conn.send({"type": "leave"})
+        wait(srv, lambda: pump() and not srv.replay_rooms)
+        assert room.player.done and conn_in_lobby(srv, conn)
+    finally:
+        srv.close()
+
+
+def conn_in_lobby(srv, conn):
+    return any(c.addr[1] == conn.sock.getsockname()[1] for c in srv.lobby)
+
+
+def test_replay_of_other_version_is_refused(tmp_path):
+    from duel.server.replay_room import ReplayError, check_data
+    import pytest
+    with pytest.raises(ReplayError, match="version"):
+        check_data({"seed": 1, "config": {"BULLET_DAMAGE": "999"}})
+    check_data({"seed": 1, "config": {}})
