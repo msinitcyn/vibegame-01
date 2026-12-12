@@ -48,6 +48,7 @@ var movie_name := ""              # --movie ИМЯ: проиграть роли�
 var recent_test := false          # --recent: открыть «Последние игры» (проверки)
 var replay_room := ""             # --replay-room ИМЯ: открыть повтор сервера (проверки)
 var tutorial_test := false         # --tutorial: сразу открыть обучение стрельбе (проверки)
+var settings_test := ""           # --settings / --settings-keys: открыть настройки (проверки)
 var hero := ""                    # --hero ИМЯ: герой при автоматическом выборе (проверки)
 
 var screens: Control              # слой экранов-интерфейсов
@@ -115,6 +116,10 @@ func _ready() -> void:
 		movie_name = args[mv + 1]
 	recent_test = "--recent" in args
 	tutorial_test = "--tutorial" in args
+	if "--settings" in args:
+		settings_test = "settings"
+	if "--settings-keys" in args:
+		settings_test = "keys"
 	var rr := args.find("--replay-room")        # --replay-room ИМЯ: открыть повтор сервера (проверки)
 	if rr >= 0 and rr + 1 < args.size():
 		replay_room = args[rr + 1]
@@ -136,6 +141,12 @@ func _ready() -> void:
 	help_screen.setup(self)
 	apply_settings()
 	open_menu()
+	if settings_test != "":
+		open_settings()
+		if settings_test == "keys":
+			settings_screen.keys_mode = true
+			settings_screen.build()
+		return
 	if show_help:
 		open_help()
 		return
@@ -158,6 +169,7 @@ func _load_cached_assets() -> void:
 		if FileAccess.file_exists(pack.files_dir() + "content.json") else null
 	if c is Dictionary:
 		assets = Assets.new(pack.files_dir(), c)
+		assets.lang = str(Settings.get_value("lang", "code", "en"))
 		theme = UI.theme(assets)
 
 
@@ -251,6 +263,8 @@ func apply_settings() -> void:
 	var full: bool = Settings.get_value("video", "fullscreen", false)
 	if OS.get_name() != "Web" and DisplayServer.get_name() != "headless":
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if full else DisplayServer.WINDOW_MODE_WINDOWED)
+	if assets != null:
+		assets.lang = str(Settings.get_value("lang", "code", "en"))
 	if play_screen != null:
 		play_screen.sfx.level = float(Settings.get_value("audio", "sfx", 5))
 
@@ -451,6 +465,7 @@ func _content_base(hello: Dictionary) -> String:
 
 func _on_pack_ready() -> void:
 	assets = Assets.new(pack.files_dir(), pack.content)
+	assets.lang = str(Settings.get_value("lang", "code", "en"))
 	theme = UI.theme(assets)
 	if play_screen != null:
 		play_screen.queue_free()

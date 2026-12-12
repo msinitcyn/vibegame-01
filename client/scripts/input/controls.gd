@@ -7,6 +7,7 @@
 #   var cmd = controls.command(me, mouse)    # раз в такт: словарь cmd (нажатия обнуляются)
 extends RefCounted
 
+const Settings = preload("res://scripts/settings.gd")
 const REACH_FAR := 1e6
 const MOUSE := {"left": MOUSE_BUTTON_LEFT, "right": MOUSE_BUTTON_RIGHT, "middle": MOUSE_BUTTON_MIDDLE}
 # действие -> клавиши (физические) и кнопки мыши
@@ -22,6 +23,19 @@ var _fire := false
 var _melee := false
 var _burn := false
 var _slot = null
+
+
+# Раскладка с сохранёнными клавишами: в DEFAULTS первая клавиша действия — физическая, её и меняем;
+# мышь (строки "left"/"right") остаётся.
+static func load_bindings() -> Dictionary:
+	var out := {}
+	for action in DEFAULTS:
+		var keys: Array = DEFAULTS[action].duplicate()
+		var saved = Settings.get_value("keys", action, null)
+		if saved is int or saved is float:
+			keys[0] = int(saved)
+		out[action] = keys
+	return out
 
 
 static func setup(bindings: Dictionary = DEFAULTS) -> void:

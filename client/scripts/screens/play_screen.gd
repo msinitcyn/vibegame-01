@@ -40,7 +40,7 @@ var my_shots := 0                 # сколько раз выстрелил с�
 
 func setup(a) -> void:
 	app = a
-	Controls.setup()
+	Controls.setup(Controls.load_bindings())
 	field = FieldView.new()
 	field.assets = app.assets
 	field.pack = app.pack

@@ -123,6 +123,8 @@
  "keys.title": "Keys",
  "keys.left": "Left player",
  "keys.right": "Right player",
+ "keys.move_left": "Left",
+ "keys.move_right": "Right",
  "keys.up": "Up",
  "keys.down": "Down",
  "keys.left_": "Left",
