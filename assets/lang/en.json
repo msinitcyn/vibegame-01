@@ -821,5 +821,8 @@
  "stat.splash": "Splash",
  "stat.bullet_damage": "Bullet damage",
  "stat.land_burn": "Foe land burn",
- "stat.boost": "Wind boost"
+ "stat.boost": "Wind boost",
+ "scenario.shooting.aim": "Aim with the mouse and click to shoot the targets.",
+ "scenario.shooting.move": "Move with WASD to get a better angle.",
+ "scenario.shooting.done": "All targets down. Well done!"
 }

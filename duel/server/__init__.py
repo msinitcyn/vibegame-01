@@ -91,7 +91,7 @@ class Server(LobbyMixin, TransportMixin):
         # TCP — для обычных игр, WebSocket — для браузера (wss через прокси): тот же протокол в кадрах
         self.listener, self.port, self.ws_listener, self.ws_port = create_listeners(host, port, ws_port)
         self.name = clean_name(name) or socket.gethostname()[:16]
-        self.replay_rooms = {}        # комнаты повтора (протокол v2): номер -> ReplayRoom
+        self.solo_rooms = {}        # комнаты повтора (протокол v2): номер -> ReplayRoom
         self.next_replay = REPLAY_ID_FROM
         self.content, self.content_port, self.content_url, self.content_httpd = None, None, content_url, None
         if content_dir is not None:           # пакет содержимого для клиентов v2: собрать и раздавать
@@ -150,7 +150,7 @@ class Server(LobbyMixin, TransportMixin):
 
     def all_conns(self):
         out = list(self.lobby) + [c for c, _ in self.newcomers]
-        for r in list(self.rooms.values()) + list(self.replay_rooms.values()):
+        for r in list(self.rooms.values()) + list(self.solo_rooms.values()):
             out += r.all_conns()
         return list(dict.fromkeys(out))       # без повторов (новичок мог уже попасть в лобби)
 
@@ -486,7 +486,7 @@ class Server(LobbyMixin, TransportMixin):
             if room.empty:
                 del self.rooms[room.id]
                 self.log(f"комната {room.id} пуста — убрана")
-        self.tick_replays(now)
+        self.tick_solo(now)
         for mid in [frm for frm, ch in self.challenges.items()
                     if not self.find_member(frm) or not self.find_member(ch["to"])]:
             self.drop_challenges(mid)                # вызвавший или вызванный пропал
@@ -494,8 +494,8 @@ class Server(LobbyMixin, TransportMixin):
             self.send_rooms([c for c in self.lobby if getattr(c, "member", None) is None])
             self.push_lobby()
 
-    def tick_replays(self, now):
-        for room in list(self.replay_rooms.values()):
+    def tick_solo(self, now):
+        for room in list(self.solo_rooms.values()):
             try:
                 for conn in room.read(now):
                     conn.stream2 = None
@@ -509,12 +509,13 @@ class Server(LobbyMixin, TransportMixin):
                 room.viewers = []
             if room.empty:
                 room.close()
-                del self.replay_rooms[room.id]
+                del self.solo_rooms[room.id]
 
     def open_replay(self, conn, msg):
         """replay_open: повтор из «Последних игр» (name) или присланный кусками (i, n, data).
         True — соединение ушло в комнату повтора."""
-        from .replay_room import MAX_REPLAY_ROOMS, ReplayError, ReplayRoom
+        from .replay_room import ReplayError, ReplayRoom
+        from .solo import MAX_SOLO_ROOMS
         if isinstance(msg.get("n"), int):
             raw = self.collect_upload(conn, msg)
             if raw is None:
@@ -535,7 +536,7 @@ class Server(LobbyMixin, TransportMixin):
             except (OSError, ValueError, EOFError):
                 conn.send(protocol.replay_error("noreplay"))
                 return False
-        if len(self.replay_rooms) >= MAX_REPLAY_ROOMS:
+        if len(self.solo_rooms) >= MAX_SOLO_ROOMS:
             conn.send(protocol.replay_error("full"))
             return False
         try:
@@ -543,12 +544,31 @@ class Server(LobbyMixin, TransportMixin):
         except ReplayError as e:
             conn.send(protocol.replay_error(str(e)))
             return False
-        self.replay_rooms[room.id] = room
+        self.enter_solo(conn, room)
+        self.log(f"{conn.addr[0]}: смотрит повтор (комната {room.id})")
+        return True
+
+    def open_scenario(self, conn, msg):
+        """scenario_open: комната-сценарий (обучение). True — соединение ушло в неё."""
+        from .scenario_room import ScenarioError, ScenarioRoom
+        from .solo import MAX_SOLO_ROOMS
+        if len(self.solo_rooms) >= MAX_SOLO_ROOMS:
+            conn.send(protocol.scenario_error("full"))
+            return False
+        try:
+            room = ScenarioRoom(self.next_replay, msg.get("name"), conn, self.log)
+        except ScenarioError as e:
+            conn.send(protocol.scenario_error(str(e)))
+            return False
+        self.enter_solo(conn, room)
+        self.log(f"{conn.addr[0]}: сценарий {room.name} (комната {room.id})")
+        return True
+
+    def enter_solo(self, conn, room):
+        self.solo_rooms[room.id] = room
         self.next_replay += 1
         conn.stream2 = None
         self.leave_lobby(conn)
-        self.log(f"{conn.addr[0]}: смотрит повтор (комната {room.id})")
-        return True
 
     def collect_upload(self, conn, msg):
         """Куски присланного повтора; все пришли — байты файла, иначе None."""

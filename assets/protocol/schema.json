@@ -128,7 +128,7 @@
     },
     "phase": {
      "type": "string",
-     "description": "lobby, countdown, play, over"
+     "description": "lobby, countdown, play, over; replay, scenario — комнаты v2"
     },
     "game": {
      "type": "integer",
@@ -196,6 +196,18 @@
       "null"
      ],
      "description": "выбор героев (в лобби комнаты)"
+    },
+    "speed": {
+     "type": "number",
+     "description": "комната повтора: скорость"
+    },
+    "replay": {
+     "type": "object",
+     "description": "комната повтора: length (с), done"
+    },
+    "scenario": {
+     "type": "object",
+     "description": "комната-сценарий: name, you (место игрока), goals, done"
     }
    },
    "required": [
@@ -430,6 +442,23 @@
     "error": {
      "type": "string",
      "description": "noreplay — нет такой записи, bad — битый файл, version — другая версия игры, full — занято"
+    }
+   },
+   "required": [
+    "type",
+    "error"
+   ]
+  },
+  "s2c_scenario_error": {
+   "description": "Комнату-сценарий не открыть.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "scenario_error"
+    },
+    "error": {
+     "type": "string",
+     "description": "noscenario — нет такого сценария, full — занято"
     }
    },
    "required": [
@@ -1575,6 +1604,9 @@
    },
    {
     "$ref": "#/$defs/s2c_replay_error"
+   },
+   {
+    "$ref": "#/$defs/s2c_scenario_error"
    },
    {
     "$ref": "#/$defs/s2c_hint"

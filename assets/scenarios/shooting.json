@@ -1,0 +1,20 @@
+{
+  "heroes": {"blue": "fire", "red": "frost"},
+  "player": "blue",
+  "mortal_mobs": true,
+  "setup": {
+    "blue": {"x": 300, "y": 420},
+    "red": {"x": 900, "y": 160, "offstage": true},
+    "mobs": [
+      {"x": 600, "y": 300, "hp": 2},
+      {"x": 660, "y": 430, "hp": 2},
+      {"x": 580, "y": 560, "hp": 2}
+    ]
+  },
+  "goals": [{"id": "targets", "kind": "clear"}],
+  "hints": [
+    {"t": 0.5, "key": "scenario.shooting.aim"},
+    {"t": 4.0, "key": "scenario.shooting.move"},
+    {"goal": "targets", "key": "scenario.shooting.done"}
+  ]
+}

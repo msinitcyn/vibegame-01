@@ -34,8 +34,6 @@ import math
 import time
 from collections import Counter
 
-import pygame
-
 from .commands import Command
 from .config import COIN_POPUP_TIME, ITEM_PRICES, MONEY_COLOR, REVEAL_TIME, SHOP_PAD, SHOP_ROW_H, SHOP_WIDTH, TOP, WIDTH, HEIGHT
 from .entities import Artifact, Mob
@@ -169,6 +167,7 @@ class Scene:
         self.script = list(d.get("script") or [])
         self.view_team = d.get("view_team")    # чьими глазами (сценарий меняет: "do": "view")
         self.done = set()
+        self.control = {}                     # кем управляет игрок: who -> Command (комната-сценарий)
 
     # ------------------------------------------------------------------ API сцены
 
@@ -282,6 +281,7 @@ class Scene:
 
     def overlay(self, img, game):
         """Поверх кадра сцены: панель магазина (товары, наведение с подсказкой, покупки) и «нажатие» кнопки."""
+        import pygame                                 # рисование — только у клиента; сервер ставит сцену без pygame
         self.draw_press(img)
         cfg = self.shop
         if not cfg:
@@ -331,6 +331,7 @@ class Scene:
 
     def draw_tooltip(self, img, game, kind, at, left_of=None):
         """Подсказка товара: имя, описание, цена; стрелка курсора на строке."""
+        import pygame                                 # рисование — только у клиента; сервер ставит сцену без pygame
         from .items import ITEMS, item_help, item_name
         title = game.app.small.render(item_name(kind), True, (255, 230, 140))
         lines = game.ui.wrap(item_help(kind), 260, game.app.tiny_text)[:5]
@@ -359,6 +360,7 @@ class Scene:
 
     def draw_press(self, img):
         """«Нажатие» кнопки жжения земли: крупный полупрозрачный значок посреди кадра — вдавливается и тает."""
+        import pygame                                 # рисование — только у клиента; сервер ставит сцену без pygame
         press = self.data.get("press")
         if not press:
             return
@@ -438,6 +440,7 @@ class Scene:
                 del self.walks[who]
                 continue
             out[who].move = DIRS8[round(math.atan2(dy, dx) / (math.pi / 4)) % 8]
+        out.update(self.control)
         return out
 
     def step(self):

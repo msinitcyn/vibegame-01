@@ -186,7 +186,7 @@ def test_replay_room_streams_pause_speed_and_seek(tmp_path):
         wait(srv, lambda: pump() and any(m["type"] == "replay_error" for m in got))
         conn.send({"type": "replay_open", "name": path.name})
         wait(srv, lambda: pump() and client.state and client.state["time"] > 1.0, timeout=10)
-        room = next(iter(srv.replay_rooms.values()))
+        room = next(iter(srv.solo_rooms.values()))
         conn.send({"type": "replay_ctl", "speed": 8})
         wait(srv, lambda: pump() and client.state["time"] > CHECKPOINT_EVERY + 3, timeout=10)
         conn.send({"type": "replay_ctl", "seek": 2.0})                     # назад — от точки перемотки
@@ -203,7 +203,7 @@ def test_replay_room_streams_pause_speed_and_seek(tmp_path):
         assert client.state["winner"] == played.winner
         assert abs(client.state["time"] - round(played.match_time, 2)) < 0.05
         conn.send({"type": "leave"})
-        wait(srv, lambda: pump() and not srv.replay_rooms)
+        wait(srv, lambda: pump() and not srv.solo_rooms)
         assert room.player.done and conn_in_lobby(srv, conn)
     finally:
         srv.close()
@@ -219,3 +219,45 @@ def test_replay_of_other_version_is_refused(tmp_path):
     with pytest.raises(ReplayError, match="version"):
         check_data({"seed": 1, "config": {"BULLET_DAMAGE": "999"}})
     check_data({"seed": 1, "config": {}})
+
+
+def test_scenario_room_shooting_lesson():
+    """Обучение стрельбе через сервер: подсказка, игрок сам сбивает мишени — goal_done и итоговая подсказка."""
+    import math
+    srv = make_server()
+    try:
+        conn = Conn(socket.create_connection(("127.0.0.1", srv.port)))
+        client = Proto2Client()
+        got = []
+
+        def pump():
+            for m in conn.recv():
+                got.append(m)
+                client.handle(m)
+                assert schema.validate(m, schema.S2C) == [], m
+            return True
+
+        conn.send(hello_msg())
+        conn.send({"type": "scenario_open", "name": "../etc"})
+        wait(srv, lambda: pump() and any(m["type"] == "scenario_error" for m in got))
+        conn.send({"type": "scenario_open", "name": "shooting"})
+        wait(srv, lambda: pump() and client.state and any(m["type"] == "hint" for m in got), timeout=10)
+        assert client.room["scenario"]["you"] == "blue"
+        assert [m["key"] for m in got if m["type"] == "hint"][0] == "scenario.shooting.aim"
+
+        def shoot():                                   # целимся в ближнюю мишень и жмём выстрел
+            pump()
+            me = next(p for p in client.state["players"] if p["id"] == "blue")
+            mobs = client.state.get("mobs") or []
+            if mobs:
+                t = min(mobs, key=lambda u: math.hypot(u["x"] - me["x"], u["y"] - me["y"]))
+                conn.send({"type": "cmd", "aim": math.atan2(t["y"] - me["y"], t["x"] - me["x"]), "fire": True})
+            return any(m["type"] == "goal_done" for m in got)
+
+        wait(srv, shoot, timeout=30)
+        wait(srv, lambda: pump() and any(m.get("key") == "scenario.shooting.done" for m in got))
+        assert client.room["scenario"]["done"] == ["targets"]
+        conn.send({"type": "leave"})
+        wait(srv, lambda: pump() and not srv.solo_rooms)
+    finally:
+        srv.close()

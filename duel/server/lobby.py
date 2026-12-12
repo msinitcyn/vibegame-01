@@ -232,6 +232,10 @@ class LobbyMixin:
                 if self.open_replay(conn, msg):
                     return "room"
                 where = where or "lobby"
+            elif kind == "scenario_open":         # протокол v2: обучение комнатой-сценарием
+                if self.open_scenario(conn, msg):
+                    return "room"
+                where = where or "lobby"
             elif kind == "rooms":
                 where = "lobby"
                 self.send_rooms([conn])

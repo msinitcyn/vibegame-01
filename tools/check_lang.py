@@ -16,6 +16,7 @@ PREFIXES = {
     "pick.undo.": "pick.model: имя снятой стадии",
     "bot_level.": "bot_level_name: уровень бота",
     "hero.": "имя героя",
+    "scenario.": "assets/scenarios/*.json: подсказки комнаты-сценария",
     "item.": "item_name: вид артефакта",
     "help.": "item_help: подсказка артефакта",
     "land.": "имя земли",

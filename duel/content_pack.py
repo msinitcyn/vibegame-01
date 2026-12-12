@@ -18,7 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "assets"
 ASSET_DIRS = ("icons", "sprites", "sounds", "music", "fonts", "effects", "lang", "ground_variants",
-              "movies", "protocol", "records")
+              "movies", "protocol", "records", "scenarios")
 ASSET_FILES = ("icon.png",)
 SKIP_SUFFIXES = (".py", ".pyc", ".md")
 FORMAT = 1

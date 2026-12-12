@@ -99,7 +99,7 @@ MESSAGES = (
     )),
     Message("room_state", S2C, "Состояние комнаты — при изменении (поля — как у state v1, без снимка).", (
         F("room", "int"),
-        F("phase", "str", "lobby, countdown, play, over"),
+        F("phase", "str", "lobby, countdown, play, over; replay, scenario — комнаты v2"),
         O("game", "int", "номер партии в комнате"),
         O("waiting", "bool", "ждём игроков (лобби комнаты)"),
         O("paused", "bool"),
@@ -117,6 +117,9 @@ MESSAGES = (
         O("bots", "any", "уровни ботов на местах"),
         O("test_mode", "bool"),
         O("pick", "dict?", "выбор героев (в лобби комнаты)"),
+        O("speed", "num", "комната повтора: скорость"),
+        O("replay", "dict", "комната повтора: length (с), done"),
+        O("scenario", "dict", "комната-сценарий: name, you (место игрока), goals, done"),
     )),
     Message("static", S2C, "Статика партии — при входе, переподключении и смене поля.", (
         F("room", "int"),
@@ -151,6 +154,9 @@ MESSAGES = (
     )),
     Message("replay_error", S2C, "Повтор не открыть.", (
         F("error", "str", "noreplay — нет такой записи, bad — битый файл, version — другая версия игры, full — занято"),
+    )),
+    Message("scenario_error", S2C, "Комнату-сценарий не открыть.", (
+        F("error", "str", "noscenario — нет такого сценария, full — занято"),
     )),
     Message("hint", S2C, "Подсказка сценария.", (
         F("key", "str", "ключ текста в пакете содержимого"),

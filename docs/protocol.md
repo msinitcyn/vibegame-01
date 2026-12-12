@@ -39,7 +39,7 @@
 | Поле | Тип | Обяз. | Что |
 |---|---|---|---|
 | `room` | int | да |  |
-| `phase` | str | да | lobby, countdown, play, over |
+| `phase` | str | да | lobby, countdown, play, over; replay, scenario — комнаты v2 |
 | `game` | int |  | номер партии в комнате |
 | `waiting` | bool |  | ждём игроков (лобби комнаты) |
 | `paused` | bool |  |  |
@@ -57,6 +57,9 @@
 | `bots` | any |  | уровни ботов на местах |
 | `test_mode` | bool |  |  |
 | `pick` | dict? |  | выбор героев (в лобби комнаты) |
+| `speed` | num |  | комната повтора: скорость |
+| `replay` | dict |  | комната повтора: length (с), done |
+| `scenario` | dict |  | комната-сценарий: name, you (место игрока), goals, done |
 
 ### `static`
 
@@ -93,6 +96,15 @@
 | Поле | Тип | Обяз. | Что |
 |---|---|---|---|
 | `error` | str | да | noreplay — нет такой записи, bad — битый файл, version — другая версия игры, full — занято |
+
+### `scenario_error`
+
+Комнату-сценарий не открыть.
+
+
+| Поле | Тип | Обяз. | Что |
+|---|---|---|---|
+| `error` | str | да | noscenario — нет такого сценария, full — занято |
 
 ### `hint`
 

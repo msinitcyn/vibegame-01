@@ -13,14 +13,11 @@ import copy
 from ..match import STEP
 from ..replay import Player, config_overrides
 from ..snapshot import snapshot
-from ..protocol2.stream import Stream
-from . import protocol
+from .solo import SoloRoom
 
-SEND_EVERY = 2                    # как у партий: 30 снимков в секунду
 CHECKPOINT_EVERY = 10.0           # с — точка перемотки
 SEEK_BUDGET = 30                  # шагов пересчёта без показа за такт сервера
 SPEEDS = (0.25, 8.0)
-MAX_REPLAY_ROOMS = 8
 
 
 class ReplayError(ValueError):
@@ -35,23 +32,20 @@ def check_data(data):
         raise ReplayError("version")
 
 
-class ReplayRoom:
+class ReplayRoom(SoloRoom):
+    phase = "replay"
+
     def __init__(self, rid, data, conn, log=print):
         check_data(data)
-        self.id = rid
-        self.log = log
+        super().__init__(rid, conn, log)
         self.player = Player(data)
         self.length = self.player.length
-        self.viewers = [conn]
         self.paused = False
         self.speed = 1.0
         self.acc = 0.0
         self.target = None            # перемотка: к такту
-        self.gen = 0                  # растёт при перемотке назад — клиенту новая статика и опорный
+        self.gen = 0                  # растёт при прыжке — клиенту новая статика и опорный снимок
         self.checkpoints = {}         # такт -> копия (match, n, ti, ai, held)
-        self.events = []
-        self.ticks = 0
-        self.closing = None
         self.mark()
 
     # ------------------------------------------------------------------ состояние
@@ -66,7 +60,7 @@ class ReplayRoom:
         best = max(k for k in self.checkpoints if k <= n)
         p.match, p.n, p.ti, p.ai, p.held = copy.deepcopy(self.checkpoints[best])
 
-    def advance(self, steps, show=True):
+    def play(self, steps, show=True):
         p = self.player
         for _ in range(steps):
             if p.done:
@@ -76,32 +70,11 @@ class ReplayRoom:
                 self.events += events
             self.mark()
 
-    @property
-    def empty(self):
-        return not self.viewers
+    # ------------------------------------------------------------------ управление
 
-    def all_conns(self):
-        return list(self.viewers)
-
-    # ------------------------------------------------------------------ сообщения
-
-    def read(self, now):
-        """Управление от зрителей; вернуть ушедших в лобби (leave)."""
-        left, keep = [], []
-        for conn in self.viewers:
-            gone = False
-            for msg in conn.recv():
-                kind = protocol.kind(msg)
-                if kind == "replay_ctl":
-                    self.control(msg)
-                elif kind == "leave":
-                    gone = True
-            if gone and not conn.closed:
-                left.append(conn)
-            elif not conn.closed:
-                keep.append(conn)
-        self.viewers = keep
-        return left
+    def handle(self, conn, msg, kind):
+        if kind == "replay_ctl":
+            self.control(msg)
 
     def control(self, msg):
         if isinstance(msg.get("pause"), bool):
@@ -120,11 +93,10 @@ class ReplayRoom:
 
     # ------------------------------------------------------------------ такт
 
-    def tick(self):
-        self.ticks += 1
+    def advance(self):
         p = self.player
         if self.target is not None:
-            self.advance(min(SEEK_BUDGET, self.target - p.n), show=False)
+            self.play(min(SEEK_BUDGET, self.target - p.n), show=False)
             if p.n >= self.target or p.done:
                 self.target = None
                 self.gen += 1                 # прыжок: новый опорный снимок
@@ -132,25 +104,24 @@ class ReplayRoom:
             self.acc += self.speed
             steps = int(self.acc)
             self.acc -= steps
-            self.advance(steps)
-        if self.ticks % SEND_EVERY == 0 and self.target is None:
-            self.send()
+            self.play(steps)
+
+    def ready_to_send(self):
+        return self.target is None
+
+    def match_key(self):
+        return (self.id, self.gen)
+
+    def tick_no(self):
+        return self.player.n
+
+    def snapshot(self):
+        return snapshot(self.player.match)
 
     def meta(self):
-        return {"phase": "replay", "paused": self.paused, "speed": self.speed, "mode": self.player.data.get("team", "1v1"),
-                "replay": {"length": round(self.length * STEP, 2),
-                           "done": self.player.done}}
-
-    def send(self):
-        snap = snapshot(self.player.match)
-        meta = self.meta()
-        for conn in self.viewers:
-            stream = getattr(conn, "stream2", None)
-            if stream is None:
-                stream = conn.stream2 = Stream()
-            for msg in stream.messages(self.id, self.player.n, (self.id, self.gen), snap, meta, self.events):
-                conn.send(msg)
-        self.events = []
+        return {"phase": self.phase, "paused": self.paused, "speed": self.speed,
+                "mode": self.player.data.get("team", "1v1"),
+                "replay": {"length": round(self.length * STEP, 2), "done": self.player.done}}
 
     def close(self):
         self.player.close()

@@ -19,7 +19,7 @@ SERVER_TO_CLIENT = frozenset({
     "hello", "rooms", "lobby", "lobby_chat_log", "lobby_chat", "challenged", "challenge_over",
     "declined", "seat", "watch", "full", "noroom", "state", "room_closed", "bots", "bot_error",
     "bot_uploaded", "bot_deleted", "auth", "recent", "recent_part", "pong", "chat", "bye", "z",
-    "replay_error",
+    "replay_error", "scenario_error", "hint", "goal_done",
 })
 CLIENT_TO_SERVER = frozenset({
     "hello", "rooms", "compress", "crash", "lobby", "recent", "recent_get", "admin_bots", "bot_upload",
@@ -27,7 +27,7 @@ CLIENT_TO_SERVER = frozenset({
     "bot_game", "wait", "register", "login", "resume", "logout", "create", "join", "leave",
     "cmd", "buy", "ready", "name", "hero", "draft", "seat_bot", "switch", "pick", "bot", "bot_level",
     "net_report", "ping", "chat", "test_mode", "test", "menu", "pause", "resume",
-    "replay_open", "replay_ctl",
+    "replay_open", "replay_ctl", "scenario_open",
 })
 
 
@@ -156,6 +156,11 @@ def recent_part(name, i=None, n=None, data=None, error=None):
 def replay_error(error):
     """Комнату повтора не открыть: noreplay, bad, version (другие числа игры), full."""
     return message("replay_error", error=error)
+
+
+def scenario_error(error):
+    """Комнату-сценарий не открыть: noscenario, full."""
+    return message("scenario_error", error=error)
 
 
 def pong(t):
