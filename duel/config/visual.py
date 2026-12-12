@@ -145,4 +145,5 @@ BEAR_SHEET_SCALE = 0.55        # свой лист медведя героя (к
 # Герой растёт (свои кадры s2_/s3_ в листе): стадия = 1 + число действующих эффектов из списка
 GROW_ON = {"fire": ("rapid", "firering")}
 
+ICON_ALIAS = {"splash": "watertrio", "bone_cage": "zombies", "zombies": "raise_mob", "vampirism": "damage_steal", "rewind": "dive", "manadrain": "ebb"}                      # вид -> чья картинка (своей пока нет)
 __all__ = [n for n in list(globals()) if n.isupper()]

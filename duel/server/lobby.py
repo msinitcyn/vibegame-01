@@ -226,7 +226,8 @@ class LobbyMixin:
             if kind == "hello":                   # клиент просит протокол v2 (тонкий клиент)
                 if msg.get("proto") == 2:
                     conn.proto2 = True
-                    conn.send(protocol.hello2(self.name, self.version, FEATURES))
+                    conn.send(protocol.hello2(self.name, self.version, FEATURES, self.content,
+                                              self.content_url, self.content_port))
             elif kind == "rooms":
                 where = "lobby"
                 self.send_rooms([conn])

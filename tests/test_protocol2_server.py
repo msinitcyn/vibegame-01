@@ -84,3 +84,31 @@ def test_client_sees_other_major_version_as_outdated():
     c = Proto2Client()
     c.handle({"type": "hello", "proto": 2, "proto2": schema.PROTO2 + 1, "server": "s", "version": "9", "features": []})
     assert c.outdated
+
+
+def test_server_serves_content_pack(tmp_path):
+    import urllib.error
+    import urllib.request
+    srv = make_server(content_dir=tmp_path / "content")
+    try:
+        conn = Conn(socket.create_connection(("127.0.0.1", srv.port)))
+        conn.send(hello_msg())
+        got = []
+        wait(srv, lambda: got.extend(conn.recv()) or any(m.get("proto") == 2 for m in got))
+        hello = next(m for m in got if m.get("proto") == 2)
+        assert schema.validate(hello, schema.S2C) == []
+        base = f"http://127.0.0.1:{hello['content_port']}/"
+        manifest = json.loads(urllib.request.urlopen(base + "manifest.json", timeout=5).read())
+        assert manifest["version"] == hello["content"]
+        data = json.loads(urllib.request.urlopen(base + "files/content.json?x", timeout=5).read())
+        assert "firering" in data["items"]
+        icon = next(p for p in manifest["files"] if p.startswith("icons/"))
+        assert len(urllib.request.urlopen(base + "files/" + icon, timeout=5).read()) == manifest["files"][icon]["size"]
+        for bad in ("files/../manifest.json", "files/duel/net.py", "content.json/../../duel/net.py"):
+            try:
+                urllib.request.urlopen(base + bad, timeout=5)
+                raise AssertionError(bad)
+            except urllib.error.HTTPError as e:
+                assert e.code == 404
+    finally:
+        srv.close()

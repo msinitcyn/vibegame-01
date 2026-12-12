@@ -91,11 +91,11 @@ def noroom():
     return message("noroom")
 
 
-def hello2(server, version, features, content=None, content_url=None):
+def hello2(server, version, features, content=None, content_url=None, content_port=None):
     """Ответ на hello клиента v2 (duel/protocol2/schema.py)."""
     from ..protocol2.schema import PROTO2
     return message("hello", proto=2, proto2=PROTO2, server=server, version=version, features=list(features),
-                   content=content, content_url=content_url)
+                   content=content, content_url=content_url, content_port=content_port)
 
 
 def state(room, tick, game, phase, waiting, paused, countdown, hold, menus, pauses, can_hold,

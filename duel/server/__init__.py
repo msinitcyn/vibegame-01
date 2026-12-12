@@ -34,6 +34,7 @@ from ..net import FEATURES, PORT, PROTO
 from .room import Room, Seat, clean_name
 from ..status import Health, serve as serve_status
 from ..ws import WS_PORT
+from ..config.net import CONTENT_PORT
 from ..match import STEP
 from ..replay import load as replay_load
 from . import protocol
@@ -73,7 +74,7 @@ class Server(LobbyMixin, TransportMixin):
     def __init__(self, port=PORT, bot=False, host="0.0.0.0", proto=PROTO, log=print,
                  discovery_port=discovery.DISCOVERY_PORT, clock=time.monotonic, name=None, db=":memory:",
                  dump_dir=None, records=None, ws_port=None, max_per_ip=None, msg_rate=None,
-                 bots_dir=None, admin_password=None):
+                 bots_dir=None, admin_password=None, content_dir=None, content_port=0, content_url=None):
         from ..logs import version
         self.version = version()      # версия игры сервера — клиентам в hello и в ответ на поиск
         self.health = Health(self.version)    # для страницы состояния (--status-port, duel/status.py)
@@ -87,6 +88,13 @@ class Server(LobbyMixin, TransportMixin):
         # TCP — для обычных игр, WebSocket — для браузера (wss через прокси): тот же протокол в кадрах
         self.listener, self.port, self.ws_listener, self.ws_port = create_listeners(host, port, ws_port)
         self.name = clean_name(name) or socket.gethostname()[:16]
+        self.content, self.content_port, self.content_url, self.content_httpd = None, None, content_url, None
+        if content_dir is not None:           # пакет содержимого для клиентов v2: собрать и раздавать
+            from ..content_pack import build
+            self.content = build(content_dir)
+            if content_url is None:
+                from .content_http import serve
+                self.content_httpd, self.content_port = serve(content_dir, host, content_port)
         self.accounts = Accounts(db)  # аккаунты этого сервера (файл SQLite; тесты — в памяти)
         self.id = self.accounts.server_id
         self.bots_dir = Path(bots_dir) if bots_dir else (Path(dump_dir) / "bots" if dump_dir else None)
@@ -496,6 +504,10 @@ class Server(LobbyMixin, TransportMixin):
 
     def close(self):
         """Закрыть всё; подключённым — «bye»: сервер закрывается, переподключаться некуда."""
+        if self.content_httpd is not None:
+            self.content_httpd.shutdown()
+            self.content_httpd.server_close()
+            self.content_httpd = None
         conns = self.all_conns()
         for conn in conns:
             conn.send(protocol.bye())
@@ -689,6 +701,10 @@ def main(argv=None):
                     help=f"сообщений в секунду от соединения (по умолчанию {MSG_RATE}; 0 — без лимита)")
     ap.add_argument("--ws-port", type=int, default=WS_PORT,
                     help=f"порт WebSocket (браузер, wss через прокси); 0 — не слушать (по умолчанию {WS_PORT})")
+    ap.add_argument("--content-port", type=int, default=CONTENT_PORT,
+                    help=f"пакет содержимого для клиентов v2 по HTTP (по умолчанию {CONTENT_PORT}); 0 — не раздавать")
+    ap.add_argument("--content-url", default=None,
+                    help="адрес пакета снаружи, если его раздаёт прокси (Caddy) из <logs>/content")
     ap.add_argument("--logs", default=None, help="папка логов (по умолчанию — logs рядом с настройками)")
     ap.add_argument("--bots", default=None,
                     help="папка загруженных сетей ботов (по умолчанию — <logs>/bots)")
@@ -710,7 +726,9 @@ def main(argv=None):
                      max_per_ip=args.max_per_ip or None,
                      msg_rate=(MSG_BURST, args.msg_rate) if args.msg_rate else None,
                      bots_dir=Path(args.bots) if args.bots else folder / "bots",
-                     admin_password=args.admin_password)
+                     admin_password=args.admin_password,
+                     content_dir=folder / "content" if args.content_port or args.content_url else None,
+                     content_port=args.content_port, content_url=args.content_url)
     except OSError as e:
         raise SystemExit(f"не удалось запустить сервер на порту {args.port}: {e.strerror or e}.\n"
                          f"Порт занят — уже работает другой сервер или игра со своим сервером; "

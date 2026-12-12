@@ -69,7 +69,11 @@
     },
     "content_url": {
      "type": "string",
-     "description": "откуда скачать пакет (HTTP с того же адреса)"
+     "description": "адрес пакета (если раздаёт прокси); иначе http://<адрес сервера>:content_port/"
+    },
+    "content_port": {
+     "type": "integer",
+     "description": "порт HTTP пакета на том же адресе; файлы — /files/<путь>?<sha>"
     }
    },
    "required": [
