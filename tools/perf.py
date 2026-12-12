@@ -72,7 +72,7 @@ def git_commit():
         return "?"
 
 
-def run(duels, teams, seconds):
+def run(duels, teams, seconds, proto2=False):
     """Свой сервер + нагрузка; итог — словарь показателей (по 10-секундным отрезкам: средние и худшие)."""
     port, status_port = free_port(), free_port()
     tmp = Path(tempfile.mkdtemp(prefix="perf-"))
@@ -86,7 +86,8 @@ def run(duels, teams, seconds):
             if load.status(url):
                 break
             time.sleep(0.1)
-        players = load.connect_all(f"127.0.0.1:{port}", duels, teams, say=lambda t: print(GREY + t + END, flush=True))
+        players = load.connect_all(f"127.0.0.1:{port}", duels, teams, say=lambda t: print(GREY + t + END, flush=True),
+                                   proto2=proto2)
         samples, cpu0, t0 = [], cpu_seconds(server.pid), time.monotonic()
         left = seconds
         while left > 0:
@@ -176,8 +177,9 @@ def main():
     ap.add_argument("--teams", type=int, default=5)
     ap.add_argument("--seconds", type=int, default=90)
     ap.add_argument("--history", action="store_true", help="только показать прошлые прогоны этого сценария")
+    ap.add_argument("--proto2", action="store_true", help="игроки на протоколе v2 (отдельный сценарий в истории)")
     a = ap.parse_args()
-    scenario = f"{a.duels}x1v1+{a.teams}x2v2/{a.seconds}s"
+    scenario = f"{a.duels}x1v1+{a.teams}x2v2/{a.seconds}s" + ("/v2" if a.proto2 else "")
     history = load_history(scenario)
     if a.history:
         for r in history:
@@ -186,7 +188,7 @@ def main():
     from duel.logs import version
     print(BOLD + f"сценарий {scenario}: {a.duels} партий 1×1 и {a.teams} партий 2×2, {a.seconds} с" + END)
     now = {"when": time.strftime("%Y-%m-%d %H:%M:%S"), "commit": git_commit(), "version": version(),
-           "scenario": scenario, "metrics": run(a.duels, a.teams, a.seconds)}
+           "scenario": scenario, "metrics": run(a.duels, a.teams, a.seconds, a.proto2)}
     show(now, history)
     path = history_dir() / f"{time.strftime('%Y%m%d-%H%M%S')}.json"
     path.write_text(json.dumps(now, ensure_ascii=False, indent=1), encoding="utf-8")

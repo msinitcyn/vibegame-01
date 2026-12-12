@@ -27,6 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from duel.config import HEROES  # noqa: E402
 from duel.net import PROTO, transport, wait_for  # noqa: E402
+from duel.protocol2.delta import apply  # noqa: E402
 
 STEP = 1 / 60
 
@@ -34,8 +35,8 @@ STEP = 1 / 60
 class Player:
     """Один поддельный игрок: своё соединение, своё место, своя статистика снимков."""
 
-    def __init__(self, address, name, rng):
-        self.name, self.rng = name, rng
+    def __init__(self, address, name, rng, proto2=False):
+        self.name, self.rng, self.proto2 = name, rng, proto2
         self.conn = transport(address, 10)
         self.raw = 0                                   # байт пришло по проводу (сжатых)
         recv = self.conn.raw_recv
@@ -50,6 +51,10 @@ class Player:
         if hello.get("proto") != PROTO:
             raise SystemExit(f"другой протокол у сервера: {hello.get('proto')}")
         self.conn.accept_z = True
+        if proto2:                                     # протокол v2: room_state + static + разности снимков
+            from duel.protocol2.schema import PROTO2
+            self.conn.send({"type": "hello", "proto": PROTO, "proto2": PROTO2, "client": "load"})
+        self.meta, self.view = {}, None
         self.conn.send({"type": "compress"})
         self.conn.send({"type": "lobby", "name": name})
         self.member = None
@@ -73,13 +78,23 @@ class Player:
                 self.member = m.get("you")
             elif kind == "seat":
                 self.seat, self.room = m.get("you"), m.get("room")
-            elif kind == "state":
+            elif kind == "room_state":
+                self.meta = m
+            elif kind == "static":
+                self.view = apply(None, {"static": m["static"]})
+            elif kind in ("state", "snap"):
+                if kind == "snap":
+                    self.view = apply(self.view, m)
+                    meta = self.meta
+                else:
+                    meta = m
                 if self.last_state is not None:
                     self.gaps.append(now - self.last_state)
                 self.last_state = now
                 self.states += 1
                 if self.states % 30 == 1:
                     self.sizes.append(len(json.dumps(m, separators=(",", ":"))))
+                m = meta
                 phase = m.get("phase")
                 if phase != self.phase and phase == "lobby":     # выбор героя: герой (смена сбрасывает «готов»)
                     self.conn.send({"type": "hero", "hero": self.rng.choice(HEROES)})
@@ -166,25 +181,25 @@ def report(players, url, label, since):
     return m
 
 
-def connect_all(address, duels, teams, seed=1, say=print):
+def connect_all(address, duels, teams, seed=1, say=print, proto2=False):
     """Подключить игроков и рассадить: duels партий 1×1 и teams партий 2×2. Возвращает список игроков."""
     rng = random.Random(seed)
     players = []
     t0 = time.monotonic()
     for i in range(duels):                             # 1×1: первый вызывает второго, тот принимает
-        x, y = Player(address, f"load-d{i}a", random.Random(rng.random())), \
-            Player(address, f"load-d{i}b", random.Random(rng.random()))
+        x, y = Player(address, f"load-d{i}a", random.Random(rng.random()), proto2), \
+            Player(address, f"load-d{i}b", random.Random(rng.random()), proto2)
         players += [x, y]
         pump(players, 0.3)
         x.conn.send({"type": "challenge", "to": y.member})
     for i in range(teams):                             # 2×2: первый открывает, трое входят в его комнату
-        lead = Player(address, f"load-t{i}a", random.Random(rng.random()))
+        lead = Player(address, f"load-t{i}a", random.Random(rng.random()), proto2)
         players.append(lead)
         pump(players, 0.3)
         lead.conn.send({"type": "team_game"})
         pump(players, 0.3)
         for k in "bcd":
-            p = Player(address, f"load-t{i}{k}", random.Random(rng.random()))
+            p = Player(address, f"load-t{i}{k}", random.Random(rng.random()), proto2)
             players.append(p)
             pump(players, 0.2)
             p.conn.send({"type": "join", "room": lead.room, "role": "player", "name": p.name})
@@ -210,8 +225,9 @@ def main():
     ap.add_argument("--seconds", type=int, default=120)
     ap.add_argument("--status", default=None, help="страница состояния сервера, например http://127.0.0.1:5557/")
     ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--proto2", action="store_true", help="игроки на протоколе v2 (разности снимков)")
     a = ap.parse_args()
-    players = connect_all(a.address, a.duels, a.teams, a.seed, say=lambda t: print(t, flush=True))
+    players = connect_all(a.address, a.duels, a.teams, a.seed, say=lambda t: print(t, flush=True), proto2=a.proto2)
     left = a.seconds
     while left > 0:
         since = time.monotonic()
