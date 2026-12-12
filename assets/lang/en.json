@@ -522,8 +522,6 @@
  "item.heal": "Heal +{heal}",
  "item.charges": "Staff charges",
  "item.mana": "Mana flask",
- "item.flare": "Signal flare",
- "help.flare": "Fog of war: fire a flare where you aim (no farther than its range) — the area lights up for a few seconds and you see everything in it, even behind rocks. Sold in the neutral shops.",
  "item.clones": "Clones",
  "item.wavy": "Wave bullets",
  "item.clearfoe": "Clear enemy bullets",

@@ -254,7 +254,7 @@ def test_ammo_packs_still_expire(match):
     pack = AmmoPack(match.blue.land[1] - 50, 150)
     match.ammo_packs = [pack]
     step(match, AMMO_LIFETIME + 0.5)
-    assert match.ammo_packs == []
+    assert pack not in match.ammo_packs                  # пачки точек снабжения лежат до подбора — это другие
 
 
 # --- баг: моб «сел» на игрока сверху или снизу, и его невозможно было убить

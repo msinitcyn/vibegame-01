@@ -29,6 +29,7 @@ from ..config import (
     SHIELD_GAP,
     TOP,
     PULL_TIME,
+    LAND_DAMAGE,
     SLOW_BULLET_FACTOR,
     MISS_CHANCE,
 )
@@ -200,12 +201,13 @@ class MobsRules:
         if s.cooldown > 0:
             return
         r = _config.HAWK_R
+        hidden = lambda u: any(sm.under(u.x, u.y) for sm in self.smokes)   # ястреб над дымом — внутрь не видит
         mages = [q for q in self.enemies(s.owner) if q.dead_at is None and not q.offstage
-                 and math.hypot(q.x - s.x, q.y - s.y) <= r + q.radius]
+                 and math.hypot(q.x - s.x, q.y - s.y) <= r + q.radius and not hidden(q)]
         mages += [c for c in self.clones if c.owner.team != s.owner.team and getattr(c, "alive", True)
-                  and math.hypot(c.x - s.x, c.y - s.y) <= r + c.radius]
+                  and math.hypot(c.x - s.x, c.y - s.y) <= r + c.radius and not hidden(c)]
         mobs = [m for m in self.mobs if m.alive and m.zombie_of is not s.owner
-                and math.hypot(m.x - s.x, m.y - s.y) <= r + m.radius]
+                and math.hypot(m.x - s.x, m.y - s.y) <= r + m.radius and not hidden(m)]
         pool = mages or mobs
         if not pool:
             return
@@ -251,6 +253,12 @@ class MobsRules:
         for m in self.mobs:
             if not m.alive:
                 continue                      # добит ударом между тактами — уберётся ниже
+            self.ring_burn(m, dt)
+            if m.frozen > 0:                  # «Заморозка»: стоит во льду — ни шагу, ни удара, ни выстрела
+                m.frozen = max(0.0, m.frozen - dt)
+                m.flash = max(0.0, m.flash - dt)
+                m.hit_ago += dt
+                continue
             if m.target is None:
                 for p in self.players:
                     if "alpha" in p.effects and math.hypot(m.x - p.x, m.y - p.y) < 260:
@@ -272,7 +280,7 @@ class MobsRules:
                 if fooled is not None:        # «Мираж»: моб видит копию — идёт и бьёт туда (настоящего не задевает)
                     real = fooled.x, fooled.y
                     fooled.x, fooled.y = self.mirage_shown(fooled)
-                m.blind = m.target is not None and not self.sees(m, m.target)
+                m.blind = m.target is not None and (not self.sees(m, m.target) or self.smoke_between(m, m.target))
                 if m.target is None:
                     m.seen_at = None
                 elif not m.blind:
@@ -293,6 +301,8 @@ class MobsRules:
             self.mob_bash(m, self.push_body(m), dt)   # сквозь препятствия не пройти; упёрся в стенку — бьёт её
             m.x = max(F().left + m.radius, min(F().right - m.radius, m.x))   # за край поля не уходит (стрелок пятится)
             m.y = max(TOP + m.radius, min(F().bottom - m.radius, m.y))
+            for ring in self.rings:           # огненную стену не пересечь и мобам (зомби хозяина — тоже)
+                ring.keep(m)
             if m.swing == MOB_SWING_TIME:     # удар только что случился (попал или мимо) — звук
                 self.emit("mob_swing", m.x, m.y, m.swing_hit)
             if p and not p.shield_absorb(m.damage):   # щит гасит и удар моба; сильные бьют больнее
@@ -305,11 +315,24 @@ class MobsRules:
         for st in self.sentries:              # лесные стражи стреляют по сопернику хозяина (невидимку не видят)
             foe = self.other(st.owner)
             shot = st.update(dt, foe)
-            if shot and not self.mob_hidden(foe) and self.sees(st, foe):
+            if shot and not self.mob_hidden(foe) and self.sees(st, foe) and not self.smoke_between(st, foe):
                 self.mob_shots.append(shot)
         self.sentries = [st for st in self.sentries if st.alive]
         self.update_mob_shots(dt)
         self.update_beams(dt)
+
+    def ring_burn(self, m, dt):
+        """Огненная стена жжёт и мобов у себя (не зомби хозяина): FIRE_RING_DPS ударов в секунду."""
+        burners = [r.owner for r in self.rings
+                   if (m.zombie_of is None or m.zombie_of.team != r.owner.team) and r.near_wall(m)]
+        if not burners:
+            m.ring_t = 0.0
+            return
+        rate = max(scaling.of("FIRE_RING_DPS", o) for o in burners)
+        m.ring_t += dt
+        while m.ring_t >= 1 / rate and m.alive:
+            m.ring_t -= 1 / rate
+            m.hurt(burners[0], LAND_DAMAGE)
 
     def update_mob_shots(self, dt):
         """Снаряды мобов: скорость — как у движения мобов на эту цель; попадают в любого мага."""

@@ -10,11 +10,12 @@
 Партию бот читает сам: SmartBot(match, "red"); новая партия — bot.match = новая.
 """
 import math
+from types import SimpleNamespace
 import random
 from collections import deque
 
 from .field import F
-from .config import (MOB_HIT_COOLDOWN, HAWK_R, HAWK_RANGE, TETHER_RANGE, FOE_LAND_DPS, LAND_DAMAGE, 
+from .config import (LAND_BURN_TIME, MOB_HIT_COOLDOWN, MOB_SPEED, MOB_AGGRO_R, MOB_AGGRO_R_RANGED, HAWK_R, HAWK_RANGE, TETHER_RANGE, FOE_LAND_DPS, LAND_DAMAGE, 
     ROCKET_RANGE,
     TRIAL_RANGE,
     BULLET_R,
@@ -49,6 +50,8 @@ LEVELS = {
                "dodge_horizon": 0.75, "temperature": 0.0},
 }
 HAWK_ORDER_EVERY = 1.5           # бот переводит ястреба к сопернику не чаще
+BURN_RETURN = 8.0                # хард идёт на чужую землю, если её «Жжение» перезаряжается ещё столько секунд
+CAMP_MARGIN = 26                 # хард обходит обзор спокойных мобов с таким запасом, пикс
 LAND_TOLERATE = 20.0             # прокачанный маг идёт на чужую землю, если жизней хватит на столько секунд жжения
 STICK = 0.2                       # прежнее дело — с прибавкой: без неё слабый бот дёргался бы между делами
 LEVEL_NAMES = tuple(LEVELS)
@@ -114,6 +117,8 @@ ARENA_LOOT_RANGE = 520            # «Твёрдая почва» — когда
 CAST_DANGER = 220                 # пули соперника ближе — бот не начинает каст, который сбивается уроном
 
 BOT_MANA_RESERVE = 30            # вне своей земли бот не тратит ману ниже этого (кроме ближнего боя)
+
+MOB_CASTS = ("firering", "acidrain", "rocket", "hawk", "foe_freeze")   # касты, которыми бот отбивается и от мобов
 
 class SmartBot:
     def __init__(self, match=None, pid="red", level="normal", seed=7, strategy="hero"):
@@ -305,10 +310,11 @@ class SmartBot:
         stealing = self.goal == "steal" and self.steal_target(me, foe) is not None
         angry = [x for x in self.match.mobs if x.alive and x.zombie_of is None and x.target is me]
         low_mobs = len(angry) >= 2 and me.hp <= max(10, me.max_hp * 0.45)
-        winnable = me.ammo > 0 and self.mob_odds(me, angry) >= 2.0      # добить быстрее, чем убежать с хвостом
-        if (low_mobs or me.hp <= max(6, me.max_hp * 0.3)) and angry and not stealing and not winnable:
-            self.goal = "retreat"                    # не стоять в толпе: домой, целясь в ближайшего моба
-            self.move = self.step_toward(me, self.home_point(me), anywhere=True)
+        losing = self.level == "hard" and angry and self.mob_odds(me, angry) < 1.0   # хард: проигрышная драка — сразу
+        if (low_mobs or losing or me.hp <= max(6, me.max_hp * 0.3)) and angry and not stealing \
+                and not self.stand_ground(me, angry):
+            self.goal = "retreat"                    # не стоять в толпе: домой (раненый — к фонтану), целясь в ближайшего
+            self.move = self.step_toward(me, self.retreat_point(me), anywhere=True)
             self.pick_target(me, foe)
             return True
         if self.match.danger(me)[0] > 0 and not self.burning_ok(me) and not stealing:
@@ -336,7 +342,7 @@ class SmartBot:
         if art:                                       # лут — главное: за артефактом идёт и издалека
             options.append((1.55 - math.hypot(art[0] - me.x, art[1] - me.y) / 900, "pickup", art))
         need = 1.0 - min(me.ammo, AMMO_PLENTY) / AMMO_PLENTY
-        packs = [a for a in m.ammo_packs if a.life > 0 and self.safe_spot(me, a.x, a.y)
+        packs = [a for a in self.supply_spots(me, "ammo") if self.safe_spot(me, a.x, a.y)
                  and math.hypot(a.x - me.x, a.y - me.y) < 650]
         if packs:                                     # патроны: рядом — берёт всегда, далеко — когда мало
             a = min(packs, key=lambda a: math.hypot(a.x - me.x, a.y - me.y))
@@ -345,6 +351,13 @@ class SmartBot:
             if a.life < 4 and d / max(1.0, me.speed) < a.life:   # скоро пропадёт, а успеваем — не пропускать
                 score += 0.3
             options.append((score, "ammo", (a.x, a.y)))
+        mana_need = 1.0 - me.mana / max(1, me.max_mana)
+        flasks = [a for a in self.supply_spots(me, "mana") if self.safe_spot(me, a.x, a.y)
+                  and math.hypot(a.x - me.x, a.y - me.y) < 650]
+        if flasks and mana_need > 0.3:                # мана с точки снабжения — когда её заметно не хватает
+            a = min(flasks, key=lambda a: math.hypot(a.x - me.x, a.y - me.y))
+            d = math.hypot(a.x - me.x, a.y - me.y)
+            options.append((0.6 + 1.0 * mana_need - d / 1000, "ammo", (a.x, a.y)))
         money = self.nearest_money(me)
         if money:                                     # деньги с мобов — на них покупаются артефакты
             d = math.hypot(money[0] - me.x, money[1] - me.y)
@@ -380,6 +393,13 @@ class SmartBot:
             unarmed = me.ammo == 0 and math.hypot(foe[0] - me.x, foe[1] - me.y) > 160   # с пустыми руками — не лезет
             gap = me.level - foe_p.level              # далеко впереди по уровням — идти добивать, хоть к нему домой
             push = min(1.5, 0.25 * max(0, gap - 3))
+            if self.level == "hard":                  # хард реализует преимущество: сильнее в дуэли — давит, слабее — не лезет
+                odds = self.duel_odds(me, foe_p)
+                push = max(push, min(1.2, 0.6 * (odds - 1.0))) if odds > 1.3 else push
+                if odds >= 1.0 and foe_p.hp <= foe_p.max_hp * 0.35:
+                    push += 0.5                       # соперник добит почти — догнать и закончить
+                if odds < 0.7:
+                    push -= 0.4
             options.append((0.5 + st["aggro"] * 0.7 + push - (0.5 if low else 0.0) - (0.8 if unarmed else 0.0),
                             "duel", foe))
         fountain = m.fountains().get(me.team)
@@ -453,6 +473,33 @@ class SmartBot:
 
     # ------------------------------------------------------------------ движение
 
+    def can_outrun(self, me, mobs):
+        """Убежать от погони выйдет: ближних рядом нет или маг заметно быстрее мобов (ботинки)."""
+        melee = [x for x in mobs if not x.ranged and math.hypot(x.x - me.x, x.y - me.y) < 140]
+        return not melee or me.speed >= MOB_SPEED * 1.2
+
+    def stand_ground(self, me, mobs):
+        """Злые мобы, жизней мало: драться, а не бежать? Бегство от ближних, которые не отстают, — смерть с
+        хвостом; если патронов хватит и маг их переживёт — добить. Убежать можно — бежит, если драка не верная."""
+        if me.ammo <= 0 or not mobs:
+            return False
+        need = sum(max(0, x.hp) for x in mobs) / max(0.1, 0.6 * stat_of(me, "damage"))
+        if me.ammo < need:                            # патронов не хватит добить
+            return False
+        if self.level == "hard" and all(x.ranged for x in mobs):
+            return True                               # от стрелка не убежать (бьёт издали и гонится) — добить, уворачиваясь
+        odds = self.mob_odds(me, mobs)
+        return odds >= (2.0 if self.can_outrun(me, mobs) else 1.1)
+
+    def duel_odds(self, me, foe_p):
+        """Дуэль один на один: во сколько раз дольше маг продержится, чем будет убивать соперника (>1 — выигрывает).
+        Грубо — по урону, частоте выстрелов и жизням (касты и артефакты не учтены, кроме щита)."""
+        mine = stat_of(me, "damage") / max(0.05, stat_of(me, "shot_cd"))
+        his = stat_of(foe_p, "damage") / max(0.05, stat_of(foe_p, "shot_cd"))
+        my_hp = me.hp + (me.shield_hits if "shield" in me.effects else 0)
+        his_hp = foe_p.hp + (foe_p.shield_hits if "shield" in foe_p.effects else 0)
+        return (my_hp / max(0.1, his)) / max(0.1, his_hp / max(0.1, mine))
+
     def mob_odds(self, me, mobs):
         """Драка с этими мобами: во сколько раз дольше маг продержится, чем будет их убивать (>1 — выигрывает).
         Грубо: попадает 60 % выстрелов; мобы бьют раз в MOB_HIT_COOLDOWN; щит и зомби не учитываются."""
@@ -461,11 +508,30 @@ class SmartBot:
         dps = 0.6 * stat_of(me, "damage") / max(0.05, stat_of(me, "shot_cd"))
         kill = sum(max(0, x.hp) for x in mobs) / max(0.1, dps)
         hurt = sum(getattr(x, "damage", 1) for x in mobs) / MOB_HIT_COOLDOWN
+        foe = self.match.other(me)                   # соперник рядом стреляет туда же — драка тяжелее
+        if foe is not None and foe.dead_at is None and math.hypot(foe.x - me.x, foe.y - me.y) < 420:
+            hurt += 0.4 * stat_of(foe, "damage") / max(0.05, stat_of(foe, "shot_cd"))
         return (me.hp / max(0.1, hurt)) / max(0.1, kill)
 
     def burning_ok(self, me):
-        return "icewalk" in me.effects or ("firmground" in me.effects and zone_at(me.x, me.y) == "arena") \
-            or self.land_tolerable(me)
+        """Жжёт, а уходить не надо: тропа, твёрдая почва в арене; хард — так прокачан, что жжение ему нипочём."""
+        if "icewalk" in me.effects or ("firmground" in me.effects and zone_at(me.x, me.y) == "arena"):
+            return True
+        return self.shrugs_burn(me) if self.level == "hard" else self.land_tolerable(me)
+
+    def shrugs_burn(self, me):
+        """Полное «Жжение» (LAND_BURN_TIME с) отнимет меньше трети жизней — можно не бегать."""
+        rate = FOE_LAND_DPS * LAND_DAMAGE * self.match.land_factor(me)
+        return rate * LAND_BURN_TIME <= me.hp / 3
+
+    def land_open(self, me, zone):
+        """Хард: на чужую землю — пока её «Жжение» на перезарядке (успеть туда и обратно) и жизней хватает."""
+        if self.shrugs_burn(me):
+            return True
+        owners = [q for q in self.match.players if q.team == zone and q.dead_at is None]
+        if any(q.land_burn > 0 for q in owners):
+            return False
+        return all(q.land_burn_cd >= BURN_RETURN for q in owners) and me.hp >= me.max_hp * 0.5
 
     def land_tolerable(self, me):
         """Прокачан: жжение чужой земли (ослабленное уровнем) терпимо — жизней хватит секунд на LAND_TOLERATE."""
@@ -479,7 +545,21 @@ class SmartBot:
             return True
         if z == "arena":
             return "firmground" in me.effects or "icewalk" in me.effects    # тропа: арена — как своя земля
-        return "icewalk" in me.effects or self.land_tolerable(me)
+        if "icewalk" in me.effects:
+            return True
+        return self.land_open(me, z) if self.level == "hard" else self.land_tolerable(me)
+
+    def retreat_point(self, me):
+        """Куда отступать: раненый хард — к своему фонтану (там лечат), если он не сильно дальше дома."""
+        home = self.home_point(me)
+        if self.level != "hard" or me.hp >= me.max_hp * 0.6:
+            return home
+        spot = self.match.fountains().get(me.team)
+        if spot is None:
+            return home
+        if math.hypot(spot[0] - me.x, spot[1] - me.y) <= math.hypot(home[0] - me.x, home[1] - me.y) + 220:
+            return spot
+        return home
 
     def home_point(self, me):
         """Безопасная точка: середина своей земли на своей высоте."""
@@ -599,7 +679,7 @@ class SmartBot:
         foe_zone = self.match.foe_zone_of(me)
         best = None
         for a in self.match.ammo_packs:
-            if a.life <= 0.5 or zone_at(a.x, a.y) != foe_zone:
+            if a.life <= 0.5 or zone_at(a.x, a.y) != foe_zone or getattr(a, "team", None) not in (None, me.team):
                 continue
             depth = abs(a.x - F().arena[0]) - F().neutral_half
             if depth > STEAL_DEPTH or in_arena((a.x + me.x) / 2, (a.y + me.y) / 2, 0):
@@ -621,16 +701,62 @@ class SmartBot:
         return (a.x, a.y) if a else None
 
     def ammo_home(self, me):
-        """Куда идти без патронов: середина своей земли (пачки падают на неё) — оттуда до любой близко."""
+        """Куда идти без патронов: к своему фонтану — там своя маленькая пачка (и лечение)."""
+        spot = self.match.fountains().get(me.team)
+        if spot is not None:
+            return spot
         x = (me.land[0] + me.land[1]) / 2
         return x, (TOP + F().bottom) / 2
+
+    def supply_spots(self, me, kind):
+        """Пачки kind, которые маг может взять, и точки, где пачка появится, пока он дойдёт ((x, y, life))."""
+        out = [a for a in self.match.ammo_packs if a.life > 0 and getattr(a, "kind", "ammo") == kind
+               and getattr(a, "team", None) in (None, me.team)]
+        for s in getattr(self.match, "supply", ()):
+            if s.kind != kind or s.team not in (None, me.team) or s.pack is not None:
+                continue
+            travel = math.hypot(s.x - me.x, s.y - me.y) / max(1.0, me.speed)
+            if s.timer <= travel + 0.5:              # успеет к появлению — идти заранее
+                out.append(SimpleNamespace(x=s.x, y=s.y, life=99.0))
+        return out
 
     def nearest_safe(self, me, points, limit):
         ok = [p for p in points if self.safe_spot(me, *p) and math.hypot(p[0] - me.x, p[1] - me.y) < limit]
         return min(ok, key=lambda p: math.hypot(p[0] - me.x, p[1] - me.y)) if ok else None
 
     def step_toward(self, me, point, anywhere=False):
-        """Из 8 направлений — ближайшее к цели, не ведущее на опасную землю (anywhere — любое, в пределах поля)."""
+        """Из 8 направлений — ближайшее к цели, не ведущее на опасную землю (anywhere — любое, в пределах поля).
+        Хард обходит спокойных мобов: шаг в их обзор — с штрафом (злить лагерь по дороге — гибель с хвостом)."""
+        point = self.route(me, point)
+        camps = self.calm_camps(me, point) if not self.match.danger(me)[0] else []   # жжёт — не до обходов
+        here = self.camp_penalty(me.x, me.y, camps)
+        best, best_d = (0, 0), math.hypot(point[0] - me.x, point[1] - me.y) + here
+        for dx, dy in DIRS:
+            k = 0.7071 if dx and dy else 1.0
+            nx, ny = me.x + dx * k * 40, me.y + dy * k * 40
+            if not (self.in_field(me, nx, ny) if anywhere else self.walkable(me, nx, ny)):
+                continue
+            d = math.hypot(point[0] - nx, point[1] - ny) + self.camp_penalty(nx, ny, camps)
+            if d < best_d - 1:
+                best, best_d = (dx, dy), d
+        if best == (0, 0) and camps:                  # обход упёрся (лагерь прямо на пути) — идти как есть
+            return self.step_toward_plain(me, point, anywhere)
+        return best
+
+    def route(self, me, point):
+        """Хард обходит препятствия: прямо не пройти — к ближайшей видимой точке пути по сетке (как мобы)."""
+        if self.level != "hard" or not hasattr(self.match, "nav_point"):
+            return point
+        if self.match.body_free(me, *point):
+            return point
+        body = self.__dict__.get("_nav_body")
+        if body is None:
+            body = self._nav_body = SimpleNamespace(x=0.0, y=0.0, radius=0.0, nav_path=None, nav_sig=None,
+                                                    nav_goal=None, nav_at=-1e9)
+        body.x, body.y, body.radius = me.x, me.y, me.radius
+        return self.match.nav_point(body, *point)
+
+    def step_toward_plain(self, me, point, anywhere=False):
         best, best_d = (0, 0), math.hypot(point[0] - me.x, point[1] - me.y)
         for dx, dy in DIRS:
             k = 0.7071 if dx and dy else 1.0
@@ -641,6 +767,32 @@ class SmartBot:
             if d < best_d - 1:
                 best, best_d = (dx, dy), d
         return best
+
+    def calm_camps(self, me, point):
+        """Спокойные мобы, чей обзор стоит обходить (только хард; не тот, к кому идём, — не цель пути)."""
+        if self.level != "hard" or self.goal in ("farm", "defend"):
+            return []
+        out = []
+        for x in self.match.mobs:
+            if not x.alive or x.target is not None or x.zombie_of is not None:
+                continue
+            if math.hypot(x.x - point[0], x.y - point[1]) < 40:      # идём к самому мобу — не обходить
+                continue
+            if math.hypot(x.x - me.x, x.y - me.y) > 260:
+                continue
+            sight = (MOB_AGGRO_R_RANGED if x.ranged else MOB_AGGRO_R) + me.radius + CAMP_MARGIN
+            out.append((x.x, x.y, sight))
+        return out
+
+    @staticmethod
+    def camp_penalty(x, y, camps):
+        """Штраф точке за обзор спокойных мобов: чем глубже, тем больше."""
+        pen = 0.0
+        for cx, cy, r in camps:
+            d = math.hypot(x - cx, y - cy)
+            if d < r:
+                pen += 400 + 6 * (r - d)
+        return pen
 
     def strafe_move(self, me, tx, ty):
         """Боком к цели (не стоять мишенью), в выбранную сторону; упёрся — в другую."""
@@ -789,6 +941,8 @@ class SmartBot:
         near_mobs = [x for x in self.match.mobs if x.alive and x.zombie_of is None
                      and math.hypot(x.x - me.x, x.y - me.y) < ZOMBIE_RADIUS]
         own_land = me.team in self.match.land_owners(zone_at(me.x, me.y))
+        self.cast_at = {}                      # ячейка → точка каста по мобам (use_slot целится туда)
+        mob_fight = bool(angry) and (len(angry) >= 2 or me.hp < me.max_hp * 0.6 or self.mob_odds(me, angry) < 1.5)
         for i, slot in enumerate(me.inventory.slots):
             kind = slot.kind
             if kind is None or me.inventory.cooldown(kind) > 0:
@@ -879,12 +1033,34 @@ class SmartBot:
                 ok = False
             else:
                 ok = fight
+            if not ok and mob_fight and kind in MOB_CASTS:   # нет повода по сопернику — по мобам, что гонятся
+                spot = self.mob_cast_spot(me, kind, angry)
+                if spot is not None:
+                    ok, reach = True, math.hypot(spot[0] - me.x, spot[1] - me.y)
+                    self.cast_at[i] = spot
             if ok:
                 ready.append((i, reach))
         if "nullified" in me.effects and ready:   # «Обнуление» на нас: сбросить самый дешёвый каст
             kinds = me.inventory.slots
             ready = [min(ready, key=lambda r: mana_cost(kinds[r[0]].kind) if is_cast(kinds[r[0]].kind) else 0)]
         return ready
+
+    def mob_cast_spot(self, me, kind, angry):
+        """Куда колдовать по мобам, что гонятся: круг и кислота — в середину пачки, ракета и ястреб —
+        в ближайшего, заморозка — на себя (морозит погоню вокруг). None — некуда."""
+        if kind == "foe_freeze":
+            return (me.x, me.y) if self.match.freeze_targets(me) else None
+        if kind == "hawk" and any(s.alive and s.owner is me and s.kind == "hawk" for s in self.match.summons):
+            return None
+        limit = {"firering": FIRE_RING_RANGE, "acidrain": ACID_RANGE, "rocket": ROCKET_RANGE, "hawk": HAWK_RANGE}[kind]
+        near = [x for x in angry if math.hypot(x.x - me.x, x.y - me.y) < limit]
+        if not near:
+            return None
+        if kind in ("firering", "acidrain"):
+            melee = [x for x in near if not x.ranged] or near
+            return (sum(x.x for x in melee) / len(melee), sum(x.y for x in melee) / len(melee))
+        x = min(near, key=lambda u: math.hypot(u.x - me.x, u.y - me.y))
+        return (x.x, x.y)
 
     def trial_escape(self, me, foe):
         """(угол, расстояние) до моба для рывка «Испытания» — что дальше всех от соперника (и дальше нас от него), или None."""
@@ -914,6 +1090,10 @@ class SmartBot:
         """Применить ячейку: пауза перед следующим (как человек); заклинание на область — «до курсора» в соперника."""
         self.item_cd = 1.0
         kind = me.inventory.slots[slot].kind
+        spot = getattr(self, "cast_at", {}).get(slot)
+        if spot is not None:                      # каст по мобам — туда, куда выбрал ready_items
+            self.aim = me.aim = math.atan2(spot[1] - me.y, spot[0] - me.x)
+            return slot, math.hypot(spot[0] - me.x, spot[1] - me.y)
         if reach is None:
             reach = self.item_reach(kind, me, foe)
         if reach is not None and foe is not None:

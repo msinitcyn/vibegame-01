@@ -42,7 +42,7 @@ OBS_EFFECTS = (
     "teleport", "tentacle", "thorns", "tornado", "trial", "triple", "updraft", "vortex", "watertrio", "wave",
     "wrath",
 )
-OBS_SLOT_KINDS = (
+OBS_SLOT_KINDS = (                  # порядок заморожен: убранные виды (flare) остаются местами во входах
     "acidrain", "airpit", "alpha", "anchor", "ash", "backstab", "beam", "bear", "biome_wall", "blessed_blade",
     "blessing", "bloodrage", "bone_cage", "bulletvortex", "burnstrip", "cauldron", "chain", "charges", "cleanse",
     "clearfoe", "clones", "cloud", "cloudwall", "damage_steal", "dive", "dome", "druze", "ebb", "evasion",
@@ -61,6 +61,10 @@ OBS_TAIL_GROUPS = (
     (("rebirth",), ("smoke",)),                       # Огонь (fire-1, обучение 907)
     (("nullified", "shocked"), ()),                   # Свет: «Обнуление», микростан «Статики»
     ((), (), ("levels",)),                            # 25 уровней: уровни, доли и запасы жизней обоих
+    (("chilled", "drained", "gripped", "splash", "tethered", "vampire"),          # Тьма, Вода, Земля (fire-1, 954)
+     ("blackhole", "manadrain", "rewind", "splash", "vampirism")),
+    ((), (), ("deadline",)),                          # сколько осталось до предела партии (по времени — поражение)
+    ((), (), ("supply",)),                            # точки снабжения: патроны и мана на нейтральных землях, у фонтана
 )
 _TAILED_E = set(OBS_EFFECTS).union(*(g[0] for g in OBS_TAIL_GROUPS))
 _TAILED_S = set(OBS_SLOT_KINDS).union(*(g[1] for g in OBS_TAIL_GROUPS))
@@ -68,23 +72,32 @@ OBS_TAIL_GROUPS += ((tuple(e for e in EFFECTS if e not in _TAILED_E), tuple(k fo
 MAX_LEVEL = len(XP_LEVELS)
 
 
-def _levels(me, foe_p):
+def _levels(me, foe_p, m=None):
     """Уровни и жизни: старые входы жизней (÷30) упираются в 1 на высоких уровнях — здесь доли и запасы."""
     return [me.level / MAX_LEVEL, foe_p.level / MAX_LEVEL,
             _clip(me.hp / max(1, me.max_hp), 0.0), _clip(foe_p.hp / max(1, foe_p.max_hp), 0.0),
             _clip(me.max_hp / 150), _clip(foe_p.max_hp / 150)]
 
 
-OBS_EXTRAS = {"levels": _levels}
+def _deadline(me, foe_p, m):
+    """До предела партии (MAX_TIME): доля оставшегося и «осталась минута» — старый вход времени упирается в 3 мин."""
+    left = max(0.0, MAX_TIME - m.match_time)
+    return [_clip(left / max(1.0, MAX_TIME), 0.0), 1.0 if left < 60 else 0.0]
+
+
+OBS_EXTRAS = {"levels": _levels, "deadline": _deadline}            # + "supply" (ниже, у магазинов)
 OBS_EXTRA_EFFECTS = tuple(e for g in OBS_TAIL_GROUPS for e in g[0])
 OBS_EXTRA_SLOTS = tuple(k for g in OBS_TAIL_GROUPS for k in g[1])
 GEARS = tuple(GEAR_ITEMS)
 N_ITEMS = 5                                   # 0 — не применять, 1–4 — ячейка
 REWARD_DAMAGE = 0.02                          # награда за каждую жизнь урона (сопернику +, себе −)
 REWARD_MONEY = 0.0005                         # за каждую заработанную монету: 1000 монет — полпобеды (--money)
-MAX_TIME = 300.0                              # партия дольше — ничья (обучение; tools/ai_train.py --max-time)
+MAX_TIME = 600.0                              # партия дольше — поражение обоим (обучение; tools/ai_train.py --max-time)
 OBS_TIME = 180.0                              # время партии во входах сети — в этих единицах (не трогать: сеть привыкла)
-DRAW_REWARD = -0.5                            # ничья — хуже, чем ничего: отсидеться невыгодно (--draw)
+DRAW_REWARD = -2.0                            # кончилось время — хуже поражения: отсидеться нельзя (--draw)
+REWARD_TIME = 0.0                             # цена секунды партии (--time-tax): за 600 с — 600×цена
+REWARD_DEAL = 1.0                             # урон сопернику весит во столько раз больше своего (--deal)
+MUTUAL_REWARD = 0.5                           # погибли оба разом — ничья (--mutual)
 NEAR_MOBS, NEAR_ARTS, NEAR_PACKS, NEAR_MONEY = 3, 3, 2, 3
 
 
@@ -96,15 +109,43 @@ def _one_hot(value, options):
     return [1.0 if value == o else 0.0 for o in options]
 
 
+SHOP_SLOTS = ("blue", "red", "neutral_tl", "neutral_br", "arena")   # входы магазинов: по месту (нет магазина — нули)
+_SHOP_FLIP = {"blue": "red", "red": "blue", "neutral_tl": "neutral_br", "neutral_br": "neutral_tl", "arena": "arena"}
+
+
 def _shop_order(m, flip):
-    """Порядок магазинов во входах: у красных — как у синих после поворота поля на 180°."""
-    if not flip:
-        return list(m.shops)
-    cx, cy = F().width / 2, (TOP + F().bottom) / 2
-    return [min(m.shops, key=lambda t: math.hypot(t.x - (2 * cx - s.x), t.y - (2 * cy - s.y))) for s in m.shops]
+    """Магазины во входах по SHOP_SLOTS (None — такого нет): у красных — как у синих после поворота на 180°."""
+    by_kind = {s.kind: s for s in m.shops}
+    return [by_kind.get(_SHOP_FLIP[k] if flip else k) for k in SHOP_SLOTS]
 
 
-def observe(bot, me, foe, threats, goal_mask):
+def _supply(me, foe_p, m):
+    """Точки снабжения глазами синих: общие (по порядку после поворота) и своя у фонтана —
+    есть ли пачка, скоро ли, где и как далеко."""
+    f = -1.0 if me.id == "red" else 1.0
+    cx, cy = F().arena
+    pts = [s for s in getattr(m, "supply", ()) if s.team is None]
+    if f < 0:                                                   # красный видит повёрнутое поле
+        pts = [min(pts, key=lambda t: math.hypot(t.x - (2 * cx - s.x), t.y - (2 * cy - s.y))) for s in pts]
+    pts += [s for s in getattr(m, "supply", ()) if s.team == me.team]
+    out = []
+    for i in range(SUPPLY_SLOTS):
+        if i < len(pts):
+            s = pts[i]
+            ready = s.pack is not None and s.pack.life > 0
+            out += [1.0, 1.0 if ready else 0.0, 0.0 if ready else _clip(s.timer / 15, 0.0),
+                    _clip(f * (s.x - me.x) / F().width), _clip(f * (s.y - me.y) / HEIGHT),
+                    _clip(math.hypot(s.x - me.x, s.y - me.y) / 1000), 1.0 if s.kind == "mana" else 0.0]
+        else:
+            out += [0.0] * 7
+    return out + [_clip(getattr(me, "mana", 0) / max(1, getattr(me, "max_mana", 1)), 0.0)]
+
+
+SUPPLY_SLOTS = 5                                  # 4 точки на нейтральных землях + своя у фонтана
+OBS_EXTRAS["supply"] = _supply
+
+
+def observe(bot, me, foe, threats, goal_mask, cuts=None):
     """Вектор наблюдения ИИ-бота (порядок постоянный — сеть привыкает к нему).
     Поле — глазами синих: у красных всё повёрнуто на 180° (карта так и устроена), и одна сеть
     одинаково играет за обе стороны."""
@@ -154,12 +195,13 @@ def observe(bot, me, foe, threats, goal_mask):
                     1.0 if zone_at(a.x, a.y) == "arena" else 0.0, item_level(a.kind) / 4]
         else:
             out += [0.0] * 5
-    packs = sorted((a for a in m.ammo_packs if a.life > 0), key=lambda a: math.hypot(a.x - me.x, a.y - me.y))[:NEAR_PACKS]
+    packs = sorted((a for a in m.ammo_packs if a.life > 0 and getattr(a, "kind", "ammo") == "ammo"
+                    and getattr(a, "team", None) in (None, me.team)), key=lambda a: math.hypot(a.x - me.x, a.y - me.y))[:NEAR_PACKS]
     for i in range(NEAR_PACKS):
         if i < len(packs):
             a = packs[i]
             out += [1.0, _clip(f * (a.x - me.x) / F().width), _clip(f * (a.y - me.y) / HEIGHT), _clip(a.life / 10),
-                    1.0 if zone_at(a.x, a.y) == m.foe_zone_of(me) else 0.0]
+                    1.0 if zone_at(a.x, a.y) == m.foe_zone_of(me) else 0.0]   # life — до 10, у точек — 1
         else:
             out += [0.0] * 5
     coins = sorted((c for c in m.money if c.life > 0), key=lambda c: math.hypot(c.x - me.x, c.y - me.y))[:NEAR_MONEY]
@@ -171,6 +213,9 @@ def observe(bot, me, foe, threats, goal_mask):
             out += [0.0] * 4
     at = m.shop_for(me)
     for shop in _shop_order(m, f < 0):                  # магазины: куда идти и есть ли доступный товар
+        if shop is None:
+            out += [0.0] * 7
+            continue
         want = bot.shop_want(me, shop)
         d = math.hypot(shop.x - me.x, shop.y - me.y)
         out += [1.0, _clip(f * (shop.x - me.x) / F().width), _clip(f * (shop.y - me.y) / HEIGHT), _clip(d / 1000),
@@ -182,21 +227,31 @@ def observe(bot, me, foe, threats, goal_mask):
     # ---- хвост: всё, что появилось после заморозки порядка (дописывать только сюда)
     kinds = me.inventory.kinds()
     for effects, slots, *extras in OBS_TAIL_GROUPS:         # группа за группой: старые входы не сдвигаются
+        if cuts is not None:
+            cuts.append(len(out))
         out += [_clip(me.effects.get(e, 0.0) / 8) for e in effects]
         out += [_clip(foe_p.effects.get(e, 0.0) / 8) for e in effects]
         for kind in kinds:
             out += _one_hot(kind, slots)
         out += [1.0 if k in foe_items else 0.0 for k in slots]
         for name in (extras[0] if extras else ()):
-            out += OBS_EXTRAS[name](me, foe_p)
+            out += OBS_EXTRAS[name](me, foe_p, m)
     return out
 
 
 def obs_size():
     """Длина наблюдения (для сети) — по пробной партии."""
+    return obs_cuts()[-1]
+
+
+def obs_cuts():
+    """Длины наблюдения, которые может читать сеть: перед каждой группой хвоста и полная.
+    Старая сеть читает начало наблюдения — до границы группы, после которой её учили."""
     m = Match(seed=1)
     b = AiBot(m, "blue", policy=lambda *a: (0, 0))
-    return len(observe(b, m.blue, (m.red.x, m.red.y), [], [True] * len(GOALS)))
+    cuts = []
+    cuts.append(len(observe(b, m.blue, (m.red.x, m.red.y), [], [True] * len(GOALS), cuts)))
+    return cuts
 
 
 class AiBot(SmartBot):
@@ -304,6 +359,7 @@ class Env:
             self.foe_bot = SmartBot(m, other, kind, self.seed * 7 + 2, arg)
         self.hp = (m.player(side).hp, m.player(other).hp)
         self.earned = m.stats[side]["earned"]
+        self.t = m.match_time
         self.advance()
         out = self.bot.observation()
         self.obs_len = len(out[0])
@@ -333,13 +389,15 @@ class Env:
         taken = max(0, self.hp[0] - me.hp)
         self.hp = (me.hp, foe.hp)
         earned = m.stats[self.side]["earned"]
-        reward = REWARD_DAMAGE * (dealt - taken) + REWARD_MONEY * max(0, earned - self.earned)
-        self.earned = earned
+        reward = REWARD_DAMAGE * (REWARD_DEAL * dealt - taken) + REWARD_MONEY * max(0, earned - self.earned) \
+            - REWARD_TIME * (m.match_time - self.t)       # каждая секунда без развязки — в минус: тянуть невыгодно
+        self.earned, self.t = earned, m.match_time
         result = None
         if done:
             w = getattr(m.winner, "id", m.winner)
             result = "win" if w == self.side else "loss" if w == self.other else "draw"
-            reward += {"win": 1.0, "loss": -1.0, "draw": DRAW_REWARD}[result]
+            draw = MUTUAL_REWARD if w == "draw" else DRAW_REWARD    # погибли оба — ничья; кончилось время — хуже поражения
+            reward += {"win": 1.0, "loss": -1.0, "draw": draw}[result]
             obs, gm, im = [0.0] * self.obs_len, [True] * len(GOALS), [True] + [False] * 4
         else:
             obs, gm, im = self.bot.observation()
@@ -367,7 +425,7 @@ def make_game_bot(match, pid, level, seed=7):
             if name not in _game_policies:
                 _game_policies[name] = load(name)
             policy = _game_policies[name]
-            if policy.obs_size != obs_size():
+            if policy.obs_size not in obs_cuts():   # сеть старше — новые входы в хвосте, она их не читает
                 raise ValueError("другая раскладка наблюдения")
             return AiBot(match, pid, "normal", seed, policy=policy)
         except (OSError, ValueError, KeyError) as e:

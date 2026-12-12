@@ -7,7 +7,6 @@ from ..config import (
     CARRY_MAX,
     CAST_SELL_SHARE,
     AMMO_PACK,
-    AMMO_SPAWN,
     ARTIFACT_R,
     MONEY_DROP,
     MONEY_RADIUS,
@@ -15,8 +14,9 @@ from ..config import (
     GEAR_ITEMS,
     TOP,
 )
-from ..entities import AmmoPack, Money
-from ..items import AFTER_START, FOG_ONLY, INSTANT_ITEMS, is_cast, item_price, native_cast, need_level, shop_items
+from ..entities import AmmoPack, Money, SupplyPoint
+from .. import config as _cfg
+from ..items import INSTANT_ITEMS, is_cast, item_price, native_cast, need_level, shop_items
 
 
 
@@ -41,11 +41,6 @@ class EconomyRules:
         (поделены между двумя), арена — снаряжение мобов."""
         if shop.kind in ("blue", "red"):
             return shop_items(self.player(shop.kind).hero)["land"]
-        if shop.kind in ("neutral_tl", "neutral_br"):
-            stock = shop_items(self.blue.hero)["neutral"]      # оба нейтральных — все общие товары
-            if not self.fog:
-                stock = tuple(k for k in stock if k not in FOG_ONLY)
-            return stock if self.started else tuple(k for k in stock if k not in AFTER_START)
         return shop_items(self.blue.hero)["mob"]
 
     def pick_artifacts(self, dt):
@@ -73,27 +68,53 @@ class EconomyRules:
             m.life -= dt
         self.money = [m for m in self.money if not m.taken and m.life > 0]
 
+    def supply_points(self):
+        """Точки снабжения: на верхней нейтральной земле патроны ближе к синему (слева), мана — к красному;
+        нижняя — поворот на 180°. И маленькая пачка патронов у каждого фонтана (только хозяину)."""
+        f = F()
+        cx, cy = f.arena
+        top = TOP + (cy - f.arena_r - TOP) * _cfg.SUPPLY_Y
+        dx = f.neutral_half * _cfg.SUPPLY_X
+        pts = []
+        for kind, x, y in (("ammo", cx - dx, top), ("mana", cx + dx, top)):
+            amount = _cfg.SUPPLY_AMMO if kind == "ammo" else _cfg.SUPPLY_MANA
+            for px, py in ((x, y), (2 * cx - x, 2 * cy - y)):
+                pts.append(SupplyPoint(kind, px, py, amount, _cfg.SUPPLY_EVERY, _cfg.SUPPLY_FIRST))
+        for team, (x, y) in self.fountains().items():
+            pts.append(SupplyPoint("ammo", x, y, _cfg.FOUNTAIN_AMMO, _cfg.FOUNTAIN_AMMO_EVERY, 0.0, team))
+        return pts
+
     def update_ammo(self, dt):
-        """Пачки зарядов: появляются на земле игрока по таймеру (только после старта), подбираются всеми,
-        исчезают сами."""
-        for p in self.players:
+        """Пачки на точках снабжения: появляются по таймеру (только после старта), лежат, пока не подберут.
+        Патроны берутся всегда, мана — если не полная; пачку у фонтана — только хозяин."""
+        for pt in getattr(self, "supply", ()):
+            if pt.pack is not None and pt.pack.life > 0:
+                continue
+            if pt.pack is not None:           # подобрали — заново ждать
+                pt.pack, pt.timer = None, pt.every
             if not self.started:
-                break                         # до старта пачки не появляются (подобрать — можно)
-            self.ammo_timer[p] -= dt
-            if self.ammo_timer[p] <= 0:
-                self.ammo_timer[p] = self.rng.uniform(*AMMO_SPAWN)
-                for _ in range(20):           # мимо камней и деревьев: под препятствием пачку не взять
-                    x, y = p.random_spot(ARTIFACT_R + 5)
-                    if not self.blocked(x, y, ARTIFACT_R + 5):
-                        break
-                self.ammo_packs.append(AmmoPack(x, y))
+                continue
+            pt.timer -= dt
+            if pt.timer <= 0:
+                pt.pack = AmmoPack(pt.x, pt.y, pt.kind, pt.amount, pt.team, life=1e9)
+                self.ammo_packs.append(pt.pack)
         for a in self.ammo_packs:
             a.life -= dt
             for p in self.players:
-                if a.life > 0 and math.hypot(a.x - p.x, a.y - p.y) < p.radius + ARTIFACT_R:
-                    p.ammo += AMMO_PACK
+                if a.life <= 0 or math.hypot(a.x - p.x, a.y - p.y) >= p.radius + ARTIFACT_R \
+                        or getattr(a, "team", None) not in (None, p.team) or p.dead_at is not None:
+                    continue
+                n = AMMO_PACK if a.amount is None else a.amount
+                if a.kind == "mana":
+                    if p.mana >= p.max_mana:
+                        continue              # мана полная — пачка лежит дальше
+                    p.mana = min(p.max_mana, p.mana + n)
+                    self.emit("mana_pack", p.id, n)
                     a.life = 0
-                    self.emit("ammo", p.id, AMMO_PACK)
+                    continue
+                p.ammo += n
+                a.life = 0
+                self.emit("ammo", p.id, n)
         self.ammo_packs = [a for a in self.ammo_packs if a.life > 0]
 
     def can_carry(self, p, kind):

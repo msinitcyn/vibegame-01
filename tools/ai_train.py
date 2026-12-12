@@ -103,7 +103,7 @@ class NumpyPolicy:
         self.i = (np.array(data["item_head"]["w"]), np.array(data["item_head"]["b"]))
 
     def act(self, obs, goal_mask, item_mask, temperature=0.0):
-        x = np.asarray(obs)
+        x = np.asarray(obs)[:self.layers[0][0].shape[1]]   # снимок старше нынешних входов — новые дописаны в хвост
         for w, b in self.layers:
             x = np.tanh(w @ x + b)
         g = self.g[0] @ x + self.g[1]
@@ -268,6 +268,10 @@ def main(argv=None):
     ap.add_argument("--imitate", type=int, default=60000,
                     help="сначала — решений бота на правилах для подражания (0 — учиться с нуля)")
     ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--strategies", default="hero",
+                    help="стратегии бота-соперника по средам через запятую: hero,rush,kite,farm,turtle")
+    ap.add_argument("--vs", choices=("mix", "self", "bot"), default="mix",
+                    help="после сложного: mix — пополам бот и свои снимки, self — только снимки, bot — только бот")
     ap.add_argument("--set", action="append", default=[], help="подменить число на весь прогон: ИМЯ=знач")
     ap.add_argument("--eval-every", type=int, default=0,
                     help="проверка раз в столько обновлений (0 — по времени: --eval-minutes)")
@@ -278,15 +282,20 @@ def main(argv=None):
     ap.add_argument("--save-every", type=float, default=60,
                     help="повторы проверки — не чаще чем раз в столько минут (первая и итоговая — всегда)")
     ap.add_argument("--eval-level", default="hard", help="бот в проверке")
-    ap.add_argument("--max-time", type=float, default=300.0, help="предел партии, с: дольше — ничья")
-    ap.add_argument("--draw", type=float, default=-0.5, help="награда за ничью (0 — как раньше)")
+    ap.add_argument("--max-time", type=float, default=600.0, help="предел партии, с: дольше — поражение обоим")
+    ap.add_argument("--draw", type=float, default=-2.0, help="награда, если кончилось время (хуже поражения −1)")
+    ap.add_argument("--time-tax", type=float, default=0.0,
+                    help="штраф за каждую секунду партии (0,002 — за 10 минут −1,2): тянуть невыгодно на любом горизонте")
+    ap.add_argument("--deal", type=float, default=1.0, help="урон сопернику весит во столько раз больше полученного")
+    ap.add_argument("--mutual", type=float, default=0.5, help="награда, если погибли оба разом")
     ap.add_argument("--money", type=float, default=0.0005, help="награда за монету (было 0.003 — копил, не тратил)")
     a = ap.parse_args(argv)
     torch.manual_seed(a.seed)
     torch.set_num_threads(1)
     tuning.apply(tuning.parse(a.set))        # до рабочих процессов: они наследуют подменённые числа
     import duel.ai_env as ai_env_module
-    ai_env_module.MAX_TIME, ai_env_module.DRAW_REWARD = a.max_time, a.draw
+    ai_env_module.MAX_TIME, ai_env_module.DRAW_REWARD, ai_env_module.MUTUAL_REWARD = a.max_time, a.draw, a.mutual
+    ai_env_module.REWARD_TIME, ai_env_module.REWARD_DEAL = a.time_tax, a.deal
     ai_env_module.REWARD_MONEY = a.money
     run = RUNS / a.name
     run.mkdir(parents=True, exist_ok=True)
@@ -330,6 +339,7 @@ def main(argv=None):
         widen_input(ck["net"], n_obs)
         net.load_state_dict(ck["net"])
         state["level"] = ck["state"].get("level", 0)       # соперник — с того же уровня, что у исходной сети
+        state["snapshots"] = list(ck["state"].get("snapshots", []))   # и её прошлые версии — для самоигры
         a.imitate = 0                                       # уже умеет — подражание не нужно
         print(f"начинаю с сети прогона {a.init_from} (соперник {LEVELS[min(state['level'], len(LEVELS) - 1)]})")
     pool = Pool(a.workers, a.envs, a.hero, a.seed + state["updates"])
@@ -338,15 +348,17 @@ def main(argv=None):
     if log.tell() == 0:
         log.write("update,decisions,games,minutes,opponent,win,draw,reward,length,entropy,value_loss\n")
 
+    strategies = [s.strip() for s in a.strategies.split(",") if s.strip()] or ["hero"]
+
     def opponents():
         """Соперник каждой среды: текущий уровень; после сложного — половина против своих снимков."""
         level = LEVELS[min(state["level"], len(LEVELS) - 1)]
         out = []
         for k in range(pool.n):
-            if state["level"] >= len(LEVELS) and state["snapshots"] and k % 2:
-                out.append(("policy", state["snapshots"][(k // 2) % len(state["snapshots"])]))
+            if state["level"] >= len(LEVELS) and state["snapshots"] and a.vs != "bot" and (k % 2 or a.vs == "self"):
+                out.append(("policy", state["snapshots"][(k if a.vs == "self" else k // 2) % len(state["snapshots"])]))
             else:
-                out.append((level, "hero"))
+                out.append((level, strategies[k % len(strategies)]))
         return out
 
     pool.call("opponents", opponents())

@@ -311,7 +311,7 @@ def invisible_now(u):
 
 def hidden_now(u):
     """Скрыт от соперника: невидимость или туман; выстрел/удар/каст выдаёт."""
-    if u.get("hidden"):                       # туман войны: враг вне видимости
+    if u.get("hidden"):                       # враг в дыму — не виден
         return True
     return bool({"invisible", "fog"} & set(u.get("effects", {}))) and not u.get("exposed", 0) > 0
 
@@ -633,16 +633,49 @@ def draw_money(surf, m, font=None):
             draw_timer(surf, font, life, (pos[0] + MONEY_RADIUS + 3, pos[1] + MONEY_RADIUS - 4))
 
 
+MANA_PACK_COLOR = (130, 190, 255)
+
+
 def draw_ammo_pack(surf, a, font):
-    """Пачка зарядов посоха на земле: значок «charges», под ним — сколько, сбоку — сколько ещё лежит."""
+    """Пачка на земле: патроны (значок «charges») или мана (значок «mana»), под ней — сколько. У пачек точек
+    снабжения таймера нет (лежат, пока не подберут)."""
     if a["life"] < 2 and int(a["life"] * 8) % 2 == 0:
         return
     r = ARTIFACT_R
     pos = _pos(a)
-    draw_ammo_icon(surf, pos, r * 1.3)
-    txt = font.render(str(AMMO_PACK), True, AMMO_COLOR)
+    mana = a.get("kind") == "mana"
+    if mana:
+        draw_icon(surf, "mana", pos, r * 1.3)
+    else:
+        draw_ammo_icon(surf, pos, r * 1.3)
+    txt = font.render(str(a.get("n", AMMO_PACK)), True, MANA_PACK_COLOR if mana else AMMO_COLOR)
     surf.blit(txt, txt.get_rect(midtop=(pos[0], pos[1] + r * 1.3 - 4)))
-    draw_timer(surf, font, a["life"], (pos[0] + r + 3, pos[1] + r - 8))
+    if a["life"] < 900:
+        draw_timer(surf, font, a["life"], (pos[0] + r + 3, pos[1] + r - 8))
+
+
+def draw_supply(surf, s, now):
+    """Точка снабжения на земле: просто кольцо (что появится — не видно); за SUPPLY_WARN с до пачки — пульсирует.
+    Точка у фонтана — только перед пачкой."""
+    import math
+    from .config import SUPPLY_WARN
+    if s.get("ready"):
+        return                                     # пачка лежит — её рисует draw_ammo_pack
+    soon = s.get("left", 99) <= SUPPLY_WARN
+    if s.get("team") and not soon:
+        return
+    r = int(ARTIFACT_R * 1.7)
+    pos = _pos(s)
+    mark = pygame.Surface((2 * r + 8, 2 * r + 8), pygame.SRCALPHA)
+    c = (r + 4, r + 4)
+    if soon:
+        pulse = 0.5 + 0.5 * math.sin(now * 10)
+        pygame.draw.circle(mark, (255, 255, 255, int(30 + 50 * pulse)), c, int(r * (0.85 + 0.15 * pulse)))
+        pygame.draw.circle(mark, (255, 255, 255, int(150 + 100 * pulse)), c, r, 3)
+    else:
+        pygame.draw.circle(mark, (255, 255, 255, 25), c, r)
+        pygame.draw.circle(mark, (255, 255, 255, 90), c, r, 2)
+    surf.blit(mark, (pos[0] - r - 4, pos[1] - r - 4))
 
 
 def draw_mob_attack(surf, m, font):
@@ -783,6 +816,9 @@ def draw_mob(surf, m, font=None, heroes=DEFAULT_HERO):
         draw_unit(surf, name, pos, m["r"],
                   1 if sheet_flag(name, "roll") or dir_count(name) >= 4 else m["facing"], white=m["flash"] > 0,
                   frame=mob_frame(m, name), tint=ZOMBIE_TINT if zombie else None)
+    if m.get("frozen", 0) > 0:                      # «Заморозка» и на мобов — та же ледяная глыба
+        fx_spells.draw_freeze(surf, pos, m["r"], since_start("freeze", m["frozen"]), m["frozen"],
+                              pygame.time.get_ticks() / 1000)
     if m.get("peace", 0) > 0:                       # «Мир с мобами» успокоил — белый флажок
         fx_mage.draw_peace_flag(surf, pos[0], pos[1] - m["r"], 1 - m["peace"] / PEACE_FX, m["peace"])
     if m.get("swap", 0) > 0 and m.get("swap_by"):  # Тьма перенаправила на соперника
@@ -1056,6 +1092,8 @@ def draw_field(surf, snap, font, viewer=None):
         draw_wall(surf, w, heroes, snap.get("time", 0))
     for a in snap["artifacts"]:
         draw_artifact(surf, a, font)
+    for s in snap.get("supply", []):
+        draw_supply(surf, s, snap.get("time", 0))
     for a in snap["ammo_packs"]:
         draw_ammo_pack(surf, a, font)
     for m in snap.get("money", []):
@@ -1139,7 +1177,7 @@ def draw_field(surf, snap, font, viewer=None):
         if foes:                                 # ближайший живой противник — куда смотреть стоя
             f = min(foes, key=lambda q: (q["x"] - p["x"]) ** 2 + (q["y"] - p["y"]) ** 2)
             p["foe_at"] = (f["x"], f["y"])
-        if p.get("hidden"):                       # туман войны: враг вне видимости — не рисуем
+        if p.get("hidden"):                       # враг в дыму — не виден — не рисуем
             continue
         if p.get("ash", 0) > 0 and p.get("dead") is None:          # «Из пепла»: свечение — за магом
             fx_ash.draw_ward_back(surf, (p["x"], p["y"]), p.get("r", 12), snap.get("time", 0))

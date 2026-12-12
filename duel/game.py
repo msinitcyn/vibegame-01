@@ -831,9 +831,7 @@ class Game:
         self.mates = {p.id: make_game_bot(self.session.match, p.id, self.level_of(p.id), 11 + i)
                       for i, p in enumerate(self.session.match.players)
                       if p.id not in humans and not (p.id == "red" and getattr(self, "test_bot", None))}
-        team = self.fog_team()                  # туман войны: только люди одной команды против ботов
-        self.session.match.fog = team is not None
-        self.session.fog_team = team or self.view_team()   # чьими глазами экран (дым — и без тумана)
+        self.session.view_team = self.view_team()   # чьими глазами экран (дым)
         self.play_view.death_seen = {}          # часы анимации гибели — с новой партией заново
         self.play_view.popups = []              # [текст, x, y, время, цвет]
         self.play_view.pending = self.fresh_pending()   # нажатия до следующего такта
@@ -937,19 +935,6 @@ class Game:
         """Чьими глазами смотрит экран за одним компьютером: все люди в одной команде, а против них боты —
         эта команда (дым прячет от неё врагов); иначе None — экран общий, прятать не от кого."""
         if self.net_session.net or getattr(self.session, "replay", None):
-            return None
-        m = self.session.match
-        ids = {p.id: p.team for p in m.players}
-        humans = [pid for pid in self.human_pids()
-                  if pid in ids and not (pid == "red" and getattr(self, "test_bot", None))]
-        teams = {ids[pid] for pid in humans}
-        return teams.pop() if len(teams) == 1 and len(humans) < len(ids) else None
-
-    def fog_team(self):
-        """Команда, чьими глазами смотрит экран в тумане войны, или None (тумана нет): туман — только за одним
-        компьютером, когда все люди в одной команде, а против них — боты."""
-        if not config.FOG_OF_WAR or self.net_session.net or getattr(self.net_session, "warmup", False) \
-                or getattr(self.session, "replay", None):
             return None
         m = self.session.match
         ids = {p.id: p.team for p in m.players}

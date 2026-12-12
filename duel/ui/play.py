@@ -55,7 +55,7 @@ from ..fx import earth as fx_earth
 from ..fx import mage as fx_mage
 from ..icons import draw_ammo_icon, draw_coin, draw_icon
 from ..items import ALLY, FOE, ITEM_RANGE, ITEM_TARGETS, LAND, MOB
-from ..config import FOG_ALPHA, HERO_SPRITE, SPELL_TEXT, TARGET_RADIUS, XP_LEVELS
+from ..config import HERO_SPRITE, SPELL_TEXT, TARGET_RADIUS, XP_LEVELS
 from ..items import ITEMS, item_help, item_name, item_price, need_level
 from .. import range_overlay
 from ..render import draw_field
@@ -1204,37 +1204,6 @@ class PlayUI:
             big = pygame.transform.scale(small, (small.get_width() * 4, small.get_height() * 4))
             surf.blit(big, (f.left, TOP), (0, 0, w, h))
 
-    def draw_fog(self, surf, snap):
-        """Туман войны: всё, чего команда не видит, затемнено (мягкий край: маска вчетверо меньше и
-        растянута). Ракеты — светящиеся точки."""
-        fog = (snap or {}).get("fog")
-        if not fog:
-            return
-        f = F()
-        k = 4
-        x0, w, h = f.left, int(f.right - f.left), int(f.bottom - TOP)
-        small = pygame.Surface((w // k + 1, h // k + 1), pygame.SRCALPHA)
-        small.fill((6, 8, 16, FOG_ALPHA))
-        clear = (0, 0, 0, 0)
-
-        def to(x, y):
-            return ((x - x0) / k, (y - TOP) / k)
-        for zone in fog.get("lands", ()):
-            small.blit(zone_mask_small(zone, k), (0, 0), special_flags=pygame.BLEND_RGBA_SUB)
-        if fog.get("arena") and f.arena_on:                    # на земле мобов тумана нет
-            ax, ay = to(*f.arena)
-            pygame.draw.ellipse(small, clear, (ax - f.arena_r / k, ay - f.ry / k, 2 * f.arena_r / k, 2 * f.ry / k))
-        for poly in fog.get("polys", ()):
-            pygame.draw.polygon(small, clear, [to(x, y) for x, y in poly])
-        for x, y, r in fog.get("circles", ()):
-            pygame.draw.circle(small, clear, to(x, y), r / k)
-        surf.blit(pygame.transform.smoothscale(small, (w, h)), (x0, TOP))
-        pulse = 0.5 + 0.5 * math.sin(pygame.time.get_ticks() / 120)
-        for fl in snap.get("flares", ()):
-            c = (int(fl["x"]), int(fl["y"]))
-            pygame.draw.circle(surf, (255, 200, 80), c, int(5 + 3 * pulse))
-            pygame.draw.circle(surf, (255, 250, 220), c, 3)
-
     def scene_frame(self, snap, lands, view, size):
         """Кадр сцены (сценки «Обучения», ролика): поле и фигуры по снимку, участок view (x, y, w, h — уже
         в пропорциях size) — картинкой size. Крупнее поля — по пикселям (чётко), мельче — сглаженно."""
@@ -1541,13 +1510,9 @@ class PlayUI:
             snap = dict(snap, hawk_sel=sel, hawk_cursor=getattr(self, "mouse_pos", None),
                         hawk_side=getattr(self, "hawk_side", None))
         draw_field(s, snap, self.app.tiny, viewer)   # погибший — тело и вылетающий дух
-        self.draw_fog(s, self.session.snap)            # туман войны (только против ботов за одним компьютером)
         range_overlay.draw(s, self.session.snap, self.app.settings, self.app.tiny, viewer or None)   # радиусы (настройки)
         if getattr(self, "addons", None):                # слои аддонов — поверх поля, под интерфейсом
-            snap = self.session.snap
-            if snap.get("fog"):                          # туман: аддоны не видят спрятанных врагов
-                snap = dict(snap, players=[p for p in snap["players"] if not p.get("hidden")])
-            self.addons.draw_field(s, snap, viewer or None, self.app.tiny)
+            self.addons.draw_field(s, self.session.snap, viewer or None, self.app.tiny)
         self.draw_armed_previews(s)
         if len(self.session.snap["players"]) > 2:
             self.draw_leader_stars(s)

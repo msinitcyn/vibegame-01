@@ -410,7 +410,7 @@ def test_ammo_pack_picked_with_full_inventory(match):
     pack = AmmoPack(b.x, b.y)
     match.ammo_packs = [pack]
     step(match)
-    assert b.ammo == START_AMMO + AMMO_PACK and match.ammo_packs == []
+    assert b.ammo == START_AMMO + AMMO_PACK and pack not in match.ammo_packs   # пачки точек снабжения — свои
 
 
 # --- быстрые пули

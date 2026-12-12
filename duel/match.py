@@ -42,7 +42,6 @@ from .config import (
     BLUE,
     DEFAULT_HERO,
     SHOP_RADIUS,
-    SHOP_SPRITE_SIZE,
     SHOP_X,
     MOB_DELAY,
     MOB_EVERY,
@@ -109,15 +108,12 @@ class Match(CombatRules, ItemsRules, TerrainRules, VisionRules, EconomyRules, Mo
             self.players = (self.blue, self.red)
             self.team_lives = None
         self.by_id = {p.id: p for p in self.players}
-        # пять магазинов: два героев — в дальних углах своих земель (синих — левый нижний, красных — правый
-        # верхний; к ним — тропы, на которых чужой горит), два в нейтральной полосе (верх-лево и низ-право)
-        # и один в центре арены мобов
-        edge = SHOP_SPRITE_SIZE // 2 + 4
+        # три магазина: два героев — в дальних углах своих земель (синих — левый нижний, красных — правый
+        # верхний; к ним — тропы, на которых чужой горит) и один в центре арены мобов; на нейтральных землях —
+        # не магазины, а точки снабжения (supply_points)
         self.shops = [
             Shop("blue", SHOP_X, F().bottom - SHOP_RADIUS),          # впритык в угол
             Shop("red", F().width - SHOP_X, TOP + SHOP_RADIUS),       # (картинка не залезает под панель — render)
-            Shop("neutral_tl", F().arena[0] - F().neutral_half * 0.85, TOP + edge),     # верхний — слева,
-            Shop("neutral_br", F().arena[0] + F().neutral_half * 0.85, F().bottom - edge),  # нижний — справа
             Shop("arena", F().arena[0], F().arena[1]),
         ]
         self.set_heroes(heroes)
@@ -134,6 +130,7 @@ class Match(CombatRules, ItemsRules, TerrainRules, VisionRules, EconomyRules, Mo
         self.clones = []
         self.ammo_packs = []
         self.ammo_timer = {p: self.rng.uniform(*AMMO_SPAWN) for p in self.players}
+        self.supply = self.supply_points()
         self.no_ammo_at = {p: -10.0 for p in self.players}
         self.mobs = []
         self.mob_shots = []           # снаряды дальнобойных мобов
@@ -155,8 +152,6 @@ class Match(CombatRules, ItemsRules, TerrainRules, VisionRules, EconomyRules, Mo
         self.hits = []                # попадания пуль для анимации: [x, y, чья пуля, во что, сколько прошло]
         self.deflects = []            # «Дубовая кора» отбила: [артефакт, откуда x, y, в кого, сколько прошло] (картинка)
         self.rings = []               # «Огненный круг»
-        self.flares = []              # «Сигнальные ракеты» (туман войны)
-        self.reveals = []             # выстрел/каст врага выдал стрелявшего (туман войны)
         self.sentries = []            # «Лесные стражи»
         self.obstacles = []           # препятствия (duel/rules/obstacles.py): колонны, деревья, стенки
         self.obstacles_version = 0    # растёт, когда препятствия появились или исчезли (сетка обхода)
@@ -348,7 +343,6 @@ class Match(CombatRules, ItemsRules, TerrainRules, VisionRules, EconomyRules, Mo
         self.burn_mobs(dt)
         self.land_regen(dt)
         self.mana_regen(dt)
-        self.age_vision(dt)
         if not self.started and self.match_time >= self.start_at:
             self.start()
         self.pick_artifacts(dt)

@@ -52,12 +52,9 @@ def _rocket(rk):
 
 def snapshot(match, team=None):
     """Снимок партии — с геометрией её поля (2×2: горение на чужой земле, арена — по большому полю).
-    team — чьими глазами (туман войны, match.fog): чужое вне видимости вырезано, враги вне видимости
-    помечены "hidden"; в "fog" — что открыто команде (для отрисовки тумана)."""
+    team — чьими глазами: враги в дыму помечены "hidden" (их пули и двойники в дыму вырезаны), «Мираж»."""
     with field.use(getattr(match, "field", None)):
         snap = _snapshot(match)
-        if team is not None and getattr(match, "fog", False):
-            _fog(match, snap, team)
         if team is not None and getattr(match, "smokes", None):
             _smoke(match, snap, team)
         if team is not None:
@@ -92,43 +89,6 @@ def _smoke(match, snap, team):
     for name in ("bullets", "clones"):
         snap[name] = [b for b in snap.get(name, []) if teams.get(b.get("owner")) == team
                       or not match.smoke_hides(b["x"], b["y"], team)]
-
-
-FOG_LISTS = ("zones", "pulls", "bullets", "deflects", "hits", "mobs", "mob_shots", "sentries", "artifacts",
-             "ammo_packs", "money", "ice", "water", "acid", "rings", "summons", "clones", "walls")
-
-
-def _fog(match, snap, team):
-    """Туман войны: оставить в снимке только то, что видит команда team."""
-    sources = match.vision_sources(team)
-    teams = {p.id: p.team for p in match.players}
-    seen = {}
-
-    def visible(x, y):
-        key = (x, y)
-        if key not in seen:
-            seen[key] = match.sees_point(team, x, y, sources)
-        return seen[key]
-
-    for p, q in zip(snap["players"], match.players):
-        if not match.sees_player(team, q, sources):
-            p["hidden"] = True
-    for name in FOG_LISTS:
-        keep = []
-        for item in snap.get(name, []):
-            own = teams.get(item.get("owner")) == team or teams.get(item.get("zombie")) == team
-            x = item.get("x")
-            y = item.get("y", item.get("y1"))
-            if own or x is None or y is None or visible(x, y):
-                keep.append(item)
-        snap[name] = keep
-    snap["beams"] = [b for b in snap.get("beams", []) if teams.get(b["owner"]) == team
-                     or any(visible(x, y) for x, y in b["pts"])]
-    snap["obstacles"] = [o for o in snap["obstacles"] if o["owner"] is None or teams.get(o["owner"]) == team
-                         or visible(o["x"], o["y"])]
-    snap["flares"] = [{"x": round(f["x"]), "y": round(f["y"]), "life": round(f["life"], 2), "total": f["total"]}
-                      for f in match.flares if f["team"] == team]
-    snap["fog"] = match.vision_shapes(team)
 
 
 def _snapshot(match):
@@ -220,6 +180,7 @@ def _snapshot(match):
             "windup": _t(x.windup), "swing": _t(x.swing), "swing_dir": _t(x.swing_dir), "swing_hit": x.swing_hit,
             "zombie": _pid(x.zombie_of), "zombie_life": _t(x.zombie_life), "heal_fx": _t(x.heal_fx),
             "swap": _t(x.swap), "swap_by": _pid(x.swap_by), "peace": _t(x.peace),
+            **({"frozen": _t(x.frozen)} if getattr(x, "frozen", 0) > 0 else {}),
             "swap_dir": None if x.swap_dir is None else round(x.swap_dir, 2),
             "target": _pid(getattr(x.target, "owner", x.target)),     # на двойника — цвет хозяина
             "aggro": _t(min(999.0, max(0.0, x.aggro_t))) if x.target is not None and x.home is not None
@@ -232,8 +193,13 @@ def _snapshot(match):
                       "spit": _t(max(0.0, st.shot_timer - (SENTRY_EVERY - 0.25)))} for st in m.sentries],
         "artifacts": [{"id": a.id, "kind": a.kind, "x": _xy(a.x), "y": _xy(a.y), "life": _t(a.life)}
                       for a in m.artifacts],
-        "ammo_packs": [{"id": a.id, "x": _xy(a.x), "y": _xy(a.y), "life": _t(a.life)}
+        "ammo_packs": [{"id": a.id, "x": _xy(a.x), "y": _xy(a.y), "life": _t(min(a.life, 999.0)),
+                        **({"kind": a.kind} if getattr(a, "kind", "ammo") != "ammo" else {}),
+                        **({"n": a.amount} if getattr(a, "amount", None) is not None else {})}
                        for a in m.ammo_packs],
+        "supply": [{"kind": s.kind, "x": _xy(s.x), "y": _xy(s.y), "team": s.team,
+                    "ready": s.pack is not None and s.pack.life > 0, "left": _t(max(0.0, s.timer))}
+                   for s in getattr(m, "supply", ())],
         "money": [{"id": a.id, "x": _xy(a.x), "y": _xy(a.y), "amount": a.amount, "life": _t(a.life)}
                   for a in m.money],
         "shops": [{"id": s.id, "kind": s.kind, "x": _xy(s.x), "y": _xy(s.y), "r": _xy(s.radius),

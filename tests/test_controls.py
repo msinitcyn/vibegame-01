@@ -249,9 +249,8 @@ def test_artifacts_tab_lands_grid(game):
     game.hits = []
     game.draw_help()
     tiles = [h for h in game.hits if h[0].w == 214]
-    assert len(tiles) == len(HELP_LANDS) == 8
-    game.on_key(pygame.KSCAN_D)                 # центральный магазин
-    game.on_key(pygame.KSCAN_S)                 # ряд ниже — магазин Мороза
+    assert len(tiles) == len(HELP_LANDS) == 7     # центральный магазин и 6 фракций (нейтральных нет)
+    game.on_key(pygame.KSCAN_S)                 # из центрального — ряд ниже: магазин Мороза
     assert HELP_LANDS[game.land_index] == "frost"
     game.on_key(pygame.KSCAN_RETURN)
     assert game.help_land == "frost" and "wave" in game.help_kinds()

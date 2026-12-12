@@ -180,7 +180,10 @@ def install_linux(archive, target):
 def restart(target, argv=None):
     """Запустить новую версию вместо текущего процесса."""
     target = str(target)
-    os.execv(target, [target] + list(sys.argv[1:] if argv is None else argv))
+    # PyInstaller (onefile): без сброса окружения новая версия считает себя дочкой старой и берёт её
+    # распакованные файлы — новый код со старыми ресурсами (падение на отсутствующем тексте после обновления)
+    env = dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1")
+    os.execve(target, [target] + list(sys.argv[1:] if argv is None else argv), env)
 
 
 def setup_log():

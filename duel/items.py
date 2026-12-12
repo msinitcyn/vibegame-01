@@ -135,7 +135,6 @@ ARTIFACTS = {
     "heal": _art("self", (255, 90, 120), steps=(_custom("heal"),), bot="escape"),
     "charges": _art("self", (170, 150, 255), steps=(_custom("charges"),), bot="any"),     # заряды посоха
     "mana": _art("self", (90, 150, 255), steps=(_custom("mana"),), bot="any"),           # банка маны
-    "flare": _art("self", (255, 230, 120), steps=(_custom("flare"),), bot="any"),  # сигнальная ракета (туман)     # заряды посоха
     "clones": _art("self", (200, 200, 210), 3, "dark", steps=(_custom("clones"),), bot="fight"),
     "wavy": _art("self", (255, 140, 255), steps=(_give("self", "wavy"),)),
     "clearfoe": _art("self", (150, 255, 200), 1, "light", steps=(_custom("clearfoe"),), bot="fight"),
@@ -157,7 +156,7 @@ ARTIFACTS = {
     "speedsteal": _art("foe", (120, 205, 110), 2, "earth", steps=(_custom("speedsteal"),), bot="fight"),
     "quake": _art("foe", (214, 150, 70), 3, "earth", steps=(_give("foe", "quake"),), bot="fight"),
     "foe_grow": _art("foe", (190, 120, 255), steps=(_give("foe", "grow2"),), bot="fight"),
-    "foe_freeze": _art("foe", (170, 220, 255), 2, "frost", steps=(_give("foe", "freeze"),), bot="fight"),
+    "foe_freeze": _art("foe", (170, 220, 255), 2, "frost", steps=(_give("foe", "freeze"), _custom("freeze_mobs")), bot="fight"),
     "foe_nofire": _art("foe", (255, 110, 90), steps=(_give("foe", "nofire"),), bot="fight"),
     "foe_invert": _art("foe", (255, 200, 90), steps=(_give("foe", "invert"),), bot="fight"),
     "foe_noitems": _art("foe", (255, 130, 170), steps=(_give("foe", "nullified"),), bot="fight"),   # «Обнуление»
@@ -508,9 +507,8 @@ EFFECT_ICON.update({"holy": "holy_ground", "sealed": "seal_shop", "guard": "guar
                     "biome": "biome_wall", "drained": "manadrain", "vampire": "vampirism", "gripped": "bone_cage",
                     "chilled": "acidrain", "tethered": "anchor"})
 INSTANT_ITEMS = ("charges", "heal", "mana")                        # срабатывают при подборе или покупке, минуя инвентарь
-NEUTRAL_ONLY = ("charges", "flare", "mana")                         # только в нейтральных магазинах (не в магазине героя)
+NEUTRAL_ONLY = ("charges", "mana")                         # только в нейтральных магазинах (не в магазине героя)
 AFTER_START = ("charges",) 
-FOG_ONLY = ("flare",)                                # только когда есть туман войны                         # продаются только после старта (первой волны)
 # дебаффы: снимаются только временем или очищением, ничем другим
 
 

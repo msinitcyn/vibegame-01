@@ -55,8 +55,6 @@ FIRE_FX_TIME = 0.8                # сколько живёт метка сра�
 
 
 
-# туман войны: заклинания «на врага» на любое расстояние — только по видимому врагу (герои 6 основных и общие)
-SIGHT_ITEMS = ("foe_grow", "foe_freeze", "foe_nofire", "foe_invert", "foe_noitems", "speedsteal", "quake")
 
 class ItemsRules:
     def use_item(self, p, slot):
@@ -78,10 +76,6 @@ class ItemsRules:
             return
         if kind == "spellsteal" and self.steal_kind(p) is None:
             self.emit("no_target", p.id, kind)    # «Воровство»: соперник ещё ничего не колдовал
-            return
-        if self.fog and kind in SIGHT_ITEMS and not any(
-                self.sees_player(p.team, q) for q in self.enemies(p) if q.dead_at is None):
-            self.emit("no_sight", p.id, kind)     # туман: заклинание на врага — только на видимого
             return
         if is_cast(kind):                     # каст навсегда: тратит ману, ячейка остаётся
             cost = mana_cost(kind)
@@ -1026,6 +1020,18 @@ class ItemsRules:
             q.x = x + (q.x - x) / d * r
             q.y = y + (q.y - y) / d * r
             self.constrain(q)
+
+    def freeze_targets(self, p):
+        """Мобы, которых морозит «Заморозка» мага p: гонятся за ним (или его двойником) и ближе FREEZE_MOB_R."""
+        return [m for m in self.mobs if m.alive and m.zombie_of is None
+                and getattr(m.target, "owner", m.target) is p
+                and math.hypot(m.x - p.x, m.y - p.y) <= _config.FREEZE_MOB_R]
+
+    def use_freeze_mobs(self, p, foe):
+        """«Заморозка» и на мобов: погоня за колдующим встаёт во льду на время заморозки."""
+        for m in self.freeze_targets(p):
+            m.frozen = max(m.frozen, _config.DURATION["freeze"])
+            m.windup = 0.0
 
     def use_hawk(self, p, foe):
         """«Ястреб»: встаёт в точку у курсора (свой прежний улетает); бьёт молнией врагов под собой."""

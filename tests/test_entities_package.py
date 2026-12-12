@@ -18,7 +18,7 @@ CLASS_NAMES = [
     "Zone", "PullZone", "FireRing",
     "IceTrail", "WaterPuddle", "AcidRain", "Wall", "Rocket", "Blast", "Smoke", "FireTrail",
     "Wind", "Surge", "BlackHole", "BoneHands",
-    "Artifact", "AmmoPack", "Money", "Shop",
+    "Artifact", "AmmoPack", "SupplyPoint", "Money", "Shop",
 ]
 HELPER_NAMES = ["make_bullets", "zone_at", "in_arena", "push_out_of_arena", "dist_to_segment"]
 MODULES = [common, mobs, obstacles, pickups, projectiles, summons, units, zones]
@@ -41,7 +41,7 @@ def test_reexports_are_the_same_objects_as_submodules():
         "Summon": summons, "Sentry": summons, "Obstacle": obstacles,
         "Zone": zones, "PullZone": zones, "FireRing": zones, "IceTrail": zones,
         "WaterPuddle": zones, "AcidRain": zones, "Wall": zones,
-        "Artifact": pickups, "AmmoPack": pickups, "Money": pickups, "Shop": pickups,
+        "Artifact": pickups, "AmmoPack": pickups, "SupplyPoint": pickups, "Money": pickups, "Shop": pickups,
         "zone_at": common, "in_arena": common, "push_out_of_arena": common,
         "dist_to_segment": common,
     }

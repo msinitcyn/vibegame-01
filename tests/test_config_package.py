@@ -113,12 +113,13 @@ KNOB_NAMES = """\
     MOB_AGGRO_R MOB_AGGRO_R_RANGED MOB_AGGRO_TIME MOB_HOME_REGEN MOB_FIGHT_PAD MOB_FIGHT_PAD_RANGED MOB_CHASE_SLACK
     CHARGE_FX ETHEREAL MOB_KITE_R MOB_KITE_SPEED NAV_CELL NAV_REPATH PHYSICAL START_MONEY WALL_PACK_LEN WALL_PACK_W
     NULLIFY_TIME STATIC_STUN STATIC_STUN_EVERY STATIC_TIME FIREWINGS_SPEED TELEPORT_DIST MIRAGE_FADE
-    AMMO_VISION_R BULLET_VISION_R MOB_VISION_R VISION_R VISION_RAYS FOG_ALPHA REVEAL_R FLARE_R FLARE_RANGE FLARE_TIME
     CENTER_HOLE LAND_BAND_PAD LAND_BAND_W COIN_POPUP_TIME MOB_POKE_RETREAT
     CALM_DELAY CALM_REGEN CAST_BREAK_COOLDOWN CAST_COOLDOWN CAST_PRICE_MULT CAST_SELL_SHARE INCOME
     FOUNTAIN_R FOUNTAIN_REGEN MANA_COST_MULT MANA_FLASK MANA_MAX MANA_REGEN MOB_WAVE_DAMAGE MOB_WAVE_HP
     FIREWINGS_TIME FIRE_TRAIL_LIFE FIRE_TRAIL_R FIRE_TRAIL_STEP ROCKET_ARC ROCKET_BLAST ROCKET_FLIGHT ROCKET_RANGE
     SMOKE_R SMOKE_RANGE SMOKE_TIME
+    FOUNTAIN_AMMO FOUNTAIN_AMMO_EVERY FOUNTAIN_MANA_REGEN FREEZE_MOB_R
+    SUPPLY_AMMO SUPPLY_EVERY SUPPLY_FIRST SUPPLY_MANA SUPPLY_WARN SUPPLY_X SUPPLY_Y
 """.split()
 
 # Снимок таблиц лаборатории до разбиения: набор не должен меняться.
@@ -147,7 +148,7 @@ def test_tuning_changes_shot_cooldown_and_restores():
     undo = tuning.apply({"SHOT_COOLDOWN": old + 1})
     try:
         m = Match(seed=1)
-        m.start()                                 # старт уже был: заряды героя выданы
+        m.start() # старт уже был: заряды героя выданы
         p = m.blue
         p.cooldown = 0
         m.fire(p)
@@ -155,7 +156,7 @@ def test_tuning_changes_shot_cooldown_and_restores():
     finally:
         undo()
     m = Match(seed=1)
-    m.start()                                 # старт уже был: заряды героя выданы
+    m.start() # старт уже был: заряды героя выданы
     p = m.blue
     p.cooldown = 0
     m.fire(p)

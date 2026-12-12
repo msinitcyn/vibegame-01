@@ -118,6 +118,7 @@ class Scene:
         m = Match(seed=int(d.get("seed", 1)), heroes=d.get("heroes") or {})
         m.level_gate = False                  # сценки и ролики покупают что угодно
         m.ammo_timer = {p: 1e9 for p in m.players}
+        m.supply = []                                 # сценке точки снабжения не нужны
         m.next_wave = 1e9
         setup = d.get("setup") or {}
         keep = setup.get("guardians") or []

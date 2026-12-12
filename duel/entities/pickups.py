@@ -28,12 +28,26 @@ class Artifact:
 
 
 class AmmoPack:
-    """Пачка патронов в случайном месте земли игрока: подбирается сразу, в инвентарь не идёт."""
+    """Пачка на точке снабжения: патроны или мана; подбирается сразу, в инвентарь не идёт.
+    team — только этой команде (пачка у фонтана), None — всем."""
 
-    def __init__(self, x, y):
+    def __init__(self, x, y, kind="ammo", amount=None, team=None, life=None):
         self.id = None
         self.x, self.y = x, y
-        self.life = AMMO_LIFETIME
+        self.kind = kind
+        self.amount = amount
+        self.team = team
+        self.life = AMMO_LIFETIME if life is None else life
+
+
+class SupplyPoint:
+    """Точка снабжения: отмечена на поле, раз в every с после подбора даёт пачку kind (team — чья, None — общая)."""
+
+    def __init__(self, kind, x, y, amount, every, first, team=None):
+        self.kind, self.x, self.y = kind, x, y
+        self.amount, self.every, self.team = amount, every, team
+        self.timer = first            # до следующей пачки (пока пачка лежит — не идёт)
+        self.pack = None
 
 
 class Money:

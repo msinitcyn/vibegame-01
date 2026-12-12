@@ -149,6 +149,8 @@ def test_icewalk_not_wasted_on_own_land():
 def test_bot_freezes_close_foe_and_punishes_it():
     m = Match(seed=5, heroes={"blue": "frost", "red": "fire"})
     m.mobs.clear()
+    m.supply.clear()                                     # без точек снабжения: бот не уходит за патронами
+    m.blue.ammo = 20                                     # есть чем наказать — не идёт к фонтану за пачкой
     m.blue.add_item("foe_freeze")
     m.red.x, m.red.y = m.blue.x + 180, m.blue.y          # на земле синего (ближе к центру — уже арена)
     bot = SmartBot(m, "blue", "hard", 1)
@@ -206,6 +208,7 @@ def test_bot_collects_money_and_buys_in_own_shop():
     m.mobs.clear()
     m.next_wave = 1e9
     m.ammo_packs.clear()
+    m.supply.clear()
     shop = next(s for s in m.shops if s.kind == "blue")       # магазин синих — в дальнем углу: начинаем рядом
     m.blue.x, m.blue.y = shop.x + 70, shop.y - 90
     m.money = [Money(m.blue.x, m.blue.y, 30)]
@@ -242,6 +245,7 @@ def test_bot_steals_ammo_pack_near_border():
     m.start()                                 # старт уже был: заряды героя выданы
     m.mobs.clear()
     m.ammo_packs.clear()
+    m.supply.clear()
     m.blue.ammo = 3
     m.blue.x, m.blue.y = ARENA[0] - 40, 680                  # на нейтральной полосе под ареной (дорожка — у своей земли)
     m.red.x, m.red.y = 950, 150

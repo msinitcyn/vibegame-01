@@ -131,35 +131,24 @@ def test_each_shop_sells_only_its_own_stock(match):
     shops = {s.kind: s for s in match.shops}
     assert match.shop_stock(shops["blue"]) == shop_items("frost")["land"]
     assert match.shop_stock(shops["red"]) == shop_items("fire")["land"]
-    from duel.items import FOG_ONLY
-    neutral = tuple(k for k in shop_items("frost")["neutral"] if k not in FOG_ONLY)   # без тумана — без ракеты
-    assert match.shop_stock(shops["neutral_tl"]) == neutral
-    assert match.shop_stock(shops["neutral_br"]) == neutral
     assert match.shop_stock(shops["arena"]) == GEAR_ITEMS
 
 
-def test_shop_buildings_stand_at_edges_neutral_corners_and_arena(match):
+def test_shop_buildings_stand_at_edges_and_arena(match):
+    """Нейтральных магазинов нет — на нейтральной земле точки снабжения."""
     shops = {s.kind: s for s in match.shops}
-    assert set(shops) == {"blue", "red", "neutral_tl", "neutral_br", "arena"}
+    assert set(shops) == {"blue", "red", "arena"}
     assert shops["blue"].x == SHOP_X and shops["red"].x == WIDTH - SHOP_X
-    assert shops["neutral_tl"].x < ARENA[0] and shops["neutral_tl"].y < ARENA[1]
-    assert shops["neutral_br"].x > ARENA[0] and shops["neutral_br"].y > ARENA[1]
     assert (shops["arena"].x, shops["arena"].y) == ARENA
     assert shops["blue"].y == BOTTOM - SHOP_RADIUS and shops["red"].y == TOP + SHOP_RADIUS   # дальние углы
-    from duel.entities import zone_at
-    assert zone_at(shops["neutral_tl"].x, shops["neutral_tl"].y) == "neutral"
-    assert zone_at(shops["neutral_br"].x, shops["neutral_br"].y) == "neutral"
     assert SHOP_SPRITE_SIZE < 48
 
 
-def test_casts_only_in_own_shop_neutral_sells_consumables(match):
+def test_casts_only_in_own_shop(match):
     p = match.blue
     p.money = 100
     stand(match, p, "red")                           # чужой магазин: касты — только в своём
     assert not match.buy(p, "triple") and p.money == 100
-    stand(match, p, "neutral_tl")                    # нейтральный магазин — банка маны
-    assert match.buy(p, "mana") and p.money < 100
-    p.money = 100
     stand(match, p, "arena")                         # магазин в арене
     assert match.buy(p, "boots") and p.gear == ["boots"]
     assert not match.buy(p, "shield")                # щита в арене нет
@@ -215,18 +204,6 @@ def test_shop_click_buys_for_the_strip_side_only(game):
     game.update()
     assert game.match.red.money == 80 and "triple" in game.match.red.items
     assert game.match.blue.money == 80
-
-
-def test_neutral_shop_panel_lists_consumables(game):
-    game.start()
-    game.countdown = 0
-    game.mouse_captured = False
-    stand(game.match, game.match.blue, "neutral_tl")
-    game.refresh_snap()
-    game.draw()
-    blue = [h for h in game.shop_hits if h["side"] == "blue"]
-    assert {h["kind"] for h in blue} == {"mana"}         # до старта — без зарядов
-    assert len({h["rect"].x for h in blue}) == 1
 
 
 def test_enemy_shop_sells_nothing_to_blue(game):
