@@ -55,6 +55,15 @@ func _ready() -> void:
 		get_viewport().get_texture().get_image().save_png("user://light_sheet.png")
 		get_tree().quit()
 		return
+	if "--earth" in args:                 # Земля: плита, толчки, кража скорости, терновник, часовой
+		view.plain = true
+		view.state = _earth_state()
+		view.queue_redraw()
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("user://earth_sheet.png")
+		get_tree().quit()
+		return
 	if "--dark" in args:                  # Тьма: дыра, руки, призрак, зомби, обмен мобов
 		view.plain = true
 		view.state = _dark_state()
@@ -263,3 +272,19 @@ func _mob(id: int, x: float, y: float, extra: Dictionary) -> Dictionary:
 		"swing_hit": false, "target": null}
 	m.merge(extra)
 	return m
+
+
+# Земля: «Твёрдая почва», «Кража скорости» (полосы, грязь, искорки), «Толчки», терновник и часовой.
+func _earth_state() -> Dictionary:
+	var players := [
+		_mage("p0", 250.0, 180.0, {"firmground": 5.0, "quickstep": 5.7}),
+		_mage("p1", 700.0, 180.0, {"sapped": 3.0, "quake": 3.5}),
+	]
+	for p in players:
+		p["hero"] = "earth"
+	players[1]["team"] = "red"
+	var obstacles := [{"id": 2, "kind": "trees", "x": 480.0, "y": 470.0, "angle": 0.0, "len": 260.0,
+		"start": 0.0, "life": 6.0, "r": 5.0, "hidden": false}]
+	var sentries := [{"id": 1, "owner": "p0", "x": 250.0, "y": 610.0, "hp": 3, "life": 5.0, "flash": 0.0, "spit": 0.0}]
+	return {"time": 3.0, "mode": "1v1", "field": [1000, 640], "players": players,
+		"obstacles": obstacles, "sentries": sentries, "wave": 1, "next_wave": 5.0}

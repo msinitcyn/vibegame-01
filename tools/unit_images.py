@@ -102,6 +102,13 @@ def main():
     hole = ROOT / "assets" / "sprites" / "blackhole.png"
     if hole.exists():                     # вихрь «Чёрной дыры»: лист 4×4 по 96, кадры режет клиент
         single("blackhole", pygame.image.load(str(hole)).convert_alpha(), info)
+    treant = ROOT / "assets" / "sprites" / "treant.png"
+    if treant.exists():                   # трент-часовой Земли: обычный и белый силуэт от попадания
+        img = pygame.image.load(str(treant)).convert_alpha()
+        single("treant", img, info)
+        white = pygame.mask.from_surface(img).to_surface(setcolor=(255, 255, 255, 255),
+                                                          unsetcolor=(0, 0, 0, 0))
+        single("treant_white", white, info)
     for ground in GROUNDS:
         for prefix in ("tree", "tree2", "rock"):
             img, base = sprites.tree_image(ground, 255, prefix)

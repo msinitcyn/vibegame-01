@@ -462,6 +462,22 @@
    "idle": 0
   }
  },
+ "treant": {
+  "cell": 64,
+  "h": 64,
+  "cols": 1,
+  "frames": {
+   "idle": 0
+  }
+ },
+ "treant_white": {
+  "cell": 64,
+  "h": 64,
+  "cols": 1,
+  "frames": {
+   "idle": 0
+  }
+ },
  "tree_air": {
   "cell": 64,
   "h": 64,

@@ -8,11 +8,12 @@ const Auras = preload("res://scripts/render/auras.gd")
 const Wind = preload("res://scripts/render/wind.gd")
 const Water = preload("res://scripts/render/water.gd")
 const Dark = preload("res://scripts/render/dark.gd")
+const Earth = preload("res://scripts/render/earth.gd")
 const GlowLayer = preload("res://scripts/render/glow_layer.gd")
 # Виды снимка со своей отрисовкой; остальные пока — простыми фигурами (KINDS).
 const DRAWN := ["players", "obstacles", "mobs", "shops", "fountains", "bullets", "hits", "money", "ammo_packs",
 	"artifacts", "supply", "mob_shots", "smokes", "rockets", "blasts", "rings", "fire_trail", "winds", "summons",
-	"ice", "water", "acid", "surges", "holes", "hands"]
+	"ice", "water", "acid", "surges", "holes", "hands", "sentries"]
 const TREE_SEE_THROUGH := 110.0 / 255.0   # крона над кем-то — полупрозрачная
 const SHOP_SIZE := 40.0                   # SHOP_SPRITE_SIZE
 
@@ -59,6 +60,7 @@ var auras                         # ауры эффектов (auras.gd)
 var wind                          # Ветер: касты, потоки, петля, орёл (wind.gd)
 var water                         # Холод и вода: льдинки, лужи, дождь, «Волна» (water.gd)
 var dark                          # Тьма: дыра, руки, призрак, зомби, обмен мобов (dark.gd)
+var earth                         # Земля: плита, толчки, кража скорости, терновник, часовой (earth.gd)
 var glow := GlowLayer.new()       # свечение: цвета складываются с тем, что под ним
 
 
@@ -141,6 +143,7 @@ func _draw() -> void:
 		wind = Wind.new(fx, assets)
 		water = Water.new(fx, assets)
 		dark = Dark.new(fx, assets)
+		earth = Earth.new(fx, assets)
 	if units == null:
 		return
 	glow.begin()
@@ -183,6 +186,9 @@ func _draw() -> void:
 	for o in state.get("obstacles", []):
 		if o.get("hidden") or o["kind"] == "tree":
 			continue
+		if o["kind"] == "trees":           # терновник Земли
+			earth.thorns(self, o, now)
+			continue
 		if o["kind"] == "rock":
 			_draw_rock(o, heroes)
 			continue
@@ -220,6 +226,8 @@ func _draw() -> void:
 	for ring in state.get("rings", []):
 		fx.fire_ring(self, ring, now)
 	var players: Array = state.get("players", [])
+	for st in state.get("sentries", []):   # трент-часовой Земли
+		earth.sentry(self, st, _owner_color(st.get("owner")), now)
 	for sm in state.get("summons", []):    # ястреб Ветра — со зоной, путём и молнией; прочие — пока кружком
 		if sm.get("kind") == "hawk":
 			wind.hawk(self, glow.rec, sm, now)
@@ -253,6 +261,14 @@ func _draw() -> void:
 		if p.get("tether") is Array:
 			var foe = _nearest_foe(p, players)
 			wind.tether(self, p, _hero_color(foe if foe != null else p), now)
+	for p in players:                      # «Кража скорости»: искорки от соперника к Земле
+		var qs = p.get("effects", {}).get("quickstep") if p.get("effects") is Dictionary else null
+		if qs != null and fx.since_start("quickstep", float(qs)) < 0.8:
+			var src = _nearest_foe(p, players)
+			if src != null:
+				earth.steal_stream(self, Vector2(src["x"], src["y"]), Vector2(p["x"], p["y"]),
+					fx.since_start("quickstep", float(qs)) / 0.8,
+					Fx.rgb(fx.params("earth").get("steal"), Color8(130, 220, 120)))
 	for p in players:                      # «Откат»: куда маг вернётся
 		if p.get("ghost") is Array:
 			dark.ghost(self, p, _hero_color(p), now)
@@ -659,6 +675,16 @@ func _draw_player(p: Dictionary, players: Array, t: float, now: float) -> void:
 			units.draw_unit(self, name, ghost[1], r, "dir1", true, false, false, Color(gc.r, gc.g, gc.b, 220.0 / 255.0 * pow(1 - ghost[0], 1.2)))
 		return
 	_draw_mirage(p, name, pos, r, t, now) # «Мираж»: копия, тающий настоящий, проявление от попадания
+	if effects.has("quake"):              # «Толчки»: мага трясёт, трещины, камни, звёздочки
+		pos.x += earth.shake(float(effects["quake"]), now)
+		earth.quake(self, pos, r, float(effects["quake"]), now)
+	if effects.has("firmground"):         # «Твёрдая почва»: каменная плита и камешки
+		earth.firmground(self, pos, r, fx.since_start("firmground", float(effects["firmground"])), now)
+	if effects.has("sapped"):             # «Кража скорости» у соперника: ноги вязнут в грязи
+		earth.sapped(self, pos, r, now)
+	if effects.has("quickstep"):          # «Кража скорости» у Земли: полосы ветра позади
+		var qaim = p.get("aim")
+		earth.quickstep(self, pos, r, now, 1 if qaim == null or cos(qaim) >= 0 else -1)
 	if effects.has("overclock"):          # «Разгон» Ветра: струи воздуха позади мага
 		wind.overclock_trail(self, pos, r, now, float(p.get("mx", 0)), float(p.get("my", 0)), c)
 	if effects.has("icewalk"):            # каст «Ледяной тропы»: шипы из-под ног
