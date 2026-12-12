@@ -9,12 +9,18 @@ const Buffer = preload("res://scripts/state/buffer.gd")
 const Pack = preload("res://scripts/content/pack.gd")
 const Assets = preload("res://scripts/content/assets.gd")
 const FieldView = preload("res://scripts/render/field_view.gd")
+const Controls = preload("res://scripts/input/controls.gd")
+const Hud = preload("res://scripts/ui/hud.gd")
+const Sfx = preload("res://scripts/audio/sfx.gd")
 
 const HUD_H := 84
 const DEFAULT_SERVER := "ws://127.0.0.1:5560/"
 const REACH_FAR := 1e6
 
 var url := DEFAULT_SERVER
+var mode := "1v1"                     # --mode 2v2: комната на четверых, на свободные места — боты
+var bots_seated := false
+var quit_on_end := false                # --quit-on-end: выйти, когда партия кончилась (проверки)
 var conn
 var pack
 var assets
@@ -25,6 +31,9 @@ var phase := ""
 var status := "connecting…"
 var field: Node2D
 var started := false
+var controls = Controls.new()
+var hud: Node2D
+var sfx
 var _ping_at := 0
 var view_state: Variant = null
 var font: Font = ThemeDB.fallback_font
@@ -35,8 +44,17 @@ func _ready() -> void:
 	var i := args.find("--server")
 	if i >= 0 and i + 1 < args.size():
 		url = args[i + 1]
+	quit_on_end = "--quit-on-end" in args
+	var m := args.find("--mode")
+	if m >= 0 and m + 1 < args.size():
+		mode = args[m + 1]
+	Controls.setup()
 	field = FieldView.new()
 	add_child(field)
+	hud = Hud.new()
+	add_child(hud)
+	sfx = Sfx.new()
+	add_child(sfx)
 	pack = Pack.new()
 	add_child(pack)
 	pack.progress.connect(func(done, total): status = "content %d / %d" % [done, total])
@@ -59,9 +77,23 @@ func _process(dt: float) -> void:
 	if conn.is_closed():
 		status = "disconnected: " + conn.error
 	view_state = buffer.view(dt)
+	if quit_on_end and state != null and state.get("winner") != null:
+		print("итог: winner=%s time=%.0f" % [state.get("winner"), state.get("time", 0.0)])
+		get_tree().quit()
 	field.state = view_state
+	if view_state != null:
+		var k: float = float(view_state.get("field", [1000, 640])[0]) / 1000.0
+		field.scale = Vector2.ONE / k
+		field.position = Vector2(0, HUD_H - HUD_H / k)
 	field.me = seat
 	field.queue_redraw()
+	hud.state = view_state
+	hud.me = seat
+	hud.armed = controls.armed
+	hud.visible = status == "" and view_state != null
+	hud.queue_redraw()
+	if assets != null:
+		sfx.loops(view_state)
 	queue_redraw()
 
 
@@ -87,13 +119,26 @@ func _on_message(msg: Dictionary) -> void:
 			seat = msg.get("you")
 		"room_state":
 			phase = msg.get("phase", "")
+			var seats = msg.get("seats")
+			if seats is Dictionary:
+				for sid in seats:
+					var info = seats[sid]
+					if info is Dictionary:
+						hud.names[sid] = "bot" if info.get("who") == "bot" else info.get("name", sid)
 			if phase == "lobby" and seat != null:
+				if mode == "2v2" and not bots_seated:
+					bots_seated = true
+					for s in ["blue2", "red", "red2"]:
+						if s != seat:
+							conn.send({"type": "seat_bot", "seat": s, "on": true})
 				conn.send({"type": "ready", "ready": true})
 		"static":
 			state = Delta.apply(state, {"static": msg["static"]})
 		"snap":
 			state = Delta.apply(state, msg)
 			buffer.push(state)
+			if assets != null:
+				sfx.events(msg.get("events", []))
 
 
 func _content_base(hello: Dictionary) -> String:
@@ -105,11 +150,17 @@ func _content_base(hello: Dictionary) -> String:
 
 func _on_pack_ready() -> void:
 	assets = Assets.new(pack.files_dir(), pack.content)
+	controls.items_info = pack.content.get("items", {})
+	hud.assets = assets
+	sfx.setup(assets)
 	status = ""
 	if not started:
 		started = true
 		conn.send({"type": "lobby", "name": "godot"})
-		conn.send({"type": "bot_game", "level": "normal"})
+		if mode == "2v2":
+			conn.send({"type": "team_game"})
+		else:
+			conn.send({"type": "bot_game", "level": "normal"})
 
 
 func _me() -> Dictionary:
@@ -122,23 +173,12 @@ func _me() -> Dictionary:
 
 
 func _command() -> Dictionary:
-	var dx := int(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT)) \
-		- int(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT))
-	var dy := int(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)) \
-		- int(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP))
-	var cmd := {"type": "cmd", "move": [dx, dy],
-		"fire": Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT),
-		"melee": Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT),
-		"burn": Input.is_physical_key_pressed(KEY_Q)}
-	for k in 4:
-		if Input.is_physical_key_pressed(KEY_1 + k):
-			cmd["slot"] = k
-	var me := _me()
-	if not me.is_empty():
-		var to := field.get_local_mouse_position() - Vector2(me["x"], me["y"])
-		cmd["aim"] = to.angle()
-		cmd["reach"] = to.length()
-	return cmd
+	return controls.command(_me(), field.get_local_mouse_position())
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if phase == "play":
+		controls.handle(event, _me())
 
 
 func _draw() -> void:
@@ -146,13 +186,6 @@ func _draw() -> void:
 	if status != "":
 		draw_string(font, Vector2(20, 40), status, HORIZONTAL_ALIGNMENT_LEFT, -1, 20)
 		return
-	var me := _me()
-	if view_state == null or me.is_empty():
+	if view_state == null or _me().is_empty():
 		draw_string(font, Vector2(20, 40), "waiting for the match… (%s)" % phase, HORIZONTAL_ALIGNMENT_LEFT, -1, 20)
 		return
-	var line := "%s   HP %d/%d   mana %d   ammo %d   gold %d   wave %d   %d s" % [
-		me.get("hero", ""), me.get("hp", 0), me.get("max_hp", 0), me.get("mana", 0), me.get("ammo", 0),
-		me.get("money", me.get("gold", 0)), view_state.get("wave", 0), int(view_state.get("time", 0.0))]
-	draw_string(font, Vector2(20, 34), line, HORIZONTAL_ALIGNMENT_LEFT, -1, 18)
-	if view_state.get("winner") != null:
-		draw_string(font, Vector2(20, 66), "winner: %s" % view_state.get("winner"), HORIZONTAL_ALIGNMENT_LEFT, -1, 18)
