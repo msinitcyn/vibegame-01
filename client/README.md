@@ -66,3 +66,11 @@ godot --headless --path client --script res://tests/run.gd -- test_delta   # о�
 
 Координаты снимка — экранные 1000×724: сверху полоса 84 пикс., поле под ней (`field` — его размер).
 `user://` у flatpak — `~/.var/app/org.godotengine.Godot/data/godot/app_userdata/Spellgunners/`.
+
+## Графика поля (группа 4)
+- `assets/fields/` — фон поля слоями (`tools/field_images.py`, рисует кодом pygame); клиент качает их по запросу.
+- `assets/units/` — листы спрайтов (`tools/unit_images.py`): маги, мобы, деревья, камни, магазины.
+- `scripts/render/units.gd` — рисует спрайты и выбирает кадр (направление, шаг).
+- `scripts/render/fx.gd` — эффекты, перенесённые из `duel/fx/`: числа из `effects/*.json` пакета.
+- `scripts/render/glow_layer.gd` — свечение (сложение цветов).
+После правок спрайтов или карты оба скрипта из `tools/` запускают заново.

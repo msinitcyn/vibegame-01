@@ -18,6 +18,7 @@ signal failed(why: String)
 
 const ROOT := "user://content"
 const PARALLEL := 4
+const LAZY := ["fields/"]          # не качаем заранее: нужное — по запросу (ensure), когда понадобится
 
 var base := ""
 var version := ""
@@ -64,6 +65,8 @@ func _have_manifest(m: Dictionary) -> void:
 		var sha: String = files[path]["sha"]
 		if local.get(path) == sha and FileAccess.file_exists(files_dir() + path):
 			continue
+		if _lazy(path):
+			continue
 		if path.begins_with("music/"):
 			music.append(path)
 		else:
@@ -79,6 +82,40 @@ func _have_manifest(m: Dictionary) -> void:
 	_pump()
 	if queue.is_empty() and busy == 0:
 		finished.emit()
+
+
+static func _lazy(path: String) -> bool:
+	for p in LAZY:
+		if path.begins_with(p):
+			return true
+	return false
+
+
+var _wanted := {}                  # путь -> [callable] — ждут докачки по запросу
+
+
+# Файл по запросу (папки LAZY): уже есть и свежий — done() сразу; иначе скачать и потом done().
+func ensure(path: String, done: Callable) -> void:
+	var files: Dictionary = manifest.get("files", {})
+	if not files.has(path):
+		return
+	var sha: String = files[path]["sha"]
+	if local.get(path) == sha and FileAccess.file_exists(files_dir() + path):
+		done.call()
+		return
+	if _wanted.has(path):
+		_wanted[path].append(done)
+		return
+	_wanted[path] = [done]
+	_fetch("files/" + path.uri_encode().replace("%2F", "/") + "?" + sha, func(body: PackedByteArray):
+		var full := files_dir() + path
+		DirAccess.make_dir_recursive_absolute(full.get_base_dir())
+		_write(full, body)
+		local[path] = sha
+		_save_local()
+		for cb in _wanted.get(path, []):
+			cb.call()
+		_wanted.erase(path))
 
 
 func _pump() -> void:

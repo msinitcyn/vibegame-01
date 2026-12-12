@@ -34,6 +34,8 @@ func setup(a) -> void:
 	app = a
 	Controls.setup()
 	field = FieldView.new()
+	field.assets = app.assets
+	field.pack = app.pack
 	add_child(field)
 	hud = Hud.new()
 	hud.assets = app.assets

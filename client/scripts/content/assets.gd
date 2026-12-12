@@ -21,6 +21,11 @@ func bytes(path: String) -> PackedByteArray:
 	return FileAccess.get_file_as_bytes(dir + path)
 
 
+# Забыть закэшированное (файл только что докачан — см. Pack.ensure).
+func forget(path: String) -> void:
+	_cache.erase(path)
+
+
 func texture(path: String) -> Texture2D:
 	if _cache.has(path):
 		return _cache[path]

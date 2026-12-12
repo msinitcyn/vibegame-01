@@ -1,6 +1,15 @@
-# Поле партии простыми фигурами (задачи 2.1, 2.3): каждый вид снимка — свой цвет, неизвестные виды —
-# серые точки. Настоящая графика заменит это вид за видом (группа 4).
+# Поле партии. Фон, маги, мобы, деревья, камни, магазины — картинками как у pygame-клиента (группа 4);
+# остальные виды снимка пока простыми фигурами: свой цвет, неизвестные — серые точки.
 extends Node2D
+
+const Units = preload("res://scripts/render/units.gd")
+const Fx = preload("res://scripts/render/fx.gd")
+const GlowLayer = preload("res://scripts/render/glow_layer.gd")
+# Виды снимка со своей отрисовкой; остальные пока — простыми фигурами (KINDS).
+const DRAWN := ["players", "obstacles", "mobs", "shops", "fountains", "bullets", "hits", "money", "ammo_packs",
+	"artifacts", "supply", "mob_shots"]
+const TREE_SEE_THROUGH := 110.0 / 255.0   # крона над кем-то — полупрозрачная
+const SHOP_SIZE := 40.0                   # SHOP_SPRITE_SIZE
 
 const TEAM := {"blue": Color(0.51, 0.78, 1.0), "red": Color(1.0, 0.31, 0.31)}
 # Цвет и радиус по умолчанию для видов без своего рисования (r из объекта важнее).
@@ -33,16 +42,103 @@ const HUD_H := 84
 var state = null
 var me = null
 var font: Font = ThemeDB.fallback_font
+var assets                        # ресурсы пакета (null — только простые фигуры)
+var pack                          # для докачки фона по запросу (папка fields/ пакета)
+var _fields = null                # fields.json: где лежат слои фона
+var _asked := {}
+var units                         # спрайты (units.gd), появляются вместе с assets
+var fx                            # эффекты (fx.gd)
+var glow := GlowLayer.new()       # свечение: цвета складываются с тем, что под ним
+
+
+func _enter_tree() -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST     # пиксель-арт: без размытия при увеличении
+	if glow.get_parent() == null:
+		add_child(glow)
+
+
+# Файл пакета, который качается по запросу: есть — путь готов; нет — попросить и перерисовать, когда придёт.
+func _ready_file(path: String) -> bool:
+	if pack == null:
+		return false
+	if FileAccess.file_exists(pack.files_dir() + path) and not _asked.has(path):
+		return true
+	if not _asked.has(path):
+		_asked[path] = false
+		pack.ensure(path, func():
+			_asked.erase(path)
+			assets.forget(path)
+			_fields = null if path.ends_with(".json") else _fields
+			queue_redraw())
+	return false
+
+
+func _ground(hero) -> String:
+	var land = assets.content.get("config", {}).get("HERO_LAND", {}).get(str(hero))
+	return str(land[0]).trim_prefix("bg_") if land is Array else ""
+
+
+# Фон поля слоями (tools/field_images.py): основа, земля синих, земля красных, смешанный круг пары.
+# Вернёт false, если чего-то ещё нет (тогда рисуем простой фон).
+func _draw_background() -> bool:
+	if assets == null or not _ready_file("fields/fields.json"):
+		return false
+	if _fields == null:
+		_fields = JSON.parse_string(FileAccess.get_file_as_string(pack.files_dir() + "fields/fields.json"))
+	var mode: String = state.get("mode", "1v1")
+	var info: Dictionary = _fields.get(mode, {}) if _fields is Dictionary else {}
+	if info.is_empty():
+		return false
+	var heroes := {}
+	for p in state.get("players", []):
+		if p["id"] in ["blue", "red"]:
+			heroes[p["id"]] = p.get("hero")
+	var gb := _ground(heroes.get("blue"))
+	var gr := _ground(heroes.get("red"))
+	var names := ["base", "blue_" + gb, "red_" + gr, "mix_%s_%s" % [gb, gr]]
+	var layers: Dictionary = info.get("layers", {})
+	var ok := true
+	for n in names:
+		if n != "base" and not layers.has(n):
+			continue
+		ok = _ready_file("fields/%s/%s.png" % [mode, n]) and ok
+	if not ok:
+		return false
+	for n in names:
+		if n != "base" and not layers.has(n):
+			continue
+		var tex = assets.texture("fields/%s/%s.png" % [mode, n])
+		if tex == null:
+			return false
+		var at: Array = layers.get(n, [0, 0])
+		draw_texture(tex, Vector2(at[0], HUD_H + at[1]))
+	return true
 
 
 func _draw() -> void:
 	if state == null:
 		return
 	var field: Array = state.get("field", [1000, 640])     # размер поля; координаты — экранные (поле с y=HUD_H)
-	draw_rect(Rect2(0, HUD_H, field[0], field[1]), Color(0.16, 0.2, 0.14))
-	for kind in state:
+	if not _draw_background():
+		draw_rect(Rect2(0, HUD_H, field[0], field[1]), Color(0.16, 0.2, 0.14))
+	if units == null and assets != null:
+		units = Units.new(assets)
+		fx = Fx.new(assets)
+	if units == null:
+		return
+	glow.begin()
+	var heroes := {}                       # сторона -> герой (земли под деревьями и камнями)
+	var by_id := {}                        # игрок -> его герой (пули, попадания — в стихии героя)
+	for p in state.get("players", []):
+		heroes[str(p.get("team", p["id"]))] = p.get("hero")
+		by_id[str(p["id"])] = p.get("hero")
+	var t: float = Time.get_ticks_msec() / 1000.0
+	var now: float = float(state.get("time", t))
+	for kind in state:                     # виды без своей отрисовки — простыми фигурами (пока)
+		if kind in DRAWN:
+			continue
 		var objs = state[kind]
-		if kind == "players" or kind == "obstacles" or typeof(objs) != TYPE_ARRAY:
+		if typeof(objs) != TYPE_ARRAY:
 			continue
 		var look: Array = KINDS.get(kind, [Color(0.6, 0.6, 0.6), 4.0])
 		for o in objs:
@@ -53,28 +149,181 @@ func _draw() -> void:
 				c = TEAM[o["team"]].darkened(0.2)
 			var r: float = o["r"] if o.get("r") is float else look[1]
 			draw_circle(Vector2(o["x"], o["y"]), r, c)
+	for f in state.get("fountains", []):
+		fx.fountain(self, f, now)
+	for shop in state.get("shops", []):
+		_draw_shop(shop)
+	for a in state.get("artifacts", []):
+		fx.artifact(self, font, a)
+	for sp in state.get("supply", []):
+		fx.supply(self, sp, now)
+	for a in state.get("ammo_packs", []):
+		fx.ammo_pack(self, font, a)
+	for m in state.get("money", []):
+		fx.money(self, font, m)
 	for o in state.get("obstacles", []):
-		if o.get("hidden"):
+		if o.get("hidden") or o["kind"] == "tree":
+			continue
+		if o["kind"] == "rock":
+			_draw_rock(o, heroes)
 			continue
 		var p := Vector2(o["x"], o["y"])
 		if o.get("len", 0.0) > 0.0:         # стена-отрезок: от start длиной len под углом angle
-			var a: float = o["angle"]
-			var d := Vector2(cos(a), sin(a))
+			var an: float = o["angle"]
+			var d := Vector2(cos(an), sin(an))
 			draw_line(p + d * o["start"], p + d * (o["start"] + o["len"]), Color(0.55, 0.5, 0.45), o["r"] * 2.0)
 		else:
 			draw_circle(p, o["r"], Color(0.5, 0.47, 0.42))
-	for p in state.get("players", []):
-		var pos := Vector2(p["x"], p["y"])
-		var c: Color = TEAM.get(p.get("team"), Color.WHITE)
-		if p.get("dead") != null:
-			draw_arc(pos, p["r"], 0, TAU, 24, c.darkened(0.5), 2.0)
+	for m in state.get("mobs", []):
+		_draw_mob(m, t)
+	var shot_r := float(fx.cfg("MOB_SHOT_R", 4))
+	for sh in state.get("mob_shots", []):
+		var c := Vector2(sh["x"], sh["y"])
+		draw_circle(c, shot_r + 1, Fx.INK)
+		draw_circle(c, shot_r, Fx.rgb(fx.cfg("SEED_COLOR" if sh.get("owner") else "MOB_SHOT_COLOR"), Color8(170, 230, 90)))
+		draw_circle(c, int(shot_r / 2), Color8(250, 255, 230))
+	var br := float(fx.cfg("BULLET_R", 4))
+	for bl in state.get("bullets", []):
+		var ang: float = bl["a"] if bl.get("a") != null else (0.0 if str(bl.get("owner", "")).begins_with("blue") else PI)
+		if bl.get("drop"):
+			fx.drop(self, bl["x"], bl["y"], ang)
+		else:
+			fx.bullet(self, glow.rec, bl["x"], bl["y"], ang, by_id.get(str(bl.get("owner"))), now, int(bl.get("id") if bl.get("id") != null else 0), br)
+	var players: Array = state.get("players", [])
+	for p in players:
+		if p.get("hidden"):
 			continue
-		draw_circle(pos, p["r"], c)
-		if p["id"] == me:
-			draw_arc(pos, p["r"] + 3, 0, TAU, 24, Color.WHITE, 2.0)
-		var aim: float = p.get("aim", 0.0)
-		draw_line(pos, pos + Vector2(cos(aim), sin(aim)) * (p["r"] + 12), Color.WHITE, 2.0)
-		var hp: float = float(p.get("hp", 0)) / maxf(float(p.get("max_hp", 1)), 1.0)
-		draw_rect(Rect2(pos.x - 18, pos.y - p["r"] - 10, 36, 4), Color(0.2, 0.2, 0.2))
-		draw_rect(Rect2(pos.x - 18, pos.y - p["r"] - 10, 36 * clampf(hp, 0, 1), 4), Color(0.3, 1, 0.4))
-		draw_string(font, pos + Vector2(-20, p["r"] + 14), str(p.get("hero", "")), HORIZONTAL_ALIGNMENT_LEFT, -1, 11)
+		_draw_player(p, players, t, now)
+	var under := []                        # кроны — поверх всех; над кем-то — полупрозрачные
+	for p in players:
+		if p.get("dead") == null:
+			under.append([p["x"], p["y"], p.get("r", 12)])
+	for m in state.get("mobs", []):
+		under.append([m["x"], m["y"], m["r"]])
+	var trees := []
+	for o in state.get("obstacles", []):
+		if o["kind"] == "tree" and not o.get("hidden"):
+			trees.append(o)
+	trees.sort_custom(func(x, y): return x["y"] < y["y"])
+	for o in trees:
+		_draw_tree(o, heroes, under)
+	for m in state.get("mobs", []):        # замахи и удары мобов — поверх магов
+		_draw_mob_attack(m)
+	for h in state.get("hits", []):        # попадания пуль — поверх всех
+		fx.hit(self, glow.rec, h["x"], h["y"], by_id.get(str(h.get("owner"))), str(h.get("on", "")), float(h.get("age", 0)))
+
+
+# Земля, на которой растёт дерево или лежит камень (render.tree_ground): look — "blue", "red/2", …
+func _tree_ground(look, heroes: Dictionary) -> String:
+	var side := str(look if look != null else "").split("/")[0]
+	if not side in ["blue", "red"]:
+		return "neutral"
+	var g := _ground(heroes.get(side))
+	return g if g != "" else "neutral"
+
+
+func _named(prefix: String, ground: String) -> String:
+	var name := "%s_%s" % [prefix, ground]
+	return name if units.has(name) else prefix + "_neutral"
+
+
+func _draw_rock(o: Dictionary, heroes: Dictionary) -> void:
+	var name := _named("rock", _tree_ground(o.get("look"), heroes))
+	var sz: Vector2 = units.image_size(name)
+	var base: float = units.info[name].get("base", sz.y)
+	units.draw_single(self, name, Vector2(int(o["x"]) - int(sz.x / 2), int(o["y"] + o["r"] * 0.7) - base))
+
+
+func _draw_tree(o: Dictionary, heroes: Dictionary, under: Array) -> void:
+	var prefix := "tree2" if str(o.get("look", "")).ends_with("/2") else "tree"
+	var name := _named(prefix, _tree_ground(o.get("look"), heroes))
+	var sz: Vector2 = units.image_size(name)
+	var base: float = units.info[name].get("base", sz.y)
+	var x: int = int(o["x"]) - int(sz.x / 2)
+	var y: int = int(o["y"]) + int(o["r"]) - int(base)
+	if float(o.get("flash", 0)) > 0:       # от удара вздрагивает
+		x += 1 if int(float(o["flash"]) * 60) % 2 else -1
+	var hidden := false
+	for b in under:
+		if x < b[0] + b[2] and b[0] - b[2] < x + sz.x and y < b[1] + b[2] and b[1] - b[2] < o["y"]:
+			hidden = true
+			break
+	units.draw_single(self, name, Vector2(x, y), Vector2.ZERO, TREE_SEE_THROUGH if hidden else 1.0)
+
+
+func _draw_shop(shop: Dictionary) -> void:
+	var hero = shop.get("hero")
+	var name := "shop_%s" % hero if hero != null and units.has("shop_%s" % hero) else "shop_neutral"
+	var top: float = maxf(int(shop["y"] + shop["r"]) - SHOP_SIZE, HUD_H)
+	units.draw_single(self, name, Vector2(int(shop["x"]) - SHOP_SIZE / 2, top), Vector2(SHOP_SIZE, SHOP_SIZE))
+
+
+func _draw_mob(m: Dictionary, t: float) -> void:
+	var name := "mob_%s_%s" % [m.get("tier", "weak"), "ranged" if m.get("ranged") else "melee"]
+	var tint := Color8(140, 235, 120) if m.get("zombie") else Color.WHITE
+	var pos := Vector2(m["x"], m["y"])
+	units.draw_unit(self, name, pos, m["r"], units.mob_frame(name, m, t), float(m.get("flash", 0)) > 0, false, false, tint)
+	var color: Color
+	if m.get("zombie"):
+		color = TEAM.get(_team_of(m["zombie"]), Color.WHITE)
+	elif m.get("target"):
+		color = TEAM.get(_team_of(m["target"]), Color.WHITE)
+	else:
+		color = Fx.rgb(fx.cfg("MOB_TIER_COLORS", {}).get(str(m.get("tier"))), Fx.rgb(fx.cfg("MOB_IDLE_COLOR"), Color8(200, 200, 200)))
+	fx.hp_bar(self, pos.x, fx.hp_bar_top(pos.y, m["r"]), float(m.get("hp", 0)), float(m.get("max_hp", 1)), 0,
+		color, float(m.get("flash", 0)) > 0, font)
+
+
+# Чей это игрок («blue2» — союзник синих) -> сторона.
+func _team_of(pid) -> String:
+	for p in state.get("players", []):
+		if str(p["id"]) == str(pid):
+			return str(p.get("team", pid))
+	return str(pid).rstrip("0123456789")
+
+
+# Замах моба (красный «!» и ореол, ближе удар — ярче) и дуга удара (render.draw_mob_attack).
+func _draw_mob_attack(m: Dictionary) -> void:
+	var pos := Vector2(m["x"], m["y"])
+	var r: float = m["r"]
+	var windup := float(m.get("windup", 0))
+	if windup > 0:
+		var k := 1 - windup / float(fx.cfg("MOB_WINDUP", 0.5))
+		draw_arc(pos, r + 4 + 6 * k - 2, 0, TAU, 32, Color8(255, 50, 40, int(60 + 150 * k)), 4)
+		draw_string_outline(font, pos + Vector2(int(r) + 3, -int(r)), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 2, Fx.INK)
+		draw_string(font, pos + Vector2(int(r) + 3, -int(r)), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color8(255, 70, 60))
+	if float(m.get("swing", 0)) > 0:
+		var d := float(m.get("swing_dir", 0))
+		var rad := r + 22
+		var color := Color8(255, 80, 50) if m.get("swing_hit") else Color8(150, 150, 160)
+		draw_arc(pos, rad + 1, d - 0.9, d + 0.9, 16, Fx.INK, 9)
+		draw_arc(pos, rad - 2, d - 0.9, d + 0.9, 16, color, 6)
+		draw_arc(pos, rad - 3, d - 0.65, d + 0.65, 12, Color.WHITE, 2)
+
+
+func _draw_player(p: Dictionary, players: Array, t: float, now: float) -> void:
+	var pos := Vector2(p["x"], p["y"])
+	var team := str(p.get("team", p["id"]))
+	var c: Color = TEAM.get(team, Color.WHITE)
+	var name := "mage_%s" % p.get("hero")
+	var best := INF                       # ближайший живой противник — куда смотреть стоя
+	for q in players:
+		if str(q.get("team", q["id"])) != team and q.get("dead") == null:
+			var dd := pos.distance_squared_to(Vector2(q["x"], q["y"]))
+			if dd < best:
+				best = dd
+				p["foe_at"] = [q["x"], q["y"]]
+	if p.get("dead") != null:
+		units.draw_unit(self, name, pos, p["r"], "dir1", false, false, false, Color(1, 1, 1, 0.45))
+		return
+	units.draw_unit(self, name, pos, p["r"], units.mage_frame(name, p, t), float(p.get("hit_flash", 0)) > 0, true)
+	if p.get("burn"):                     # горит на чужой земле — стихией хозяина земли
+		fx.burn(self, pos, p["r"], p["burn"], now)
+	var top: float = fx.hp_bar_top(pos.y, p["r"])
+	fx.hp_bar(self, pos.x, top, float(p.get("hp", 0)), float(p.get("max_hp", 1)), int(p.get("shield_hits", 0)),
+		c, float(p.get("hit_flash", 0)) > 0, font)
+	if p.get("max_mana"):
+		fx.mana_bar(self, pos.x, top, float(p.get("mana", 0)), float(p["max_mana"]))
+	var cast = p.get("cast")
+	if cast is Dictionary:
+		fx.cast_bar(self, pos.x, top + int(fx.params("hpbar").get("height", 10)) + 4, float(cast.get("p", 0)), c, bool(cast.get("fired")))
