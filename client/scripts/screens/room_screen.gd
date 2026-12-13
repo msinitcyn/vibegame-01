@@ -47,6 +47,13 @@ func _input(e: InputEvent) -> void:
 				h[1].call()
 				get_viewport().set_input_as_handled()
 				return
+		for side in ["blue", "red"]:
+			if _focus[side] != "" and _cards.has(side):
+				var card: Control = _cards[side]
+				if card.get_global_rect().has_point(e.position):
+					_focus[side] = ""
+					_build_card(side)
+					return
 
 
 func _button(text: String, cb: Callable, size := 16) -> Button:
@@ -56,8 +63,57 @@ func _button(text: String, cb: Callable, size := 16) -> Button:
 
 
 func _unhandled_input(e: InputEvent) -> void:
-	if e is InputEventKey and e.pressed and e.keycode == KEY_ESCAPE:
-		app.leave_room()
+	if not (e is InputEventKey) or not e.pressed or e.echo:
+		return
+	match e.keycode:
+		KEY_ESCAPE:
+			app.leave_room()
+		KEY_A:
+			_move("blue", -1)
+		KEY_D:
+			_move("blue", 1)
+		KEY_LEFT:
+			_move("red", -1)
+		KEY_RIGHT:
+			_move("red", 1)
+		KEY_W:
+			_cast_step("blue", -1)
+		KEY_S:
+			_cast_step("blue", 1)
+		KEY_UP:
+			_cast_step("red", -1)
+		KEY_DOWN:
+			_cast_step("red", 1)
+		KEY_ENTER, KEY_SPACE:
+			_act_first("blue")
+		KEY_KP_ENTER:
+			_act_first("red")
+
+
+func _move(side: String, step: int) -> void:
+	var pool: Array = _pick().get("pool", [])
+	if pool.is_empty():
+		return
+	var cur := _current(side)
+	var i: int = pool.find(cur) if cur in pool else 0
+	_send_draft(side, "preview", str(pool[(i + step + pool.size()) % pool.size()]))
+
+
+func _cast_step(side: String, step: int) -> void:
+	var casts := _casts(_current(side))
+	if casts.is_empty():
+		return
+	var cur: String = _focus[side]
+	var i: int = casts.find(cur) if cur in casts else -1
+	var j := (i + step + 1 + casts.size()) % casts.size() if i >= 0 else (0 if step > 0 else casts.size() - 1)
+	_focus[side] = str(casts[j])
+	_build_card(side)
+
+
+func _act_first(side: String) -> void:
+	for a in _actions(side):
+		_send_draft(side, str(a[0]))
+		return
 
 
 func show_room(r: Dictionary) -> void:
