@@ -332,6 +332,8 @@ func _refresh() -> void:
 				app.hotseat_devices[side] = "pad:%d" % (id - 100)
 				if str(app.hotseat_devices.get(other, "")).begins_with("pad:"):
 					app.hotseat_devices[other] = "g2_" if side == "blue" else "g_"
+			elif id == 2 and room.get("mode") == "1v1":
+				app.start_bot_room()
 			elif id == 2:
 				app.send({"type": "seat_bot", "seat": side, "on": true})
 			elif id == 3:

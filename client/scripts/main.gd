@@ -601,6 +601,15 @@ func enter_lobby() -> void:
 		send({"type": "team_game"})
 
 
+# 1×1 с ботом: комната создаётся заново как bot-игра, а не превращает живое место в бота.
+func start_bot_room() -> void:
+	hotseat = false
+	auto = "1v1"
+	play_screen.hotseat = false
+	send({"type": "lobby", "name": player_name() if player_name() else "Tester"})
+	send({"type": "bot_game", "level": str(Settings.get_value("bot", "level", "normal"))})
+
+
 func _enter_room() -> void:
 	in_room = true
 	_bots_seated = false
