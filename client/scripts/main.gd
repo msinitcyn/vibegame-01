@@ -217,7 +217,11 @@ func _startup_intro() -> bool:
 
 
 func _start_music() -> void:
-	if assets == null or music != null:
+	if music != null:
+		if not music.playing:
+			music.play()
+		return
+	if assets == null:
 		return
 	var path := "music/background-normal-01.mp3"
 	var files: Dictionary = pack.manifest.get("files", {})
