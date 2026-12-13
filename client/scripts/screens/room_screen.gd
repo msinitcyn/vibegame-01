@@ -316,7 +316,9 @@ func _refresh() -> void:
 		var pads := Input.get_connected_joypads()
 		for pi in pads.size():
 			pop.add_item("Gamepad %d" % (pi + 1), 100 + int(pads[pi]))
-		if room.get("mode") == "2v2":
+		if room.get("mode") == "1v1" and side == "red":
+			pop.add_item("Bot (normal)", 2)
+		elif room.get("mode") == "2v2":
 			pop.add_item("Bot (normal)", 2)
 			if info.get("who") == "bot":
 				pop.add_item("Remove bot", 3)

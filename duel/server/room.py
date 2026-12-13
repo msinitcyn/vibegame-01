@@ -190,8 +190,20 @@ class Room(RunnerMixin):
         self.log(f"бот: {level}")
 
     def set_seat_bot(self, pid, on):
-        """2×2: бот на свободное место (или убрать его) — до начала партии; все снова подтверждают."""
+        """Бот на место до начала партии: 2×2 — свободное место, 1×1 — второе место вместо человека."""
         s = self.seats.get(pid) if isinstance(pid, str) else None
+        if self.mode == "1v1":
+            if self.phase != "lobby" or pid != "red" or s is None:
+                return
+            if on and s.conn is not None and not self.bot:
+                self.bot = True
+                self.conns.pop("red", None)
+                s.conn, s.away_until, s.token = None, None, None
+                s.ready = False
+                for side in self.pick.sides:
+                    self.pick.reset(side)
+                self.log("1×1: второй игрок заменён ботом")
+            return
         if self.mode != "2v2" or self.phase != "lobby" or s is None or not s.free or s.bot == bool(on):
             return
         s.bot = bool(on)
