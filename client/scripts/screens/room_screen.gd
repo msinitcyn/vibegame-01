@@ -400,6 +400,10 @@ func _device_text(side: String) -> String:
 		"away": who = "away"
 		_: who = "free"
 	var dev := "Keyboard left + mouse" if str(app.hotseat_devices.get(side, "g_")) == "g_" else "Keyboard right"
+	var caps: Dictionary = room.get("captains", {}) if room.get("captains") is Dictionary else {}
+	var team := "blue" if side.begins_with("blue") else "red"
+	if str(caps.get(team, "")) == side:
+		dev = "★ " + dev
 	return dev + ("  ·  " + who if who != "" else "")
 
 
