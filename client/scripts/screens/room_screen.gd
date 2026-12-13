@@ -303,14 +303,25 @@ func _refresh() -> void:
 		layout.position = Vector2(MARGIN, 6)
 		layout.size = Vector2(half_w - 2.0 * MARGIN, 34)
 		var pop := layout.get_popup()
-		pop.add_item("Keyboard left + mouse")
-		pop.add_item("Keyboard right")
+		pop.add_item("Keyboard left + mouse", 0)
+		pop.add_item("Keyboard right", 1)
+		var seats: Dictionary = _seats()
+		var info: Dictionary = seats.get(side, {}) if seats.get(side) is Dictionary else {}
+		if room.get("mode") == "2v2":
+			pop.add_item("Bot (normal)", 2)
+			if info.get("who") == "bot":
+				pop.add_item("Remove bot", 3)
 		pop.id_pressed.connect(func(id):
-			var want := "g_" if id == 0 else "g2_"
-			var other := "red" if side == "blue" else "blue"
-			if str(app.hotseat_devices.get(other, "")) == want:
-				app.hotseat_devices[other] = "g2_" if want == "g_" else "g_"
-			app.hotseat_devices[side] = want
+			if id <= 1:
+				var want := "g_" if id == 0 else "g2_"
+				var other := "red" if side == "blue" else "blue"
+				if str(app.hotseat_devices.get(other, "")) == want:
+					app.hotseat_devices[other] = "g2_" if want == "g_" else "g_"
+				app.hotseat_devices[side] = want
+			elif id == 2:
+				app.send({"type": "seat_bot", "seat": side, "on": true})
+			elif id == 3:
+				app.send({"type": "seat_bot", "seat": side, "on": false})
 			_refresh())
 		half.add_child(layout)
 
@@ -372,7 +383,16 @@ func _seat_bar(w: float) -> Control:
 
 
 func _device_text(side: String) -> String:
-	return "Keyboard left + mouse" if str(app.hotseat_devices.get(side, "g_")) == "g_" else "Keyboard right"
+	var seats: Dictionary = _seats()
+	var info: Dictionary = seats.get(side, {}) if seats.get(side) is Dictionary else {}
+	var who := ""
+	match info.get("who"):
+		"human": who = str(info.get("name", ""))
+		"bot": who = "bot"
+		"away": who = "away"
+		_: who = "free"
+	var dev := "Keyboard left + mouse" if str(app.hotseat_devices.get(side, "g_")) == "g_" else "Keyboard right"
+	return dev + ("  ·  " + who if who != "" else "")
 
 
 func _seat_group(side: String) -> Control:
