@@ -71,6 +71,17 @@ func build() -> void:
 
 
 func _unhandled_input(e: InputEvent) -> void:
+	if e is InputEventJoypadButton and e.pressed and not buttons.is_empty():
+		match e.button_index:
+			JOY_BUTTON_DPAD_UP:
+				index = (index - 1 + buttons.size()) % buttons.size()
+				buttons[index].grab_focus()
+			JOY_BUTTON_DPAD_DOWN:
+				index = (index + 1) % buttons.size()
+				buttons[index].grab_focus()
+			JOY_BUTTON_A:
+				buttons[index].pressed.emit()
+		return
 	if not (e is InputEventKey) or not e.pressed or e.echo or buttons.is_empty():
 		return
 	if e.keycode in [KEY_W, KEY_UP]:
