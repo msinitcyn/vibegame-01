@@ -36,7 +36,7 @@ func build() -> void:
 	buttons.clear()
 	for i in items.size():
 		var it = items[i]
-		var b := UI.button("%d. %s" % [i + 1, tr_(it[0])], it[1], 21)
+		var b := UI.button(tr_(it[0]), it[1], 21)
 		b.custom_minimum_size = Vector2(340, 44)
 		box.add_child(b)
 		buttons.append(b)
@@ -45,7 +45,7 @@ func build() -> void:
 	box.position = Vector2(320, 100)
 	add_child(box)
 	note_text = ""
-	var hint := UI.label(tr_("menu.hint").replace("{n}", str(items.size())), 15, UI.DIM)
+	var hint := UI.label("↑/↓ — move,  Enter — select", 15, UI.DIM)
 	hint.position = Vector2(0, 640)
 	hint.size = Vector2(1000, 20)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -82,20 +82,24 @@ func _unhandled_input(e: InputEvent) -> void:
 			JOY_BUTTON_A:
 				buttons[index].pressed.emit()
 		return
+	# клавиатура: только стрелки и Enter (без цифр); первое нажатие стрелки — показать, где выбор
 	if not (e is InputEventKey) or not e.pressed or e.echo or buttons.is_empty():
 		return
-	if e.keycode in [KEY_W, KEY_UP]:
-		index = (index - 1 + buttons.size()) % buttons.size()
-		buttons[index].grab_focus()
-	elif e.keycode in [KEY_S, KEY_DOWN]:
-		index = (index + 1) % buttons.size()
-		buttons[index].grab_focus()
-	elif e.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
-		buttons[index].pressed.emit()
-	elif e.keycode >= KEY_1 and e.keycode <= KEY_9:
-		var i := int(e.keycode - KEY_1)
-		if i < buttons.size():
-			buttons[i].pressed.emit()
+	var focused: bool = buttons[index].has_focus()
+	match e.keycode:
+		KEY_UP:
+			if focused:
+				index = (index - 1 + buttons.size()) % buttons.size()
+			buttons[index].grab_focus()
+		KEY_DOWN:
+			if focused:
+				index = (index + 1) % buttons.size()
+			buttons[index].grab_focus()
+		KEY_ENTER, KEY_KP_ENTER:
+			buttons[index].pressed.emit()
+		_:
+			return
+	get_viewport().set_input_as_handled()
 
 
 func show_note(text: String) -> void:
