@@ -581,7 +581,16 @@ func _build_card(side: String) -> void:
 	var header := HBoxContainer.new()
 	var hp := PanelContainer.new()
 	hp.add_theme_stylebox_override("panel", _plate(Color(0.03, 0.035, 0.055, 0.7), 3.0))
-	header.add_child(hp)
+	if side == "blue":
+		var push := Control.new()
+		push.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		header.add_child(push)
+		header.add_child(hp)
+	else:
+		header.add_child(hp)
+		var push2 := Control.new()
+		push2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		header.add_child(push2)
 	var name := UI.label(_t("hero." + hero, hero), 21, color)
 	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if side == "blue" else HORIZONTAL_ALIGNMENT_LEFT
