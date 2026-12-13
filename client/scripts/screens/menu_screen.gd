@@ -9,6 +9,8 @@ const FALLBACK := {"menu.two": "1 vs 1", "menu.team": "2 vs 2", "menu.hotseat": 
 
 var app
 var note: Label
+var buttons: Array = []
+var index := 0
 var note_text := ""
 
 
@@ -32,18 +34,59 @@ func build() -> void:
 			["menu.server", func(): app.play_local("server")]]
 	items += [["menu.net", func(): app.open_online()], ["menu.help", func(): app.open_help()],
 		["menu.settings", func(): app.open_settings()]]
-	if OS.get_name() != "Web":
-		items.append(["menu.quit", func(): app.quit()])
-	var box := UI.vbox([UI.label(tr_("title"), 48, UI.ACCENT)], 14)
-	for it in items:
-		var b := UI.button(tr_(it[0]), it[1], 22)
-		b.custom_minimum_size = Vector2(320, 48)
+	var box := UI.vbox([UI.label(tr_("title"), 46, UI.TEXT)], 12)
+	buttons.clear()
+	for i in items.size():
+		var it = items[i]
+		var b := UI.button("%d. %s" % [i + 1, tr_(it[0])], it[1], 21)
+		b.custom_minimum_size = Vector2(340, 44)
 		box.add_child(b)
+		buttons.append(b)
 	note = UI.label(note_text, 16, Color8(255, 110, 90))
 	box.add_child(note)
-	box.position = Vector2(340, 150)
+	box.position = Vector2(320, 100)
 	add_child(box)
 	note_text = ""
+	var hint := UI.label(tr_("menu.hint").replace("{n}", str(items.size())), 15, UI.DIM)
+	hint.position = Vector2(0, 640)
+	hint.size = Vector2(1000, 20)
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	add_child(hint)
+	var pads := Input.get_connected_joypads().size()
+	var pad_text := "Gamepads: %d" % pads if pads > 0 else "No gamepads connected"
+	var pl := UI.label(pad_text, 15, UI.DIM)
+	pl.position = Vector2(0, 664)
+	pl.size = Vector2(1000, 20)
+	pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	add_child(pl)
+	if OS.get_name() != "Web":
+		var quit := UI.button(tr_("menu.quit"), func(): app.quit(), 16)
+		quit.position = Vector2(20, 672)
+		quit.size = Vector2(110, 34)
+		add_child(quit)
+	if app.assets != null:
+		var v := UI.label("v" + str(app.assets.content.get("game", "")), 13, UI.DIM)
+		v.position = Vector2(860, 684)
+		v.size = Vector2(120, 20)
+		v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		add_child(v)
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if not (e is InputEventKey) or not e.pressed or e.echo or buttons.is_empty():
+		return
+	if e.keycode in [KEY_W, KEY_UP]:
+		index = (index - 1 + buttons.size()) % buttons.size()
+		buttons[index].grab_focus()
+	elif e.keycode in [KEY_S, KEY_DOWN]:
+		index = (index + 1) % buttons.size()
+		buttons[index].grab_focus()
+	elif e.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
+		buttons[index].pressed.emit()
+	elif e.keycode >= KEY_1 and e.keycode <= KEY_9:
+		var i := int(e.keycode - KEY_1)
+		if i < buttons.size():
+			buttons[i].pressed.emit()
 
 
 func show_note(text: String) -> void:
