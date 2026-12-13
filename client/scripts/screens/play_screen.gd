@@ -36,6 +36,8 @@ var hint_label: Label
 var hint_left := 0.0
 var scenario_back: Button
 var shop: Control
+var pause_box: Control
+var paused_by_menu := false
 var _ping_at := 0
 var my_shots := 0                 # сколько раз выстрелил свой маг (для проверок)
 
@@ -69,7 +71,7 @@ func setup(a) -> void:
 		_ctl_button("−10 s", func(): _seek(-10.0)),
 		_ctl_button("+10 s", func(): _seek(10.0)),
 		_ctl_button("1×", func(): _cycle_speed()),
-		_ctl_button("Pause", func(): _toggle_pause()),
+		_ctl_button("Pause", func(): _toggle_replay_pause()),
 		_ctl_button(app.assets.text("replays.leave"), func(): app.open_lobby())], 8)
 	replay_box.position = Vector2(330, 660)
 	replay_box.theme = app.theme
@@ -87,6 +89,15 @@ func setup(a) -> void:
 	scenario_back.position = Vector2(20, 660)
 	scenario_back.visible = false
 	layer.add_child(scenario_back)
+	pause_box = UI.vbox([
+		UI.label("Pause", 30, UI.ACCENT),
+		UI.button("Resume", func(): _menu_pause(), 20),
+		UI.button("Settings", func(): app.open_settings(), 20),
+		UI.button("Leave", func(): app.leave_room(), 20)], 10)
+	pause_box.position = Vector2(390, 250)
+	pause_box.theme = app.theme
+	pause_box.visible = false
+	layer.add_child(pause_box)
 	shop = Shop.new()
 	shop.setup(self)
 	shop.theme = app.theme
@@ -188,6 +199,12 @@ func _physics_process(_dt: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if visible and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		_menu_pause()
+		get_viewport().set_input_as_handled()
+		return
+	if paused_by_menu:
+		return
 	if not (visible and room.get("phase") in ["play", "scenario"] and seat != null):
 		return
 	if hotseat:
@@ -238,6 +255,15 @@ func _nearest_foe_pos():
 	return best
 
 
+func _menu_pause() -> void:
+	paused_by_menu = not paused_by_menu
+	pause_box.visible = paused_by_menu
+	if room.get("phase") == "replay":
+		app.send({"type": "replay_ctl", "pause": paused_by_menu})
+	else:
+		app.send({"type": "pause", "pause": paused_by_menu})
+
+
 func _ctl_button(text: String, on_press: Callable) -> Button:
 	return UI.button(text, on_press, 16)
 
@@ -248,7 +274,7 @@ func _seek(by: float) -> void:
 	app.send({"type": "replay_ctl", "seek": maxf(0.0, t + by)})
 
 
-func _toggle_pause() -> void:
+func _toggle_replay_pause() -> void:
 	replay_paused = not replay_paused
 	replay_pause.text = app.assets.text("replays.play" if replay_paused else "replays.pause")
 	app.send({"type": "replay_ctl", "pause": replay_paused})
