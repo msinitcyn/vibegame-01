@@ -43,6 +43,7 @@ var play_time := 0.0
 var death_box: Control
 var death_key := ""
 var remote_pause: Label
+var burn_btn: Button
 var _ping_at := 0
 var my_shots := 0                 # сколько раз выстрелил свой маг (для проверок)
 
@@ -94,6 +95,10 @@ func setup(a) -> void:
 	scenario_back.position = Vector2(20, 660)
 	scenario_back.visible = false
 	layer.add_child(scenario_back)
+	burn_btn = UI.button("Burn [Q]", func(): app.send({"type": "cmd", "burn": true}), 16)
+	burn_btn.position = Vector2(820, 620)
+	burn_btn.size = Vector2(150, 36)
+	layer.add_child(burn_btn)
 	remote_pause = UI.label("Paused", 22, UI.ACCENT)
 	remote_pause.position = Vector2(430, 120)
 	remote_pause.visible = false
@@ -183,6 +188,7 @@ func _process(dt: float) -> void:
 	if room.get("phase") == "play":
 		play_time += dt
 	controls_hint.visible = visible and room.get("phase") == "play" and play_time < 10.0
+	burn_btn.visible = visible and room.get("phase") == "play" and seat != null
 	_update_death_pick()
 	var replay: bool = room.get("phase") == "replay"
 	var scenario: bool = room.get("phase") == "scenario"
