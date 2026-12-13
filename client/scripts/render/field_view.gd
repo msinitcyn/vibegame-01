@@ -50,6 +50,8 @@ const HUD_H := 84
 
 var state = null
 var me = null
+var armed_kind = null
+var aim_pos := Vector2.ZERO
 var font: Font = ThemeDB.fallback_font
 var assets                        # ресурсы пакета (null — только простые фигуры)
 var pack                          # для докачки фона по запросу (папка fields/ пакета)
@@ -386,6 +388,11 @@ func _draw_ranges() -> void:
 	if bool(Settings.get_value("view", "attack_range", false)):
 		var cfg: Dictionary = assets.content.get("config", {}) if assets != null else {}
 		_ring(pos, float(p.get("r", 18)) + float(cfg.get("MELEE_RANGE", 22)), Color8(235, 235, 235), false)
+	if armed_kind != null and assets != null:
+		var info = assets.content.get("items", {}).get(str(armed_kind), {})
+		var rr = info.get("range") if info is Dictionary else null
+		if rr is float or rr is int:
+			draw_arc(aim_pos, float(rr), 0, TAU, 96, Color8(255, 220, 120), 2.0)
 	if bool(Settings.get_value("view", "aggro_range", false)):
 		for m in state.get("mobs", []):
 			_ring(Vector2(m["x"], m["y"]), float(m.get("sight", 180)), Color8(255, 210, 90), true)

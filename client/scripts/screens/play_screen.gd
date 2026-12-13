@@ -164,6 +164,8 @@ func _process(dt: float) -> void:
 	view_state = buffer.view(dt)
 	field.state = view_state
 	field.me = seat
+	field.armed_kind = controls.armed[1] if controls.armed != null else null
+	field.aim_pos = field.get_local_mouse_position()
 	if view_state != null:
 		var k: float = float(view_state.get("field", [1000, 640])[0]) / 1000.0
 		field.scale = Vector2.ONE / k
