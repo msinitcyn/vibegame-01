@@ -165,8 +165,12 @@ func _armed_slot(me: Dictionary):
 
 
 func move() -> Array:
-	var dx := int(Input.is_action_pressed("g_right")) - int(Input.is_action_pressed("g_left"))
-	var dy := int(Input.is_action_pressed("g_down")) - int(Input.is_action_pressed("g_up"))
+	if pad >= 0:
+		var ax := Input.get_joy_axis(pad, JOY_AXIS_LEFT_X)
+		var ay := Input.get_joy_axis(pad, JOY_AXIS_LEFT_Y)
+		return [int(ax > 0.45) - int(ax < -0.45), int(ay > 0.45) - int(ay < -0.45)]
+	var dx := int(Input.is_action_pressed(prefix + "right")) - int(Input.is_action_pressed(prefix + "left"))
+	var dy := int(Input.is_action_pressed(prefix + "down")) - int(Input.is_action_pressed(prefix + "up"))
 	return [dx, dy]
 
 
