@@ -417,7 +417,10 @@ func _device_text(side: String) -> String:
 	var team := "blue" if side.begins_with("blue") else "red"
 	if str(caps.get(team, "")) == side:
 		dev = "★ " + dev
-	return dev + ("  ·  " + who if who != "" else "")
+	var extra := who
+	if who == "human" or who != "free":
+		extra += " · " + _status_text(side)
+	return dev + ("  ·  " + extra if extra != "" else "")
 
 
 func _seat_group(side: String) -> Control:
