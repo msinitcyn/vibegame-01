@@ -75,8 +75,8 @@ godot --headless --path client --script res://tests/run.gd -- test_delta   # о�
 `user://` у flatpak — `~/.var/app/org.godotengine.Godot/data/godot/app_userdata/Spellgunners/`.
 
 ## Графика поля (группа 4)
-- `assets/fields/` — фон поля слоями (`tools/field_images.py`, рисует кодом pygame); клиент качает их по запросу.
-- `assets/units/` — листы спрайтов (`tools/unit_images.py`): маги, медведи, мобы, деревья, камни, магазины, орёл, вихрь дыры, трент.
+- Фон поля клиент рисует сам (`scripts/render/field_bg.gd`, шейдер) по геометрии поля из `content.json` (`fields`) и тайлам `sprites/tile_*.png`.
+- Листы спрайтов (маги в цветах героев, контуры, силуэты, мобы, деревья, магазины) клиент собирает сам из `sprites/` (`scripts/render/sheets.gd`).
 - `scripts/render/units.gd` — рисует спрайты и выбирает кадр (направление, шаг).
 - `scripts/render/fx.gd` — эффекты, перенесённые из `duel/fx/`: числа из `effects/*.json` пакета.
 - `scripts/render/auras.gd` — ауры эффектов на маге (38 штук из `duel/fx/arts.py` и `fx/light.py`).
@@ -88,4 +88,4 @@ godot --headless --path client --script res://tests/run.gd -- test_delta   # о�
 - `scripts/render/glow_layer.gd` — свечение (сложение цветов).
 - `tools/fx_sheet.tscn` — сценка эффектов мага для проверки глазами: `godot --path client tools/fx_sheet.tscn`
   (снимок — `user://fx_sheet.png`); `-- --auras` — по PNG на каждую ауру, `-- --light` — Свет, `-- --wind` — Ветер, `-- --cold` — холод, `-- --dark` — Тьма, `-- --earth` — Земля, `-- --clones` — двойники, `-- --props` — стены, лучи, зоны, пни.
-После правок спрайтов или карты `tools/field_images.py` и `tools/unit_images.py` запускают заново.
+Фон поля и листы спрайтов клиент строит сам — после правок карты или спрайтов ничего пересоздавать не нужно.

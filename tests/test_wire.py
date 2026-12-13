@@ -153,3 +153,13 @@ def test_legacy_replay_plays_the_same_match():
         expected.step(STEP, {"blue": Command(move=(1, 0)), "red": Command(move=(-1, 0))})
         player.step()
     assert snapshot(player.match)["players"] == snapshot(expected)["players"]
+
+
+def test_press_survives_later_messages_until_tick():
+    """Клиент шлёт команду каждый кадр: клик (fire true), потом кадры с false — до такта выстрел не теряется."""
+    from duel.commands import Command
+    from duel.wire import decode_command
+    c = decode_command({"type": "cmd", "fire": True, "melee": False, "move": [1, 0]}, Command())
+    for _ in range(3):
+        c = decode_command({"type": "cmd", "fire": False, "melee": False, "move": [0, 1]}, c)
+    assert c.fire is True and c.melee is False and c.move == (0, 1)

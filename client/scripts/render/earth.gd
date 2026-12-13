@@ -2,6 +2,7 @@
 # перенос duel/fx/earth.py и duel/fx/spells.py (draw_thorns, _bush), плюс часовой из duel/render.py.
 extends RefCounted
 
+const Sheets = preload("res://scripts/render/sheets.gd")
 const Fx = preload("res://scripts/render/fx.gd")
 const SEED := Color8(255, 220, 90)          # SEED_COLOR (плоды-точки жизни)
 
@@ -267,7 +268,7 @@ func sentry(ci: CanvasItem, st: Dictionary, color: Color, time: float) -> void:
 	var h := r * 3.0 * (1 + 0.03 * sin(time * 2.5 + c.x) + 0.08 * spit)
 	var w := r * 3.0 * (1 - 0.05 * spit)
 	var name := "treant_white" if white else "treant"
-	var tex = assets.texture("units/%s.png" % name) if assets != null else null
+	var tex = Sheets.of(assets).texture(name) if assets != null else null
 	if tex != null:
 		ci.draw_texture_rect(tex, Rect2(c.x - w / 2, c.y + r * 0.95 - h, w, h), false)
 	for i in int(st.get("hp", 0)):

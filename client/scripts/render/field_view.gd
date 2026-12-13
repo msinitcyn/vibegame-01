@@ -12,6 +12,7 @@ const Dark = preload("res://scripts/render/dark.gd")
 const Earth = preload("res://scripts/render/earth.gd")
 const Props = preload("res://scripts/render/props.gd")
 const GlowLayer = preload("res://scripts/render/glow_layer.gd")
+const FieldBg = preload("res://scripts/render/field_bg.gd")
 # Виды снимка со своей отрисовкой; остальные пока — простыми фигурами (KINDS).
 const DRAWN := ["players", "obstacles", "mobs", "shops", "fountains", "bullets", "hits", "money", "ammo_packs",
 	"artifacts", "supply", "mob_shots", "smokes", "rockets", "blasts", "rings", "fire_trail", "winds", "summons",
@@ -54,9 +55,10 @@ var armed_kind = null
 var aim_pos := Vector2.ZERO
 var font: Font = ThemeDB.fallback_font
 var assets                        # ресурсы пакета (null — только простые фигуры)
-var pack                          # для докачки фона по запросу (папка fields/ пакета)
 var plain := false                # сценка эффектов (tools/fx_sheet): без фона поля
-var _fields = null                # fields.json: где лежат слои фона
+var bg                            # фон поля (field_bg.gd)
+var _bg_mode := ""
+var margin := 0.0                 # фон продолжается за края поля на столько (широкое окно)
 var _asked := {}
 var _bear_side := {}               # медведь -> влево (-1) или вправо (1) бежал последним (стоит — так смотрит)
 var units                         # спрайты (units.gd), появляются вместе с assets
@@ -76,71 +78,60 @@ func _enter_tree() -> void:
 		add_child(glow)
 
 
-# Файл пакета, который качается по запросу: есть — путь готов; нет — попросить и перерисовать, когда придёт.
-func _ready_file(path: String) -> bool:
-	if pack == null:
-		return false
-	if FileAccess.file_exists(pack.files_dir() + path) and not _asked.has(path):
-		return true
-	if not _asked.has(path):
-		_asked[path] = false
-		pack.ensure(path, func():
-			_asked.erase(path)
-			assets.forget(path)
-			_fields = null if path.ends_with(".json") else _fields
-			queue_redraw())
-	return false
-
-
 func _ground(hero) -> String:
 	var land = assets.content.get("config", {}).get("HERO_LAND", {}).get(str(hero))
 	return str(land[0]).trim_prefix("bg_") if land is Array else ""
 
 
-# Фон поля слоями (tools/field_images.py): основа, земля синих, земля красных, смешанный круг пары.
-# Вернёт false, если чего-то ещё нет (тогда рисуем простой фон).
+# Фон поля рисует узел FieldBg (field_bg.gd) — шейдером по геометрии поля из пакета (content "fields")
+# и тайлам земель. Узел — под всем остальным (show_behind_parent). Вернёт false, если геометрии нет.
 func _draw_background() -> bool:
-	if assets == null or not _ready_file("fields/fields.json"):
+	if assets == null:
 		return false
-	if _fields == null:
-		_fields = JSON.parse_string(FileAccess.get_file_as_string(pack.files_dir() + "fields/fields.json"))
 	var mode: String = state.get("mode", "1v1")
-	var info: Dictionary = _fields.get(mode, {}) if _fields is Dictionary else {}
-	if info.is_empty():
+	var geom = assets.content.get("fields", {}).get(mode)
+	if not geom is Dictionary:
 		return false
+	if bg == null or _bg_mode != mode:
+		if bg != null:
+			bg.queue_free()
+		bg = FieldBg.new()
+		add_child(bg)
+		move_child(bg, 0)
+		bg.setup(assets, geom)
+		_bg_mode = mode
 	var heroes := {}
 	for p in state.get("players", []):
 		if p["id"] in ["blue", "red"]:
 			heroes[p["id"]] = p.get("hero")
-	var gb := _ground(heroes.get("blue"))
-	var gr := _ground(heroes.get("red"))
-	var names := ["base", "blue_" + gb, "red_" + gr, "mix_%s_%s" % [gb, gr]]
-	var layers: Dictionary = info.get("layers", {})
-	var ok := true
-	for n in names:
-		if n != "base" and not layers.has(n):
-			continue
-		ok = _ready_file("fields/%s/%s.png" % [mode, n]) and ok
-	if not ok:
-		return false
-	for n in names:
-		if n != "base" and not layers.has(n):
-			continue
-		var tex = assets.texture("fields/%s/%s.png" % [mode, n])
-		if tex == null:
-			return false
-		var at: Array = layers.get(n, [0, 0])
-		draw_texture(tex, Vector2(at[0], HUD_H + at[1]))
+	bg.set_grounds(_ground(heroes.get("blue")), _ground(heroes.get("red")))
+	bg.swap = _landswap_alpha()
+	bg.margin = margin
+	bg.visible = true
 	return true
+
+
+# «Смена земель»: земли наоборот; перетекают в начале и в конце (duel/ui/play.py blit_field,
+# duel/fx/earth.py landswap_alpha). Огонь на земле потом горит уже на поменявшейся земле.
+func _landswap_alpha() -> float:
+	var left := 0.0
+	for p in state.get("players", []):
+		left = maxf(left, float(p.get("effects", {}).get("landswap", 0)))
+	if left <= 0 or fx == null:
+		return 0.0
+	var total := float(fx.cfg("DURATION", {}).get("landswap", 8))
+	var fade := float(fx.cfg("LANDSWAP_FADE", 0.6))
+	var since := total - left if left <= total else total
+	return clampf(minf(maxf(0.0, since) / fade, left / fade), 0.0, 1.0)
 
 
 func _draw() -> void:
 	if state == null:
 		return
 	var field: Array = state.get("field", [1000, 640])     # размер поля; координаты — экранные (поле с y=HUD_H)
-	if plain:
-		draw_rect(Rect2(0, HUD_H, field[0], field[1]), Color(0.16, 0.2, 0.14))
-	elif not _draw_background():
+	if plain or not _draw_background():
+		if bg != null:
+			bg.visible = false
 		draw_rect(Rect2(0, HUD_H, field[0], field[1]), Color(0.16, 0.2, 0.14))
 	if units == null and assets != null:
 		units = Units.new(assets)
@@ -353,6 +344,8 @@ func _draw() -> void:
 				_hero_color(p))
 		elif kind == "gust":              # порыв: кольцо дуг до радиуса порыва
 			wind.gust_release(self, origin, float(fx.cfg("GUST_R", 180)), float(f.get("age", 0)), _hero_color(p))
+		elif kind in ["spellsteal", "manadrain", "evil_eye"]:   # что-то летит между магами (duel/fx/arts.py)
+			_release_stream(kind, k, p, _nearest_foe(p, players), str(f.get("item", "")))
 		elif kind == "shopsteal":         # украденное летит из магазина к магу
 			wind.shopsteal_release(self, _foe_shop(p), Vector2(p["x"], p["y"]), str(f.get("item", "")),
 				float(f.get("age", 0)))
@@ -370,7 +363,48 @@ func _draw() -> void:
 		_draw_mob_attack(m)
 	for h in state.get("hits", []):        # попадания пуль — поверх всех
 		fx.hit(self, glow.rec, h["x"], h["y"], by_id.get(str(h.get("owner"))), str(h.get("on", "")), float(h.get("age", 0)))
+	for c in coins:                        # монета за добивание: взлетает с моба и тает ([x, y, сколько, осталось])
+		_draw_coin_popup(c)
 	_draw_ranges()
+
+
+# Монеты за добивание. Партия (play_screen.gd) и ролики (scene_player.gd) отдают сюда события снимков —
+# по событию «bounty» [x, y, сколько] монета появляется и живёт COIN_POPUP_TIME (как duel/scene.py и партия).
+var coins: Array = []
+
+
+func on_events(evs: Array) -> void:
+	for ev in evs:
+		if ev is Array and ev.size() >= 4 and ev[0] == "bounty":
+			coins.append([float(ev[1]), float(ev[2]), int(ev[3]), float(fx.cfg("COIN_POPUP_TIME", 0.9)) if fx != null else 0.9])
+
+
+func tick(dt: float) -> void:
+	for c in coins:
+		c[3] -= dt
+	coins = coins.filter(func(c): return c[3] > 0)
+
+
+# Монета «+15» над добитым мобом (duel/ui/play.py): поднимается на 26 пикс, последние 0.5 с тает.
+func _draw_coin_popup(c) -> void:
+	if not c is Array or c.size() < 4:
+		return
+	var life: float = float(fx.cfg("COIN_POPUP_TIME", 0.9))
+	var left: float = float(c[3])
+	var a := clampf(left / 0.5, 0.0, 1.0)
+	var rise := (1 - left / life) * 26
+	var txt := "+%d" % int(c[2])
+	var fs := 18
+	var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var w := tw + 22
+	var center := Vector2(float(c[0]), float(c[1]) - 10 - rise)
+	var x0 := center.x - w / 2
+	var money := Fx.rgb(fx.cfg("MONEY_COLOR"), Color8(255, 210, 80))
+	var cc := Vector2(x0 + 9, center.y)          # монета — как fx.coin, но с прозрачностью
+	draw_circle(cc, 8, Color(Color8(120, 82, 20), a))
+	draw_arc(cc, 8, 0, TAU, 24, Color(money, a), 2)
+	draw_circle(cc - Vector2(8, 8) * 0.3, 2, Color(Color8(255, 245, 190), a))
+	draw_string(font, Vector2(x0 + 20, center.y + fs * 0.36), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(money, a))
 
 
 # Радиусы из «Дополнительно»: каст — пунктиром, удар — сплошной, агр мобов — точками.
@@ -989,4 +1023,36 @@ func _draw_player(p: Dictionary, players: Array, t: float, now: float) -> void:
 		fx.mana_bar(self, pos.x, top, float(p.get("mana", 0)), float(p["max_mana"]))
 	var cast = p.get("cast")
 	if cast is Dictionary:
-		fx.cast_bar(self, pos.x, top + int(fx.params("hpbar").get("height", 10)) + 4, float(cast.get("p", 0)), c, bool(cast.get("fired")))
+		fx.cast_bar(self, pos.x, top + int(fx.params("hpbar").get("height", 10)) + 4, float(cast.get("p", 0)), c, cast.get("fired") == true)
+
+
+# Срабатывание кражи между магами (duel/fx/arts.py draw_release, «custom»):
+#   spellsteal — значок украденного заклинания дугой летит от соперника к магу (нет значка — искры);
+#   manadrain — десять синих капель маны летят от соперника к магу;
+#   evil_eye — фиолетовые искры летят от мага к сопернику.
+func _release_stream(kind: String, k: float, me: Dictionary, foe, item: String) -> void:
+	if foe == null:
+		return
+	var a := Vector2(foe["x"], foe["y"])
+	var b := Vector2(me["x"], me["y"])
+	if kind == "spellsteal" and item != "" and k < 0.9:
+		var t := 1.0 - pow(1.0 - k / 0.9, 3)
+		fx.icon(self, item, a.lerp(b, t) - Vector2(0, sin(t * PI) * 40), 12)
+		return
+	match kind:
+		"manadrain":
+			_stream(a, b, k, Color8(90, 150, 255), 10)
+		"evil_eye":
+			_stream(b, a, k, Color8(190, 90, 210), 3)
+		_:
+			_stream(a, b, k, _hero_color(me), 3)
+
+
+# Капли/искры летят из a в b дугой (duel/fx/arts.py _stream).
+func _stream(a: Vector2, b: Vector2, k: float, col: Color, n := 6) -> void:
+	for i in n:
+		var t := clampf(k * 1.6 - i * 0.08, 0.0, 1.0)
+		if t > 0 and t < 1:
+			var pos := a.lerp(b, t) - Vector2(0, sin(t * PI) * 30)
+			draw_circle(pos, 5, Color8(14, 14, 20))
+			draw_circle(pos, 4, col)

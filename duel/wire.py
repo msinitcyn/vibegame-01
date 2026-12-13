@@ -132,6 +132,11 @@ def encode_command(command, only=None):
     return out
 
 
+# Нажатия (выстрел, удар, жжение): клиент шлёт команду чаще, чем идут такты (каждый кадр), и в
+# сообщениях после клика уже false. Нажатие копится до ближайшего такта, иначе клики теряются.
+PRESS_FIELDS = ("fire", "melee", "burn")
+
+
 def decode_command(data, base=None, cls=None, only=None):
     """Словарь → команда. `base` — прежняя команда такта: валидные поля замещают её поля,
     битые и отсутствующие — оставляют как было (движение сбрасывается в (0, 0), как в комнате).
@@ -158,8 +163,11 @@ def decode_command(data, base=None, cls=None, only=None):
         if key not in data:
             continue
         value = _decode_value(name, data[key])
-        if value is not _INVALID:
-            values[name] = value
+        if value is _INVALID:
+            continue
+        if name in PRESS_FIELDS and values.get(name) is True and value is False:
+            continue                            # нажатие ждёт такта: следующее сообщение с false его не отменяет
+        values[name] = value
     return cls(**values)
 
 

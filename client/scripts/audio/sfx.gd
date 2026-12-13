@@ -65,7 +65,7 @@ func play_file(file: String, base: float) -> void:
 	if spec.has("end"):
 		var until: float = float(spec["end"]) - start
 		get_tree().create_timer(until).timeout.connect(func():
-			if p.stream == stream:
+			if is_instance_valid(p) and p.stream == stream:
 				p.stop())
 
 
@@ -144,7 +144,8 @@ func _tick_loop(l: Dictionary, now: float) -> void:
 		p.play(float(cut[0]))
 		var length: float = minf(float(cut[1]), every)
 		get_tree().create_timer(length).timeout.connect(func():
-			if p.stream == stream and l.get("player") == p:
+			# сценку могли закрыть до таймера — плеера уже нет
+			if is_instance_valid(p) and p.stream == stream and l.get("player") == p:
 				p.stop())
 		l["next"] = now + every
 		return

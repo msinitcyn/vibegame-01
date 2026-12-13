@@ -3,6 +3,7 @@
 # Числа — assets/effects/wind.json пакета, геометрия — та же, что в pygame.
 extends RefCounted
 
+const Sheets = preload("res://scripts/render/sheets.gd")
 const Fx = preload("res://scripts/render/fx.gd")
 const AIR_DEFAULT := Color8(215, 245, 255)
 const LOOP := Color8(170, 225, 255)
@@ -269,7 +270,7 @@ func eagle(ci: CanvasItem, sm: Dictionary, time: float) -> void:
 	var deg := -90.0 - rad_to_deg(heading)        # картинка смотрит вверх
 	var rot := -deg_to_rad(deg)                   # pygame поворачивает против часовой, Godot — по часовой
 	var wing := 1.0 + 0.06 * sin(time * 2.4 + float(sm.get("id") or 0))
-	var tex = assets.texture("units/eagle.png") if assets != null else null
+	var tex = Sheets.of(assets).texture("eagle") if assets != null else null
 	if tex == null:
 		return
 	var rect := Rect2(-Vector2(EAGLE_SIZE, EAGLE_SIZE) / 2, Vector2(EAGLE_SIZE, EAGLE_SIZE))

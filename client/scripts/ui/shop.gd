@@ -1,119 +1,215 @@
-# Панель магазина (задача 3.5) — как duel/ui/play.py: draw_shops и duel/ui/layout.py: shop_panels.
-# Пока свой маг стоит на магазине: столбик товаров у своего верхнего угла (значок и цена; слабому герою —
-# нужный уровень). Щелчок — {"type": "buy", "kind"}. Купленное (и напарником, для кастов) не предлагаем;
-# касты продаёт только свой магазин. Подсказка — имя и описание артефакта.
+# Панель магазина — одна для партии и для роликов (duel/ui/play.py: draw_shops, draw_shop_tooltip;
+# duel/ui/layout.py: shop_panels). Пока маг стоит на магазине: у его верхнего угла столбик товаров — значок
+# и цена (слабому герою — нужный уровень и притушенный значок); купленное (и напарником, для кастов) не
+# предлагаем, касты продаёт только свой магазин. Наведение — строка подсвечена, рядом подсказка: имя,
+# описание, цена. Продажа — щелчком по ячейке инвентаря в HUD (play_screen.gd), не здесь.
+#
+#   shop.setup(assets, on_buy)              # on_buy(kind) — партия шлёт {"type": "buy", "kind"}
+#   shop.bounds = Rect2(0, 84, 1000, 640)   # где поле на экране (панель — в его верхнем углу)
+#   shop.refresh(state, me, phase)          # каждый кадр
+# Ролик (scene_player.gd) ставит ту же панель, а «мышь» ведёт сценарий: scripted_hover = артефакт,
+# side = "blue"/"red" — у какого угла кадра.
 extends Control
 
+const Fx = preload("res://scripts/render/fx.gd")
 const UI = preload("res://scripts/ui/ui.gd")
-const WIDTH := 80
-const ROW_H := 52
-const PAD := 8
-const TOP := 84
+const WIDTH := 80.0          # SHOP_WIDTH
+const ROW_H := 52.0          # SHOP_ROW_H
+const PAD := 8.0             # SHOP_PAD
 
-var app
-var _shown_key := ""
-
-
-func setup(a) -> void:
-	app = a
-	mouse_filter = MOUSE_FILTER_IGNORE
-
-
-func refresh(state, me: Dictionary, room_phase: String) -> void:
-	var stock := stock_for(state, me, app.assets.content.get("items", {})) if room_phase == "play" and state != null and state.get("winner") == null else []
-	var key := "%s|%s|%s|%s|%s" % [stock, me.get("level"), me.get("gear"), me.get("id"), me.get("items")]
-	if key == _shown_key:
-		return
-	_shown_key = key
-	UI.clear(self)
-	if stock.is_empty():
-		return
-	var items: Dictionary = app.assets.content.get("items", {})
-	var left: bool = str(me.get("id", "blue")).begins_with("blue")
-	var x0 := 0 if left else 1000 - WIDTH
-	var bg := Panel.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color8(8, 9, 15)
-	sb.border_color = UI.TEAM.get(me.get("team", "blue"), Color.WHITE)
-	sb.set_border_width_all(2)
-	bg.add_theme_stylebox_override("panel", sb)
-	bg.position = Vector2(x0, TOP)
-	var mine: Array = []
-	var slots: Array = me.get("items") if me.get("items") is Array else []   # в GDScript «x or []» — это bool
-	for si in slots.size():
-		if slots[si] != null:
-			mine.append(si)
-	bg.size = Vector2(WIDTH, 2 * PAD + ROW_H * (stock.size() + mine.size()))
-	bg.mouse_filter = MOUSE_FILTER_STOP
-	add_child(bg)
-	for i in stock.size():
-		var kind: String = stock[i]
-		var info: Dictionary = items.get(kind, {})
-		var b := Button.new()
-		b.flat = true
-		b.position = Vector2(x0 + 1, TOP + PAD + i * ROW_H)
-		b.size = Vector2(WIDTH - 2, ROW_H)
-		b.icon = app.assets.texture(info.get("icon", "icons/%s.png" % kind))
-		b.expand_icon = true
-		b.add_theme_constant_override("icon_max_width", 36)
-		var need: int = int(info.get("need_level", 1))
-		if int(me.get("level", 1)) < need:
-			b.text = "Lv%d" % need
-			b.modulate = Color(1, 1, 1, 0.5)
-		else:
-			b.text = str(price(kind, me))
-			b.add_theme_color_override("font_color", app.hud.col("MONEY_COLOR"))
-		b.tooltip_text = "%s\n%s" % [app.assets.item_name(kind), app.assets.item_help(kind)]
-		b.pressed.connect(func(): app.send({"type": "buy", "kind": kind}))
-		add_child(b)
-	for j in mine.size():
-		var slot: int = mine[j]
-		var k := str(me["items"][slot])
-		var info2: Dictionary = items.get(k, {})
-		var sb2 := Button.new()
-		sb2.flat = true
-		sb2.position = Vector2(x0 + 1, TOP + PAD + (stock.size() + j) * ROW_H)
-		sb2.size = Vector2(WIDTH - 2, ROW_H)
-		sb2.icon = app.assets.texture(info2.get("icon", "icons/%s.png" % k))
-		sb2.expand_icon = true
-		sb2.add_theme_constant_override("icon_max_width", 30)
-		sb2.text = "sell"
-		sb2.tooltip_text = "Sell " + app.assets.item_name(k)
-		sb2.pressed.connect(func(): app.send({"type": "buy", "kind": "sell:%d" % slot}))
-		add_child(sb2)
+var assets
+var fx: Fx
+var on_buy := Callable()
+var bounds := Rect2(0, 84, 1000, 640)
+var side := ""               # "" — по магу (синие слева, красные справа)
+var scripted := false        # ролик: наведение — scripted_hover, а не мышь
+var scripted_hover := ""
+var stock: Array = []        # что видно сейчас
+var me: Dictionary = {}
+var hover := ""
 
 
-func price(kind: String, me: Dictionary) -> int:
-	var cfg: Dictionary = app.assets.content.get("config", {})
-	var gp: Array = cfg.get("GEAR_PRICES", [])
-	if kind in cfg.get("GEAR_ITEMS", []) and not gp.is_empty():
-		return int(gp[mini(me.get("gear", []).count(kind), gp.size() - 1)])
-	return int(app.assets.content.get("items", {}).get(kind, {}).get("price", 0))
+func setup(a, buy := Callable()) -> void:
+	assets = a
+	fx = Fx.new(a)
+	on_buy = buy
+	mouse_filter = MOUSE_FILTER_STOP
 
 
-static func stock_for(state: Dictionary, me: Dictionary, items: Dictionary) -> Array:
-	if me.is_empty() or not me.get("in_shop"):
+static func stock_for(state, p: Dictionary, items: Dictionary) -> Array:
+	if p.is_empty() or not p.get("in_shop"):
 		return []
 	var shop = null
 	for s in state.get("shops", []):
-		if s.get("kind") == me.get("shop"):
+		if s.get("kind") == p.get("shop"):
 			shop = s
 	if shop == null:
 		return []
-	var team = me.get("team", me["id"])
+	var team = p.get("team", p["id"])
 	var owned := {}
-	for k in me.get("items", []):
+	for k in (p.get("items") if p.get("items") is Array else []):
 		if k != null:
 			owned[k] = true
 	for q in state.get("players", []):
 		if q.get("team") == team:
-			for k in q.get("items", []):
+			for k in (q.get("items") if q.get("items") is Array else []):
 				if k != null and items.get(k, {}).get("cast", false):
 					owned[k] = true
-	if me.get("max_mana") and shop.get("kind") in ["blue", "red"] and shop.get("kind") != team:
+	if p.get("max_mana") and shop.get("kind") in ["blue", "red"] and shop.get("kind") != team:
 		return []                             # касты продаёт только свой магазин
 	var out := []
 	for k in shop.get("stock", []):
 		if not owned.has(k):
 			out.append(k)
 	return out
+
+
+func refresh(state, p: Dictionary, room_phase: String) -> void:
+	var items: Dictionary = assets.content.get("items", {}) if assets != null else {}
+	var playing: bool = state != null and state.get("winner") == null and room_phase in ["play", "scene"]
+	stock = stock_for(state, p, items) if playing else []
+	me = p
+	visible = not stock.is_empty()
+	if not visible:
+		return
+	var left := side == "blue" if side != "" else str(p.get("id", "blue")).begins_with("blue")
+	position = Vector2(bounds.position.x if left else bounds.end.x - WIDTH, bounds.position.y)
+	size = Vector2(WIDTH, 2 * PAD + ROW_H * stock.size())
+	if scripted:
+		hover = scripted_hover if scripted_hover in stock else ""
+	else:
+		var m := get_local_mouse_position()
+		hover = ""
+		if Rect2(Vector2.ZERO, size).has_point(m):
+			var i := int((m.y - PAD) / ROW_H)
+			if i >= 0 and i < stock.size():
+				hover = str(stock[i])
+	queue_redraw()
+
+
+func price(kind: String, p: Dictionary) -> int:
+	var cfg: Dictionary = assets.content.get("config", {})
+	var gp: Array = cfg.get("GEAR_PRICES", [])
+	if kind in cfg.get("GEAR_ITEMS", []) and not gp.is_empty():
+		var gear: Array = p.get("gear") if p.get("gear") is Array else []
+		return int(gp[mini(gear.count(kind), gp.size() - 1)])
+	return int(assets.content.get("items", {}).get(kind, {}).get("price", 0))
+
+
+func _font(bold := false) -> Font:
+	var f: Font = assets.font("fonts/DejaVuSansCondensed%s.ttf" % ("-Bold" if bold else "")) if assets != null else null
+	return f if f != null else get_theme_default_font()
+
+
+func _draw() -> void:
+	if stock.is_empty():
+		return
+	var accent: Color = UI.TEAM.get(str(me.get("team", me.get("id", "blue"))), Color.WHITE)
+	var panel := Rect2(Vector2.ZERO, size)
+	draw_rect(panel, Color8(8, 9, 15))
+	draw_rect(panel.grow(-1), accent, false, 2)
+	for i in range(1, stock.size()):
+		var y := PAD + i * ROW_H - 1
+		draw_line(Vector2(3, y), Vector2(WIDTH - 4, y), Color8(34, 32, 44), 1)
+	var money := Fx.rgb(assets.content.get("config", {}).get("MONEY_COLOR"), Color8(255, 210, 80))
+	var hover_y := 0.0
+	for i in stock.size():
+		var kind := str(stock[i])
+		var row := Rect2(1, PAD + i * ROW_H, WIDTH - 2, ROW_H)
+		var cy := row.get_center().y
+		var on := kind == hover
+		if on:
+			var sb := StyleBoxFlat.new()
+			sb.bg_color = Color8(42, 48, 68)
+			sb.border_color = accent
+			sb.set_border_width_all(1)
+			sb.set_corner_radius_all(3)
+			draw_style_box(sb, row)
+			hover_y = cy
+		var need := int(assets.content.get("items", {}).get(kind, {}).get("need_level", 1))
+		var txt := ""
+		var col := money
+		if int(me.get("level", 1)) < need:     # герой ещё слаб: вместо цены — нужный уровень, значок притушен
+			fx.icon(self, kind, Vector2(26, cy), 18)
+			draw_circle(Vector2(26, cy), 20, Color8(8, 9, 15))
+			fx.icon(self, kind, Vector2(26, cy), 14)
+			txt = "Lv%d" % need
+			col = Color8(120, 120, 130)
+		else:
+			fx.icon(self, kind, Vector2(26, cy), 18)
+			txt = str(price(kind, me))
+			col = Color8(235, 235, 235) if on else money
+		draw_string(_font(), Vector2(48, cy + 5), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, col)
+	if hover != "":
+		var cursor := get_local_mouse_position() if not scripted else Vector2(WIDTH - 10, hover_y)
+		_tooltip(cursor, hover)
+		if scripted:
+			_arrow(cursor)
+
+
+# Подсказка к товару у курсора: имя, описание (до 5 строк), цена; рамка — цветом артефакта. Не вылезает
+# за поле (bounds), справа нет места — слева от панели.
+func _tooltip(cursor: Vector2, kind: String) -> void:
+	var title_font := _font()
+	var body_font := _font()
+	var lines := _wrap(body_font, assets.item_help(kind), 260, 12).slice(0, 5)
+	var w := 280.0
+	var h := 12 + 17 + 6 + lines.size() * 15 + 8 + 14 + 10
+	var screen_cursor := position + cursor
+	var x := minf(bounds.end.x - w - 6, maxf(bounds.position.x + 6, screen_cursor.x + 16))
+	var y := minf(bounds.end.y - h - 6, maxf(bounds.position.y + 4, screen_cursor.y + 14))
+	var box := Rect2(Vector2(x, y) - position, Vector2(w, h))
+	if box.intersects(Rect2(Vector2.ZERO, size)):         # налезла на панель — по другую сторону
+		box.position.x = -w - 6 if position.x > bounds.get_center().x else WIDTH + 6
+	draw_rect(box, Color8(8, 10, 17, 245))
+	var c = assets.content.get("items", {}).get(kind, {}).get("color", [255, 222, 140])
+	var edge := Color8(int(c[0]), int(c[1]), int(c[2])) if c is Array and c.size() >= 3 else Color8(255, 222, 140)
+	var sb := StyleBoxFlat.new()
+	sb.draw_center = false
+	sb.border_color = edge
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(6)
+	draw_style_box(sb, box)
+	var yy := box.position.y + 8 + 14
+	draw_string(title_font, Vector2(box.position.x + 10, yy), assets.item_name(kind), HORIZONTAL_ALIGNMENT_LEFT, -1, 14,
+		Color8(255, 222, 140))
+	yy += 10
+	for line in lines:
+		yy += 15
+		draw_string(body_font, Vector2(box.position.x + 10, yy - 3), str(line), HORIZONTAL_ALIGNMENT_LEFT, -1, 12,
+			Color8(235, 235, 235))
+	draw_string(body_font, Vector2(box.position.x + 10, yy + 15), str(price(kind, me)), HORIZONTAL_ALIGNMENT_LEFT, -1, 12,
+		Fx.rgb(assets.content.get("config", {}).get("MONEY_COLOR"), Color8(255, 210, 80)))
+
+
+# Стрелка мыши поверх магазина (draw_shop_cursor): в партии системный курсор спрятан, в ролике — «рука» сценария.
+func _arrow(p: Vector2) -> void:
+	var pts := PackedVector2Array([p, p + Vector2(0, 17), p + Vector2(5, 13), p + Vector2(9, 21),
+		p + Vector2(12, 19), p + Vector2(8, 12), p + Vector2(14, 11)])
+	draw_colored_polygon(pts, Color8(16, 12, 20))
+	pts.append(p)
+	draw_polyline(pts, Color8(245, 245, 245), 2)
+
+
+static func _wrap(font: Font, text: String, width: float, fs: int) -> Array:
+	var out := []
+	var line := ""
+	for word in text.split(" "):
+		var test := word if line == "" else line + " " + word
+		if font.get_string_size(test, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > width and line != "":
+			out.append(line)
+			line = word
+		else:
+			line = test
+	if line != "":
+		out.append(line)
+	return out
+
+
+func _gui_input(e: InputEvent) -> void:
+	if scripted or not (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT):
+		return
+	var i := int((e.position.y - PAD) / ROW_H)
+	if i >= 0 and i < stock.size() and on_buy.is_valid():
+		on_buy.call(str(stock[i]))
+	accept_event()

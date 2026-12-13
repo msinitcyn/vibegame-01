@@ -451,8 +451,9 @@ STAT_UNIT = {"cooldown": " s", "cast": " s", "time": " s", "stun": " s", "range"
              "length": " px", "dps": "/s", "heal": "/s", "miss": "%", "slow": "%", "taken": "%", "boost": "%", "vamp": "%"}
 
 
-def cast_stats(kind):
-    """Характеристики каста для таблички: [(подпись, значение)] — цена, мана, кулдаун, каст, затем CAST_STATS."""
+def cast_stats_raw(kind):
+    """Характеристики каста: [(что, значение, рост)] — цена, мана, кулдаун, каст, затем CAST_STATS; «что» —
+    ключ stat.<что> в текстах (клиент на Godot переводит сам, см. content_pack.items_data)."""
     from . import config
     from . import scaling
     rows = [("price", str(item_price(kind)), "")]
@@ -476,7 +477,12 @@ def cast_stats(kind):
         text = _num_text(v)
         rows.append((what, ("×" + text) if what == "count" else ("+" + text) if what == "taken" else text,
                      scaling.growth_text(src)))
-    return [(t("stat." + what), value + STAT_UNIT.get(what, ""), grow) for what, value, grow in rows]
+    return rows
+
+
+def cast_stats(kind):
+    """Характеристики каста для таблички: [(подпись, значение с единицей, рост)] — на языке игры."""
+    return [(t("stat." + what), value + STAT_UNIT.get(what, ""), grow) for what, value, grow in cast_stats_raw(kind)]
 
 
 def cast_help(kind):

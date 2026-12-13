@@ -31,13 +31,14 @@
   явно; рисовать можно только в `_draw` своего узла.
 
 ## Что сделано в группе 4 («настоящая графика»)
-1. Фон поля: `tools/field_images.py` рисует его кодом pygame и раскладывает на слои в `assets/fields/` (основа,
-   земля синих, земля красных, смешанный круг на пару), сам проверяет совпадение до пикселя. Клиент докачивает слои
-   по запросу (`Pack.ensure`, `LAZY` в `client/scripts/content/pack.gd`), рисует — `_draw_background` в
-   `client/scripts/render/field_view.gd`.
-2. Спрайты: `tools/unit_images.py` → `assets/units/` (маги: обычный лист, с контуром, белый силуэт; мобы, деревья,
-   камни, магазины; `units.json`). Рисует `client/scripts/render/units.gd`, там же выбор кадра по направлению и шагу
-   (перенос `walk_dir_frame`, `mob_dir_frame` из `duel/render.py`).
+1. Фон поля рисует сам клиент: `client/scripts/render/field_bg.gd` — шейдер по геометрии поля из пакета
+   (`content.json` → `fields`, `duel/content_pack.py: fields_data`) и тайлам `sprites/tile_*.png`: земли, брусчатка
+   нейтральной полосы, куски земель, смешанный круг, «Смена земель»; в широком окне земли продолжаются за края поля.
+   Картинок фона, нарисованных pygame, в пакете нет (pygame-генератор удалён).
+2. Спрайты: листы собирает сам клиент — `client/scripts/render/sheets.gd` из `sprites/*.png` и их `.json`
+   (маги из модели `mage3d` с глазами и перекраской под героя, контур, белый силуэт, мобы и мобы-варианты с поворотом
+   оттенка, приглушённые деревья и камни, магазины в цвет героя). Рисует `client/scripts/render/units.gd`, там же
+   выбор кадра по направлению и шагу (перенос `walk_dir_frame`, `mob_dir_frame` из `duel/render.py`).
 3. `client/scripts/render/fx.gd` — перенос `duel/fx/bullets.py` и частей `duel/render.py`, `duel/fx/mage.py`,
    `duel/icons.py`: пули, попадания, горение, полоски жизней/маны/каста, монеты, пачки, артефакты, точки снабжения,
    фонтаны. Числа — `fx.params("<эффект>")` из `effects/*.json` пакета, константы — `fx.cfg()` (config в content.json).
@@ -50,8 +51,9 @@
 ## Дальше
 - Группа 4.3 закрыта: все виды снимка рисуются по-настоящему, кроме `landswap` — в pygame-клиенте он тоже
   ничего не рисует (земля не меняется визуально). Дальше — группы 5–7.
-- 5.1 сделано: `scripts/screens/replay_screen.gd` читает `.rec.gz` (StreamPeerGZIP), собирает состояние
-  `Delta.apply`, играет по кругу с fps из заголовка; `--replay ИМЯ` для проверок (`--replay lasso`).
+- 5.1 сделано: записи `.rec.gz` (ролики и сценки) играет `scripts/scene/scene_player.gd` — StreamPeerGZIP,
+  `Delta.apply`, fps из заголовка, камера, тряска, переходы, надпись, магазин и монеты — общим кодом с партией;
+  `--replay ИМЯ` для проверок (`--replay lasso`).
   Не сделано из 5.1: `cam`/`shake` (кадр поля и тряска), пауза/скорость/перемотка для повторов (5.4).
 - 5.2 сделано: `help_screen.gd` — вкладки «Basics», «Artifacts», «Heroes»; у артефакта имя и описание из
   пакета (`assets.item_name/item_help`), кнопка «Play scene» открывает `ReplayScreen` с `records/demos/<вид>`,

@@ -18,9 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "assets"
 ASSET_DIRS = ("icons", "sprites", "sounds", "music", "fonts", "effects", "lang", "ground_variants",
-              "movies", "protocol", "records", "scenarios",
-              "fields",                 # фон поля слоями для клиента на Godot (tools/field_images.py)
-              "units")                  # спрайты листами для клиента на Godot (tools/unit_images.py)
+              "movies", "protocol", "records", "scenarios")
 ASSET_FILES = ("icon.png",)
 SKIP_SUFFIXES = (".py", ".pyc", ".md")
 FORMAT = 1
@@ -64,6 +62,9 @@ def items_data():
             "range": a.range, "price": items.item_price(kind), "cast": items.is_cast(kind),
             "mana": items.mana_cost(kind) if items.is_cast(kind) else 0, "need_level": items.need_level(kind),
             "ring": list(items.ring_color(kind)), "icon": _icon(kind, ICON_ALIAS, ICON_ART_DIR),
+            # табличка каста на экране выбора: [что (stat.<что>), значение с единицей, рост с уровнем]
+            "stats": [[what, value + items.STAT_UNIT.get(what, ""), grow]
+                      for what, value, grow in items.cast_stats_raw(kind)],
         }
     return out
 
@@ -114,10 +115,28 @@ def texts_data():
     return out
 
 
+def fields_data():
+    """Геометрия поля по режимам — из неё клиент сам рисует фон (полосы земель, нейтральная полоса, куски земель,
+    смешанный круг; client/scripts/render/field_bg.gd). Координаты — поля (y от верха окна, поле — с top)."""
+    from . import field
+    out = {}
+    for mode in ("1v1", "2v2"):
+        f = field.for_mode(mode)
+        out[mode] = {
+            "left": f.left, "right": f.right, "top": f.top, "bottom": f.bottom,
+            "arena": list(f.arena), "neutral_half": f.neutral_half, "neutral_oval": f.neutral_oval,
+            "hole": f.hole,
+            "patches": [{"owner": owner, "pts": [list(p) for p in pts], "box": list(box)}
+                        for owner, pts, box in f.patches],
+        }
+    return out
+
+
 def content():
     from .logs import version
     return {"format": FORMAT, "game": version(), "config": config_values(), "items": items_data(),
-            "heroes": heroes_data(), "shops": shops_data(), "effects": effects_data(), "texts": texts_data()}
+            "heroes": heroes_data(), "shops": shops_data(), "effects": effects_data(), "texts": texts_data(),
+            "fields": fields_data()}
 
 
 def asset_files():

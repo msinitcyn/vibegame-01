@@ -2,13 +2,14 @@
 # «Мобы на соперника» — перенос duel/fx/darkkit.py и частей duel/fx/spells.py, duel/fx/mage.py.
 extends RefCounted
 
+const Sheets = preload("res://scripts/render/sheets.gd")
 const Fx = preload("res://scripts/render/fx.gd")
 const HOLE_RIM := Color8(150, 80, 220)
 const BONE := Color8(225, 215, 190)
 const BONE_DARK := Color8(120, 105, 85)
 const HOLE_FRAMES := 16
 const HOLE_CELL := 96
-const HOLE_FPS := 10
+const HOLE_FPS := 5                 # кадров вихря в секунду; было 10 (как в pygame) — по просьбе крутится вдвое медленнее
 
 var fx
 var assets
@@ -28,14 +29,14 @@ func hole(ci: CanvasItem, h: Dictionary, time: float) -> void:
 	var hole_r := float(fx.cfg("HOLE_R", 120))
 	var size := int(2 * hole_r * 1.1 * (0.6 + 0.4 * fade))
 	var frame := int(time * HOLE_FPS) % HOLE_FRAMES
-	var tex = assets.texture("units/blackhole.png") if assets != null else null
+	var tex = Sheets.of(assets).texture("blackhole") if assets != null else null
 	if tex != null and size > 0:
 		var reg := Rect2((frame % 4) * HOLE_CELL, (frame / 4) * HOLE_CELL, HOLE_CELL, HOLE_CELL)
 		ci.draw_texture_rect_region(tex, Rect2(c - Vector2(size, size) / 2, Vector2(size, size)), reg,
 			Color(1, 1, 1, 200.0 / 255.0 * fade))
 	var n := 36
 	for i in range(0, n, 2):                        # граница притяжения
-		var a0 := i * TAU / n - time * 0.6
+		var a0 := i * TAU / n - time * 0.3          # пунктир края — тоже вдвое медленнее
 		var a1 := a0 + PI / n
 		ci.draw_line(c + Vector2(cos(a0), sin(a0)) * hole_r, c + Vector2(cos(a1), sin(a1)) * hole_r, HOLE_RIM, 1)
 

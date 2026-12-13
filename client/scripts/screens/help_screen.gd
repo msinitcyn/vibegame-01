@@ -1,384 +1,97 @@
-# Справка: «Об игре», «Маги», «Артефакты» и «Правила».
-# «Артефакты» начинаются с квадратиков земель (центральный магазин, расходники и шесть фракций),
-# внутри земли — список её артефактов и сценка рядом. Сценка — тот же ReplayScreen в SubViewport 2:1.
+# «Как играть» — раскладка и поведение старого клиента (duel/ui/menus.py: draw_help и соседи):
+#   вкладки сверху («Об игре», «Маги», «Артефакты», «Правила»), «←» в углу;
+#   «Маги» и земля в «Артефактах» — слева список, справа сценка (окошко 2:1), название, описание, «More»;
+#   «Артефакты» начинаются с квадратиков земель: центральный магазин и шесть фракций, на квадратике —
+#   текстура земли, название и значки её артефактов;
+#   «More» (или щелчок по сценке, Enter) — сценка во весь экран.
+# Сценки — записи настоящей игры по сценариям assets/demos/<артефакт>.json, идут по кругу со звуком
+# (scene/scene_player.gd). Экран рисуется сам (_draw), щелчки — по прямоугольникам (hits), как в старом клиенте.
+# Клавиши: A/D — вкладка (в земле — соседняя земля), W/S — строка, Enter — подробнее, Esc — назад.
 extends Control
 
 const UI = preload("res://scripts/ui/ui.gd")
 const Settings = preload("res://scripts/settings.gd")
-const ReplayScreen = preload("res://scripts/screens/replay_screen.gd")
+const ScenePlayer = preload("res://scripts/scene/scene_player.gd")
+const Fx = preload("res://scripts/render/fx.gd")
+const Units = preload("res://scripts/render/units.gd")
 
 const TABS := ["about", "mages", "artifacts", "rules"]
 const BASICS := ["walk", "shoot", "melee", "foe_land"]
-const FACTIONS := ["fire", "light", "wind", "frost", "dark", "earth"]
-const PREVIEW_W := 626
-const PREVIEW_H := 313
+const LANDS := ["arena", "fire", "light", "wind", "frost", "dark", "earth"]   # центральный магазин и 6 фракций
+const LAND_COLS := 4
+const BASIC_FRAME := {"walk": "dir0_walk1", "shoot": "idle", "melee": "idle", "foe_land": "idle"}
+const W := 1000.0
+const H := 724.0
+
+const WHITE := Color8(235, 235, 235)
+const GREY := Color8(120, 120, 130)
+const LIGHT_GREY := Color8(200, 205, 220)
+const SPELL_TEXT := Color8(255, 222, 140)
+const ROW_BG := Color8(22, 25, 34)
+const ROW_SEL := Color8(40, 46, 66)
+const EDGE := Color8(60, 64, 80)
 
 var app
 var tab := "artifacts"
-var land := ""
-var sel := 0
-var _fallback_icons := {}
-
-
-func _unhandled_input(e: InputEvent) -> void:
-	if not (e is InputEventKey) or not e.pressed or e.echo:
-		return
-	if e.keycode == KEY_ESCAPE:
-		app.open_menu()
-	elif e.keycode >= KEY_1 and e.keycode <= KEY_4:
-		_open(TABS[int(e.keycode - KEY_1)])
+var land := ""                 # открытая земля «Артефактов» ("" — квадратики)
+var sel := 0                   # строка списка
+var land_index := 0            # выбранный квадратик
+var about_row := 0             # «Об игре»: 0 — ролик, 1 — галка
+var full := false              # сценка во весь экран
+var hits: Array = []           # [Rect2, щелчок, наведение] — собираются заново при каждом рисовании
+var fx: Fx
+var units: Units
+var demo: ScenePlayer
+var demo_kind := ""
+var demo_rect := Rect2()
 
 
 func setup(a) -> void:
 	app = a
 	set_anchors_preset(PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	var args := OS.get_cmdline_user_args()       # проверки: --help-tab mages, --help-land fire, --help-sel 2
+	for pair in [["--help-tab", "tab"], ["--help-land", "land"], ["--help-sel", "sel"]]:
+		var i := args.find(pair[0])
+		if i >= 0 and i + 1 < args.size():
+			set(pair[1], int(args[i + 1]) if pair[1] == "sel" else args[i + 1])
 
 
 func build() -> void:
-	UI.clear(self)
-	_tabs()
-	match tab:
-		"about":
-			_about()
-		"mages":
-			_mages()
-		"artifacts":
-			_artifacts()
-		"rules":
-			_rules()
+	if app.assets != null and (fx == null or fx.assets != app.assets):
+		fx = Fx.new(app.assets)
+		units = Units.new(app.assets)
+	var args := OS.get_cmdline_user_args()       # проверки: --help-kind manadrain — земля и строка этого артефакта
+	var ki := args.find("--help-kind")
+	if ki >= 0 and ki + 1 < args.size() and app.assets != null:
+		for l in LANDS:
+			if args[ki + 1] in _land_items(l):
+				tab = "artifacts"
+				land = l
+				sel = _land_items(l).find(args[ki + 1])
+	full = false
+	_sync_demo()
+	queue_redraw()
 
 
-# ------------------------------------------------------------------ общее
-
-func _tabs() -> void:
-	var bar := UI.hbox([], 8)
-	bar.position = Vector2(32, 14)
-	for name in TABS:
-		var b := UI.button(_tab_name(name), func(): _open(name), 18)
-		b.toggle_mode = true
-		b.button_pressed = name == tab
-		b.custom_minimum_size = Vector2(150, 38)
-		bar.add_child(b)
-	add_child(bar)
-	var back := UI.button(_t("settings.back", "Back"), func(): app.open_menu(), 18)
-	back.position = Vector2(868, 14)
-	back.custom_minimum_size = Vector2(100, 38)
-	add_child(back)
+func _process(_dt: float) -> void:
+	if is_visible_in_tree():
+		queue_redraw()
 
 
-func _open(name: String) -> void:
-	tab = name
-	land = ""
-	sel = 0
-	build()
+# ------------------------------------------------------------------ данные
+
+func kinds() -> Array:
+	if tab == "mages":
+		return BASICS
+	if tab == "artifacts" and land != "":
+		return _land_items(land)
+	return []
 
 
-func _tab_name(name: String) -> String:
-	match name:
-		"about":
-			return _t("help.tab_about", "About")
-		"mages":
-			return _t("help.tab_mages", "Mages")
-		"artifacts":
-			return _t("help.tab_artifacts", "Artifacts")
-		_:
-			return _t("help.rules", "Rules")
-
-
-func _t(key: String, fallback: String) -> String:
-	if app == null or app.assets == null:
-		return fallback
-	var s: String = app.assets.text(key)
-	return fallback if s == key else s
-
-
-func _wrapped(text: String, size: int, width: int, color := UI.TEXT) -> Label:
-	var l := UI.label(text, size, color)
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.custom_minimum_size = Vector2(width, 0)
-	return l
-
-
-# ------------------------------------------------------------------ «Об игре»
-
-func _about() -> void:
-	var box := UI.vbox([], 14)
-	box.position = Vector2(60, 96)
-	box.size = Vector2(880, 530)
-	add_child(box)
-	var title := UI.label("Spellgunners", 54, UI.ACCENT)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(title)
-	var text := _wrapped(_t("help.about_text", "A duel of mages with guns."), 22, 880)
-	text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(text)
-	var spacer := Control.new()
-	spacer.custom_minimum_size = Vector2(0, 18)
-	box.add_child(spacer)
-	var watch := UI.button(_t("help.watch_intro", "Watch the intro"), _watch_intro, 20)
-	watch.custom_minimum_size = Vector2(320, 44)
-	watch.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	box.add_child(watch)
-	var check := CheckButton.new()
-	check.text = _t("help.intro_on_start", "Show at startup")
-	check.button_pressed = bool(Settings.get_value("ui", "intro_on_start", true))
-	check.toggled.connect(func(on): Settings.set_value("ui", "intro_on_start", on))
-	check.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	box.add_child(check)
-
-
-func _watch_intro() -> void:
-	app.open_movie("intro", func(): app.open_help())
-
-
-# ------------------------------------------------------------------ «Маги»
-
-func _mages() -> void:
-	var list := VBoxContainer.new()
-	list.position = Vector2(32, 96)
-	list.size = Vector2(240, 560)
-	list.add_theme_constant_override("separation", 6)
-	add_child(list)
-	for kind in BASICS:
-		var b := UI.button(_basic_name(kind), func(): _select(kind), 18)
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.custom_minimum_size = Vector2(236, 44)
-		b.toggle_mode = true
-		b.button_pressed = sel == BASICS.find(kind)
-		list.add_child(b)
-	var right := VBoxContainer.new()
-	right.position = Vector2(300, 96)
-	right.size = Vector2(PREVIEW_W, 570)
-	right.add_theme_constant_override("separation", 8)
-	add_child(right)
-	var kind: String = BASICS[clampi(sel, 0, BASICS.size() - 1)]
-	right.add_child(_preview_box(kind, PREVIEW_W, PREVIEW_H))
-	var name_label := UI.label(_basic_name(kind), 26, UI.ACCENT)
-	right.add_child(name_label)
-	var text := _basic_text(kind)
-	if text != "":
-		var scroll := ScrollContainer.new()
-		scroll.custom_minimum_size = Vector2(PREVIEW_W, 108)
-		scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-		scroll.add_child(_wrapped(text, 16, PREVIEW_W - 18))
-		right.add_child(scroll)
-	if _has_demo(kind):
-		var play := UI.button(_t("help.play_scene", "Play scene"), func(): _play(kind), 18)
-		play.custom_minimum_size = Vector2(180, 38)
-		play.size_flags_horizontal = Control.SIZE_SHRINK_END
-		right.add_child(play)
-	else:
-		right.add_child(UI.label(_t("help.no_demo", "no scene yet"), 14, UI.DIM))
-
-
-func _select(index: int) -> void:
-	sel = index
-	build()
-
-
-func _basic_name(kind: String) -> String:
-	return _t("basic." + kind, kind.capitalize().replace("_", " "))
-
-
-func _basic_text(kind: String) -> String:
-	if app == null or app.assets == null:
-		return ""
-	var cfg := _config()
-	var args := {}
-	_add_num(args, "cd", cfg, "SHOT_COOLDOWN")
-	_add_num(args, "melee", cfg, "MELEE_DAMAGE")
-	_add_num(args, "melee_cd", cfg, "MELEE_COOLDOWN")
-	_add_num(args, "dps", cfg, "FOE_LAND_DPS")
-	_add_num(args, "arena_dps", cfg, "ARENA_DPS")
-	var key := "basic.%s_help" % kind
-	var s: String = app.assets.text(key)
-	return "" if s == key else s.format(args)
-
-
-# ------------------------------------------------------------------ «Артефакты»
-
-func _artifacts() -> void:
-	if land == "":
-		_land_grid()
-	else:
-		_land_page()
-
-
-func _land_grid() -> void:
-	var title := UI.label(_t("help.tab_artifacts", "Artifacts"), 30, UI.ACCENT)
-	title.position = Vector2(32, 82)
-	add_child(title)
-	var grid := GridContainer.new()
-	grid.columns = 4
-	grid.position = Vector2(56, 126)
-	grid.add_theme_constant_override("h_separation", 16)
-	grid.add_theme_constant_override("v_separation", 16)
-	add_child(grid)
-	for shop in ["arena", "neutral"] + FACTIONS:
-		grid.add_child(_land_card(shop))
-	var note := _wrapped(_t("help.lands_note", "Pick a shop."), 15, 880, UI.DIM)
-	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	note.position = Vector2(60, 618)
-	add_child(note)
-
-
-func _land_card(shop: String) -> Button:
-	var color := _land_color(shop)
-	var card := Button.new()
-	card.custom_minimum_size = Vector2(210, 160)
-	card.tooltip_text = _land_title(shop)
-	card.pressed.connect(func(): _open_land(shop))
-	var normal := StyleBoxFlat.new()
-	normal.bg_color = Color(color.r * 0.16 + 0.06, color.g * 0.16 + 0.06, color.b * 0.16 + 0.06)
-	normal.border_color = color
-	normal.set_border_width_all(2)
-	normal.set_corner_radius_all(8)
-	for state in ["normal", "hover", "pressed", "focus"]:
-		var sb: StyleBoxFlat = normal.duplicate()
-		if state != "normal":
-			sb.bg_color = Color(color.r * 0.24 + 0.07, color.g * 0.24 + 0.07, color.b * 0.24 + 0.07)
-			sb.border_color = UI.ACCENT
-		card.add_theme_stylebox_override(state, sb)
-	var box := UI.vbox([], 6)
-	box.set_anchors_preset(Control.PRESET_FULL_RECT)
-	box.offset_left = 12
-	box.offset_top = 10
-	box.offset_right = -12
-	box.offset_bottom = -10
-	card.add_child(box)
-	box.add_child(_wrapped(_land_title(shop), 18, 186, color))
-	var spacer := Control.new()
-	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	box.add_child(spacer)
-	var kinds := _land_items(shop)
-	if kinds.is_empty():
-		box.add_child(UI.label(_t("help.no_items", "No artifacts"), 13, UI.DIM))
-	else:
-		box.add_child(_icon_row(kinds))
-	_ignore_mouse(box)
-	return card
-
-
-func _icon_row(kinds: Array) -> Control:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 3)
-	for i in mini(kinds.size(), 8):
-		var kind: String = kinds[i]
-		var icon := TextureRect.new()
-		icon.texture = _icon_texture(kind)
-		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		icon.custom_minimum_size = Vector2(21, 21)
-		row.add_child(icon)
-	if kinds.size() > 8:
-		row.add_child(UI.label("+%d" % (kinds.size() - 8), 12, UI.DIM))
-	return row
-
-
-func _open_land(shop: String) -> void:
-	land = shop
-	sel = 0
-	build()
-
-
-func _land_page() -> void:
-	var back := UI.button("← " + _t("help.tab_artifacts", "Artifacts"), func(): land = ""; sel = 0; build(), 16)
-	back.position = Vector2(32, 78)
-	back.custom_minimum_size = Vector2(150, 34)
-	add_child(back)
-	var title := UI.label(_land_title(land), 26, _land_color(land))
-	title.position = Vector2(196, 78)
-	add_child(title)
-	var kinds := _land_items(land)
-	if kinds.is_empty():
-		var empty := _wrapped(_t("help.no_items", "No artifacts"), 20, 880, UI.DIM)
-		empty.position = Vector2(60, 180)
-		add_child(empty)
-		return
-	sel = clampi(sel, 0, kinds.size() - 1)
-	var scroll := ScrollContainer.new()
-	scroll.position = Vector2(32, 126)
-	scroll.size = Vector2(290, 540)
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	add_child(scroll)
-	var list := UI.vbox([], 4)
-	list.custom_minimum_size = Vector2(286, 0)
-	scroll.add_child(list)
-	for i in kinds.size():
-		var kind: String = kinds[i]
-		var b := UI.button(app.assets.item_name(kind), func(): _select_artifact(i), 16)
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.custom_minimum_size = Vector2(286, 42)
-		b.toggle_mode = true
-		b.button_pressed = i == sel
-		var tex = _icon_texture(kind)
-		if tex != null:
-			b.icon = tex
-			b.expand_icon = true
-			b.add_theme_constant_override("icon_max_width", 26)
-		list.add_child(b)
-	_artifact_info(kinds[sel])
-
-
-func _select_artifact(index: int) -> void:
-	sel = index
-	build()
-
-
-func _artifact_info(kind: String) -> void:
-	var right := VBoxContainer.new()
-	right.position = Vector2(340, 126)
-	right.size = Vector2(PREVIEW_W, 540)
-	right.add_theme_constant_override("separation", 8)
-	add_child(right)
-	right.add_child(_preview_box(kind, PREVIEW_W, PREVIEW_H))
-	right.add_child(UI.label(app.assets.item_name(kind), 26, UI.ACCENT))
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(PREVIEW_W, 120)
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.add_child(_wrapped(app.assets.item_help(kind), 16, PREVIEW_W - 18))
-	right.add_child(scroll)
-	if _has_demo(kind):
-		var more := UI.button(_t("help.more", "More"), func(): _play(kind), 18)
-		more.custom_minimum_size = Vector2(180, 38)
-		more.size_flags_horizontal = Control.SIZE_SHRINK_END
-		right.add_child(more)
-	else:
-		right.add_child(UI.label(_t("help.no_demo", "no scene yet"), 14, UI.DIM))
-
-
-# ------------------------------------------------------------------ земля и её артефакты
-
-func _land_title(shop: String) -> String:
-	if shop == "arena":
-		return _t("helpshop.arena", "Central shop")
-	if shop == "neutral":
-		return _t("helpshop.neutral", "Neutral shops")
-	var hero := _t("hero." + shop, shop.capitalize())
-	return _t("helpshop.hero", "{hero} shop").replace("{hero}", hero)
-
-
-func _land_color(shop: String) -> Color:
-	match shop:
-		"arena":
-			return UI.ACCENT
-		"neutral":
-			return Color8(200, 205, 220)
-		"fire":
-			return Color8(255, 90, 80)
-		"light":
-			return Color8(255, 214, 80)
-		"wind":
-			return Color8(170, 230, 255)
-		"frost":
-			return Color8(215, 238, 255)
-		"dark":
-			return Color8(185, 120, 245)
-		"earth":
-			return Color8(72, 168, 96)
-	return UI.ACCENT
+func kind() -> String:
+	var k := kinds()
+	return str(k[clampi(sel, 0, k.size() - 1)]) if not k.is_empty() else ""
 
 
 func _land_items(shop: String) -> Array:
@@ -393,14 +106,14 @@ func _land_items(shop: String) -> Array:
 	if not casts.is_empty():
 		return casts
 	var stock: Dictionary = data.get("stock", {})
-	var kinds := _strings(stock.get("land", []))
-	if not kinds.is_empty():
-		return kinds
-	for kind in _items():
-		var info = _items()[kind]
+	var out := _strings(stock.get("land", []))
+	if not out.is_empty():
+		return out
+	for k in _items():
+		var info = _items()[k]
 		if info is Dictionary and str(info.get("hero", "")) == shop:
-			kinds.append(str(kind))
-	return kinds
+			out.append(str(k))
+	return out
 
 
 func _first_shop() -> Dictionary:
@@ -436,194 +149,539 @@ func _content() -> Dictionary:
 	return app.assets.content if app != null and app.assets != null else {}
 
 
-# ------------------------------------------------------------------ сценка в окне 2:1
-
-func _preview_box(kind: String, width: int, height: int) -> Control:
-	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(width, height)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color8(14, 16, 22)
-	sb.border_color = Color8(90, 96, 120)
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(6)
-	sb.content_margin_left = 0
-	sb.content_margin_right = 0
-	sb.content_margin_top = 0
-	sb.content_margin_bottom = 0
-	panel.add_theme_stylebox_override("panel", sb)
-	if not _has_demo(kind):
-		var box := UI.vbox([], 8)
-		box.alignment = BoxContainer.ALIGNMENT_CENTER
-		var icon := TextureRect.new()
-		icon.texture = _icon_texture(kind)
-		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		icon.custom_minimum_size = Vector2(96, 96)
-		icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		box.add_child(icon)
-		var note := UI.label(_t("help.no_demo", "no scene yet"), 16, UI.DIM)
-		note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		box.add_child(note)
-		panel.add_child(box)
-		return panel
-	var view := SubViewportContainer.new()
-	view.stretch = true
-	view.custom_minimum_size = Vector2(width, height)
-	var viewport := SubViewport.new()
-	viewport.size = Vector2i(width, height)
-	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	view.add_child(viewport)
-	var replay := ReplayScreen.new()
-	replay.setup(app, kind, Callable(), false)
-	replay.size = Vector2(1000, 724)
-	replay.set_process_unhandled_input(false)
-	viewport.add_child(replay)
-	replay.ready.connect(_preview_ready.bind(replay), CONNECT_ONE_SHOT)
-	panel.add_child(view)
-	return panel
-
-
-func _preview_ready(replay) -> void:
-	if replay.field == null:
-		return
-	if replay.label != null:
-		replay.label.visible = false
-	var view := [0.0, 112.0, 1000.0, 500.0]
-	if replay.header is Dictionary:
-		var stages = replay.header.get("stages", [])
-		if stages is Array and not stages.is_empty():
-			var stage = stages[0]
-			if stage is Dictionary:
-				var data = stage.get("data", {})
-				if data is Dictionary:
-					var raw = data.get("view")
-					if raw is Array and raw.size() >= 4:
-						view = [float(raw[0]), float(raw[1]), maxf(1.0, float(raw[2])), maxf(1.0, float(raw[3]))]
-	var camera := Camera2D.new()
-	camera.enabled = true
-	camera.position = Vector2(view[0] + view[2] / 2.0, view[1] + view[3] / 2.0)
-	replay.field.add_child(camera)
-	camera.make_current()
-	replay.set_meta("preview_camera", camera)
-	replay.set_meta("preview_view", view)
-	_fit_preview(replay)
-	var viewport = replay.get_parent()
-	if viewport is SubViewport:
-		viewport.size_changed.connect(func(): _fit_preview(replay))
-
-
-func _fit_preview(replay) -> void:
-	var camera = replay.get_meta("preview_camera", null)
-	var view = replay.get_meta("preview_view", [])
-	var viewport = replay.get_parent()
-	if camera == null or not camera is Camera2D or not viewport is SubViewport or view.size() < 4:
-		return
-	camera.zoom = Vector2(float(viewport.size.x) / float(view[2]), float(viewport.size.y) / float(view[3]))
-
-
-func _has_demo(kind: String) -> bool:
-	var dir := ""
-	if app != null and app.pack != null:
-		dir = app.pack.files_dir()
-	elif app != null and app.assets != null:
-		dir = app.assets.dir
-	return dir != "" and FileAccess.file_exists(dir + "records/demos/" + kind + ".rec.gz")
-
-
-func _play(kind: String) -> void:
-	app.open_replay(kind, func(): app.open_help())
-
-
-func _icon_texture(kind: String):
-	if app != null and app.assets != null:
-		var info = _items().get(kind, {})
-		if info is Dictionary:
-			var path := str(info.get("icon", ""))
-			if path != "":
-				var tex = app.assets.texture(path)
-				if tex != null:
-					return tex
-		var tex = app.assets.texture("icons/%s.png" % kind)
-		if tex != null:
-			return tex
-	return _fallback_icon(kind)
-
-
-func _fallback_icon(kind: String):
-	if _fallback_icons.has(kind):
-		return _fallback_icons[kind]
-	var color := UI.ACCENT
-	var info = _items().get(kind, {})
-	if info is Dictionary:
-		var raw = info.get("color", [])
-		if raw is Array and raw.size() >= 3:
-			color = Color8(int(raw[0]), int(raw[1]), int(raw[2]))
-	var image := Image.create_empty(32, 32, false, Image.FORMAT_RGBA8)
-	image.fill(color)
-	var tex := ImageTexture.create_from_image(image)
-	_fallback_icons[kind] = tex
-	return tex
-
-
-func _ignore_mouse(node: Node) -> void:
-	for child in node.get_children():
-		if child is Control:
-			child.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_ignore_mouse(child)
-
-
-# ------------------------------------------------------------------ «Правила»
-
-func _rules() -> void:
-	var scroll := ScrollContainer.new()
-	scroll.position = Vector2(60, 90)
-	scroll.size = Vector2(880, 590)
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	add_child(scroll)
-	var box := UI.vbox([], 10)
-	box.custom_minimum_size = Vector2(860, 0)
-	scroll.add_child(box)
-	var args := _note_args()
-	for i in range(1, 11):
-		var key := "note.%d" % i
-		var text := _t(key, "Note %d" % i)
-		if app != null and app.assets != null:
-			text = text.format(args)
-		box.add_child(_wrapped("•  " + text, 16, 860))
-
-
-func _note_args() -> Dictionary:
-	var cfg := _config()
-	var args := {}
-	_add_num(args, "art_life", cfg, "ARTIFACT_LIFETIME")
-	_add_num(args, "queue", cfg, "QUEUE_SHOWN")
-	_add_num(args, "weapon", cfg, "WEAPON_TIME")
-	_add_num(args, "wmax", cfg, "WEAPON_MAX")
-	_add_num(args, "ammo", cfg, "START_AMMO")
-	_add_num(args, "pack", cfg, "AMMO_PACK")
-	_add_num(args, "every", cfg, "MOB_EVERY")
-	_add_num(args, "mmax", cfg, "MOB_TOTAL_SLOTS")
-	_add_num(args, "ranged", cfg, "MOB_RANGED_EVERY")
-	_add_num(args, "range", cfg, "MOB_RANGE")
-	_add_num(args, "melee", cfg, "MELEE_DAMAGE")
-	_add_num(args, "melee_cd", cfg, "MELEE_COOLDOWN")
-	_add_num(args, "dps", cfg, "FOE_LAND_DPS")
-	_add_num(args, "arena_dps", cfg, "ARENA_DPS")
-	return args
-
-
-func _add_num(args: Dictionary, name: String, cfg: Dictionary, key: String) -> void:
-	if cfg.has(key) and cfg[key] != null:
-		args[name] = _num(cfg[key])
-
-
 func _config() -> Dictionary:
 	return _content().get("config", {})
 
 
-func _num(x) -> String:
-	var f := float(x)
-	var s := str(int(f)) if f == int(f) else str(snappedf(f, 0.01))
-	if "." in s:
-		s = s.replace(".", _t("decimal", "."))
-	return s
+func _t(key: String, fallback: String) -> String:
+	if app == null or app.assets == null:
+		return fallback
+	var s: String = app.assets.text(key)
+	return fallback if s == key else s
+
+
+func _name(k: String) -> String:
+	return _t("basic." + k, k.capitalize()) if k in BASICS else app.assets.item_name(k)
+
+
+func _text(k: String) -> String:
+	if k in BASICS:
+		var cfg := _config()
+		var args := {}
+		_add_num(args, "cd", cfg, "SHOT_COOLDOWN")
+		_add_num(args, "melee", cfg, "MELEE_DAMAGE")
+		_add_num(args, "melee_cd", cfg, "MELEE_COOLDOWN")
+		_add_num(args, "dps", cfg, "FOE_LAND_DPS")
+		_add_num(args, "arena_dps", cfg, "ARENA_DPS")
+		return _t("basic.%s_help" % k, "").format(args)
+	return app.assets.item_help(k)
+
+
+func _color(k: String) -> Color:
+	return Color8(225, 230, 245) if k in BASICS else SPELL_TEXT
+
+
+func _land_title(shop: String) -> String:
+	if shop in ["arena", "neutral"]:
+		return _t("helpshop." + shop, shop.capitalize())
+	return _t("helpshop.hero", "{hero} shop").replace("{hero}", _t("hero." + shop, shop.capitalize()))
+
+
+func _land_color(shop: String) -> Color:
+	var c = _config().get("HERO_COLOR", {}).get(shop)
+	if c is Array and c.size() >= 3:
+		return Color8(int(c[0]), int(c[1]), int(c[2]))
+	return Color8(230, 205, 120) if shop == "arena" else LIGHT_GREY
+
+
+func _tab_label(t: String) -> Array:
+	match t:
+		"about":
+			return [_t("help.tab_about", "About"), Color8(255, 230, 140)]
+		"mages":
+			return [_t("help.tab_mages", "Mages"), Color8(225, 230, 245)]
+		"artifacts":
+			return [_t("help.tab_artifacts", "Artifacts"), Color8(230, 205, 120)]
+	return [_t("help.rules", "Rules"), Color8(200, 205, 220)]
+
+
+func _has_demo(k: String) -> bool:
+	return app.pack != null and FileAccess.file_exists(app.pack.files_dir() + "records/demos/%s.rec.gz" % k)
+
+
+func _add_num(args: Dictionary, name: String, cfg: Dictionary, key: String) -> void:
+	if cfg.has(key) and cfg[key] != null:
+		var f := float(cfg[key])
+		var s := str(int(f)) if f == int(f) else str(snappedf(f, 0.01))
+		args[name] = s.replace(".", _t("decimal", "."))
+
+
+# ------------------------------------------------------------------ сценка
+
+# Окошко сценки: по выбранному артефакту и режиму (во весь экран — крупнее). Выбрали другой — с начала.
+func _sync_demo() -> void:
+	var k := kind() if tab in ["mages", "artifacts"] else ""
+	if k != "" and not _has_demo(k):
+		k = ""
+	var rect := _full_box(k) if full else _demo_box()
+	if k == demo_kind and demo != null and rect == demo_rect:
+		return
+	if demo != null:
+		demo.queue_free()
+		demo = null
+	demo_kind = k
+	demo_rect = rect
+	if app.has_method("music_quiet"):
+		app.music_quiet(k != "")             # идёт сценка — музыки нет, слышны её звуки
+	if k == "":
+		return
+	demo = ScenePlayer.new()
+	demo.setup_demo(app, k, rect.size)
+	demo.position = rect.position
+	add_child(demo)
+	demo.propagate_call("set_mouse_filter", [Control.MOUSE_FILTER_IGNORE])   # щелчок по сценке — экрану справки
+
+
+func _demo_box() -> Rect2:
+	var x0 := 344.0
+	var w := W - 24 - x0
+	return Rect2(x0, 100, w, floorf(w / 2))
+
+
+func _full_box(k: String) -> Rect2:
+	var n := _wrap(_small(), _text(k), W - 80, 14).size() if k != "" else 0
+	var bottom := H - 60 - 32 - 20 * n
+	var w := minf(W - 40, (bottom - 20) * 2)
+	return Rect2((W - w) / 2, 16, w, floorf(w / 2))
+
+
+# ------------------------------------------------------------------ рисование
+
+func _bold() -> Font:
+	var f: Font = app.assets.font("fonts/DejaVuSansCondensed-Bold.ttf") if app.assets != null else null
+	return f if f != null else get_theme_default_font()
+
+
+func _small() -> Font:
+	var f: Font = app.assets.font("fonts/DejaVuSansCondensed.ttf") if app.assets != null else null
+	return f if f != null else get_theme_default_font()
+
+
+func _text_at(font: Font, text: String, pos: Vector2, fs: int, color: Color, align := "left") -> void:
+	var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var x := pos.x - (w / 2 if align == "center" else 0.0)
+	draw_string(font, Vector2(x, pos.y + fs * 0.36), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, color)
+
+
+func _box(r: Rect2, bg: Color, edge: Color, width := 1, radius := 8) -> void:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = edge
+	sb.set_border_width_all(width)
+	sb.set_corner_radius_all(radius)
+	draw_style_box(sb, r)
+
+
+func _hovered(r: Rect2) -> bool:
+	return r.has_point(get_local_mouse_position())
+
+
+func _hit(r: Rect2, click: Callable, hover := Callable()) -> void:
+	hits.append([r, click, hover])
+
+
+# Кнопка как в старом клиенте (ui.button): центр, надпись, ширина.
+func _button(center: Vector2, text: String, click: Callable, w := 180.0, color = null) -> void:
+	var r := Rect2(center.x - w / 2, center.y - 19, w, 38)
+	var on: bool = _hovered(r) or color != null
+	var edge: Color = color if color != null else (Color8(130, 200, 255) if on else GREY)
+	_box(r, ROW_SEL if on else Color8(26, 29, 40), edge, 2, 10)
+	_text_at(_bold(), text, r.get_center(), 18, WHITE, "center")
+	_hit(r, click)
+
+
+func _wrap(font: Font, text: String, width: float, fs: int) -> Array:
+	var out := []
+	if text == "":
+		return out
+	for para in text.split("\n"):
+		var line := ""
+		for word in para.split(" "):
+			var test := word if line == "" else line + " " + word
+			if font.get_string_size(test, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > width and line != "":
+				out.append(line)
+				line = word
+			else:
+				line = test
+		out.append(line)
+	return out
+
+
+func _draw() -> void:
+	hits.clear()
+	draw_rect(Rect2(0, 0, W, H), UI.BG)
+	if app.assets == null:
+		return
+	var k := kind()
+	if full and k != "":
+		_draw_full(k)
+		return
+	var title := _t("help.title", "How to play")
+	if land != "":
+		title += "  ·  " + _land_title(land)
+	_text_at(_bold(), title, Vector2(W / 2, 24), 18, WHITE if land == "" else _land_color(land), "center")
+	_draw_tabs()
+	match tab:
+		"rules":
+			_draw_rules()
+		"about":
+			_draw_about()
+		_:
+			if tab == "artifacts" and land == "":
+				_draw_lands()
+			else:
+				_draw_list()
+				_draw_focus(k)
+				var note := "" if tab == "mages" else (_t("help.gear_note", "") if land == "arena" else _t("help.hero_note", ""))
+				var y := H - 58
+				for line in _wrap(_small(), note, W - 80, 14):
+					_text_at(_small(), line, Vector2(W / 2, y), 14, GREY, "center")
+					y += 19
+	if not (tab == "artifacts" and land == ""):
+		_text_at(_small(), _t("help.keys_land" if land != "" else "help.keys", ""), Vector2(W / 2, H - 16), 14, GREY, "center")
+	_button(Vector2(44, 30), "←", func(): _escape(), 56)
+
+
+func _draw_tabs() -> void:
+	var gap := 6.0
+	var x0 := 90.0
+	var widths := []
+	var total := 0.0
+	for t in TABS:
+		var wd: float = _small().get_string_size(_tab_label(t)[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 14
+		widths.append(wd)
+		total += wd
+	var room := W - 24 - x0 - gap * (TABS.size() - 1)
+	var x := x0
+	for i in TABS.size():
+		var wd: float = widths[i] * room / total
+		var r := Rect2(roundf(x), 48, roundf(wd), 34)
+		x += wd + gap
+		var lab: Array = _tab_label(TABS[i])
+		var is_sel: bool = TABS[i] == tab
+		var on := is_sel or _hovered(r)
+		_box(r, ROW_SEL if on else Color8(26, 29, 40), lab[1] if is_sel else EDGE, 3 if is_sel else 1, 8)
+		_text_at(_small(), lab[0], r.get_center(), 14, lab[1] if on else GREY, "center")
+		_hit(r, _open_tab.bind(TABS[i]))
+
+
+func _draw_list() -> void:
+	var ks := kinds()
+	var x0 := 24.0
+	var y0 := 100.0
+	var w := 300.0
+	var row := minf(44.0, floorf(545.0 / maxf(1, ks.size())))
+	for i in ks.size():
+		var k := str(ks[i])
+		var r := Rect2(x0, y0 + i * row, w, row - 4)
+		var is_sel := i == clampi(sel, 0, ks.size() - 1)
+		if is_sel:
+			_box(r, ROW_SEL, _color(k), 2, 8)
+		else:
+			_box(r, ROW_BG, ROW_BG, 0, 8)
+		_icon(k, Vector2(r.position.x + 22, r.get_center().y), minf(15, floorf(row / 2) - 5))
+		var nm := _name(k)
+		var big := _bold().get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x <= w - 52
+		_text_at(_bold() if big else _small(), nm, Vector2(r.position.x + 46, r.get_center().y), 18 if big else 14,
+			_color(k) if is_sel else LIGHT_GREY)
+		_hit(r, _click_row.bind(i), _hover_row.bind(i))
+
+
+func _click_row(i: int) -> void:
+	sel = i
+	full = true
+	_sync_demo()
+
+
+func _hover_row(i: int) -> void:
+	if sel != i:
+		sel = i
+		_sync_demo()
+
+
+# Значок: артефакт — его картинка, умение мага — сам маг (Мороз) в нужном кадре.
+func _icon(k: String, c: Vector2, r: float) -> void:
+	if k in BASICS:
+		units.draw_unit(self, "mage_frost", c, r * 0.9, BASIC_FRAME.get(k, "idle"))
+	else:
+		fx.icon(self, k, c, r)
+
+
+func _draw_focus(k: String) -> void:
+	if k == "":
+		return
+	var box := _demo_box()
+	if demo == null:                          # сценки нет — крупный значок
+		_box(box, ROW_BG, EDGE, 1, 8)
+		_icon(k, box.get_center() - Vector2(0, 14), 54)
+		_text_at(_small(), _t("help.no_demo", "no scene yet"), Vector2(box.get_center().x, box.end.y - 26), 14, GREY, "center")
+	else:
+		_box(box.grow(2), Color(0, 0, 0, 0), Color8(90, 96, 120), 2, 6)
+	_hit(box, _open_full)
+	var y := box.end.y + 14
+	_text_at(_bold(), _name(k), Vector2(box.position.x, y + 10), 18, _color(k))
+	y += 32
+	for line in _wrap(_small(), _text(k), box.size.x, 14):
+		_text_at(_small(), line, Vector2(box.position.x, y + 8), 14, WHITE)
+		y += 20
+	_button(Vector2(box.end.x - 90, y + 26), _t("help.more", "More"), _open_full)
+
+
+func _open_full() -> void:
+	full = true
+	_sync_demo()
+
+
+func _draw_full(k: String) -> void:
+	var box := _full_box(k)
+	if demo == null:
+		_icon(k, box.get_center(), 120)
+	var y := box.end.y + 14
+	_text_at(_bold(), _name(k), Vector2(W / 2, y + 10), 18, _color(k), "center")
+	y += 32
+	for line in _wrap(_small(), _text(k), W - 80, 14):
+		_text_at(_small(), line, Vector2(W / 2, y + 8), 14, WHITE, "center")
+		y += 20
+	_text_at(_small(), _t("help.keys_full", "Esc, Enter — back"), Vector2(W / 2, H - 16), 14, GREY, "center")
+	_hit(Rect2(0, 0, W, H), _close_full)
+
+
+func _close_full() -> void:
+	full = false
+	_sync_demo()
+
+
+# Квадратики земель: текстура земли, внизу тёмная полоса с названием и значками её артефактов.
+func _draw_lands() -> void:
+	var gap := 18.0
+	var w := 214.0
+	var h := 200.0
+	var x0 := floorf((W - LAND_COLS * w - (LAND_COLS - 1) * gap) / 2)
+	for i in LANDS.size():
+		var l: String = LANDS[i]
+		var r := Rect2(x0 + (i % LAND_COLS) * (w + gap), 104 + int(i / LAND_COLS) * (h + gap), w, h)
+		_land_picture(l, r)
+		draw_rect(Rect2(r.position.x, r.end.y - 64, w, 64), Color8(10, 10, 16, 190))
+		var color := _land_color(l)
+		var nm := _land_title(l)
+		var big := _bold().get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x <= w - 20
+		_text_at(_bold() if big else _small(), nm, Vector2(r.position.x + 12, r.end.y - 44), 18 if big else 14, color)
+		var ks := _land_items(l)
+		var ir := 11.0 if ks.size() <= 8 else 8.0
+		for j in mini(ks.size(), 12):
+			fx.icon(self, str(ks[j]), Vector2(r.position.x + 20 + j * (2 * ir + 4), r.end.y - 17), ir)
+		var is_sel := i == land_index
+		var frame := StyleBoxFlat.new()
+		frame.draw_center = false
+		frame.border_color = color if is_sel else EDGE
+		frame.set_border_width_all(4 if is_sel else 1)
+		frame.set_corner_radius_all(6)
+		draw_style_box(frame, r)
+		_hit(r, _open_land.bind(l), _hover_land.bind(i))
+	var y := H - 58
+	for line in _wrap(_small(), _t("help.lands_note", ""), W - 80, 14):
+		_text_at(_small(), line, Vector2(W / 2, y), 14, GREY, "center")
+		y += 19
+
+
+func _hover_land(i: int) -> void:
+	land_index = i
+
+
+# Земля на квадратике: её бесшовный тайл, как на поле (128 пикс); у центрального магазина — плитка арены,
+# а посередине — сам магазин между двух камней.
+func _land_picture(l: String, r: Rect2) -> void:
+	var ground := "arena"
+	if l != "arena":
+		var hl = _config().get("HERO_LAND", {}).get(l)
+		ground = str(hl[0]).trim_prefix("bg_") if hl is Array and hl.size() > 0 else "neutral"
+	var tile: Texture2D = app.assets.texture("sprites/tile_%s.png" % ground)
+	if tile == null:
+		draw_rect(r, Color8(40, 42, 50))
+	else:
+		var ts := 128.0
+		var y := 0.0
+		while y < r.size.y:
+			var x := 0.0
+			while x < r.size.x:
+				var part := Vector2(minf(ts, r.size.x - x), minf(ts, r.size.y - y))
+				var src := Rect2(Vector2.ZERO, part / ts * Vector2(tile.get_size()))
+				draw_texture_rect_region(tile, Rect2(r.position + Vector2(x, y), part), src)
+				x += ts
+			y += ts
+	if l == "arena":
+		var c := r.position + Vector2(r.size.x / 2, (r.size.y - 64) / 2 + 4)
+		var rock: Texture2D = app.assets.texture("sprites/rock_neutral.png")
+		var shop: Texture2D = app.assets.texture("sprites/shop_building.png")
+		if rock != null:
+			draw_texture_rect(rock, Rect2(c + Vector2(-86, -12), Vector2(44, 44)), false)
+			draw_texture_rect(rock, Rect2(c + Vector2(42, -12), Vector2(44, 44)), false)
+		if shop != null:
+			draw_texture_rect(shop, Rect2(c - Vector2(36, 42), Vector2(72, 72)), false)
+
+
+func _draw_about() -> void:
+	_text_at(_bold(), _t("title", "Spellgunners"), Vector2(W / 2, 190), 56, Color8(255, 230, 140), "center")
+	var y := 260.0
+	for line in _wrap(_bold(), _t("help.about_text", ""), W - 260, 18):
+		_text_at(_bold(), line, Vector2(W / 2, y), 18, WHITE, "center")
+		y += 30
+	_button(Vector2(W / 2, y + 50), _t("help.watch_intro", "Watch the intro"), _watch_intro, 320,
+		Color8(255, 230, 140) if about_row == 0 else null)
+	var on := bool(Settings.get_value("ui", "intro_on_start", true))
+	var label := _t("help.intro_on_start", "Show at startup")
+	var lw := _bold().get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+	var total := 24 + 12 + lw
+	var box := Rect2(W / 2 - total / 2, y + 100, 24, 24)
+	var area := Rect2(box.position.x - 10, box.position.y - 8, total + 20, box.size.y + 16)
+	_hit(area, _toggle_intro, _hover_about.bind(1))
+	if about_row == 1 or _hovered(area):
+		_box(area, ROW_SEL, Color8(255, 230, 140), 2, 8)
+	_box(box, Color8(20, 22, 30), LIGHT_GREY, 2, 4)
+	if on:
+		draw_polyline(PackedVector2Array([box.position + Vector2(5, 12), box.position + Vector2(10, 18),
+			box.position + Vector2(19, 5)]), Color8(120, 220, 140), 4)
+	_text_at(_bold(), label, Vector2(box.end.x + 12, box.get_center().y), 18, WHITE if about_row == 1 else LIGHT_GREY)
+
+
+func _hover_about(row: int) -> void:
+	about_row = row
+
+
+func _draw_rules() -> void:
+	var cfg := _config()
+	var args := {}
+	for pair in [["art_life", "ARTIFACT_LIFETIME"], ["queue", "QUEUE_SHOWN"], ["weapon", "WEAPON_TIME"],
+			["wmax", "WEAPON_MAX"], ["ammo", "START_AMMO"], ["pack", "AMMO_PACK"], ["every", "MOB_EVERY"],
+			["mmax", "MOB_TOTAL_SLOTS"], ["ranged", "MOB_RANGED_EVERY"], ["range", "MOB_RANGE"],
+			["melee", "MELEE_DAMAGE"], ["melee_cd", "MELEE_COOLDOWN"], ["dps", "FOE_LAND_DPS"], ["arena_dps", "ARENA_DPS"]]:
+		_add_num(args, pair[0], cfg, pair[1])
+	var y := 100.0
+	for i in range(1, 11):
+		var lines := _wrap(_small(), _t("note.%d" % i, "").format(args), W - 160, 14)
+		for j in lines.size():
+			_text_at(_small(), ("•  " if j == 0 else "    ") + str(lines[j]), Vector2(80, y + 8), 14, WHITE)
+			y += 22
+		y += 14
+
+
+# ------------------------------------------------------------------ действия
+
+func _open_tab(t: String) -> void:
+	tab = t
+	sel = 0
+	land = ""
+	full = false
+	about_row = 0
+	_sync_demo()
+
+
+func _open_land(l: String) -> void:
+	land = l
+	land_index = LANDS.find(l)
+	sel = 0
+	full = false
+	_sync_demo()
+
+
+func _watch_intro() -> void:
+	_drop_demo()
+	app.open_movie("intro", func(): app.open_help())
+
+
+func _toggle_intro() -> void:
+	Settings.set_value("ui", "intro_on_start", not bool(Settings.get_value("ui", "intro_on_start", true)))
+
+
+func _drop_demo() -> void:
+	if demo != null:
+		demo.queue_free()
+		demo = null
+		demo_kind = ""
+	if app.has_method("music_quiet"):
+		app.music_quiet(false)
+
+
+func _escape() -> void:
+	if full:
+		full = false
+		_sync_demo()
+	elif tab == "artifacts" and land != "":
+		land = ""
+		_sync_demo()
+	else:
+		_drop_demo()
+		app.open_menu()
+
+
+func _gui_input(e: InputEvent) -> void:
+	if e is InputEventMouseMotion:
+		for h in hits:
+			if h[0].has_point(e.position) and h[2].is_valid():
+				h[2].call()
+	elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+		for i in range(hits.size() - 1, -1, -1):   # верхний (нарисованный последним) — первым
+			if hits[i][0].has_point(e.position):
+				hits[i][1].call()
+				accept_event()
+				return
+
+
+func _unhandled_key_input(e: InputEvent) -> void:
+	if not (e is InputEventKey and e.pressed) or not is_visible_in_tree():
+		return
+	var k: Key = e.keycode
+	var vp := get_viewport()
+	var left := k in [KEY_A, KEY_LEFT]
+	var right := k in [KEY_D, KEY_RIGHT]
+	var up := k in [KEY_W, KEY_UP]
+	var down := k in [KEY_S, KEY_DOWN]
+	var enter := k in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]
+	var n := kinds().size()
+	if full:
+		if k in [KEY_ESCAPE, KEY_BACKSPACE] or enter:
+			_close_full()
+	elif tab == "artifacts" and land == "" and (left or right or up or down or enter) \
+			and not (left and land_index == 0) and not (right and land_index == LANDS.size() - 1):
+		if enter:
+			_open_land(LANDS[land_index])
+		elif left:
+			land_index -= 1
+		elif right:
+			land_index += 1
+		elif up and land_index >= LAND_COLS:
+			land_index -= LAND_COLS
+		elif down:
+			land_index = mini(LANDS.size() - 1, land_index + LAND_COLS)
+	elif tab == "artifacts" and land != "" and (left or right):
+		_open_land(LANDS[posmod(LANDS.find(land) + (-1 if left else 1), LANDS.size())])
+	elif k in [KEY_ESCAPE, KEY_BACKSPACE]:
+		_escape()
+	elif tab == "about" and enter:
+		if about_row == 1:
+			_toggle_intro()
+		else:
+			_watch_intro()
+	elif tab == "about" and (up or down):
+		about_row = 0 if up else 1
+	elif enter and n > 0:
+		_open_full()
+	elif (up or down) and n > 0:
+		sel = posmod(sel + (-1 if up else 1), n)
+		_sync_demo()
+	elif left or right:
+		_open_tab(TABS[posmod(TABS.find(tab) + (-1 if left else 1), TABS.size())])
+	else:
+		return
+	if vp != null:
+		vp.set_input_as_handled()

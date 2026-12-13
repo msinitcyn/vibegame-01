@@ -55,7 +55,6 @@ func setup(a) -> void:
 	controls2.prefix = "g2_"
 	field = FieldView.new()
 	field.assets = app.assets
-	field.pack = app.pack
 	add_child(field)
 	hud = Hud.new()
 	hud.assets = app.assets
@@ -64,7 +63,7 @@ func setup(a) -> void:
 	add_child(sfx)
 	sfx.setup(app.assets)
 	controls.items_info = app.assets.content.get("items", {})
-	var layer := CanvasLayer.new()
+	layer = CanvasLayer.new()          # кнопки поверх поля; CanvasLayer не прячется вместе с экраном — см. _notification
 	add_child(layer)
 	over_box = UI.hbox([
 		UI.button(app.assets.text("net.rematch"), func(): app.send({"type": "ready", "ready": true}), 20),
@@ -119,10 +118,9 @@ func setup(a) -> void:
 	pause_box.theme = app.theme
 	pause_box.visible = false
 	layer.add_child(pause_box)
-	shop = Shop.new()
-	shop.setup(self)
-	shop.theme = app.theme
-	shop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	shop = Shop.new()                    # панель магазина — та же, что в роликах (scene_player.gd)
+	shop.setup(app.assets, func(kind): send({"type": "buy", "kind": kind}))
+	shop.bounds = Rect2(0, HUD_H, 1000, 724 - HUD_H)
 	layer.add_child(shop)
 
 
@@ -133,6 +131,15 @@ func send(msg: Dictionary) -> void:
 var assets:
 	get:
 		return app.assets
+
+
+var layer: CanvasLayer
+
+
+# Экран спрятан (вышли в меню или лобби) — прячем и его слой кнопок, иначе пауза-меню висит поверх меню.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_VISIBILITY_CHANGED and layer != null:
+		layer.visible = is_visible_in_tree()
 
 
 func reset() -> void:
@@ -158,6 +165,7 @@ func on_snap(msg: Dictionary) -> void:
 	state = Delta.apply(state, msg)
 	buffer.push(state)
 	sfx.events(msg.get("events", []))
+	field.on_events(msg.get("events", []))   # монеты за добивание
 	for ev in msg.get("events", []):
 		if ev is Array and ev.size() > 1 and ev[0] == "shot" and ev[1] == seat:
 			my_shots += 1
@@ -174,6 +182,7 @@ func me() -> Dictionary:
 
 func _process(dt: float) -> void:
 	view_state = buffer.view(dt)
+	field.tick(dt)
 	field.state = view_state
 	field.me = seat
 	field.armed_kind = controls.armed[1] if controls.armed != null else null
@@ -182,6 +191,7 @@ func _process(dt: float) -> void:
 		var k: float = float(view_state.get("field", [1000, 640])[0]) / 1000.0
 		field.scale = Vector2.ONE / k
 		field.position = Vector2(0, HUD_H - HUD_H / k)
+		field.margin = app.margin * k            # земли продолжаются в поля окна по бокам
 	field.queue_redraw()
 	hud.state = view_state
 	hud.me = seat
@@ -191,7 +201,7 @@ func _process(dt: float) -> void:
 	hud.queue_redraw()
 	sfx.loops(view_state)
 	if room.get("phase") in ["play", "scenario"]:
-		remote_pause.visible = bool(room.get("paused")) and not paused_by_menu
+		remote_pause.visible = (room.get("paused") == true) and not paused_by_menu
 	if room.get("phase") == "play":
 		play_time += dt
 	controls_hint.visible = visible and room.get("phase") == "play" and play_time < 10.0
@@ -207,15 +217,17 @@ func _process(dt: float) -> void:
 	over_box.visible = visible and room.get("phase") == "over" and seat != null
 	hud.visible = not replay
 	replay_box.visible = visible and replay
-	shop.visible = visible and not replay and not scenario
-	shop.refresh(view_state, me(), room.get("phase", ""))
+	if visible and not replay and not scenario:
+		shop.refresh(view_state, me(), room.get("phase", ""))     # сама прячется, когда маг не на магазине
+	else:
+		shop.visible = false
 	queue_redraw()
 
 
 func _physics_process(_dt: float) -> void:
 	if not visible:
 		return
-	if room.get("phase") in ["play", "scenario"] and seat != null and not paused_by_menu and not bool(room.get("paused")):
+	if room.get("phase") in ["play", "scenario"] and seat != null and not paused_by_menu and not (room.get("paused") == true):
 		if hotseat:
 			for side in ["blue", "red"]:
 				var who = player_by(side)
@@ -305,7 +317,7 @@ func _update_death_pick() -> void:
 	if death_box == null or view_state == null:
 		return
 	var p = me()
-	if p == null or not bool(p.get("picking")):
+	if p == null or not (p.get("picking") == true):
 		death_box.visible = false
 		return
 	var opts: Array = p.get("pick_options", [])

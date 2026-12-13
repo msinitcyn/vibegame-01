@@ -18,7 +18,7 @@ signal failed(why: String)
 
 const ROOT := "user://content"
 const PARALLEL := 4
-const LAZY := ["fields/"]          # не качаем заранее: нужное — по запросу (ensure), когда понадобится
+const LAZY := []                    # не качаем заранее: нужное — по запросу (ensure), когда понадобится
 
 var base := ""
 var version := ""

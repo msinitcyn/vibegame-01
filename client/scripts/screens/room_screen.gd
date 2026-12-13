@@ -10,6 +10,7 @@
 # в хотсите к сообщению добавлено поле seat, чтобы сервер отдал его нужному месту (duel/server/room.py).
 extends Control
 
+
 const UI = preload("res://scripts/ui/ui.gd")
 const Units = preload("res://scripts/render/units.gd")
 
@@ -29,6 +30,7 @@ var _cards := {}
 var _leave: Button
 var _focus := {"blue": "", "red": ""}
 var _bgs := {}
+const SLOT_H := 180.0       # место под мага или сценку каста на карточке — одно, чтобы значки не прыгали
 var _hits: Array = []      # [кнопка, действие]: клик ловим и в _input, если GUI не дошёл
 
 
@@ -44,18 +46,21 @@ func setup(a) -> void:
 
 func _input(e: InputEvent) -> void:
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.pressed:
+		# точка клика в координатах сцены: в широком окне сцена сдвинута к центру (main.gd _layout),
+		# а e.position — в пикселях окна
+		var at := get_global_mouse_position()
 		for h in _hits:
 			var b = h[0]
 			if not is_instance_valid(b):
 				continue
-			if b.is_visible_in_tree() and b.get_global_rect().has_point(e.position):
+			if b.is_visible_in_tree() and b.get_global_rect().has_point(at):
 				h[1].call()
 				get_viewport().set_input_as_handled()
 				return
 		for side in ["blue", "red"]:
 			if _focus[side] != "" and _cards.has(side):
 				var card: Control = _cards[side]
-				if card.get_global_rect().has_point(e.position):
+				if card.get_global_rect().has_point(at):
 					_focus[side] = ""
 					_build_card(side)
 					return
@@ -121,8 +126,11 @@ func _act_first(side: String) -> void:
 		return
 
 
+var _debug_done := false
+
 func show_room(r: Dictionary) -> void:
 	room = r
+	_debug_args()
 	var sig := JSON.stringify({
 		"mode": r.get("mode"),
 		"pick": r.get("pick"),
@@ -164,7 +172,7 @@ func _info_hero(side: String) -> String:
 
 func _held(side: String) -> String:
 	var info := _side_info(side)
-	if bool(info.get("bot")):
+	if info.get("bot") == true:
 		return _info_hero(side)
 	return _info_hero(side) if int(info.get("stage", 0)) > 0 else ""
 
@@ -211,7 +219,7 @@ func _actions(side: String) -> Array:
 		return []
 	var stages := _stages()
 	var out := []
-	if bool(info.get("bot")):
+	if info.get("bot") == true:
 		if _info_hero(side) == "":
 			if not _blocked(side).has(str(info.get("preview", ""))):
 				out.append(["advance", "pick.do.bot"])
@@ -229,7 +237,7 @@ func _actions(side: String) -> Array:
 func _status_text(side: String) -> String:
 	var t = app.assets
 	var info := _side_info(side)
-	if bool(info.get("bot")):
+	if info.get("bot") == true:
 		return t.text("pick.chosen") if _info_hero(side) != "" else t.text("pick.bot_side")
 	var stage: int = int(info.get("stage", 0))
 	if stage >= _stages().size():
@@ -284,7 +292,7 @@ func _refresh() -> void:
 	_cards.clear()
 	_leave = null
 	if _focus.get("blue", "") == "__reset": pass
-	var vp := get_viewport_rect().size
+	var vp := size if size.x > 0 else Vector2(1000, 724)   # своя рамка (сцена 1000×724), не окно: окно бывает шире
 	var w: float = maxf(vp.x, 800.0)
 	var h: float = maxf(vp.y, 600.0)
 	var half_w := w / 2.0
@@ -605,81 +613,154 @@ func _build_card(side: String) -> void:
 	var lines := VBoxContainer.new()             # имя и под ним статус (бот / забит / готов) — в одной подложке
 	lines.add_theme_constant_override("separation", 0)
 	lines.add_child(name)
-	var status := _status_text(side)
-	if int(info.get("stage", 0)) > 0 or bool(info.get("bot")):
-		var st := UI.label(status, 13, UI.DIM)
-		st.horizontal_alignment = name.horizontal_alignment
-		lines.add_child(st)
+	# строка статуса есть всегда (пустая — тоже): появилась надпись «выбран для бота» — ничего не сдвигается
+	var shown: bool = int(info.get("stage", 0)) > 0 or info.get("bot") == true
+	var st := UI.label(_status_text(side) if shown else "", 13, UI.DIM)
+	st.horizontal_alignment = name.horizontal_alignment
+	st.custom_minimum_size = Vector2(0, 17)
+	st.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	lines.add_child(st)
 	hp.add_child(lines)
 	box.add_child(header)
 
 	var focus: String = _focus[side]
-	if focus != "":
-		var demo := SubViewportContainer.new()
-		demo.custom_minimum_size = Vector2(300, 190)
-		demo.stretch = true
-		demo.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		var vp := SubViewport.new()
-		vp.size = Vector2i(1000, 500)
-		vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-		var rs := preload("res://scripts/screens/replay_screen.gd").new()
-		rs.setup(app, focus, Callable(), false, true, 1000, 500)
-		vp.add_child(rs)
-		demo.add_child(vp)
-		box.add_child(demo)
+	var light := _light_land(hero)             # светлая земля (Свет, Ветер) — светлые подложки и тёмный текст
+	var plate_col := Color8(250, 246, 232, 175) if light else Color8(8, 8, 14, 165)
+	var title_col := Color8(95, 50, 10) if light else Color8(255, 222, 140)
+	var text_col := Color8(22, 22, 30) if light else Color8(235, 235, 235)
+	# место под мага и под сценку каста — одно и то же, заранее: щёлкнули по касту — значки не прыгают
+	var slot := Vector2(box.size.x, SLOT_H)
+	if focus != "":                            # сценка каста — настоящая игра по сценарию, со звуком
+		var holder := Control.new()
+		holder.custom_minimum_size = slot
+		holder.clip_contents = true
+		var demo_path: String = app.pack.files_dir() + "records/demos/%s.rec.gz" % focus if app.pack != null else ""
+		if demo_path != "" and FileAccess.file_exists(demo_path):
+			# load, а не preload: проигрыватель сам показывает этот экран (сцена «выбор героя») — цикл
+			var demo = load("res://scripts/scene/scene_player.gd").new()
+			var ds := Vector2(minf(slot.x, slot.y * 2), slot.y)      # кадр сценки 2:1, по центру места
+			demo.setup_demo(app, focus, ds)
+			demo.position = Vector2(floorf((slot.x - ds.x) / 2), 0)
+			holder.add_child(demo)
+		else:
+			var big := CastIcon.new()
+			big.tex = app.assets.texture("icons/%s.png" % focus)
+			big.r = 60
+			big.custom_minimum_size = holder.custom_minimum_size
+			holder.add_child(big)
+		box.add_child(holder)
 	else:
 		var view := SpriteView.new()
 		view.units = units
 		view.sprite = _sprite(hero)
 		view.flip = side == "red"
-		view.custom_minimum_size = Vector2(0, 158)
+		view.custom_minimum_size = Vector2(0, slot.y)
 		view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		box.add_child(view)
 
 	var spells := CenterContainer.new()
 	spells.add_child(_casts_grid(hero, side))
 	box.add_child(spells)
-	if focus != "":
-		box.add_child(UI.label(app.assets.item_name(focus), 18, color))
-		var info2: Dictionary = app.assets.content.get("items", {}).get(focus, {})
-		var bits := []
-		if info2.get("mana") != null: bits.append("Mana %s" % str(info2["mana"]))
-		if info2.get("range") != null: bits.append("Range %s" % str(info2["range"]))
-		if info2.get("charges") != null: bits.append("Charges %s" % str(info2["charges"]))
-		if not bits.is_empty():
-			box.add_child(UI.label("   ".join(bits), 12, UI.DIM))
-		var help := UI.label(app.assets.item_help(focus), 12, UI.TEXT)
+	if focus != "":                            # название, табличка и описание — каждое на своей подложке
+		var title := PanelContainer.new()
+		title.add_theme_stylebox_override("panel", _plate(plate_col, 6.0))
+		title.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		title.add_child(UI.label(app.assets.item_name(focus), 18, title_col))
+		box.add_child(title)
+		var rows := []
+		for row in app.assets.content.get("items", {}).get(focus, {}).get("stats", []):
+			rows.append([_t("stat." + str(row[0]), str(row[0])), str(row[1]), str(row[2])])
+		if not rows.is_empty():
+			box.add_child(_stats_plate(rows, plate_col, light))
+		var help_plate := PanelContainer.new()
+		help_plate.add_theme_stylebox_override("panel", _plate(plate_col, 8.0))
+		var help := UI.label(app.assets.item_help(focus), 13, text_col)
 		help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		help.custom_minimum_size = Vector2(card.size.x, 0)
-		box.add_child(help)
+		help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		help.custom_minimum_size = Vector2(box.size.x - 16, 0)
+		help_plate.add_child(help)
+		box.add_child(help_plate)
 	else:
-		var stats_panel := PanelContainer.new()
-		stats_panel.add_theme_stylebox_override("panel", _plate(Color(0.03, 0.035, 0.055, 0.62), 4.0))
-		stats_panel.add_child(_stats_box(hero))
-		box.add_child(stats_panel)
+		var rows := []
+		var raw = app.assets.content.get("heroes", {}).get("card_stats", {}).get(hero, [])
+		if raw is Array:
+			for row in raw:
+				if row is Array and row.size() >= 2:
+					rows.append([_t("stat." + str(row[0]), str(row[0])), str(row[1]), str(row[2]) if row.size() > 2 else ""])
+		box.add_child(_stats_plate(rows, plate_col, light))
+
+
+# Светлая ли земля героя (средняя яркость тайла > 140, как в duel/screen_pick.py): тогда подложки светлые.
+var _light_cache := {}
+func _light_land(hero: String) -> bool:
+	if not _light_cache.has(hero):
+		var lum := 0.0
+		var tex = _land_texture(hero)
+		if tex != null:
+			var img: Image = tex.get_image()
+			if img != null and not img.is_empty():
+				img = img.duplicate()
+				if img.is_compressed():
+					img.decompress()
+				img.resize(1, 1, Image.INTERPOLATE_BILINEAR)
+				var c := img.get_pixel(0, 0)
+				lum = (0.299 * c.r + 0.587 * c.g + 0.114 * c.b) * 255
+		_light_cache[hero] = lum > 140
+	return _light_cache[hero]
+
+
+# Табличка «подпись — значение» в две колонки; растущие с уровнем — строкой во всю ширину, рост справа
+# (duel/screen_pick.py draw_stats).
+func _stats_plate(rows: Array, plate_col: Color, light: bool) -> Control:
+	var label_col := Color8(90, 80, 60) if light else Color8(150, 155, 175)
+	var value_col := Color8(20, 60, 130) if light else Color8(150, 210, 255)
+	var grow_col := Color8(30, 110, 40) if light else Color8(120, 200, 120)
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", _plate(plate_col, 8.0))
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 0)
+	panel.add_child(vb)
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 10)
+	vb.add_child(grid)
+	for row in rows:
+		if str(row[2]) != "":
+			continue
+		var l := UI.label(str(row[0]), 13, label_col)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_child(l)
+		var v := UI.label(str(row[1]), 13, value_col)
+		v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		v.custom_minimum_size = Vector2(50, 0)
+		grid.add_child(v)
+	for row in rows:
+		if str(row[2]) == "":
+			continue
+		var line := HBoxContainer.new()
+		var l := UI.label(str(row[0]), 13, label_col)
+		l.custom_minimum_size = Vector2(120, 0)
+		line.add_child(l)
+		var v := UI.label(str(row[1]), 13, value_col)
+		v.custom_minimum_size = Vector2(80, 0)
+		v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		line.add_child(v)
+		line.add_child(UI.label("  " + str(row[2]), 12, grow_col))
+		vb.add_child(line)
+	return panel
 
 
 func _casts_grid(hero: String, side: String) -> Control:
 	var grid := GridContainer.new()
 	grid.columns = 4
-	grid.add_theme_constant_override("h_separation", 6)
-	grid.add_theme_constant_override("v_separation", 5)
+	grid.add_theme_constant_override("h_separation", 16)
+	grid.add_theme_constant_override("v_separation", 10)
 	for kind in _casts(hero):
 		var k := str(kind)
-		var tex = app.assets.texture("icons/%s.png" % k)
-		var cell: Control
-		var icon := TextureRect.new()
-		icon.texture = tex
-		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		icon.custom_minimum_size = Vector2(40, 40)
-		cell = icon
-		cell.tooltip_text = app.assets.item_name(k)
-		var b := Button.new()
-		b.flat = true
-		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(44, 44)
-		b.add_child(cell)
+		var b := CastIcon.new()                  # значок в тёмном кружке с ободком, как в старом клиенте
+		b.tex = app.assets.texture("icons/%s.png" % k)
+		b.selected = _focus[side] == k
+		b.tooltip_text = app.assets.item_name(k)
 		var cb := func(): _focus[side] = "" if _focus[side] == k else k; _build_card(side)
 		b.pressed.connect(cb)
 		_hits.append([b, cb])
@@ -696,42 +777,6 @@ func _plate(c: Color, radius: float) -> StyleBoxFlat:
 	st.content_margin_top = 2
 	st.content_margin_bottom = 2
 	return st
-
-
-func _stats_box(hero: String) -> Control:
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 1)
-	var rows = app.assets.content.get("heroes", {}).get("card_stats", {}).get(hero, [])
-	if not (rows is Array):
-		return box
-	var flat := []
-	var grow := []
-	for row in rows:
-		if not (row is Array) or row.size() < 2:
-			continue
-		if row.size() > 2 and str(row[2]) != "":
-			grow.append(row)
-		else:
-			flat.append(row)
-	var grid := GridContainer.new()
-	grid.columns = 4
-	grid.add_theme_constant_override("h_separation", 10)
-	for row in flat:
-		grid.add_child(UI.label(_t("stat." + str(row[0]), str(row[0])), 12, UI.TEXT))
-		grid.add_child(UI.label(str(row[1]), 12, Color8(150, 210, 255)))
-	for row in grow:
-		var line := HBoxContainer.new()
-		line.add_child(UI.label(_t("stat." + str(row[0]), str(row[0])), 12, UI.TEXT))
-		var v := UI.label(str(row[1]), 12, Color8(150, 210, 255))
-		v.custom_minimum_size = Vector2(90, 0)
-		v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		line.add_child(v)
-		var g := UI.label(str(row[2]), 11, Color8(120, 200, 120))
-		g.custom_minimum_size = Vector2(100, 0)
-		line.add_child(g)
-		box.add_child(line)
-	box.add_child(grid)
-	return box
 
 
 func _t(key: String, fallback: String) -> String:
@@ -841,7 +886,7 @@ class SpriteView extends Control:
 		resized.connect(queue_redraw)
 
 	func _draw() -> void:
-		var m := minf(size.x, size.y)
+		var m := minf(minf(size.x, size.y), 158.0)    # маг прежнего размера, хоть место под ним и чуть выше
 		if m <= 0:
 			return
 		draw_circle(size * 0.5, m * 0.42, Color(0.04, 0.05, 0.07, 0.55))
@@ -854,3 +899,44 @@ class SpriteView extends Control:
 			else:
 				units.draw_unit(self, sprite, size * 0.5 + Vector2(0, m * 0.05), m * 0.16,
 					"idle", false, true, false)
+
+
+# Значок каста на карточке (duel/screen_pick.py draw_card): тёмный кружок, значок, ободок — белый у выбранного,
+# светлее под мышью. Щелчок — pressed.
+class CastIcon extends Button:
+	const R := 24.0                 # SPELL_R старого клиента
+	var tex: Texture2D
+	var r := R
+	var selected := false
+
+	func _init() -> void:
+		flat = true
+		focus_mode = Control.FOCUS_NONE
+		custom_minimum_size = Vector2(2 * R + 8, 2 * R + 8)
+		mouse_entered.connect(queue_redraw)
+		mouse_exited.connect(queue_redraw)
+
+	func _draw() -> void:
+		var c := size / 2
+		draw_circle(c, r + 4, Color8(20, 22, 30))
+		if tex != null:
+			draw_texture_rect(tex, Rect2(c - Vector2(r, r), Vector2(2 * r, 2 * r)), false)
+		var hover := is_hovered() and not selected
+		var ring := Color8(235, 235, 235) if selected else (Color8(150, 154, 172) if hover else Color8(70, 74, 92))
+		draw_arc(c, r + 4, 0, TAU, 48, ring, 3.0 if selected else 1.0, true)
+
+
+# Проверки: --pick-preview red:light — показать героя на стороне; --pick-focus red:flash — выбрать его каст.
+func _debug_args() -> void:
+	if _debug_done or room.get("movie"):
+		return
+	_debug_done = true
+	var args := OS.get_cmdline_user_args()
+	var i := args.find("--pick-preview")
+	if i >= 0 and i + 1 < args.size():
+		var sh: PackedStringArray = args[i + 1].split(":")
+		_send_draft(sh[0], "preview", sh[1])
+	var j := args.find("--pick-focus")
+	if j >= 0 and j + 1 < args.size():
+		var sk: PackedStringArray = args[j + 1].split(":")
+		_focus[sk[0]] = sk[1]

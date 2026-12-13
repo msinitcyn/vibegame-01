@@ -34,30 +34,22 @@ func test_stock_while_in_shop() -> void:
 class FakeAssets:
 	var content := {"items": {}, "config": {}}
 	func texture(_p): return null
+	func font(_p): return null
 	func item_name(k): return k
 	func item_help(_k): return ""
-
-class FakeHud:
-	func col(_k): return Color.YELLOW
-
-class FakeApp:
-	var assets := FakeAssets.new()
-	var hud := FakeHud.new()
-	var sent := []
-	func send(m): sent.append(m)
 
 
 func test_panel_builds() -> void:
 	var shop = Shop.new()
-	var app := FakeApp.new()
-	shop.app = app
+	var bought := []
+	shop.setup(FakeAssets.new(), func(k): bought.append(k))
 	var state := {"shops": [{"kind": "arena", "stock": ["boots", "armor"]}], "players": []}
 	var me := {"id": "blue", "team": "blue", "in_shop": true, "shop": "arena", "level": 1,
 		"items": [null, "gun", null, null]}
 	shop.refresh(state, me, "play")
-	var buttons := 0
-	for c in shop.get_children():
-		if c is Button:
-			buttons += 1
-	eq(buttons, 3, "две покупки и одна продажа")
+	eq(shop.stock, ["boots", "armor"], "две покупки")
+	check(shop.visible, "панель видна")
+	eq(shop.position, Vector2(0, 84), "синему — у левого верхнего угла поля")
+	shop.refresh(state, me.merged({"in_shop": false}, true), "play")
+	check(not shop.visible, "сошёл с магазина — панели нет")
 	shop.free()

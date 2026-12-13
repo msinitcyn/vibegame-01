@@ -1,7 +1,7 @@
-# Спрайты поля из листов assets/units/ (их делает tools/unit_images.py тем же кодом, что у pygame-клиента):
-# маги, мобы, деревья, камни, магазины. Кадры выбираются как в duel/render.py (walk_dir_frame, mob_dir_frame).
+# Спрайты поля из листов, которые клиент собирает сам (sheets.gd): маги, мобы, деревья, камни, магазины. Кадры выбираются как в duel/render.py (walk_dir_frame, mob_dir_frame).
 extends RefCounted
 
+const Sheets = preload("res://scripts/render/sheets.gd")
 const SPRITE_TO_HITBOX := 1.15        # спрайт чуть больше круга попадания (sprites.SPRITE_TO_HITBOX)
 const AIM_HOLD := 0.5                 # после выстрела/удара маг ещё столько секунд смотрит к прицелу
 const DIR_WALK_FPS := 5.0             # шаг мага: два кадра по очереди
@@ -10,7 +10,8 @@ const MOB_TURN := 1.25                # смена оси моба — толь�
 const SHADOW := Color(0, 0, 0, 110.0 / 255.0)
 
 var assets
-var info := {}                         # units.json
+var sheets                             # листы (sheets.gd)
+var info := {}                         # описание листов: sheets.info
 var _params := {}                      # effects/<имя>.json (медведь: run_fps, время превращения)
 var _aim_until := {}                   # маг -> [до какого времени, угол в градусах]
 var _last_dir := {}                    # маг -> угол
@@ -20,9 +21,9 @@ var _bear_face := {}                   # медведь -> куда бежал �
 
 func _init(a) -> void:
 	assets = a
-	var path: String = a.dir + "units/units.json" if a != null else ""
-	if path != "" and FileAccess.file_exists(path):
-		info = JSON.parse_string(FileAccess.get_file_as_string(path))
+	sheets = Sheets.of(a)
+	if sheets != null:
+		info = sheets.info
 
 
 # Числа эффекта (effects/<name>.json); нет файла — пусто, берутся значения по умолчанию.
@@ -53,7 +54,7 @@ func _region(name: String, frame: String, variant: String) -> Array:
 	var i: int = int(frames.get(frame, frames.get("idle", frames.values()[0])))
 	var cell: int = int(e.get("edge_cell", e["cell"])) if variant == "_edge" else int(e["cell"])
 	var cols: int = int(e["cols"])
-	return [assets.texture("units/%s%s.png" % [name, variant]), Rect2((i % cols) * cell, (i / cols) * cell, cell, cell)]
+	return [sheets.texture(name, variant), Rect2((i % cols) * cell, (i / cols) * cell, cell, cell)]
 
 
 # Существо по центру круга попадания r (как sprites.draw_unit). edge — маг: тень под ногами и контур.
@@ -123,14 +124,14 @@ func _ellipse(ci: CanvasItem, c: Vector2, rx: float, ry: float, color: Color) ->
 
 # Один кадр (дерево, камень, магазин): левый верхний угол at, размер size (0 — как в файле).
 func draw_single(ci: CanvasItem, name: String, at: Vector2, size := Vector2.ZERO, alpha := 1.0) -> void:
-	var tex = assets.texture("units/%s.png" % name) if info.has(name) else null
+	var tex = sheets.texture(name) if info.has(name) else null
 	if tex == null:
 		return
 	ci.draw_texture_rect(tex, Rect2(at, tex.get_size() if size == Vector2.ZERO else size), false, Color(1, 1, 1, alpha))
 
 
 func image_size(name: String) -> Vector2:
-	var tex = assets.texture("units/%s.png" % name) if info.has(name) else null
+	var tex = sheets.texture(name) if info.has(name) else null
 	return tex.get_size() if tex != null else Vector2.ZERO
 
 

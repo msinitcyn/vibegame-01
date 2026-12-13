@@ -10,6 +10,7 @@ const Connection = preload("res://scripts/net/connection.gd")
 const Pack = preload("res://scripts/content/pack.gd")
 const Assets = preload("res://scripts/content/assets.gd")
 const Settings = preload("res://scripts/settings.gd")
+const ScenePlayer = preload("res://scripts/scene/scene_player.gd")
 const UI = preload("res://scripts/ui/ui.gd")
 const ConnectScreen = preload("res://scripts/screens/connect_screen.gd")
 const EntryScreen = preload("res://scripts/screens/entry_screen.gd")
@@ -19,7 +20,6 @@ const PlayScreen = preload("res://scripts/screens/play_screen.gd")
 const MenuScreen = preload("res://scripts/screens/menu_screen.gd")
 const SettingsScreen = preload("res://scripts/screens/settings_screen.gd")
 const HelpScreen = preload("res://scripts/screens/help_screen.gd")
-const ReplayScreen = preload("res://scripts/screens/replay_screen.gd")
 const RecentScreen = preload("res://scripts/screens/recent_screen.gd")
 const LocalServer = preload("res://scripts/net/local_server.gd")
 
@@ -78,6 +78,22 @@ var _retry_at := 0.0
 var _bots_seated := false
 
 
+# Окно шире 1000×724 (aspect "expand"): всё стоит по центру, по бокам — фон, в партии — продолжение земель.
+const STAGE := Vector2(1000, 724)
+var margin := 0.0                          # ширина поля сбоку от сцены, пикс сцены
+var ui_layer: CanvasLayer
+
+
+func _layout() -> void:
+	var vis := get_viewport().get_visible_rect().size
+	margin = maxf(0.0, floorf((vis.x - STAGE.x) / 2.0))
+	get_viewport().canvas_transform = Transform2D(0, Vector2(margin, 0))     # партия (поле, HUD)
+	if ui_layer != null:
+		ui_layer.offset = Vector2(margin, 0)
+	if play_screen != null and play_screen.layer != null:
+		play_screen.layer.offset = Vector2(margin, 0)
+
+
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	var bg := ColorRect.new()
@@ -91,10 +107,13 @@ func _ready() -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = 1
 	add_child(layer)
+	ui_layer = layer
 	screens = Control.new()
-	screens.set_anchors_preset(Control.PRESET_FULL_RECT)
+	screens.size = STAGE                   # экраны рисуются на сцене 1000×724, сцена — по центру окна (_layout)
 	screens.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(screens)
+	get_viewport().size_changed.connect(_layout)
+	_layout.call_deferred()
 	status = UI.label("", 18, UI.DIM)
 	status.position = Vector2(20, 690)
 	layer.add_child(status)
@@ -138,7 +157,7 @@ func _ready() -> void:
 		get_tree().create_timer(float(args[shot + 2])).timeout.connect(func():
 			await RenderingServer.frame_post_draw
 			get_viewport().get_texture().get_image().save_png(path)
-			get_tree().quit())
+			quit())
 	_load_cached_assets()
 	connect_screen = ConnectScreen.new()
 	connect_screen.setup(self)
@@ -212,7 +231,7 @@ func _startup_intro() -> bool:
 		return false
 	if "--intro" in OS.get_cmdline_user_args():   # отладочный показ ролика вместе с --shot
 		return true
-	for flag in ["--shot", "--bot", "--mode", "--server", "--replay", "--movie", "--help-screen",
+	for flag in ["--shot", "--bot", "--mode", "--server", "--replay", "--movie", "--help-screen", "--help-tab", "--help-land", "--help-sel", "--help-kind",
 			"--settings", "--settings-keys", "--tutorial", "--recent", "--replay-room"]:
 		if flag in OS.get_cmdline_user_args():
 			return false
@@ -261,8 +280,8 @@ func open_movie(name: String, back := Callable()) -> void:
 		_start_music()
 		if back.is_valid():
 			back.call()
-	var ms := ReplayScreen.new()
-	ms.setup(self, name, resume, true)
+	var ms := ScenePlayer.new()             # кадры — запись настоящей игры по сценарию ролика
+	ms.setup(self, name, resume)
 	_show(ms)
 
 
@@ -299,8 +318,10 @@ func open_replay(rec: String, back := Callable()) -> void:
 	if assets == null:
 		status.text = "нет пакета содержимого для записи"
 		return
-	var rs := ReplayScreen.new()
+	var rs := ScenePlayer.new()             # сценка артефакта во весь экран (--replay <артефакт>): по кругу, Esc — назад
 	rs.setup(self, rec, back)
+	rs.folder = "demos"
+	rs.loop = true
 	_show(rs)
 
 
@@ -315,28 +336,40 @@ func open_help() -> void:
 	_show(help_screen)
 
 
+# Выход: остановить свой сервер и закрыть игру. Экраны не освобождать вручную — кнопка «Выход», которая
+# сюда звонит, сама на экране (освобождение во время её сигнала — ошибка); дерево освободит всё само.
 func quit() -> void:
 	LocalServer.stop()
 	if music != null:
 		music.stop()
-	if play_screen != null:
-		play_screen.free()
-		play_screen = null
-	if screens != null:
-		screens.free()
-		screens = null
-	get_tree().quit()
+	_free_kept.call_deferred()
+	get_tree().quit.call_deferred()
+
+
+# Экраны вне дерева сами не освобождаются: на выходе — освободить, иначе Godot пишет сотни «leaked at exit».
+func _free_kept() -> void:
+	for sc in _kept():
+		if sc != null and is_instance_valid(sc) and not sc.is_inside_tree():
+			sc.free()
 
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_PREDELETE:
 		LocalServer.stop()
+		if what == NOTIFICATION_WM_CLOSE_REQUEST:
+			_free_kept()
 
 
 func apply_settings() -> void:
 	var full: bool = Settings.get_value("video", "fullscreen", false)
 	if OS.get_name() != "Web" and DisplayServer.get_name() != "headless":
-		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if full else DisplayServer.WINDOW_MODE_WINDOWED)
+		# только если режим и правда меняется: повторный «полный экран» (apply_settings зовётся и при старте
+		# партии) на части оконных менеджеров Linux сворачивал окно
+		var want := DisplayServer.WINDOW_MODE_FULLSCREEN if full else DisplayServer.WINDOW_MODE_WINDOWED
+		var now := DisplayServer.window_get_mode()
+		var now_full := now in [DisplayServer.WINDOW_MODE_FULLSCREEN, DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN]
+		if now_full != full:
+			DisplayServer.window_set_mode(want)
 	if assets != null:
 		assets.lang = str(Settings.get_value("lang", "code", "en"))
 	if play_screen != null:
@@ -360,9 +393,18 @@ func play_local(mode: String) -> void:
 	_connect_until = Time.get_ticks_msec() / 1000.0 + 20.0
 
 
+# Постоянные экраны: живут всю игру, между показами лежат вне дерева. Временные (ролик, сценка) — освобождаются.
+func _kept() -> Array:
+	return [connect_screen, menu_screen, settings_screen, help_screen, lobby_screen, recent_screen, room_screen,
+		entry_screen]
+
+
 func _show(screen: Control) -> void:
+	var kept := _kept()
 	for c in screens.get_children():
 		screens.remove_child(c)
+		if c != screen and not c in kept:
+			c.queue_free()
 	if screen != null:
 		screens.add_child(screen)
 		if theme != null:
@@ -571,6 +613,7 @@ func _on_pack_ready() -> void:
 	entry_screen.setup(self)
 	play_screen = PlayScreen.new()
 	add_child(play_screen)
+	_layout.call_deferred()
 	play_screen.setup(self)
 	play_screen.visible = false
 	apply_settings()
@@ -664,6 +707,7 @@ func _enter_room() -> void:
 
 func leave_room() -> void:
 	send({"type": "leave"})
+	play_screen.reset()                     # снять паузу-меню и всё от прошлой партии
 	if local:
 		disconnect_to_menu()
 		return
@@ -728,3 +772,17 @@ func _auto_pick(msg: Dictionary) -> void:
 			var side := "blue" if str(seat).begins_with("blue") else "red"
 			send({"type": "draft", "side": side, "action": "advance", "hero": hero})
 		send({"type": "ready", "ready": true})
+
+
+# F11 — окно / полный экран, как в старом клиенте; запоминается в настройках.
+func _input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F11 and OS.get_name() != "Web":
+		Settings.set_value("video", "fullscreen", not bool(Settings.get_value("video", "fullscreen", false)))
+		apply_settings()
+		get_viewport().set_input_as_handled()
+
+
+# Музыка меню на паузе, пока в справке идёт сценка: слышны только её звуки (как в старом клиенте).
+func music_quiet(on: bool) -> void:
+	if music != null:
+		music.stream_paused = on

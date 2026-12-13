@@ -1,4 +1,4 @@
-# Группировка артефактов справки по землям: центральный магазин, расходники, фракции.
+# Группировка артефактов справки по землям: центральный магазин и фракции.
 extends "res://tests/test_case.gd"
 
 const HelpScreen = preload("res://scripts/screens/help_screen.gd")
@@ -26,5 +26,5 @@ func _screen() -> HelpScreen:
 func test_lands() -> void:
 	var h := _screen()
 	eq(h._land_items("arena"), ["boots"], "центральный магазин")
-	eq(h._land_items("neutral"), ["heal"], "расходники")
+	check(not ("neutral" in h.LANDS), "нейтрального магазина в справке больше нет")
 	eq(h._land_items("fire"), ["rapid", "firering"], "касты фракции")
