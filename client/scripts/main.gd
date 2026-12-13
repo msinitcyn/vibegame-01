@@ -312,6 +312,14 @@ func open_help() -> void:
 
 func quit() -> void:
 	LocalServer.stop()
+	if music != null:
+		music.stop()
+	if play_screen != null:
+		play_screen.free()
+		play_screen = null
+	if screens != null:
+		screens.free()
+		screens = null
 	get_tree().quit()
 
 
