@@ -290,6 +290,10 @@ func _seat_group(side: String) -> Control:
 	var t = app.assets
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 1)
+	var layout_label := UI.label("Keyboard left + mouse" if side == "blue" else "Keyboard right", 13, UI.DIM)
+	layout_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if side == "red" else HORIZONTAL_ALIGNMENT_LEFT
+	layout_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_child(layout_label)
 	var seats := _seats()
 	for pid in [side, side + "2"]:
 		if not seats.has(pid):
@@ -464,28 +468,18 @@ func _build_card(side: String) -> void:
 	header.add_child(UI.label(status, 14, status_color))
 	box.add_child(header)
 
-	var body := HBoxContainer.new()
-	body.add_theme_constant_override("separation", 8)
-	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	box.add_child(body)
-
 	var view := SpriteView.new()
 	view.units = units
 	view.sprite = _sprite(hero)
 	view.flip = side == "red"
-	view.custom_minimum_size = Vector2(136, 136)
+	view.custom_minimum_size = Vector2(0, 150)
 	view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	view.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.add_child(view)
+	box.add_child(view)
 
-	var right := VBoxContainer.new()
-	right.add_theme_constant_override("separation", 5)
-	right.custom_minimum_size = Vector2(286, 0)
-	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	right.add_child(_casts_grid(hero))
-	right.add_child(_stats_box(hero))
-	body.add_child(right)
+	var spells := CenterContainer.new()
+	spells.add_child(_casts_grid(hero))
+	box.add_child(spells)
+	box.add_child(_stats_box(hero))
 
 	if card.size.y > 480.0:           # высокий экран (6 героев) — есть место и для описания
 		var desc := _t("hero.%s.desc" % hero, "")
