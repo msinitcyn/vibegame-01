@@ -290,6 +290,7 @@ func _update_subs() -> void:
 
 # Свои кадры ролика: надпись и экран выбора героя (в записи это поле без героев).
 func _movie_pick_tick(fr: Dictionary) -> void:
+	return
 	if movie_pick == null or not header.get("stages") is Array:
 		return
 	var si := int(fr.get("s", 0))
