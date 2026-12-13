@@ -26,6 +26,8 @@ var frame_w := 1000.0
 var frame_h := 562.0
 var frame_box: Control
 var movie_ui: Control
+var movie_pick: Control
+var movie_pick_state := ""
 var subs: Array = []
 var music: AudioStreamPlayer
 var total_before: Array = []      # время начала каждой сцены в ролике
@@ -65,6 +67,11 @@ func _ready() -> void:
 	_load()
 	if movie:
 		_movie_setup()
+		movie_pick = Control.new()
+		movie_pick.position = Vector2(0, 81)
+		movie_pick.size = Vector2(1000, 562)
+		movie_pick.visible = false
+		add_child(movie_pick)
 		movie_ui = Control.new()
 		movie_ui.size = Vector2(1000, 562)
 		movie_ui.position = Vector2(0, 81)
@@ -282,6 +289,55 @@ func _update_subs() -> void:
 
 
 # Свои кадры ролика: надпись и экран выбора героя (в записи это поле без героев).
+func _movie_pick_tick(fr: Dictionary) -> void:
+	if movie_pick == null or not header.get("stages") is Array:
+		return
+	var si := int(fr.get("s", 0))
+	if si >= header["stages"].size():
+		return
+	var data: Dictionary = header["stages"][si].get("data", {})
+	if not data.get("pick") is Dictionary:
+		movie_pick.visible = false
+		return
+	var pick: Dictionary = data["pick"]
+	var pool := ["fire", "light", "wind", "frost", "dark", "earth"]
+	var t := float(fr.get("t", 0))
+	var every := float(pick.get("every", 0.32))
+	var locks: Array = pick.get("lock", [2.3, 2.6])
+	var sides := {}
+	for i in 2:
+		var side := "blue" if i == 0 else "red"
+		var final := str(pick.get(side, pool[0]))
+		var fi: int = pool.find(final) if final in pool else 0
+		var lock := float(locks[i]) if i < locks.size() else 2.5
+		var step := 1 if side == "blue" else -1
+		var left := maxi(0, int((lock - t) / every) + (0 if t >= lock else 1))
+		var preview: String = pool[(fi - step * left) % pool.size()]
+		sides[side] = {"preview": preview, "hero": final if t >= lock else null,
+			"stage": 2 if t >= lock else 0, "owners": []}
+	var st := JSON.stringify(sides)
+	if st != movie_pick_state:
+		movie_pick_state = st
+		if movie_pick.get_child_count() == 0:
+			var vp := SubViewport.new()
+			vp.size = Vector2i(1000, 562)
+			vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+			var ps := preload("res://scripts/screens/room_screen.gd").new()
+			ps.setup(app)
+			vp.add_child(ps)
+			var vc := SubViewportContainer.new()
+			vc.stretch = true
+			vc.size = Vector2(1000, 562)
+			vc.add_child(vp)
+			movie_pick.add_child(vc)
+		var ps2 = movie_pick.get_child(0).get_child(0).get_child(0)
+		ps2.room = {"mode": "1v1", "pick": {"pool": pool, "stages": ["lock", "ready"], "sides": sides},
+			"seats": {}, "captains": {}}
+		ps2.show_room(ps2.room)
+	field.visible = false
+	movie_pick.visible = true
+
+
 func _movie_scene(si: int) -> void:
 	if movie_ui == null or not header.get("stages") is Array or si >= header["stages"].size():
 		return
@@ -308,17 +364,11 @@ func _movie_scene(si: int) -> void:
 			bg.position = Vector2(i * 500, 0)
 			bg.size = Vector2(500, 562)
 			movie_ui.add_child(bg)
-			var hero := str(pick.get(side, ""))
-			var l := UI.label(app.assets.text("hero." + hero), 32, Color8(255, 230, 140))
-			l.position = Vector2(i * 500, 220)
-			l.size = Vector2(500, 60)
-			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			movie_ui.add_child(l)
-		var t := UI.label(app.assets.text("help.tab_heroes") + "!", 26, Color8(255, 230, 140))
-		t.position = Vector2(0, 500)
-		t.size = Vector2(1000, 40)
-		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		movie_ui.add_child(t)
+			var pl := UI.label(app.assets.text("hero." + str(pick.get(side, ""))), 32, Color8(255, 230, 140))
+			pl.position = Vector2(i * 500, 220)
+			pl.size = Vector2(500, 60)
+			pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			movie_ui.add_child(pl)
 	else:
 		field.visible = true
 
