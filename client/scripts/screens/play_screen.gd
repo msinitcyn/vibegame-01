@@ -38,6 +38,8 @@ var scenario_back: Button
 var shop: Control
 var pause_box: Control
 var paused_by_menu := false
+var controls_hint: Label
+var play_time := 0.0
 var _ping_at := 0
 var my_shots := 0                 # сколько раз выстрелил свой маг (для проверок)
 
@@ -89,6 +91,9 @@ func setup(a) -> void:
 	scenario_back.position = Vector2(20, 660)
 	scenario_back.visible = false
 	layer.add_child(scenario_back)
+	controls_hint = UI.label("WASD — move · Space — shoot · E — melee · Q — burn · Esc — pause", 14, UI.DIM)
+	controls_hint.position = Vector2(16, 690)
+	layer.add_child(controls_hint)
 	pause_box = UI.vbox([
 		UI.label("Pause", 30, UI.ACCENT),
 		UI.button("Resume", func(): _menu_pause(), 20),
@@ -160,6 +165,9 @@ func _process(dt: float) -> void:
 	hud.banner = overlay_text()
 	hud.queue_redraw()
 	sfx.loops(view_state)
+	if room.get("phase") == "play":
+		play_time += dt
+	controls_hint.visible = visible and room.get("phase") == "play" and play_time < 10.0
 	var replay: bool = room.get("phase") == "replay"
 	var scenario: bool = room.get("phase") == "scenario"
 	scenario_back.visible = visible and scenario
