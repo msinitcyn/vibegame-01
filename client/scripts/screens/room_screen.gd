@@ -28,6 +28,7 @@ var _sig := ""
 var _hover := {"blue": "", "red": ""}
 var _cards := {}
 var _leave: Button
+var _focus := {"blue": "", "red": ""}
 var _hits: Array = []      # [кнопка, действие]: клик ловим и в _input, если GUI не дошёл
 
 
@@ -218,6 +219,7 @@ func _refresh() -> void:
 	_hits.clear()
 	_cards.clear()
 	_leave = null
+	if _focus.get("blue", "") == "__reset": pass
 	_hover = {"blue": "", "red": ""}
 	var vp := get_viewport_rect().size
 	var w: float = maxf(vp.x, 800.0)
@@ -441,6 +443,8 @@ func _actions_row(side: String, half_w: float) -> Control:
 # ------------------------------------------------------------------ карточка героя
 
 func _display_hero(side: String) -> String:
+	if _focus[side] != "":
+		return _current(side)
 	var hover: String = _hover[side]
 	if hover != "" and int(_side_info(side).get("stage", 0)) == 0:
 		return hover
@@ -461,6 +465,8 @@ func _build_card(side: String) -> void:
 	var info := _side_info(side)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 4)
+	box.position = Vector2(8, 0)
+	box.size = card.size - Vector2(16, 0)
 	card.add_child(box)
 
 	var header := HBoxContainer.new()
@@ -473,21 +479,44 @@ func _build_card(side: String) -> void:
 		header.add_child(UI.label(status, 13, UI.DIM))
 	box.add_child(header)
 
-	var view := SpriteView.new()
-	view.units = units
-	view.sprite = _sprite(hero)
-	view.flip = side == "red"
-	view.custom_minimum_size = Vector2(0, 158)
-	view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	box.add_child(view)
+	var focus: String = _focus[side]
+	if focus != "":
+		var demo := SubViewportContainer.new()
+		demo.custom_minimum_size = Vector2(300, 190)
+		demo.stretch = true
+		demo.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		var vp := SubViewport.new()
+		vp.size = Vector2i(1000, 640)
+		vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		var rs := preload("res://scripts/screens/replay_screen.gd").new()
+		rs.setup(app, focus)
+		rs.ready.connect(func(): rs.field.position.y = -84.0)
+		vp.add_child(rs)
+		demo.add_child(vp)
+		box.add_child(demo)
+	else:
+		var view := SpriteView.new()
+		view.units = units
+		view.sprite = _sprite(hero)
+		view.flip = side == "red"
+		view.custom_minimum_size = Vector2(0, 158)
+		view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		box.add_child(view)
 
 	var spells := CenterContainer.new()
-	spells.add_child(_casts_grid(hero))
+	spells.add_child(_casts_grid(hero, side))
 	box.add_child(spells)
-	box.add_child(_stats_box(hero))
+	if focus != "":
+		box.add_child(UI.label(app.assets.item_name(focus), 18, color))
+		var help := UI.label(app.assets.item_help(focus), 12, UI.TEXT)
+		help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		help.custom_minimum_size = Vector2(card.size.x, 0)
+		box.add_child(help)
+	else:
+		box.add_child(_stats_box(hero))
 
 
-func _casts_grid(hero: String) -> Control:
+func _casts_grid(hero: String, side: String) -> Control:
 	var grid := GridContainer.new()
 	grid.columns = 4
 	grid.add_theme_constant_override("h_separation", 6)
@@ -496,21 +525,20 @@ func _casts_grid(hero: String) -> Control:
 		var k := str(kind)
 		var tex = app.assets.texture("icons/%s.png" % k)
 		var cell: Control
-		if tex != null:
-			var icon := TextureRect.new()
-			icon.texture = tex
-			icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			icon.custom_minimum_size = Vector2(40, 40)
-			cell = icon
-		else:
-			var l := UI.label(k.substr(0, 2), 12, UI.TEXT)
-			l.custom_minimum_size = Vector2(40, 40)
-			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-			cell = l
+		var icon := TextureRect.new()
+		icon.texture = tex
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.custom_minimum_size = Vector2(40, 40)
+		cell = icon
 		cell.tooltip_text = app.assets.item_name(k)
-		grid.add_child(cell)
+		var b := Button.new()
+		b.flat = true
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(44, 44)
+		b.add_child(cell)
+		b.pressed.connect(func(): _focus[side] = "" if _focus[side] == k else k; _build_card(side))
+		grid.add_child(b)
 	return grid
 
 
