@@ -29,6 +29,7 @@ var _hover := {"blue": "", "red": ""}
 var _cards := {}
 var _leave: Button
 var _focus := {"blue": "", "red": ""}
+var _bgs := {}
 var _hits: Array = []      # [кнопка, действие]: клик ловим и в _input, если GUI не дошёл
 
 
@@ -239,6 +240,7 @@ func _refresh() -> void:
 		bg.tint = _hero_color(_current(side))
 		bg.size = Vector2(half_w, half_h)
 		half.add_child(bg)
+		_bgs[side] = bg
 		var layout := Button.new()
 		layout.text = "Keyboard left + mouse" if side == "blue" else "Keyboard right"
 		layout.focus_mode = Control.FOCUS_NONE
@@ -402,6 +404,11 @@ func _hoverer(side: String, hero: String) -> Callable:
 		if _hover[side] == now:
 			return
 		_hover[side] = now
+		var shown := _display_hero(side)
+		if _bgs.has(side):
+			_bgs[side].tex = _land_texture(shown)
+			_bgs[side].tint = _hero_color(shown)
+			_bgs[side].queue_redraw()
 		if _cards.has(side):
 			_build_card(side)
 
@@ -486,11 +493,10 @@ func _build_card(side: String) -> void:
 		demo.stretch = true
 		demo.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		var vp := SubViewport.new()
-		vp.size = Vector2i(1000, 640)
+		vp.size = Vector2i(1000, 500)
 		vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 		var rs := preload("res://scripts/screens/replay_screen.gd").new()
-		rs.setup(app, focus)
-		rs.ready.connect(func(): rs.field.position.y = -84.0)
+		rs.setup(app, focus, Callable(), false, true, 1000, 500)
 		vp.add_child(rs)
 		demo.add_child(vp)
 		box.add_child(demo)

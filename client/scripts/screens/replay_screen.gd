@@ -21,17 +21,23 @@ var label: Label
 var record_name := ""
 var on_back := Callable()
 var movie := false
+var camera_mode := false
+var frame_w := 1000.0
+var frame_h := 562.0
 var frame_box: Control
 var subs: Array = []
 var music: AudioStreamPlayer
 var total_before: Array = []      # время начала каждой сцены в ролике
 
 
-func setup(a, rec: String, back := Callable(), as_movie := false) -> void:
+func setup(a, rec: String, back := Callable(), as_movie := false, camera := false, vw := 1000, vh := 562) -> void:
 	app = a
 	record_name = rec
 	on_back = back
 	movie = as_movie
+	camera_mode = camera
+	frame_w = float(vw)
+	frame_h = float(vh)
 
 
 func _ready() -> void:
@@ -163,8 +169,8 @@ func _advance() -> void:
 		state = Delta.apply(null, {"static": fr["static"]})
 	if fr.has("snap"):
 		state = Delta.apply(state, fr["snap"])
-	if movie:
-		_cam(fr.get("cam"))
+	if (movie or camera_mode) and fr.has("cam"):
+		_cam(fr["cam"])
 	_update_label()
 
 
@@ -185,9 +191,9 @@ func _cam(cam) -> void:
 	var y := float(cam[1])
 	var w := maxf(1.0, float(cam[2]))
 	var h := maxf(1.0, float(cam[3]))
-	var s := minf(1000.0 / w, 562.0 / h)
+	var s := minf(frame_w / w, frame_h / h)
 	field.scale = Vector2(s, s)
-	field.position = Vector2(500 - (x + w / 2.0) * s, 281 - (y + h / 2.0) * s)
+	field.position = Vector2(frame_w / 2.0 - (x + w / 2.0) * s, frame_h / 2.0 - (y + h / 2.0) * s)
 
 
 func _movie_time() -> float:
