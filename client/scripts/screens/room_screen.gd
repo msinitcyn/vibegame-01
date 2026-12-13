@@ -37,13 +37,19 @@ func setup(a) -> void:
 	app = a
 	set_anchors_preset(PRESET_FULL_RECT)
 	units = Units.new(a.assets)
+	tree_entered.connect(func():
+		if not room.is_empty():
+			_sig = ""
+			_refresh())
 
 
 func _input(e: InputEvent) -> void:
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.pressed:
 		for h in _hits:
-			var b: Button = h[0]
-			if is_instance_valid(b) and b.is_visible_in_tree() and b.get_global_rect().has_point(e.position):
+			var b = h[0]
+			if not is_instance_valid(b):
+				continue
+			if b.is_visible_in_tree() and b.get_global_rect().has_point(e.position):
 				h[1].call()
 				get_viewport().set_input_as_handled()
 				return
@@ -272,6 +278,8 @@ func _casts(hero: String) -> Array:
 # ------------------------------------------------------------------ кадр
 
 func _refresh() -> void:
+	if not is_inside_tree():
+		return
 	UI.clear(self)
 	_hits.clear()
 	_cards.clear()
