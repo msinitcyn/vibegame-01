@@ -10,6 +10,7 @@ const Connection = preload("res://scripts/net/connection.gd")
 const Pack = preload("res://scripts/content/pack.gd")
 const Assets = preload("res://scripts/content/assets.gd")
 const Settings = preload("res://scripts/settings.gd")
+const MovieScreen = preload("res://scripts/screens/movie_screen.gd")
 const UI = preload("res://scripts/ui/ui.gd")
 const ConnectScreen = preload("res://scripts/screens/connect_screen.gd")
 const EntryScreen = preload("res://scripts/screens/entry_screen.gd")
@@ -261,6 +262,11 @@ func open_movie(name: String, back := Callable()) -> void:
 		_start_music()
 		if back.is_valid():
 			back.call()
+	if MovieScreen.available(self, name):     # видеофайл, снятый pygame-клиентом — как в старой игре
+		var mv := MovieScreen.new()
+		mv.setup(self, name, resume)
+		_show(mv)
+		return
 	var ms := ReplayScreen.new()
 	ms.setup(self, name, resume, true)
 	_show(ms)

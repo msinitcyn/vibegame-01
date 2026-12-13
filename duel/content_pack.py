@@ -20,7 +20,8 @@ ASSETS = ROOT / "assets"
 ASSET_DIRS = ("icons", "sprites", "sounds", "music", "fonts", "effects", "lang", "ground_variants",
               "movies", "protocol", "records", "scenarios",
               "fields",                 # фон поля слоями для клиента на Godot (tools/field_images.py)
-              "units")                  # спрайты листами для клиента на Godot (tools/unit_images.py)
+              "units",                  # спрайты листами для клиента на Godot (tools/unit_images.py)
+              "video")                  # ролики видеофайлами для клиента на Godot (tools/movie_video.py)
 ASSET_FILES = ("icon.png",)
 SKIP_SUFFIXES = (".py", ".pyc", ".md")
 FORMAT = 1
