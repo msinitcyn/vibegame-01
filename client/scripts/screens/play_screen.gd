@@ -225,6 +225,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	if hotseat:
 		controls2.handle(event, player_by("red") if player_by("red") != null else {})
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		if view_state != null and seat != null:
+			for sm in view_state.get("summons", []):
+				if sm.get("kind") == "hawk" and str(sm.get("owner")) == str(seat):
+					var pos := field.get_local_mouse_position()
+					app.send({"type": "cmd", "summon_to": [snappedf(pos.x, 0.1), snappedf(pos.y, 0.1)]})
+					get_viewport().set_input_as_handled()
+					return
 		var slot: int = hud.cell_at(event.position, seat)
 		if slot >= 0:
 			var p := me()
