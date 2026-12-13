@@ -168,15 +168,19 @@ func _physics_process(_dt: float) -> void:
 	if not visible:
 		return
 	if room.get("phase") in ["play", "scenario"] and seat != null:
-		var cmd: Dictionary = controls.command(me(), field.get_local_mouse_position(), _nearest_foe_pos())
-		cmd["seat"] = seat
-		app.send(cmd)
 		if hotseat:
-			var red = player_by("red")
-			if red != null:
-				var cmd2: Dictionary = controls2.command(red, field.get_local_mouse_position(), _nearest_foe_pos(), true)
-				cmd2["seat"] = "red"
-				app.send(cmd2)
+			for side in ["blue", "red"]:
+				var who = player_by(side)
+				if who == null:
+					continue
+				var ctl = controls if str(app.hotseat_devices.get(side, "g_")) == "g_" else controls2
+				var cmd: Dictionary = ctl.command(who, field.get_local_mouse_position(), _nearest_foe_pos(), ctl == controls2)
+				cmd["seat"] = side
+				app.send(cmd)
+		else:
+			var cmd: Dictionary = controls.command(me(), field.get_local_mouse_position(), _nearest_foe_pos())
+			cmd["seat"] = seat
+			app.send(cmd)
 
 
 func _unhandled_input(event: InputEvent) -> void:

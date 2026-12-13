@@ -241,11 +241,21 @@ func _refresh() -> void:
 		bg.size = Vector2(half_w, half_h)
 		half.add_child(bg)
 		_bgs[side] = bg
-		var layout := Button.new()
-		layout.text = "Keyboard left + mouse" if side == "blue" else "Keyboard right"
+		var layout := MenuButton.new()
+		layout.text = _device_text(side)
 		layout.focus_mode = Control.FOCUS_NONE
 		layout.position = Vector2(MARGIN, 6)
 		layout.size = Vector2(half_w - 2.0 * MARGIN, 34)
+		var pop := layout.get_popup()
+		pop.add_item("Keyboard left + mouse")
+		pop.add_item("Keyboard right")
+		pop.id_pressed.connect(func(id):
+			var want := "g_" if id == 0 else "g2_"
+			var other := "red" if side == "blue" else "blue"
+			if str(app.hotseat_devices.get(other, "")) == want:
+				app.hotseat_devices[other] = "g2_" if want == "g_" else "g_"
+			app.hotseat_devices[side] = want
+			_refresh())
 		half.add_child(layout)
 
 		var grid := _hero_grid(side, half_w)
@@ -303,6 +313,10 @@ func _seat_bar(w: float) -> Control:
 	row.add_child(right)
 	bar.add_child(row)
 	return bar
+
+
+func _device_text(side: String) -> String:
+	return "Keyboard left + mouse" if str(app.hotseat_devices.get(side, "g_")) == "g_" else "Keyboard right"
 
 
 func _seat_group(side: String) -> Control:
@@ -514,6 +528,13 @@ func _build_card(side: String) -> void:
 	box.add_child(spells)
 	if focus != "":
 		box.add_child(UI.label(app.assets.item_name(focus), 18, color))
+		var info2: Dictionary = app.assets.content.get("items", {}).get(focus, {})
+		var bits := []
+		if info2.get("mana") != null: bits.append("Mana %s" % str(info2["mana"]))
+		if info2.get("range") != null: bits.append("Range %s" % str(info2["range"]))
+		if info2.get("charges") != null: bits.append("Charges %s" % str(info2["charges"]))
+		if not bits.is_empty():
+			box.add_child(UI.label("   ".join(bits), 12, UI.DIM))
 		var help := UI.label(app.assets.item_help(focus), 12, UI.TEXT)
 		help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		help.custom_minimum_size = Vector2(card.size.x, 0)
@@ -554,40 +575,34 @@ func _stats_box(hero: String) -> Control:
 	var rows = app.assets.content.get("heroes", {}).get("card_stats", {}).get(hero, [])
 	if not (rows is Array):
 		return box
+	var flat := []
+	var grow := []
 	for row in rows:
 		if not (row is Array) or row.size() < 2:
 			continue
+		if row.size() > 2 and str(row[2]) != "":
+			grow.append(row)
+		else:
+			flat.append(row)
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 10)
+	for row in flat:
+		grid.add_child(UI.label(_t("stat." + str(row[0]), str(row[0])), 12, UI.TEXT))
+		grid.add_child(UI.label(str(row[1]), 12, Color8(150, 210, 255)))
+	for row in grow:
 		var line := HBoxContainer.new()
-		line.add_theme_constant_override("separation", 6)
-		var label := UI.label(_t("stat." + str(row[0]), str(row[0])), 12, UI.TEXT)
-		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		label.custom_minimum_size = Vector2(130, 0)
-		line.add_child(label)
-		var value := UI.label(str(row[1]), 12, Color8(150, 210, 255))
-		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		value.custom_minimum_size = Vector2(64, 0)
-		line.add_child(value)
-		var growth := str(row[2]) if row.size() > 2 else ""
-		if growth != "":
-			var g := UI.label(growth, 11, Color8(120, 200, 120))
-			g.custom_minimum_size = Vector2(96, 0)
-			g.clip_text = true
-			line.add_child(g)
+		line.add_child(UI.label(_t("stat." + str(row[0]), str(row[0])), 12, UI.TEXT))
+		var v := UI.label(str(row[1]), 12, Color8(150, 210, 255))
+		v.custom_minimum_size = Vector2(90, 0)
+		v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		line.add_child(v)
+		var g := UI.label(str(row[2]), 11, Color8(120, 200, 120))
+		g.custom_minimum_size = Vector2(100, 0)
+		line.add_child(g)
 		box.add_child(line)
+	box.add_child(grid)
 	return box
-
-
-func _card_style(color: Color) -> StyleBoxFlat:
-	var s := StyleBoxFlat.new()
-	s.bg_color = Color(0.055, 0.062, 0.084, 0.9)
-	s.border_color = color
-	s.set_border_width_all(2)
-	s.set_corner_radius_all(10)
-	s.content_margin_left = 10
-	s.content_margin_right = 10
-	s.content_margin_top = 7
-	s.content_margin_bottom = 7
-	return s
 
 
 func _t(key: String, fallback: String) -> String:
