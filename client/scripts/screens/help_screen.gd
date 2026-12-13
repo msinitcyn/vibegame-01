@@ -21,8 +21,12 @@ var _fallback_icons := {}
 
 
 func _unhandled_input(e: InputEvent) -> void:
-	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_ESCAPE:
+	if not (e is InputEventKey) or not e.pressed or e.echo:
+		return
+	if e.keycode == KEY_ESCAPE:
 		app.open_menu()
+	elif e.keycode >= KEY_1 and e.keycode <= KEY_4:
+		_open(TABS[int(e.keycode - KEY_1)])
 
 
 func setup(a) -> void:
