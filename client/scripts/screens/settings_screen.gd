@@ -145,6 +145,16 @@ func _reset() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and waiting == "":
+		if keys_mode:
+			keys_mode = false
+			build()
+		elif page == "advanced":
+			page = "main"
+			build()
+		else:
+			app.open_menu()
+		return
 	if waiting == "":
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
