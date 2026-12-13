@@ -42,6 +42,7 @@ var controls_hint: Label
 var play_time := 0.0
 var death_box: Control
 var death_key := ""
+var remote_pause: Label
 var _ping_at := 0
 var my_shots := 0                 # сколько раз выстрелил свой маг (для проверок)
 
@@ -93,6 +94,10 @@ func setup(a) -> void:
 	scenario_back.position = Vector2(20, 660)
 	scenario_back.visible = false
 	layer.add_child(scenario_back)
+	remote_pause = UI.label("Paused", 22, UI.ACCENT)
+	remote_pause.position = Vector2(430, 120)
+	remote_pause.visible = false
+	layer.add_child(remote_pause)
 	death_box = UI.hbox([], 8)
 	death_box.position = Vector2(300, 560)
 	death_box.theme = app.theme
@@ -171,6 +176,8 @@ func _process(dt: float) -> void:
 	hud.banner = overlay_text()
 	hud.queue_redraw()
 	sfx.loops(view_state)
+	if room.get("phase") in ["play", "scenario"]:
+		remote_pause.visible = bool(room.get("paused")) and not paused_by_menu
 	if room.get("phase") == "play":
 		play_time += dt
 	controls_hint.visible = visible and room.get("phase") == "play" and play_time < 10.0
@@ -193,7 +200,7 @@ func _process(dt: float) -> void:
 func _physics_process(_dt: float) -> void:
 	if not visible:
 		return
-	if room.get("phase") in ["play", "scenario"] and seat != null and not paused_by_menu:
+	if room.get("phase") in ["play", "scenario"] and seat != null and not paused_by_menu and not bool(room.get("paused")):
 		if hotseat:
 			for side in ["blue", "red"]:
 				var who = player_by(side)
