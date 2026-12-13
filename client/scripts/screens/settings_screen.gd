@@ -62,7 +62,7 @@ func _advanced() -> void:
 	for row in [["quick_items", "Quick artifact use"], ["save_replays", "Save replays"],
 		["cast_range", "Show cast ranges"], ["attack_range", "Show attack ranges"], ["aggro_range", "Show mob aggro ranges"]]:
 		var on := CheckButton.new()
-		on.button_pressed = bool(Settings.get_value("game" if row[0] in ["quick_items", "save_replays"] else "view", row[0], false))
+		on.button_pressed = bool(Settings.get_value("game" if row[0] in ["quick_items", "save_replays"] else "view", row[0], row[0] in ["quick_items", "save_replays"]))
 		on.toggled.connect(func(v):
 			Settings.set_value("game" if row[0] in ["quick_items", "save_replays"] else "view", row[0], v))
 		box.add_child(UI.hbox([UI.label(row[1], 17), on], 12))
