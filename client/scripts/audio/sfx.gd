@@ -16,6 +16,31 @@ var edits := {}
 var cfg := {}
 var players: Array = []
 var looping := {}                 # ключ (кто/звук) -> {player, sound, next}
+var _stop_at := {}                # голос -> когда остановить (кусок звука: правка end, шаг из cuts), с
+
+
+static func now() -> float:
+	return Time.get_ticks_msec() / 1000.0
+
+
+# Кусок звука кончился — голос замолкает (без таймеров: узел могут освободить в любой момент).
+func _process(_dt: float) -> void:
+	if _stop_at.is_empty():
+		return
+	var t := now()
+	for p in _stop_at.keys():
+		if t >= _stop_at[p]:
+			p.stop()
+			_stop_at.erase(p)
+
+
+func _play(p: AudioStreamPlayer, stream: AudioStream, from: float, length := -1.0) -> void:
+	p.stream = stream
+	p.play(from)
+	if length >= 0:
+		_stop_at[p] = now() + length
+	else:
+		_stop_at.erase(p)
 
 
 func setup(a) -> void:
@@ -58,15 +83,9 @@ func play_file(file: String, base: float) -> void:
 		return
 	var name := file.get_basename()
 	var spec: Dictionary = edits.get(name, {})
-	p.stream = stream
 	p.volume_db = linear_to_db(maxf(0.0001, _volume(base, name)))
 	var start: float = float(spec.get("start", 0.0))
-	p.play(start)
-	if spec.has("end"):
-		var until: float = float(spec["end"]) - start
-		get_tree().create_timer(until).timeout.connect(func():
-			if is_instance_valid(p) and p.stream == stream:
-				p.stop())
+	_play(p, stream, start, float(spec["end"]) - start if spec.has("end") else -1.0)
 
 
 func events(evs: Array) -> void:
@@ -110,20 +129,21 @@ func loops(state) -> void:
 	for k in looping.keys():
 		if not want.has(k):
 			looping[k]["player"].stop()
+			_stop_at.erase(looping[k]["player"])
 			looping.erase(k)
-	var now := Time.get_ticks_msec() / 1000.0
+	var t := now()
 	for k in want:
 		var kind: String = want[k]
 		if not looping.has(k):
 			var p := _free_player()
 			if p == null:
 				continue
-			looping[k] = {"player": p, "kind": kind, "next": now, "cut": 0}
-		_tick_loop(looping[k], now)
+			looping[k] = {"player": p, "kind": kind, "next": t, "cut": 0}
+		_tick_loop(looping[k], t)
 
 
-func _tick_loop(l: Dictionary, now: float) -> void:
-	if now < l["next"]:
+func _tick_loop(l: Dictionary, t: float) -> void:
+	if t < l["next"]:
 		return
 	var kind: String = l["kind"]
 	var spec: Dictionary = edits.get(kind, {})
@@ -134,23 +154,17 @@ func _tick_loop(l: Dictionary, now: float) -> void:
 	var stream = assets.sound("sounds/" + str(info[0]))
 	if stream == null:
 		return
-	p.stream = stream
 	p.volume_db = linear_to_db(maxf(0.0001, _volume(info[1], kind)))
 	var cuts: Array = spec.get("cuts", [])
 	if not cuts.is_empty():                    # шаги: кусочек за кусочком через every секунд
 		var cut: Array = cuts[l["cut"] % cuts.size()]
 		l["cut"] += 1
 		var every: float = float(spec.get("every", 0.3))
-		p.play(float(cut[0]))
-		var length: float = minf(float(cut[1]), every)
-		get_tree().create_timer(length).timeout.connect(func():
-			# сценку могли закрыть до таймера — плеера уже нет
-			if is_instance_valid(p) and p.stream == stream and l.get("player") == p:
-				p.stop())
-		l["next"] = now + every
+		_play(p, stream, float(cut[0]), minf(float(cut[1]), every))
+		l["next"] = t + every
 		return
 	var start: float = float(spec.get("start", 0.0))
 	var end = spec.get("end")
 	var length: float = (float(end) - start) if end != null else stream.get_length() - start
-	p.play(start)
-	l["next"] = now + maxf(0.05, length)       # звук кончился — заводим заново с начала
+	_play(p, stream, start)
+	l["next"] = t + maxf(0.05, length)         # звук кончился — заводим заново с начала

@@ -28,6 +28,10 @@ func _run() -> void:
 	var failed: Array = []
 	for f in files:
 		var script: GDScript = load("res://tests/" + f)
+		if script == null or not script.can_instantiate():     # не собрался (ошибка в нём или в том, что он грузит)
+			print("FAIL %s — не загрузился" % f)
+			failed.append("%s: файл теста не загрузился (см. ошибки выше)" % f)
+			continue
 		var t = script.new()
 		t.tree = self                      # корень окна — для тестов экранов (щелчки через push_input)
 		for m in t.get_method_list():

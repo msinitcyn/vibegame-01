@@ -133,7 +133,7 @@ func _ready() -> void:
 		sfx = Sfx.new()
 		add_child(sfx)
 		sfx.setup(app.assets)
-		sfx.level = float(Settings.get_value("audio", "sfx", 5))
+		sfx.level = Settings.sfx_level()
 		_load()
 		return
 	subs_label = UI.label("", 22, Color.WHITE)
@@ -149,7 +149,7 @@ func _ready() -> void:
 	sfx = Sfx.new()
 	add_child(sfx)
 	sfx.setup(app.assets)
-	sfx.level = float(Settings.get_value("audio", "sfx", 5))
+	sfx.level = Settings.sfx_level()
 	_load()
 	_start_music()
 	var srt := _read_text("movies/%s/subs.%s.srt" % [record_name, app.assets.lang])
@@ -312,12 +312,11 @@ func _show() -> void:
 	if not embedded:
 		_transitions()
 	if music != null:
-		var level := float(Settings.get_value("audio", "music", 5))
 		var gain := 1.0
 		if str(data.get("title", "")) == "zoom":
 			var k := minf(1.0, stage_t / maxf(0.01, float(data.get("zoom_time", 4.3))))
 			gain = MUSIC_FROM + (1 - MUSIC_FROM) * pow(k, 1.6)
-		music.volume_db = -80.0 if level <= 0 else linear_to_db(level / 10.0 * gain) - 6.0
+		music.volume_db = Settings.music_db(gain)
 	if embedded:
 		return
 	var t := _movie_time()

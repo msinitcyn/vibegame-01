@@ -166,8 +166,7 @@ func _blocked(side: String) -> Dictionary:
 
 
 func _faction(hero: String) -> String:
-	var f = app.assets.content.get("heroes", {}).get("faction", {}).get(hero)
-	return str(f) if f != null else hero
+	return app.assets.faction(hero)
 
 
 func _interactive(side: String) -> bool:
@@ -218,25 +217,19 @@ func _cfg() -> Dictionary:
 
 
 func _hero_color(hero: String) -> Color:
-	var c = _cfg().get("HERO_COLOR", {}).get(hero)
-	if c is Array and c.size() >= 3:
-		return Color8(int(c[0]), int(c[1]), int(c[2]))
-	return UI.TEXT
+	return app.assets.hero_color(hero, UI.TEXT)
 
 
 func _sprite(hero: String) -> String:
-	return str(_cfg().get("HERO_SPRITE", {}).get(hero, ""))
+	return app.assets.hero_sprite(hero)
 
 
 func _land_texture(hero: String):
-	var hl = _cfg().get("HERO_LAND", {}).get(hero)
-	if hl is Array and hl.size() > 0:
-		var n := str(hl[0]).trim_prefix("bg_")
-		var tile = app.assets.texture("sprites/tile_%s.png" % n)
-		if tile != null:
-			return tile
-		return app.assets.texture("sprites/%s.png" % str(hl[0]))
-	return null
+	var ground: String = app.assets.hero_ground(hero)
+	if ground == "":
+		return null
+	var tile = app.assets.texture("sprites/tile_%s.png" % ground)
+	return tile if tile != null else app.assets.texture("sprites/bg_%s.png" % ground)
 
 
 func _casts(hero: String) -> Array:
@@ -711,10 +704,7 @@ func _plate(c: Color, radius: float) -> StyleBoxFlat:
 
 
 func _t(key: String, fallback: String) -> String:
-	if app.assets == null:
-		return fallback
-	var s: String = app.assets.text(key)
-	return fallback if s == key else s
+	return app.assets.text_or(key, fallback) if app.assets != null else fallback
 
 
 # ------------------------------------------------------------------ рисование

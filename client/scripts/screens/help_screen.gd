@@ -162,10 +162,7 @@ func _config() -> Dictionary:
 
 
 func _t(key: String, fallback: String) -> String:
-	if app == null or app.assets == null:
-		return fallback
-	var s: String = app.assets.text(key)
-	return fallback if s == key else s
+	return app.assets.text_or(key, fallback) if app.assets != null else fallback
 
 
 func _name(k: String) -> String:
@@ -196,10 +193,7 @@ func _land_title(shop: String) -> String:
 
 
 func _land_color(shop: String) -> Color:
-	var c = _config().get("HERO_COLOR", {}).get(shop)
-	if c is Array and c.size() >= 3:
-		return Color8(int(c[0]), int(c[1]), int(c[2]))
-	return Color8(230, 205, 120) if shop == "arena" else LIGHT_GREY
+	return app.assets.hero_color(shop, Color8(230, 205, 120) if shop == "arena" else LIGHT_GREY)
 
 
 func _tab_label(t: String) -> Array:
@@ -510,8 +504,9 @@ func _hover_land(i: int) -> void:
 func _land_picture(l: String, r: Rect2) -> void:
 	var ground := "arena"
 	if l != "arena":
-		var hl = _config().get("HERO_LAND", {}).get(l)
-		ground = str(hl[0]).trim_prefix("bg_") if hl is Array and hl.size() > 0 else "neutral"
+		ground = app.assets.hero_ground(l)
+		if ground == "":
+			ground = "neutral"
 	var tile: Texture2D = app.assets.texture("sprites/tile_%s.png" % ground)
 	if tile == null:
 		draw_rect(r, Color8(40, 42, 50))

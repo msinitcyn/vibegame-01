@@ -24,10 +24,6 @@ func push(state: Dictionary) -> void:
 		snaps.pop_front()
 
 
-func latest():
-	return null if snaps.is_empty() else snaps[-1]["state"]
-
-
 func view(dt: float):
 	if snaps.is_empty():
 		return null

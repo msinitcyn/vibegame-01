@@ -342,10 +342,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _t(key: String, fallback: String) -> String:
-	if app.assets == null:
-		return fallback
-	var s: String = app.assets.text(key)
-	return fallback if s == key else s
+	return app.assets.text_or(key, fallback) if app.assets != null else fallback
 
 
 func _back() -> void:

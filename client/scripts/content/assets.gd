@@ -21,11 +21,6 @@ func bytes(path: String) -> PackedByteArray:
 	return FileAccess.get_file_as_bytes(dir + path)
 
 
-# Забыть закэшированное (файл только что докачан — см. Pack.ensure).
-func forget(path: String) -> void:
-	_cache.erase(path)
-
-
 func texture(path: String) -> Texture2D:
 	if _cache.has(path):
 		return _cache[path]
@@ -106,3 +101,41 @@ func _lang_texts(code: String) -> Dictionary:
 # Текст с подстановками {имя}: text_args("hint.x", {"n": 3})
 func text_args(key: String, args: Dictionary) -> String:
 	return text(key).format(args)
+
+
+# Текст по ключу; нет такого ключа в пакете — fallback (а не сам ключ, как у text()).
+func text_or(key: String, fallback: String) -> String:
+	var s := text(key)
+	return fallback if s == key else s
+
+
+# ------------------------------------------------------------------ герои (content.json: config, heroes)
+
+func _config() -> Dictionary:
+	var c = content.get("config", {})
+	return c if c is Dictionary else {}
+
+
+# Цвет героя (config HERO_COLOR); нет — default.
+func hero_color(hero: String, default := Color.WHITE) -> Color:
+	var c = _config().get("HERO_COLOR", {}).get(hero)
+	if c is Array and c.size() >= 3:
+		return Color8(int(c[0]), int(c[1]), int(c[2]))
+	return default
+
+
+# Земля героя без «bg_» (config HERO_LAND: ["bg_lava", …] → "lava"); нет — "".
+func hero_ground(hero: String) -> String:
+	var land = _config().get("HERO_LAND", {}).get(hero)
+	return str(land[0]).trim_prefix("bg_") if land is Array and land.size() > 0 else ""
+
+
+# Лист спрайтов героя (config HERO_SPRITE); нет — "".
+func hero_sprite(hero: String) -> String:
+	return str(_config().get("HERO_SPRITE", {}).get(hero, ""))
+
+
+# Фракция героя (heroes.faction); у основных героев фракция — сам герой.
+func faction(hero: String) -> String:
+	var f = content.get("heroes", {}).get("faction", {}).get(hero)
+	return str(f) if f != null else hero

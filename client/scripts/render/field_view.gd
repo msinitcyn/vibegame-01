@@ -78,8 +78,7 @@ func _init() -> void:
 
 
 func _ground(hero) -> String:
-	var land = assets.content.get("config", {}).get("HERO_LAND", {}).get(str(hero))
-	return str(land[0]).trim_prefix("bg_") if land is Array else ""
+	return assets.hero_ground(str(hero))
 
 
 # Фон поля рисует узел FieldBg (field_bg.gd) — шейдером по геометрии поля из пакета (content "fields")
@@ -722,14 +721,11 @@ func _draw_invisible(p: Dictionary, name: String, pos: Vector2, r: float, t: flo
 	if not sees:
 		return
 	units.draw_unit_hazed(self, dname, center, radius, frame, ghost + 20 * sin(now * 5), t, haze, not as_bear)
-	var hc: Color = Fx.rgb(assets.content.get("config", {}).get("HERO_COLOR", {}).get(str(p.get("hero"))),
-		TEAM.get(str(p.get("team", p["id"])), Color.WHITE))
-	draw_arc(pos, r + 4, 0, TAU, 32, hc, 1)
+	draw_arc(pos, r + 4, 0, TAU, 32, _hero_color(p), 1)
 
 
 func _hero_color(p: Dictionary) -> Color:
-	return Fx.rgb(assets.content.get("config", {}).get("HERO_COLOR", {}).get(str(p.get("hero"))),
-		TEAM.get(str(p.get("team", p["id"])), Color.WHITE))
+	return assets.hero_color(str(p.get("hero")), TEAM.get(str(p.get("team", p["id"])), Color.WHITE))
 
 
 func _owner_color(pid) -> Color:
