@@ -512,22 +512,12 @@ func _clicker(side: String, hero: String) -> Callable:
 	return func():
 		if not _interactive(side) or int(_side_info(side).get("stage", 0)) > 0:
 			return
+		_focus[side] = ""
 		_send_draft(side, "preview", hero)
 
 
-func _hoverer(side: String, hero: String) -> Callable:
-	return func(on: bool):
-		var now := hero if on else ""
-		if _hover[side] == now:
-			return
-		_hover[side] = now
-		var shown := _display_hero(side)
-		if _bgs.has(side):
-			_bgs[side].tex = _land_texture(shown)
-			_bgs[side].tint = _hero_color(shown)
-			_bgs[side].queue_redraw()
-		if _cards.has(side):
-			_build_card(side)
+func _hoverer(_side: String, _hero: String) -> Callable:
+	return func(_on: bool): pass
 
 
 func _send_draft(side: String, action: String, hero := "") -> void:
@@ -567,12 +557,7 @@ func _actions_row(side: String, half_w: float) -> Control:
 # ------------------------------------------------------------------ карточка героя
 
 func _display_hero(side: String) -> String:
-	if _focus[side] != "":
-		return _current(side)
-	var hover: String = _hover[side]
-	if hover != "" and int(_side_info(side).get("stage", 0)) == 0:
-		return hover
-	return _current(side)
+	return _current(side) if _current(side) != "" else str(_side_info(side).get("preview", ""))
 
 
 func _build_card(side: String) -> void:
