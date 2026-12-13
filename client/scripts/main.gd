@@ -48,6 +48,7 @@ var movie_name := ""              # --movie ИМЯ: проиграть роли�
 var recent_test := false          # --recent: открыть «Последние игры» (проверки)
 var replay_room := ""             # --replay-room ИМЯ: открыть повтор сервера (проверки)
 var hotseat := false
+var debug_input := false
 var hotseat_devices := {"blue": "g_", "red": "g2_"}   # раскладки мест за одним компьютером                 # за одним компьютером (два места на одном соединении)
 var _hotseat_ready := {}             # какие места уже отправлены «готов» (по одному за такт)
 var tutorial_test := false         # --tutorial: сразу открыть обучение стрельбе (проверки)
@@ -120,6 +121,7 @@ func _ready() -> void:
 		movie_name = args[mv + 1]
 	recent_test = "--recent" in args
 	tutorial_test = "--tutorial" in args
+	debug_input = "--debug-input" in args
 	if "--settings" in args:
 		settings_test = "settings"
 	if "--settings-keys" in args:
