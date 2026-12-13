@@ -579,13 +579,16 @@ func _build_card(side: String) -> void:
 	card.add_child(box)
 
 	var header := HBoxContainer.new()
+	var hp := PanelContainer.new()
+	hp.add_theme_stylebox_override("panel", _plate(Color(0.03, 0.035, 0.055, 0.7), 3.0))
+	header.add_child(hp)
 	var name := UI.label(_t("hero." + hero, hero), 21, color)
 	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if side == "blue" else HORIZONTAL_ALIGNMENT_LEFT
-	header.add_child(name)
+	hp.add_child(name)
 	var status := _status_text(side)
 	if int(info.get("stage", 0)) > 0 or bool(info.get("bot")):
-		header.add_child(UI.label(status, 13, UI.DIM))
+		hp.get_child(0).get_parent().add_child(UI.label(status, 13, UI.DIM))
 	box.add_child(header)
 
 	var focus: String = _focus[side]
@@ -628,7 +631,10 @@ func _build_card(side: String) -> void:
 		help.custom_minimum_size = Vector2(card.size.x, 0)
 		box.add_child(help)
 	else:
-		box.add_child(_stats_box(hero))
+		var stats_panel := PanelContainer.new()
+		stats_panel.add_theme_stylebox_override("panel", _plate(Color(0.03, 0.035, 0.055, 0.62), 4.0))
+		stats_panel.add_child(_stats_box(hero))
+		box.add_child(stats_panel)
 
 
 func _casts_grid(hero: String, side: String) -> Control:
@@ -655,6 +661,17 @@ func _casts_grid(hero: String, side: String) -> Control:
 		b.pressed.connect(func(): _focus[side] = "" if _focus[side] == k else k; _build_card(side))
 		grid.add_child(b)
 	return grid
+
+
+func _plate(c: Color, radius: float) -> StyleBoxFlat:
+	var st := StyleBoxFlat.new()
+	st.bg_color = c
+	st.set_corner_radius_all(int(radius))
+	st.content_margin_left = 6
+	st.content_margin_right = 6
+	st.content_margin_top = 2
+	st.content_margin_bottom = 2
+	return st
 
 
 func _stats_box(hero: String) -> Control:
