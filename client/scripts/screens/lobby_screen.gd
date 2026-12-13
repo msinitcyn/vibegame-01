@@ -24,6 +24,11 @@ var popup: PanelContainer
 var notice_label: Label
 
 
+func _unhandled_input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_ESCAPE:
+		app.open_menu()
+
+
 func setup(a) -> void:
 	app = a
 	set_anchors_preset(PRESET_FULL_RECT)
