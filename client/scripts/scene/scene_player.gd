@@ -397,22 +397,19 @@ func _pick_tick(p) -> void:
 		var steps_left := maxi(0, int((lock - stage_t) / every) + (0 if stage_t >= lock else 1))
 		var locked := stage_t >= lock
 		sides[side] = {"preview": pool[posmod(fi - step * steps_left, pool.size())],
-			"hero": final if locked else null, "stage": 1 if locked else 0, "owners": ["movie"], "bot": false}
+			"hero": final if locked else null, "stage": 1 if locked else 0, "bot": false}
 	var room := {"mode": "1v1", "phase": "lobby", "pick": {"pool": pool, "stages": ["lock", "ready"], "sides": sides},
 		"seats": {}, "captains": {}, "movie": true}
 	if pick == null:
 		pick = RoomScreen.new()
+		pick.read_only = true                # только показ: ни меню, ни кнопок, ни клавиш
 		pick.setup(app)
-		pick.set_process_input(false)
-		pick.set_process_unhandled_input(false)
+		pick.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var k := minf(frame.size.x / 1000.0, frame.size.y / (PICK_CROP.y - PICK_CROP.x))
 		pick.scale = Vector2(k, k)
 		pick.position = Vector2((frame.size.x - 1000.0 * k) / 2.0, -PICK_CROP.x * k)
 		pick_box.add_child(pick)
-	if JSON.stringify(sides) != str(pick.get_meta("sides", "")):
-		pick.set_meta("sides", JSON.stringify(sides))
-		pick.show_room(room)
-		pick.propagate_call("set_mouse_filter", [Control.MOUSE_FILTER_IGNORE])
+	pick.show_room(room)                     # меняет только то, что изменилось
 
 
 # ------------------------------------------------------------------ наложения: магазин, нажатие

@@ -2,6 +2,7 @@
 extends RefCounted
 
 var failures: Array = []
+var tree: SceneTree                   # раннер (tests/run.gd): tree.root — окно для тестов экранов
 var current := ""
 
 

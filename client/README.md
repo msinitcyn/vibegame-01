@@ -66,10 +66,18 @@ godot --headless --path client --script res://tests/run.gd -- test_delta   # о�
 - `scripts/content/assets.gd` — картинки, звуки, шрифты, тексты из пакета.
 - `scripts/render/field_view.gd` — поле простыми фигурами (временно).
 - `scripts/ui/hud.gd` — панель сверху; `scripts/ui/shop.gd` — магазин; `scripts/ui/ui.gd` — тема и конструкторы.
-- `scripts/input/controls.gd` — управление; `scripts/audio/sfx.gd` — звуки по событиям.
-- `scripts/screens/` — экраны: адрес, вход, лобби, комната (выбор героев), партия, проигрыватель записей (`replay_screen.gd`).
-- `scripts/settings.gd` — настройки и аккаунты по серверам (`user://settings.cfg`).
-- `scripts/main.gd` — приложение: связь, разбор сообщений, смена экранов, переподключение.
+- `scripts/input/controls.gd` — управление; `scripts/audio/sfx.gd` — звуки по событиям; `scripts/audio/music.gd` — музыка меню.
+- `scripts/screens/` — экраны: меню, адрес, вход, лобби, комната (выбор героев), партия, справка, «Последние игры».
+  Все экраны — Control размера сцены 1000×724; на экране всегда ровно один (`main.gd` `show_screen`).
+- `scripts/scene/scene_player.gd` — ролики и сценки из записей (`records/movies`, `records/demos`).
+- `scripts/settings.gd` — настройки, аккаунты по серверам (`user://settings.cfg`), громкость.
+- `scripts/app/session.gd` — сессия на сервере: соединение, вход, лобби, комната, переподключение; своя партия —
+  приватный сервер только на неё (`scripts/net/local_server.gd`, флаг сервера `--private`).
+- `scripts/app/dev.gd`, `scripts/app/dev_driver.gd` — флаги ручных проверок (список — в начале `dev.gd`) и автоматика;
+  игровые экраны о флагах не знают.
+- `scripts/main.gd` — приложение: связывает части и переключает экраны по сигналам сессии.
+
+Тесты клиента: `godot --headless --path client --script res://tests/run.gd` (тесты экранов щёлкают мышью через `SubViewport`).
 
 Координаты снимка — экранные 1000×724: сверху полоса 84 пикс., поле под ней (`field` — его размер).
 `user://` у flatpak — `~/.var/app/org.godotengine.Godot/data/godot/app_userdata/Spellgunners/`.

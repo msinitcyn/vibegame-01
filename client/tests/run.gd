@@ -4,7 +4,19 @@
 extends SceneTree
 
 
-func _init() -> void:
+var _done := false
+
+
+# Тесты — в первом кадре, а не в _init: тогда окно уже в дереве и видно (тесты экранов щёлкают мышью).
+func _process(_delta: float) -> bool:
+	if _done:
+		return false
+	_done = true
+	_run()
+	return false
+
+
+func _run() -> void:
 	var only := OS.get_cmdline_user_args()
 	var files := []
 	for f in DirAccess.get_files_at("res://tests"):
@@ -17,6 +29,7 @@ func _init() -> void:
 	for f in files:
 		var script: GDScript = load("res://tests/" + f)
 		var t = script.new()
+		t.tree = self                      # корень окна — для тестов экранов (щелчки через push_input)
 		for m in t.get_method_list():
 			var name: String = m["name"]
 			if not name.begins_with("test_"):

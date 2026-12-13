@@ -14,62 +14,34 @@ extends Control
 const UI = preload("res://scripts/ui/ui.gd")
 const Units = preload("res://scripts/render/units.gd")
 
-const TOP := 0.0                     # ряд мест сверху
+const W := 1000.0                     # экран — сцена 1000×724 (main.gd STAGE); половина — 500
+const H := 724.0
 const MARGIN := 12.0                  # отступ половины
 const GAP := 6.0                      # между героями в сетке
 const GRID_MAX := 72.0                # значок героя, пикс (меньше, если не влезает по ширине)
 const GRID_COLS := 8                  # больше в ряд не ставим: 24 героя — 3 ряда
+const GRID_Y := 48.0                  # сетка героев под кнопкой устройства
 const ACTION_H := 38.0                # строка кнопок стороны
 const CARD_GAP := 10.0                # сетка → карточка, карточка → кнопки
+const SLOT_H := 180.0                 # место под мага или сценку каста на карточке — одно, чтобы значки не прыгали
 
 var app
 var room := {}
 var units
+var read_only := false                # ролик: только показ — без меню устройства, кнопок и клавиш
+# Каркас строится один раз (_build); show_room меняет в нём только то, что изменилось: кнопка под мышью
+# не пропадает между нажатием и отпусканием, щелчки не теряются.
+var _halves := {}                     # сторона -> {bg, device, grid, tiles, card, actions, *_sig}
+var _focus := {"blue": "", "red": ""} # открытый на карточке каст ("" — показан маг)
 var _sig := ""
-var _cards := {}
-var _leave: Button
-var _focus := {"blue": "", "red": ""}
-var _bgs := {}
-const SLOT_H := 180.0       # место под мага или сценку каста на карточке — одно, чтобы значки не прыгали
-var _hits: Array = []      # [кнопка, действие]: клик ловим и в _input, если GUI не дошёл
 
 
 func setup(a) -> void:
 	app = a
 	set_anchors_preset(PRESET_FULL_RECT)
 	units = Units.new(a.assets)
-	tree_entered.connect(func():
-		if not room.is_empty():
-			_sig = ""
-			_refresh())
-
-
-func _input(e: InputEvent) -> void:
-	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.pressed:
-		# точка клика в координатах сцены: в широком окне сцена сдвинута к центру (main.gd _layout),
-		# а e.position — в пикселях окна
-		var at := get_global_mouse_position()
-		for h in _hits:
-			var b = h[0]
-			if not is_instance_valid(b):
-				continue
-			if b.is_visible_in_tree() and b.get_global_rect().has_point(at):
-				h[1].call()
-				get_viewport().set_input_as_handled()
-				return
-		for side in ["blue", "red"]:
-			if _focus[side] != "" and _cards.has(side):
-				var card: Control = _cards[side]
-				if card.get_global_rect().has_point(at):
-					_focus[side] = ""
-					_build_card(side)
-					return
-
-
-func _button(text: String, cb: Callable, size := 16) -> Button:
-	var b := UI.button(text, cb, size)
-	_hits.append([b, cb])
-	return b
+	set_process_unhandled_input(not read_only)
+	_build()
 
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -116,8 +88,7 @@ func _cast_step(side: String, step: int) -> void:
 	var cur: String = _focus[side]
 	var i: int = casts.find(cur) if cur in casts else -1
 	var j := (i + step + 1 + casts.size()) % casts.size() if i >= 0 else (0 if step > 0 else casts.size() - 1)
-	_focus[side] = str(casts[j])
-	_build_card(side)
+	_set_focus(side, str(casts[j]))
 
 
 func _act_first(side: String) -> void:
@@ -128,14 +99,12 @@ func _act_first(side: String) -> void:
 
 func show_room(r: Dictionary) -> void:
 	room = r
-	var sig := JSON.stringify({
-		"mode": r.get("mode"),
-		"pick": r.get("pick"),
-		"seats": r.get("seats"),
-	})
+	var sig := JSON.stringify({"mode": r.get("mode"), "pick": r.get("pick"), "seats": r.get("seats"),
+		"captains": r.get("captains"), "seat": app.session.seat if not read_only else null})
 	if sig != _sig:
 		_sig = sig
-		_refresh()
+		for side in _halves:
+			_update_half(side)
 
 
 # ------------------------------------------------------------------ данные
@@ -279,130 +248,111 @@ func _casts(hero: String) -> Array:
 	return casts if casts is Array else []
 
 
-# ------------------------------------------------------------------ кадр
+# ------------------------------------------------------------------ каркас
 
-func _refresh() -> void:
-	if not is_inside_tree():
-		return
-	UI.clear(self)
-	_hits.clear()
-	_cards.clear()
-	_leave = null
-	if _focus.get("blue", "") == "__reset": pass
-	var vp := size if size.x > 0 else Vector2(1000, 724)   # своя рамка (сцена 1000×724), не окно: окно бывает шире
-	var w: float = maxf(vp.x, 800.0)
-	var h: float = maxf(vp.y, 600.0)
-	var half_w := w / 2.0
-	var half_h := h - TOP
-	var actions_y := half_h - MARGIN - ACTION_H
+func _build() -> void:
+	var half_w := W / 2.0
+	var actions_y := H - MARGIN - ACTION_H
 	for i in 2:
 		var side: String = "blue" if i == 0 else "red"
 		var half := Control.new()
-		half.position = Vector2(i * half_w, TOP)
-		half.size = Vector2(half_w, half_h)
+		half.position = Vector2(i * half_w, 0)
+		half.size = Vector2(half_w, H)
 		half.clip_contents = true
+		half.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(half)
 		var bg := LandBack.new()
-		bg.tex = _land_texture(_current(side))
-		bg.tint = _hero_color(_current(side))
-		bg.size = Vector2(half_w, half_h)
+		bg.size = half.size
 		half.add_child(bg)
-		_bgs[side] = bg
-		var layout := MenuButton.new()
-		layout.text = _device_text(side)
-		layout.focus_mode = Control.FOCUS_NONE
-		layout.position = Vector2(MARGIN, 6)
-		layout.size = Vector2(half_w - 2.0 * MARGIN, 34)
-		var pop := layout.get_popup()
-		pop.add_item("Keyboard left + mouse", 0)
-		pop.add_item("Keyboard right", 1)
-		var seats: Dictionary = _seats()
-		var info: Dictionary = seats.get(side, {}) if seats.get(side) is Dictionary else {}
-		var pads := Input.get_connected_joypads()
-		for pi in pads.size():
-			pop.add_item("Gamepad %d" % (pi + 1), 100 + int(pads[pi]))
-		if room.get("mode") == "1v1" and side == "red":
-			pop.add_item("Bot (normal)", 2)
-		elif room.get("mode") == "2v2":
-			pop.add_item("Bot (normal)", 2)
-			if info.get("who") == "bot":
-				pop.add_item("Remove bot", 3)
-		pop.id_pressed.connect(func(id):
-			if id <= 1:
-				app.session.set_device(side, "g_" if id == 0 else "g2_")
-			elif id >= 100:
-				app.session.set_device(side, "pad:%d" % (id - 100))
-			elif id == 2 and room.get("mode") == "1v1":
-				app.session.switch_to_bot_game()
-			elif id == 2:
-				app.send({"type": "seat_bot", "seat": side, "on": true})
-			elif id == 3:
-				app.send({"type": "seat_bot", "seat": side, "on": false})
-			_refresh())
-		half.add_child(layout)
 
-		var grid := _hero_grid(side, half_w)
+		var device := MenuButton.new()        # кто играет местом: раскладка, геймпад, бот
+		device.focus_mode = Control.FOCUS_NONE
+		device.position = Vector2(MARGIN, 6)
+		device.size = Vector2(half_w - 2.0 * MARGIN, 34)
+		device.disabled = read_only
+		if read_only:
+			device.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var pop := device.get_popup()
+		pop.about_to_popup.connect(func(): _fill_device_menu(side, pop))
+		pop.id_pressed.connect(func(id): _on_device_menu(side, id))
+		half.add_child(device)
+
+		var grid := Control.new()
+		grid.position = Vector2(0, GRID_Y)
+		grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		half.add_child(grid)
 
-		var card := Control.new()
-		card.position = Vector2(MARGIN, grid.position.y + grid.size.y + CARD_GAP)
-		card.size = Vector2(half_w - 2.0 * MARGIN, actions_y - CARD_GAP - card.position.y)
+		var card := Control.new()            # щелчок мимо значков каста — снова маг
+		card.position.x = MARGIN
+		card.size.x = half_w - 2.0 * MARGIN
+		card.mouse_filter = Control.MOUSE_FILTER_IGNORE if read_only else Control.MOUSE_FILTER_STOP
+		card.gui_input.connect(func(e):
+			if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT and _focus[side] != "":
+				_set_focus(side, ""))
 		half.add_child(card)
-		_cards[side] = card
+
+		var actions := HBoxContainer.new()
+		actions.alignment = BoxContainer.ALIGNMENT_CENTER
+		actions.add_theme_constant_override("separation", 10)
+		actions.position = Vector2(0, actions_y)
+		actions.size = Vector2(half_w, ACTION_H)
+		half.add_child(actions)
+		_halves[side] = {"bg": bg, "device": device, "grid": grid, "tiles": [], "card": card, "actions": actions,
+			"pool_sig": "", "card_sig": "", "act_sig": ""}
+
+
+# Обновить половину по комнате: каждое — только если изменилось.
+func _update_half(side: String) -> void:
+	var h: Dictionary = _halves[side]
+	var cur := _current(side)
+	var bg: LandBack = h["bg"]
+	var tex = _land_texture(cur)
+	var tint := _hero_color(cur)
+	if bg.tex != tex or bg.tint != tint:
+		bg.tex = tex
+		bg.tint = tint
+		bg.queue_redraw()
+	h["device"].text = _device_text(side)
+	_update_grid(side)
+	var card: Control = h["card"]
+	card.position.y = GRID_Y + h["grid"].size.y + CARD_GAP
+	card.size.y = H - MARGIN - ACTION_H - CARD_GAP - card.position.y
+	var csig := "%s|%s|%s" % [_display_hero(side), _focus[side], _card_status(side)]
+	if csig != h["card_sig"]:
+		h["card_sig"] = csig
 		_build_card(side)
-
-		var row := _actions_row(side, half_w)
-		row.position = Vector2(0, actions_y)
-		half.add_child(row)
+	_update_actions(side)
 
 
+func _fill_device_menu(side: String, pop: PopupMenu) -> void:
+	pop.clear()
+	pop.add_item("Keyboard left + mouse", 0)
+	pop.add_item("Keyboard right", 1)
+	var pads := Input.get_connected_joypads()
+	for i in pads.size():
+		pop.add_item("Gamepad %d" % (i + 1), 100 + int(pads[i]))
+	if room.get("mode") == "1v1" and side == "red" and app.session.hotseat:
+		pop.add_item("Bot (normal)", 2)
+	elif room.get("mode") == "2v2":
+		pop.add_item("Bot (normal)", 2)
+		var info = _seats().get(side)
+		if info is Dictionary and info.get("who") == "bot":
+			pop.add_item("Remove bot", 3)
 
-func _add_leave(w: float) -> void:
-	var b := _button("←", func(): app.leave_room(), 18)
-	b.position = Vector2(w / 2.0 - 24, 6)
-	b.size = Vector2(48, 34)
-	add_child(b)
 
-
-func _seat_bar(w: float) -> Control:
-	var t = app.assets
-	var bar := Control.new()
-	bar.size = Vector2(w, TOP)
-	var bg := ColorRect.new()
-	bg.color = Color8(14, 16, 22)
-	bg.size = bar.size
-	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bar.add_child(bg)
-	var line := ColorRect.new()
-	line.color = Color8(70, 64, 44)
-	line.position = Vector2(0, TOP - 2.0)
-	line.size = Vector2(w, 2)
-	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bar.add_child(line)
-
-	var row := UI.hbox([], 12)
-	row.position = Vector2(12, 3)
-	row.size = Vector2(w - 24, TOP - 8)
-	var left := _seat_group("blue")
-	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(left)
-
-	var center := VBoxContainer.new()
-	center.add_theme_constant_override("separation", 2)
-	center.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var title := UI.label(t.text("net.lobby_title"), 14, UI.ACCENT)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	center.add_child(title)
-	var leave := _button(t.text("net.btn_leave"), func(): app.leave_room(), 12)
-	leave.custom_minimum_size = Vector2(86, 21)
-	center.add_child(leave)
-	row.add_child(center)
-
-	var right := _seat_group("red")
-	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(right)
-	bar.add_child(row)
-	return bar
+func _on_device_menu(side: String, id: int) -> void:
+	if id <= 1:
+		app.session.set_device(side, "g_" if id == 0 else "g2_")
+	elif id >= 100:
+		app.session.set_device(side, "pad:%d" % (id - 100))
+	elif id == 2 and room.get("mode") == "1v1":
+		app.session.switch_to_bot_game()
+		return
+	elif id == 2 or id == 3:
+		app.send({"type": "seat_bot", "seat": side, "on": id == 2})
+		return
+	for s in _halves:                         # устройство сменилось у одного или обоих мест — подписи
+		_halves[s]["device"].text = _device_text(s)
 
 
 func _device_text(side: String) -> String:
@@ -424,106 +374,66 @@ func _device_text(side: String) -> String:
 	if str(caps.get(team, "")) == side:
 		dev = "★ " + dev
 	var extra := who
-	if who == "human" or who != "free":
+	if who != "free":
 		extra += " · " + _status_text(side)
-	return dev + ("  ·  " + extra if extra != "" else "")
-
-
-func _seat_group(side: String) -> Control:
-	var t = app.assets
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 1)
-	var layout_label := UI.label("Keyboard left + mouse" if side == "blue" else "Keyboard right", 13, UI.DIM)
-	layout_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if side == "red" else HORIZONTAL_ALIGNMENT_LEFT
-	layout_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col.add_child(layout_label)
-	var seats := _seats()
-	for pid in [side, side + "2"]:
-		if not seats.has(pid):
-			continue
-		var s = seats[pid]
-		if not (s is Dictionary):
-			s = {}
-		var who: String
-		match s.get("who"):
-			"human":
-				who = str(s.get("name", "")) if s.get("name") else t.text("acc.guest_default")
-			"bot":
-				who = t.text("name.bot")
-			"away":
-				who = "%s (%s)" % [s.get("name", ""), t.text("net.away")]
-			_:
-				who = t.text("net.free_seat")
-		if pid == app.session.seat:
-			who += "  (" + t.text("net.you") + ")"
-		var line := HBoxContainer.new()
-		line.alignment = BoxContainer.ALIGNMENT_BEGIN if side == "blue" else BoxContainer.ALIGNMENT_END
-		line.add_theme_constant_override("separation", 6)
-		line.add_child(UI.label("%s: %s" % [t.text("name." + str(pid)), who], 14, UI.TEAM[side]))
-		var on: bool = s.get("who") == null
-		if room.get("mode") == "2v2" and app.session.seat != null \
-				and (s.get("who") == null or s.get("who") == "bot"):
-			var bot := UI.button(t.text("team.add_bot" if on else "team.remove_bot"),
-				func(): app.send({"type": "seat_bot", "seat": pid, "on": on}), 11)
-			bot.custom_minimum_size = Vector2(58, 20)
-			line.add_child(bot)
-		col.add_child(line)
-	return col
+	return dev + "  ·  " + extra
 
 
 # ------------------------------------------------------------------ сетка героев
 
-func _hero_grid(side: String, half_w: float) -> Control:
-	var grid := Control.new()
+# Значки пула: новый пул — новые значки; иначе у тех же значков меняются только отметки.
+func _update_grid(side: String) -> void:
+	var h: Dictionary = _halves[side]
+	var grid: Control = h["grid"]
 	var pool = _pick().get("pool", [])
 	if not (pool is Array):
 		pool = []
-	var n: int = pool.size()
-	if n == 0:
-		return grid
-	var cols: int = maxi(1, mini(n, GRID_COLS))
-	var size: float = minf(GRID_MAX, (half_w - 2.0 * MARGIN - (cols - 1) * GAP) / cols)
-	var rows: int = ceili(float(n) / cols)
-	var gw: float = cols * size + (cols - 1) * GAP
-	var gh: float = rows * size + (rows - 1) * GAP
-	grid.position = Vector2((half_w - gw) / 2.0, 48.0)
-	grid.size = Vector2(gw, gh)
-
-	var info := _side_info(side)
+	var psig := str(pool)
+	if psig != h["pool_sig"]:
+		h["pool_sig"] = psig
+		UI.clear(grid)
+		h["tiles"] = []
+		var n: int = pool.size()
+		var half_w := W / 2.0
+		var cols: int = maxi(1, mini(n, GRID_COLS))
+		var size: float = minf(GRID_MAX, (half_w - 2.0 * MARGIN - (cols - 1) * GAP) / cols)
+		var rows: int = ceili(float(n) / cols)
+		var gw: float = cols * size + (cols - 1) * GAP if n > 0 else 0.0
+		grid.position.x = (half_w - gw) / 2.0
+		grid.size = Vector2(gw, rows * size + (rows - 1) * GAP if n > 0 else 0.0)
+		for i in n:
+			var hero := str(pool[i])
+			var tile := HeroTile.new()
+			tile.units = units
+			tile.hero = hero
+			tile.sprite = _sprite(hero)
+			tile.color = _hero_color(hero)
+			tile.flip = side == "red"
+			tile.position = Vector2((i % cols) * (size + GAP), (i / cols) * (size + GAP))
+			tile.size = Vector2(size, size)
+			tile.tooltip_text = _t("hero." + hero, hero)
+			tile.on_click = func(): _on_hero_click(side, hero)
+			if read_only:                     # ролик: ни щелчков, ни подсказок
+				tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			grid.add_child(tile)
+			h["tiles"].append(tile)
 	var cur := _current(side)
 	var held := _held(side)
 	var blocked := _blocked(side)
-	var can_click: bool = _interactive(side) and int(info.get("stage", 0)) == 0
-	for i in n:
-		var hero := str(pool[i])
-		var tile := HeroTile.new()
-		tile.units = units
-		tile.hero = hero
-		tile.sprite = _sprite(hero)
-		tile.color = _hero_color(hero)
-		tile.flip = side == "red"
-		tile.selected = hero == cur
-		tile.held = hero == held
-		tile.blocked = blocked.has(hero)
-		tile.interactive = can_click
-		tile.position = Vector2((i % cols) * (size + GAP), (i / cols) * (size + GAP))
-		tile.size = Vector2(size, size)
-		tile.tooltip_text = _t("hero." + hero, hero)
-		tile.on_click = _clicker(side, hero)
-		grid.add_child(tile)
-	return grid
+	var can_click: bool = _can_preview(side)
+	for tile in h["tiles"]:
+		tile.set_marks(tile.hero == cur, tile.hero == held, blocked.has(tile.hero), can_click)
 
 
-func _clicker(side: String, hero: String) -> Callable:
-	return func():
-		if not _interactive(side) or int(_side_info(side).get("stage", 0)) > 0:
-			return
-		_focus[side] = ""
-		_send_draft(side, "preview", hero)
+func _can_preview(side: String) -> bool:
+	return not read_only and _interactive(side) and int(_side_info(side).get("stage", 0)) == 0
 
 
-func _hoverer(_side: String, _hero: String) -> Callable:
-	return func(_on: bool): pass
+func _on_hero_click(side: String, hero: String) -> void:
+	if not _can_preview(side):
+		return
+	_focus[side] = ""
+	_send_draft(side, "preview", hero)
 
 
 func _send_draft(side: String, action: String, hero := "") -> void:
@@ -535,29 +445,31 @@ func _send_draft(side: String, action: String, hero := "") -> void:
 	app.send(msg)
 
 
-func _actions_row(side: String, half_w: float) -> Control:
-	var t = app.assets
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 10)
-	row.size = Vector2(half_w, ACTION_H)
-	var acts := _actions(side)
-	if acts.is_empty():
-		var text := ""
+# Кнопки этапов («Забить», «Готов», «Отменить») или строка, почему их нет.
+func _update_actions(side: String) -> void:
+	var h: Dictionary = _halves[side]
+	var acts := [] if read_only else _actions(side)
+	var text := ""
+	if acts.is_empty() and not read_only:
 		if app.session.seat == null:
-			text = t.text("net.watching") if side == "blue" else ""
+			text = app.assets.text("net.watching") if side == "blue" else ""
 		elif not _interactive(side):
 			text = _status_text(side)
-		if text != "":
-			row.add_child(UI.label(text, 14, UI.DIM))
+	var sig := "%s|%s" % [str(acts), text]
+	if sig == h["act_sig"]:
+		return
+	h["act_sig"] = sig
+	var row: HBoxContainer = h["actions"]
+	UI.clear(row)
+	if text != "":
+		row.add_child(UI.label(text, 14, UI.DIM))
 	for a in acts:
 		var action: String = str(a[0])
-		var b := _button(t.text(str(a[1])), func(): _send_draft(side, action), 16)
+		var b := UI.button(app.assets.text(str(a[1])), func(): _send_draft(side, action), 16)
 		b.custom_minimum_size = Vector2(154, 34)
 		if action == "advance":
 			b.add_theme_color_override("font_color", UI.ACCENT)
 		row.add_child(b)
-	return row
 
 
 # ------------------------------------------------------------------ карточка героя
@@ -568,13 +480,15 @@ func _display_hero(side: String) -> String:
 
 func _build_card(side: String) -> void:
 	var t = app.assets
-	var card: Control = _cards.get(side)
-	if card == null:
+	if not _halves.has(side):
 		return
+	var card: Control = _halves[side]["card"]
 	UI.clear(card)
 	var hero := _display_hero(side)
 	if hero == "":
-		card.add_child(UI.label("—", 18, UI.DIM))
+		var dash := UI.label("—", 18, UI.DIM)
+		dash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(dash)
 		return
 	var color := _hero_color(hero)
 	var info := _side_info(side)
@@ -604,11 +518,10 @@ func _build_card(side: String) -> void:
 	lines.add_theme_constant_override("separation", 0)
 	lines.add_child(name)
 	# строка статуса есть всегда (пустая — тоже): появилась надпись «выбран для бота» — ничего не сдвигается
-	var shown: bool = int(info.get("stage", 0)) > 0 or info.get("bot") == true
-	var st := UI.label(_status_text(side) if shown else "", 13, UI.DIM)
+	var st := UI.label(_card_status(side), 13, UI.DIM)
 	st.horizontal_alignment = name.horizontal_alignment
 	st.custom_minimum_size = Vector2(0, 17)
-	st.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	# без обрезки: подложка шире имени, если статус длиннее (вширь можно — вниз ничего не сдвигается)
 	lines.add_child(st)
 	hp.add_child(lines)
 	box.add_child(header)
@@ -678,6 +591,35 @@ func _build_card(side: String) -> void:
 				if row is Array and row.size() >= 2:
 					rows.append([_t("stat." + str(row[0]), str(row[0])), str(row[1]), str(row[2]) if row.size() > 2 else ""])
 		box.add_child(_stats_plate(rows, plate_col, light))
+	_pass_clicks(box)
+
+
+# Щелчки по карточке (подложки, текст, сценка) доходят до самой карточки — она закрывает каст;
+# значки кастов — кнопки, их щелчок свой. В ролике мышь не ловит ничего.
+func _pass_clicks(node: Node) -> void:
+	for c in node.get_children():
+		if c is Control and read_only:
+			c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		elif c is CastIcon:
+			continue
+		elif c is Control and c.mouse_filter == Control.MOUSE_FILTER_STOP:
+			c.mouse_filter = Control.MOUSE_FILTER_PASS
+		_pass_clicks(c)
+
+
+# Строка под именем на карточке: забит / готов / бот. Есть всегда (пустая — тоже): надпись появилась —
+# ничего не сдвигается.
+func _card_status(side: String) -> String:
+	var info := _side_info(side)
+	var shown: bool = int(info.get("stage", 0)) > 0 or info.get("bot") == true
+	return _status_text(side) if shown else ""
+
+
+func _set_focus(side: String, kind: String) -> void:
+	_focus[side] = kind
+	if _halves.has(side):
+		_halves[side]["card_sig"] = ""
+		_update_half(side)
 
 
 # Светлая ли земля героя (средняя яркость тайла > 140, как в duel/screen_pick.py): тогда подложки светлые.
@@ -751,9 +693,8 @@ func _casts_grid(hero: String, side: String) -> Control:
 		b.tex = app.assets.texture("icons/%s.png" % k)
 		b.selected = _focus[side] == k
 		b.tooltip_text = app.assets.item_name(k)
-		var cb := func(): _focus[side] = "" if _focus[side] == k else k; _build_card(side)
-		b.pressed.connect(cb)
-		_hits.append([b, cb])
+		b.disabled = read_only
+		b.pressed.connect(func(): _set_focus(side, "" if _focus[side] == k else k))
 		grid.add_child(b)
 	return grid
 
@@ -818,13 +759,20 @@ class HeroTile extends Control:
 	var blocked := false
 	var interactive := false
 	var on_click := Callable()
-	var on_hover := Callable()
 
 	func _ready() -> void:
-		mouse_filter = Control.MOUSE_FILTER_STOP
-		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if interactive else Control.CURSOR_ARROW
 		gui_input.connect(_on_gui_input)
 		resized.connect(queue_redraw)
+
+	func set_marks(is_selected: bool, is_held: bool, is_blocked: bool, can_click: bool) -> void:
+		if [selected, held, blocked, interactive] == [is_selected, is_held, is_blocked, can_click]:
+			return
+		selected = is_selected
+		held = is_held
+		blocked = is_blocked
+		interactive = can_click
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if interactive else Control.CURSOR_ARROW
+		queue_redraw()
 
 	func _on_gui_input(event: InputEvent) -> void:
 		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
@@ -918,5 +866,4 @@ class CastIcon extends Button:
 
 # Открыть каст на карточке стороны (проверки: --pick-focus, dev_driver.gd).
 func set_focus(side: String, kind: String) -> void:
-	_focus[side] = kind
-	_build_card(side)
+	_set_focus(side, kind)
