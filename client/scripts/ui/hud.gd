@@ -66,7 +66,17 @@ func _draw() -> void:
 		_text_c(banner, Vector2(W / 2, 300), 48 if banner.length() < 4 else 22, Color(1, 1, 1, 0.9), true)
 	if state.get("winner") != null:                      # итог партии — поверх поля
 		draw_rect(Rect2(300, 360, 400, 80), Color(0, 0, 0, 0.7))
-		_text_c("winner: %s" % state.get("winner"), Vector2(W / 2, 410), 32, TEAM.get(state.get("winner"), WHITE), true)
+		var wid := str(state.get("winner"))
+		var wname := ""
+		for p in state.get("players", []):
+			if str(p.get("team", p.get("id"))) == wid:
+				var nm: Dictionary = names if names is Dictionary else {}
+				wname = str(nm.get(str(p.get("id")), ""))
+				if wname == "":
+					wname = str(p.get("name", p.get("id")))
+				break
+		var line := ("%s wins" % wname) if wname != "" else ("%s wins" % wid.capitalize())
+		_text_c(line, Vector2(W / 2, 410), 32, TEAM.get(wid, WHITE), true)
 	var players: Array = state.get("players", [])
 	if players.size() > 2:
 		_team_hud(players)
