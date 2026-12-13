@@ -139,6 +139,13 @@ func reset() -> void:
 	state = null
 	view_state = null
 	buffer = Buffer.new()
+	paused_by_menu = false
+	play_time = 0.0
+	death_key = ""
+	if pause_box != null:
+		pause_box.visible = false
+	if death_box != null:
+		death_box.visible = false
 
 
 func on_static(msg: Dictionary) -> void:
