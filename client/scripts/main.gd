@@ -299,7 +299,8 @@ func open_replay(rec: String, back := Callable()) -> void:
 	_show(rs)
 
 
-func open_settings() -> void:
+func open_settings(back := Callable()) -> void:
+	settings_screen.back_to = back
 	settings_screen.build()
 	_show(settings_screen)
 

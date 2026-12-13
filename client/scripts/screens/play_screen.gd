@@ -103,7 +103,7 @@ func setup(a) -> void:
 	pause_box = UI.vbox([
 		UI.label("Pause", 30, UI.ACCENT),
 		UI.button("Resume", func(): _menu_pause(), 20),
-		UI.button("Settings", func(): app.open_settings(), 20),
+		UI.button("Settings", func(): app.open_settings(func(): app._show(null)), 20),
 		UI.button("Leave", func(): app.leave_room(), 20)], 10)
 	pause_box.position = Vector2(390, 250)
 	pause_box.theme = app.theme

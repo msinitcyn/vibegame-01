@@ -14,6 +14,7 @@ var page := "main"
 var keys_mode := false
 var waiting := ""
 var bindings := {}
+var back_to := Callable()
 
 
 func setup(a) -> void:
@@ -48,7 +49,7 @@ func _main() -> void:
 	box.add_child(UI.hbox([
 		UI.button(_t("settings.keys", "Keys…"), func(): keys_mode = true; build(), 17),
 		UI.button(_t("settings.advanced", "Advanced…"), func(): page = "advanced"; build(), 17),
-		UI.button(_t("settings.back", "Back"), func(): app.open_menu(), 17)], 10))
+		UI.button(_t("settings.back", "Back"), func(): _back(), 17)], 10))
 	var full := CheckButton.new()
 	full.button_pressed = Settings.get_value("video", "fullscreen", false)
 	full.toggled.connect(func(on): Settings.set_value("video", "fullscreen", on); app.apply_settings())
@@ -170,3 +171,10 @@ func _t(key: String, fallback: String) -> String:
 		return fallback
 	var s: String = app.assets.text(key)
 	return fallback if s == key else s
+
+
+func _back() -> void:
+	if back_to.is_valid():
+		back_to.call()
+	else:
+		app.open_menu()
