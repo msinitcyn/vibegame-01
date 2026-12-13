@@ -40,6 +40,8 @@ var pause_box: Control
 var paused_by_menu := false
 var controls_hint: Label
 var play_time := 0.0
+var death_box: Control
+var death_key := ""
 var _ping_at := 0
 var my_shots := 0                 # сколько раз выстрелил свой маг (для проверок)
 
@@ -91,6 +93,10 @@ func setup(a) -> void:
 	scenario_back.position = Vector2(20, 660)
 	scenario_back.visible = false
 	layer.add_child(scenario_back)
+	death_box = UI.hbox([], 8)
+	death_box.position = Vector2(300, 560)
+	death_box.theme = app.theme
+	layer.add_child(death_box)
 	controls_hint = UI.label("WASD — move · Space — shoot · E — melee · Q — burn · Esc — pause", 14, UI.DIM)
 	controls_hint.position = Vector2(16, 690)
 	layer.add_child(controls_hint)
@@ -168,6 +174,7 @@ func _process(dt: float) -> void:
 	if room.get("phase") == "play":
 		play_time += dt
 	controls_hint.visible = visible and room.get("phase") == "play" and play_time < 10.0
+	_update_death_pick()
 	var replay: bool = room.get("phase") == "replay"
 	var scenario: bool = room.get("phase") == "scenario"
 	scenario_back.visible = visible and scenario
@@ -261,6 +268,27 @@ func _nearest_foe_pos():
 			bd = d
 			best = Vector2(q["x"], q["y"])
 	return best
+
+
+func _update_death_pick() -> void:
+	if death_box == null or view_state == null:
+		return
+	var p = me()
+	if p == null or not bool(p.get("picking")):
+		death_box.visible = false
+		return
+	var opts: Array = p.get("pick_options", [])
+	var key := str(opts)
+	if key == death_key and death_box.get_child_count() > 0:
+		death_box.visible = true
+		return
+	death_key = key
+	UI.clear(death_box)
+	for h in opts:
+		var kind := str(h)
+		var b := UI.button(app.assets.text("hero." + kind), func(): app.send({"type": "cmd", "pick": kind}), 18)
+		death_box.add_child(b)
+	death_box.visible = true
 
 
 func _menu_pause() -> void:
