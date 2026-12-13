@@ -232,6 +232,8 @@ func _physics_process(_dt: float) -> void:
 		else:
 			var cmd: Dictionary = controls.command(me(), field.get_local_mouse_position(), _nearest_foe_pos())
 			cmd["seat"] = seat
+			if cmd.get("move", [0, 0]) != [0, 0] and Engine.get_process_frames() % 15 == 0:
+				print("CMD move=", cmd["move"], " seat=", seat, " phase=", room.get("phase"), " paused=", room.get("paused"), " hotseat=", hotseat)
 			app.send(cmd)
 
 
