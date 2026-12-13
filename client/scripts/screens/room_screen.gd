@@ -411,12 +411,16 @@ func _device_text(side: String) -> String:
 	var seats: Dictionary = _seats()
 	var info: Dictionary = seats.get(side, {}) if seats.get(side) is Dictionary else {}
 	var who := ""
+	var t = app.assets
 	match info.get("who"):
 		"human": who = str(info.get("name", ""))
 		"bot": who = "bot"
 		"away": who = "away"
 		_: who = "free"
-	var dev := "Keyboard left + mouse" if str(app.hotseat_devices.get(side, "g_")) == "g_" else "Keyboard right"
+	var dev: String = t.text("seats.kb_left") if str(app.hotseat_devices.get(side, "g_")) == "g_" else t.text("seats.kb_right")
+	if who == "bot":                              # бот — «Bot — normal», без раскладки и имени
+		var level := str(info.get("level", preload("res://scripts/settings.gd").get_value("bot", "level", "normal")))
+		return t.text_args("seats.bot_level", {"level": t.text("bot_level." + level)}) + "  ·  " + _status_text(side)
 	var caps: Dictionary = room.get("captains", {}) if room.get("captains") is Dictionary else {}
 	var team := "blue" if side.begins_with("blue") else "red"
 	if str(caps.get(team, "")) == side:
@@ -598,10 +602,15 @@ func _build_card(side: String) -> void:
 	var name := UI.label(_t("hero." + hero, hero), 21, color)
 	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if side == "blue" else HORIZONTAL_ALIGNMENT_LEFT
-	hp.add_child(name)
+	var lines := VBoxContainer.new()             # имя и под ним статус (бот / забит / готов) — в одной подложке
+	lines.add_theme_constant_override("separation", 0)
+	lines.add_child(name)
 	var status := _status_text(side)
 	if int(info.get("stage", 0)) > 0 or bool(info.get("bot")):
-		hp.get_child(0).get_parent().add_child(UI.label(status, 13, UI.DIM))
+		var st := UI.label(status, 13, UI.DIM)
+		st.horizontal_alignment = name.horizontal_alignment
+		lines.add_child(st)
+	hp.add_child(lines)
 	box.add_child(header)
 
 	var focus: String = _focus[side]

@@ -41,6 +41,8 @@ var seat_names := {}
 var auto := ""                    # --bot / --mode 2v2: сразу партия с ботами (проверки)
 var quit_on_end := false
 var autofire := false
+var autowalk := false             # --autowalk: держать D через ввод Godot и печатать x своего мага (проверка ходьбы)
+var _walk_at := 0
 var _fire_at := 0
 var no_ready := false             # --no-ready: с --bot/--mode остаться на выборе героев (проверки)
 var replay_name := ""             # --replay ИМЯ: проиграть запись records/demos/<имя>.rec.gz (проверки)
@@ -104,6 +106,7 @@ func _ready() -> void:
 	quit_on_end = "--quit-on-end" in args
 	no_ready = "--no-ready" in args
 	autofire = "--autofire" in args
+	autowalk = "--autowalk" in args
 	if "--bot" in args:
 		auto = "1v1"
 	var m := args.find("--mode")
@@ -429,6 +432,16 @@ func _process(_dt: float) -> void:
 			ev.pressed = pressed
 			ev.position = Vector2(700, 400)
 			Input.parse_input_event(ev)
+	if autowalk and play_screen != null and play_screen.visible and now - _walk_at > 1000:
+		_walk_at = now
+		var ev := InputEventKey.new()
+		ev.keycode = KEY_D
+		ev.physical_keycode = KEY_D
+		ev.pressed = true
+		Input.parse_input_event(ev)
+		var p = play_screen.me() if play_screen.state != null else null
+		if p is Dictionary and not p.is_empty():
+			print("autowalk: phase=%s x=%.0f y=%.0f" % [play_screen.room.get("phase"), p["x"], p["y"]])
 	if quit_on_end and play_screen != null and play_screen.state != null and play_screen.state.get("winner") != null:
 		print("итог: winner=%s time=%.0f my_shots=%d" % [play_screen.state.get("winner"), play_screen.state.get("time", 0.0), play_screen.my_shots])
 		get_tree().quit()
@@ -486,6 +499,10 @@ func _on_message(msg: Dictionary) -> void:
 				_open_entry()
 				entry_screen.auth_failed(str(msg.get("why", "")))
 		"lobby", "lobby_chat", "lobby_chat_log", "challenged", "challenge_over", "declined":
+			if _want_bot and msg.get("type") == "lobby":
+				_want_bot = false
+				send({"type": "bot_game", "level": str(Settings.get_value("bot", "level", "normal"))})
+				return
 			if lobby_screen != null:
 				lobby_screen.on_message(msg)
 		"seat":
@@ -611,14 +628,22 @@ func enter_lobby() -> void:
 		send({"type": "team_game"})
 
 
-# 1×1 с ботом: комната создаётся заново как bot-игра, а не превращает живое место в бота.
+# 1×1 с ботом (бот выбран в списке красного места): выйти из комнаты за одним компьютером и создать bot-комнату
+# в той же сессии. Сообщения, посланные из комнаты, комната забирает себе, поэтому «игра с ботом» уходит, только
+# когда сервер вернул нас в лобби (ответ на «lobby» — см. _want_bot в _on_message).
+var _want_bot := false
+
+
 func start_bot_room() -> void:
-	# В той же локальной сессии: выйти из комнаты и создать bot-комнату, не переподключаясь.
 	hotseat = false
 	auto = ""
 	play_screen.hotseat = false
-	send({"type": "lobby", "name": player_name() if player_name() else "Tester"})
-	send({"type": "bot_game", "level": str(Settings.get_value("bot", "level", "normal"))})
+	_want_bot = true
+	send({"type": "leave"})
+	in_room = false
+	seat = null
+	get_tree().create_timer(0.3).timeout.connect(func():
+		send({"type": "lobby", "name": player_name() if player_name() else "Tester"}))
 
 
 func _enter_room() -> void:
@@ -628,6 +653,13 @@ func _enter_room() -> void:
 	play_screen.seat = seat
 	lobby_screen.entered_room()
 	_show(room_screen)
+	if "--bot-seat" in OS.get_cmdline_user_args():     # проверка: как выбрать бота в списке красного места
+		if hotseat:
+			start_bot_room.call_deferred()
+		else:                                          # в bot-комнате — забить и «готов» за себя
+			for i in 2:
+				get_tree().create_timer(1.0 + i).timeout.connect(func():
+					send({"type": "draft", "side": str(seat), "action": "advance"}))
 
 
 func leave_room() -> void:
