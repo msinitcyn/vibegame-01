@@ -307,6 +307,9 @@ func _refresh() -> void:
 		pop.add_item("Keyboard right", 1)
 		var seats: Dictionary = _seats()
 		var info: Dictionary = seats.get(side, {}) if seats.get(side) is Dictionary else {}
+		var pads := Input.get_connected_joypads()
+		for pi in pads.size():
+			pop.add_item("Gamepad %d" % (pi + 1), 100 + int(pads[pi]))
 		if room.get("mode") == "2v2":
 			pop.add_item("Bot (normal)", 2)
 			if info.get("who") == "bot":
@@ -318,6 +321,11 @@ func _refresh() -> void:
 				if str(app.hotseat_devices.get(other, "")) == want:
 					app.hotseat_devices[other] = "g2_" if want == "g_" else "g_"
 				app.hotseat_devices[side] = want
+			elif id >= 100:
+				var other := "red" if side == "blue" else "blue"
+				app.hotseat_devices[side] = "pad:%d" % (id - 100)
+				if str(app.hotseat_devices.get(other, "")).begins_with("pad:"):
+					app.hotseat_devices[other] = "g2_" if side == "blue" else "g_"
 			elif id == 2:
 				app.send({"type": "seat_bot", "seat": side, "on": true})
 			elif id == 3:

@@ -173,8 +173,12 @@ func _physics_process(_dt: float) -> void:
 				var who = player_by(side)
 				if who == null:
 					continue
-				var ctl = controls if str(app.hotseat_devices.get(side, "g_")) == "g_" else controls2
-				var cmd: Dictionary = ctl.command(who, field.get_local_mouse_position(), _nearest_foe_pos(), ctl == controls2)
+				var dev := str(app.hotseat_devices.get(side, "g_"))
+				var ctl = controls if (dev == "g_" or (dev.begins_with("pad:") and side == "blue")) else controls2
+				if dev == "pad:":
+					pass
+				ctl.pad = int(dev.substr(4)) if dev.begins_with("pad:") else -1
+				var cmd: Dictionary = ctl.command(who, field.get_local_mouse_position(), _nearest_foe_pos(), ctl == controls2 or dev.begins_with("pad:"))
 				cmd["seat"] = side
 				app.send(cmd)
 		else:

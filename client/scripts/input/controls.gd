@@ -32,7 +32,8 @@ var _burn := false
 var _slot = null
 var _aim_reset := false        # R2: прицел на соперника
 var _last_move := Vector2.ZERO
-var prefix := "g_"              # g_ — левая раскладка, g2_ — правая (хотсит)
+var prefix := "g_"
+var pad := -1                # >=0: место слушает только этот геймпад, без InputMap              # g_ — левая раскладка, g2_ — правая (хотсит)
 
 
 # Раскладка с сохранёнными клавишами: в DEFAULTS первая клавиша действия — физическая, её и меняем;
@@ -104,6 +105,19 @@ static func _joy_axis(action: String, axis: int, value: float) -> void:
 func handle(event: InputEvent, me: Dictionary) -> void:
 	if event.is_echo():
 		return
+	if pad >= 0:
+		if event is InputEventJoypadButton and event.device == pad and event.pressed:
+			match event.button_index:
+				JOY_BUTTON_RIGHT_SHOULDER: _fire = true
+				JOY_BUTTON_LEFT_SHOULDER: _melee = true
+				JOY_BUTTON_X: _slot_press(0, me)
+				JOY_BUTTON_Y: _slot_press(1, me)
+				JOY_BUTTON_B: _slot_press(2, me)
+				JOY_BUTTON_A: _slot_press(3, me)
+		elif event is InputEventJoypadMotion and event.device == pad:
+			if event.axis == JOY_AXIS_TRIGGER_LEFT and event.axis_value > 0.5: _melee = true
+			elif event.axis == JOY_AXIS_TRIGGER_RIGHT and event.axis_value > 0.5: _aim_reset = true
+		return
 	if event.is_action_pressed(prefix + "fire"):
 		var a = _armed_slot(me)
 		var quick := bool(Settings.get_value("game", "quick_items", true))
@@ -166,7 +180,8 @@ func command(me: Dictionary, mouse: Vector2, foe = null, move_aim := false) -> D
 		var mirage = me.get("mirage")              # «Мираж»: колдует копия
 		if mirage is Array and mirage.size() == 2:
 			from = Vector2(mirage[0], mirage[1])
-		var stick := Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y))
+		var gp: int = pad if pad >= 0 else 0
+		var stick := Vector2(Input.get_joy_axis(gp, JOY_AXIS_RIGHT_X), Input.get_joy_axis(gp, JOY_AXIS_RIGHT_Y))
 		var stick_dead := 0.95 - 0.05 * float(Settings.get_value("aim", "stick", 6))
 		if stick.length() > stick_dead:     # правый стик — прицел, чувствительность из настроек
 			cmd["aim"] = stick.angle()
