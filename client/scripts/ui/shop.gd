@@ -21,7 +21,7 @@ func setup(a) -> void:
 
 func refresh(state, me: Dictionary, room_phase: String) -> void:
 	var stock := stock_for(state, me, app.assets.content.get("items", {})) if room_phase == "play" and state != null and state.get("winner") == null else []
-	var key := "%s|%s|%s|%s" % [stock, me.get("level"), me.get("gear"), me.get("id")]
+	var key := "%s|%s|%s|%s|%s" % [stock, me.get("level"), me.get("gear"), me.get("id"), me.get("items")]
 	if key == _shown_key:
 		return
 	_shown_key = key
@@ -38,7 +38,11 @@ func refresh(state, me: Dictionary, room_phase: String) -> void:
 	sb.set_border_width_all(2)
 	bg.add_theme_stylebox_override("panel", sb)
 	bg.position = Vector2(x0, TOP)
-	bg.size = Vector2(WIDTH, 2 * PAD + ROW_H * stock.size())
+	var mine: Array = []
+	for si in (me.get("items") or []).size():
+		if me["items"][si] != null:
+			mine.append(si)
+	bg.size = Vector2(WIDTH, 2 * PAD + ROW_H * (stock.size() + mine.size()))
 	bg.mouse_filter = MOUSE_FILTER_STOP
 	add_child(bg)
 	for i in stock.size():
@@ -61,6 +65,21 @@ func refresh(state, me: Dictionary, room_phase: String) -> void:
 		b.tooltip_text = "%s\n%s" % [app.assets.item_name(kind), app.assets.item_help(kind)]
 		b.pressed.connect(func(): app.send({"type": "buy", "kind": kind}))
 		add_child(b)
+	for j in mine.size():
+		var slot: int = mine[j]
+		var k := str(me["items"][slot])
+		var info2: Dictionary = items.get(k, {})
+		var sb2 := Button.new()
+		sb2.flat = true
+		sb2.position = Vector2(x0 + 1, TOP + PAD + (stock.size() + j) * ROW_H)
+		sb2.size = Vector2(WIDTH - 2, ROW_H)
+		sb2.icon = app.assets.texture(info2.get("icon", "icons/%s.png" % k))
+		sb2.expand_icon = true
+		sb2.add_theme_constant_override("icon_max_width", 30)
+		sb2.text = "sell"
+		sb2.tooltip_text = "Sell " + app.assets.item_name(k)
+		sb2.pressed.connect(func(): app.send({"type": "buy", "kind": "sell:%d" % slot}))
+		add_child(sb2)
 
 
 func price(kind: String, me: Dictionary) -> int:
