@@ -59,8 +59,13 @@ var _lost_at := -1.0              # когда оборвалось (пока п
 var _retry_at := 0.0
 
 
-static func now() -> float:
-	return Time.get_ticks_msec() / 1000.0
+# Часы и соединение подставляются в тестах (tests/test_session.gd).
+var clock := func() -> float: return Time.get_ticks_msec() / 1000.0
+var make_conn := func(): return Connection.new()
+
+
+func now() -> float:
+	return clock.call()
 
 
 # ------------------------------------------------------------------ соединение
@@ -74,7 +79,7 @@ func open(address: String, wait_for := 0.0) -> void:
 
 
 func _dial() -> void:
-	conn = Connection.new()
+	conn = make_conn.call()
 	conn.open(url)
 	_heard_at = now()
 
@@ -136,6 +141,8 @@ func _process(_dt: float) -> void:
 		if conn == null:                 # сообщение закрыло сессию (bye)
 			return
 	var t := now()
+	if conn.is_open():
+		_wait_until = 0.0                # соединились: ожидание запуска сервера больше ни при чём
 	if conn.is_closed() and not conn.ever_open() and t < _wait_until:
 		if t - _heard_at > 0.5:          # сервер ещё не слушает — новая попытка
 			_dial()
@@ -143,23 +150,30 @@ func _process(_dt: float) -> void:
 	if conn.is_open() and t - _ping_at > PING_EVERY:     # без сообщений SILENCE с сервер считает связь оборванной
 		_ping_at = t
 		send({"type": "ping", "t": t})
-	if conn.is_closed() or (conn.is_open() and t - _heard_at > SILENCE):
+	if _lost_at >= 0 and not conn.is_open():         # переподключаемся: отсчёт и попытки, пока не откроется
+		_on_lost()
+	elif conn.is_closed() or (conn.is_open() and t - _heard_at > SILENCE):
 		_on_lost()
 
 
 func _on_lost() -> void:
 	var t := now()
-	if not entered or seat_token == "":              # не на месте в партии — возвращаться некуда
-		close(_text("net.lost", "Connection lost"))
-		return
-	if _lost_at < 0:
+	if _lost_at < 0:                                 # только что оборвалось: возвращаться ли
+		if not conn.ever_open():                     # так и не соединились
+			close(_text("net.fail", "Could not connect: {err}").replace("{err}",
+				_text("net.err.refused", "no game is hosted at this address")))
+			return
+		if not entered or seat_token == "":          # не на месте в партии — возвращаться некуда
+			close(_text("net.lost", "Connection lost"))
+			return
 		_lost_at = t
+		_retry_at = t + 1.0
 		conn.close()
 	if t - _lost_at > RECONNECT_FOR:
 		close(_text("net.lost", "Connection lost"))
 		return
-	status.emit(_text("net.reconnecting", "Reconnecting… {s}").replace("{s}", str(int(RECONNECT_FOR - (t - _lost_at)))))
-	if t >= _retry_at:
+	status.emit(_text("net.reconnecting", "Reconnecting… {s} s").replace("{s}", str(int(RECONNECT_FOR - (t - _lost_at)))))
+	if t >= _retry_at:                               # раз в секунду — новая попытка (зависшая тоже заменяется)
 		_retry_at = t + 1.0
 		_dial()
 
