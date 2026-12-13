@@ -29,7 +29,7 @@ func build() -> void:
 	# компьютер: 1×1 и 2×2 — на своём сервере (запускается сам), как раньше; браузер — только сервер сайта
 	var items := []
 	if OS.get_name() != "Web":
-		items += [["menu.two", func(): app.play_local("hotseat")], ["menu.team", func(): app.play_local("2v2")]]
+		items += [["menu.two", func(): _choose_opponent()], ["menu.team", func(): app.play_local("2v2")]]
 	items += [["menu.net", func(): app.open_online()], ["menu.help", func(): app.open_help()],
 		["menu.settings", func(): app.open_settings()]]
 	var box := UI.vbox([UI.label(tr_("title"), 46, UI.TEXT)], 12)
@@ -68,6 +68,24 @@ func build() -> void:
 		v.size = Vector2(120, 20)
 		v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		add_child(v)
+
+
+func _choose_opponent() -> void:
+	var box := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color8(24, 26, 36)
+	sb.border_color = UI.ACCENT
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(10)
+	box.add_theme_stylebox_override("panel", sb)
+	var col := UI.vbox([
+		UI.label("1 vs 1", 24, UI.ACCENT),
+		UI.button("Two players (hotseat)", func(): box.queue_free(); app.play_local("hotseat"), 18),
+		UI.button("Play with bot", func(): box.queue_free(); app.play_local("1v1"), 18),
+		UI.button("Cancel", func(): box.queue_free(), 16)], 8)
+	box.add_child(col)
+	box.position = Vector2(350, 250)
+	add_child(box)
 
 
 func _unhandled_input(e: InputEvent) -> void:
