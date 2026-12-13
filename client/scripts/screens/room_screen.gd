@@ -607,11 +607,10 @@ func _build_card(side: String) -> void:
 		demo.stretch = true
 		demo.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		var vp := SubViewport.new()
-		vp.size = Vector2i(1000, 640)
+		vp.size = Vector2i(1000, 500)
 		vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 		var rs := preload("res://scripts/screens/replay_screen.gd").new()
-		rs.setup(app, focus, Callable(), false, false, 1000, 640)
-		rs.ready.connect(func(): rs.field.position.y = -84.0)
+		rs.setup(app, focus, Callable(), false, true, 1000, 500)
 		vp.add_child(rs)
 		demo.add_child(vp)
 		box.add_child(demo)
