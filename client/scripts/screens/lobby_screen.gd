@@ -25,8 +25,18 @@ var notice_label: Label
 
 
 func _unhandled_input(e: InputEvent) -> void:
-	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_ESCAPE:
-		app.open_menu()
+	if e is InputEventKey and e.pressed and not e.echo:
+		match e.keycode:
+			KEY_ESCAPE:
+				app.open_menu()
+			KEY_F:
+				_toggle_seek()
+			KEY_B:
+				app.send({"type": "bot_game", "level": str(Settings.get_value("bot", "level", "normal"))})
+			KEY_G:
+				app.send({"type": "recent"})
+			KEY_C:
+				chat_edit.grab_focus()
 
 
 func setup(a) -> void:
