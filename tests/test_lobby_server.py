@@ -247,3 +247,32 @@ def test_aborted_match_saved_as_replay(tmp_path):
 
 
 pytestmark = pytest.mark.slow
+
+
+def test_messages_after_leave_reach_the_lobby(server):
+    """Из комнаты за одним компьютером — сразу в игру с ботом: «leave», «lobby», «bot_game» подряд, одной пачкой.
+    Комната берёт только «leave»; пришедшее следом читает лобби (раньше терялось — клиент ждал по таймеру)."""
+    papa = Member(server, "Папа")
+    papa.send({"type": "create", "name": "Папа", "seats": ["blue", "red"]})
+    assert papa.got("seat")["you"] in ("blue", "red")
+    first = server.room
+    papa.msgs.clear()
+    for msg in ({"type": "leave"}, {"type": "lobby", "name": "Папа"}, {"type": "bot_game"}):
+        papa.send(msg)
+    assert papa.got("seat")["you"] == "blue"
+    wait(server, lambda: server.room is not first and server.room is not None and server.room.bot, clients=())
+
+
+def test_private_server_quits_when_last_client_leaves(server):
+    """--private: сервер одной партии — ушёл последний клиент, через PRIVATE_GRACE сервер выходит; пока клиент есть — нет."""
+    import time
+    import duel.server as srv_mod
+    server.private_idle = time.monotonic()
+    papa = Member(server, "Папа")
+    server.check_private()
+    assert server.running and server.private_seen
+    papa.conn.close()
+    wait(server, lambda: not any(not c.closed for c in server.all_conns()), clients=())
+    server.private_idle = time.monotonic() - srv_mod.PRIVATE_GRACE - 1
+    server.check_private()
+    assert not server.running

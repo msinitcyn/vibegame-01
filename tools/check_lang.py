@@ -8,7 +8,8 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-FILES = list(Path(ROOT / "duel").rglob("*.py")) + list(Path(ROOT / "tools").rglob("*.py")) + [ROOT / "main.py"]
+FILES = list(Path(ROOT / "duel").rglob("*.py")) + list(Path(ROOT / "tools").rglob("*.py")) + [ROOT / "main.py"] \
+    + list(Path(ROOT / "client/scripts").rglob("*.gd"))        # тексты пакета читает и Godot-клиент
 
 # Префиксы, которые собираются в рантайме; причина обязательна.
 PREFIXES = {

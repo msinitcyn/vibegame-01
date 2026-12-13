@@ -47,9 +47,7 @@ func _guest() -> void:
 	var name := guest_name.text.strip_edges().substr(0, 16)
 	if name == "":
 		name = app.assets.text("acc.guest_default")
-	Settings.set_value("player", "name", name)
-	Settings.set_account(app.server_id, {"guest": true})
-	app.enter_lobby()
+	app.session.enter_as_guest(name)
 
 
 func _auth(kind: String) -> void:

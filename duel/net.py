@@ -158,8 +158,15 @@ class Conn:
             self.send({"type": "z"})
             self.comp = zlib.compressobj(6)     # 6: уровень 1 быстрее, но трафик вдвое больше (дальним игрокам — хуже)
 
+    def unread(self, msgs):
+        """Вернуть сообщения непрочитанными: следующий recv() отдаст их первыми. Комната, встретив «leave»,
+        отдаёт так то, что пришло следом в той же пачке, — это читает уже лобби (например, «игра с ботом»)."""
+        if msgs:
+            self.pending_in = list(msgs) + list(getattr(self, "pending_in", []))
+
     def recv(self):
-        out = []
+        out = list(getattr(self, "pending_in", []))
+        self.pending_in = []
         if self.outbuf:                    # досылаем застрявшее: сокет мог взять не всё (на Windows буфер мал)
             self.flush()
         while not self.closed:

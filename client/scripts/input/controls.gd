@@ -32,8 +32,9 @@ var _burn := false
 var _slot = null
 var _aim_reset := false        # R2: прицел на соперника
 var _last_move := Vector2.ZERO
-var prefix := "g_"
-var pad := -1                # >=0: место слушает только этот геймпад, без InputMap              # g_ — левая раскладка, g2_ — правая (хотсит)
+var prefix := "g_"            # действия InputMap: g_ — левая раскладка с мышью, g2_ — правая (хотсит)
+var pad := -1                 # >=0: место слушает только этот геймпад, без InputMap
+var move_aim := false         # прицел по движению (раскладка без мыши, геймпад)
 
 
 # Раскладка с сохранёнными клавишами: в DEFAULTS первая клавиша действия — физическая, её и меняем;
@@ -110,10 +111,10 @@ func handle(event: InputEvent, me: Dictionary) -> void:
 			match event.button_index:
 				JOY_BUTTON_RIGHT_SHOULDER: _fire = true
 				JOY_BUTTON_LEFT_SHOULDER: _melee = true
-				JOY_BUTTON_X: _slot_press(0, me)
-				JOY_BUTTON_Y: _slot_press(1, me)
-				JOY_BUTTON_B: _slot_press(2, me)
-				JOY_BUTTON_A: _slot_press(3, me)
+				JOY_BUTTON_X: press_slot(0, me)
+				JOY_BUTTON_Y: press_slot(1, me)
+				JOY_BUTTON_B: press_slot(2, me)
+				JOY_BUTTON_A: press_slot(3, me)
 		elif event is InputEventJoypadMotion and event.device == pad:
 			if event.axis == JOY_AXIS_TRIGGER_LEFT and event.axis_value > 0.5: _melee = true
 			elif event.axis == JOY_AXIS_TRIGGER_RIGHT and event.axis_value > 0.5: _aim_reset = true
@@ -134,10 +135,10 @@ func handle(event: InputEvent, me: Dictionary) -> void:
 	else:
 		for k in 4:
 			if event.is_action_pressed(prefix + "item%d" % (k + 1)):
-				_slot_press(k, me)
+				press_slot(k, me)
 
 
-func _slot_press(k: int, me: Dictionary) -> void:
+func press_slot(k: int, me: Dictionary) -> void:
 	var items: Array = me.get("items", [])
 	var kind = items[k] if k < items.size() else null
 	if kind == null:
@@ -175,7 +176,7 @@ func move() -> Array:
 
 
 # me — свой маг из снимка (пусто — ещё нет); mouse — курсор в координатах поля.
-func command(me: Dictionary, mouse: Vector2, foe = null, move_aim := false) -> Dictionary:
+func command(me: Dictionary, mouse: Vector2, foe = null) -> Dictionary:
 	var cmd := {"type": "cmd", "move": move(), "fire": _fire, "melee": _melee, "burn": _burn}
 	if _slot != null:
 		cmd["slot"] = _slot

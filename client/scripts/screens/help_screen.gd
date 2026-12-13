@@ -50,25 +50,33 @@ func setup(a) -> void:
 	app = a
 	set_anchors_preset(PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	var args := OS.get_cmdline_user_args()       # проверки: --help-tab mages, --help-land fire, --help-sel 2
-	for pair in [["--help-tab", "tab"], ["--help-land", "land"], ["--help-sel", "sel"]]:
-		var i := args.find(pair[0])
-		if i >= 0 and i + 1 < args.size():
-			set(pair[1], int(args[i + 1]) if pair[1] == "sel" else args[i + 1])
+
+
+var _jump_kind := ""
+
+
+# Сразу на место (проверки, dev_driver.gd): вкладка, земля, строка списка, или артефакт по имени.
+func jump(to_tab := "", to_land := "", to_sel := -1, kind := "") -> void:
+	if to_tab != "":
+		tab = to_tab
+	if to_land != "":
+		land = to_land
+	if to_sel >= 0:
+		sel = to_sel
+	_jump_kind = kind
 
 
 func build() -> void:
 	if app.assets != null and (fx == null or fx.assets != app.assets):
 		fx = Fx.new(app.assets)
 		units = Units.new(app.assets)
-	var args := OS.get_cmdline_user_args()       # проверки: --help-kind manadrain — земля и строка этого артефакта
-	var ki := args.find("--help-kind")
-	if ki >= 0 and ki + 1 < args.size() and app.assets != null:
+	if _jump_kind != "" and app.assets != null:
 		for l in LANDS:
-			if args[ki + 1] in _land_items(l):
+			if _jump_kind in _land_items(l):
 				tab = "artifacts"
 				land = l
-				sel = _land_items(l).find(args[ki + 1])
+				sel = _land_items(l).find(_jump_kind)
+		_jump_kind = ""
 	full = false
 	_sync_demo()
 	queue_redraw()
@@ -231,8 +239,7 @@ func _sync_demo() -> void:
 		demo = null
 	demo_kind = k
 	demo_rect = rect
-	if app.has_method("music_quiet"):
-		app.music_quiet(k != "")             # идёт сценка — музыки нет, слышны её звуки
+	app.music.hush("demo", k != "")          # идёт сценка — музыки нет, слышны её звуки
 	if k == "":
 		return
 	demo = ScenePlayer.new()
@@ -608,8 +615,7 @@ func _drop_demo() -> void:
 		demo.queue_free()
 		demo = null
 		demo_kind = ""
-	if app.has_method("music_quiet"):
-		app.music_quiet(false)
+	app.music.hush("demo", false)
 
 
 func _escape() -> void:

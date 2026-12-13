@@ -1,7 +1,11 @@
-# Экран партии: поле, панель, звук, управление. Данные — от приложения (main.gd):
-#   play.on_static(msg) / play.on_snap(msg) / play.room = room_state / play.seat = своё место (null — зритель)
-# Сверху поля — надписи фаз: отсчёт, итог с «Реванш» / «В лобби».
-extends Node2D
+# Экран партии: поле, панель сверху (HUD), звук, управление, кнопки поверх поля. Обычный экран, как остальные.
+#
+# Данные — от приложения (main.gd): on_static(msg) / on_snap(msg) — снимки; room — состояние комнаты (room_state);
+# своё место и хотсит — из сессии (app.session). Что видно поверх поля, решает фаза комнаты (_sync_widgets):
+#   countdown — отсчёт;  play — партия (магазин, «Жжение», подсказка клавиш);  over — итог: «Реванш» / «В лобби»;
+#   replay — повтор с сервера: перемотка, скорость, пауза;  scenario — обучение: подсказки, «Назад».
+# Esc — меню паузы (продолжить, настройки, выйти).
+extends Control
 
 const Delta = preload("res://scripts/state/delta.gd")
 const Buffer = preload("res://scripts/state/buffer.gd")
@@ -11,48 +15,53 @@ const Hud = preload("res://scripts/ui/hud.gd")
 const Sfx = preload("res://scripts/audio/sfx.gd")
 const UI = preload("res://scripts/ui/ui.gd")
 const Shop = preload("res://scripts/ui/shop.gd")
+const Settings = preload("res://scripts/settings.gd")
 
 const HUD_H := 84
+const SPEEDS := [1.0, 2.0, 4.0, 0.5]       # повтор: скорости по кругу
+const KEYS_HINT_FOR := 10.0               # подсказка клавиш в начале партии, с
 
 var app
-var state: Variant = null
+var room := {}                            # room_state
+var state: Variant = null                 # собранное из снимков состояние (последнее)
+var view_state: Variant = null            # что рисуем в этом кадре (сглажено буфером)
 var buffer = Buffer.new()
-var view_state: Variant = null
-var room := {}
-var seat = null
-var field: Node2D
-var hud: Node2D
-var sfx
-var controls = Controls.new()
-var controls2 = Controls.new()
-var hotseat := false
-var over_box: Control
+var my_shots := 0                         # сколько раз выстрелил свой маг (проверки)
+
+var field: FieldView
+var hud: Hud
+var sfx: Sfx
+var controls := {}                        # место -> Controls: своё управление (за одним компьютером — у каждого)
+
+# кнопки и надписи поверх поля
+var over_box: Control                     # итог: «Реванш», «В лобби/меню»
 var replay_box: Control
-var replay_pause: Button
-var replay_paused := false
-var replay_speed := 1.0
+var replay_pause_btn: Button
+var replay_speed_btn: Button
 var hint_panel: PanelContainer
 var hint_label: Label
-var hint_left := 0.0
 var scenario_back: Button
-var shop: Control
+var shop: Shop
 var pause_box: Control
-var paused_by_menu := false
-var controls_hint: Label
-var play_time := 0.0
-var death_box: Control
-var death_key := ""
-var remote_pause: Label
+var keys_hint: Label
+var death_box: Control                    # выбор героя после гибели
+var remote_pause: Label                   # партию поставил на паузу другой игрок
 var burn_btn: Button
-var _ping_at := 0
-var my_shots := 0                 # сколько раз выстрелил свой маг (для проверок)
+
+var paused_by_menu := false
+var replay_paused := false
+var replay_speed := 1.0
+var hint_left := 0.0
+var play_time := 0.0
+var _death_key := ""
 
 
 func setup(a) -> void:
 	app = a
+	size = Vector2(1000, 724)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE      # щелчки по полю — в _unhandled_input (стрельба)
 	Controls.setup("g_", Controls.load_bindings())
 	Controls.setup("g2_", Controls.RED_DEFAULTS)
-	controls2.prefix = "g2_"
 	field = FieldView.new()
 	field.assets = app.assets
 	add_child(field)
@@ -62,97 +71,77 @@ func setup(a) -> void:
 	sfx = Sfx.new()
 	add_child(sfx)
 	sfx.setup(app.assets)
-	controls.items_info = app.assets.content.get("items", {})
-	layer = CanvasLayer.new()          # кнопки поверх поля; CanvasLayer не прячется вместе с экраном — см. _notification
-	add_child(layer)
-	over_box = UI.hbox([
-		UI.button(app.assets.text("net.rematch"), func(): app.send({"type": "ready", "ready": true}), 20),
-		UI.button(app.assets.text("net.to_menu" if app.local else "net.to_lobby"), func(): app.leave_room(), 20)], 16)
-	over_box.position = Vector2(370, 460)
-	over_box.theme = app.theme
-	over_box.visible = false
-	layer.add_child(over_box)
-	replay_box = UI.hbox([
-		_ctl_button("−10 s", func(): _seek(-10.0)),
-		_ctl_button("+10 s", func(): _seek(10.0)),
-		_ctl_button("1×", func(): _cycle_speed()),
-		_ctl_button("Pause", func(): _toggle_replay_pause()),
-		_ctl_button(app.assets.text("replays.leave"), func(): app.open_lobby())], 8)
-	replay_box.position = Vector2(330, 660)
-	replay_box.theme = app.theme
-	replay_box.visible = false
-	layer.add_child(replay_box)
+	sfx.level = Settings.sfx_level()
+	_build_widgets()
+
+
+func _build_widgets() -> void:
+	var t = app.assets
+	over_box = _put(UI.hbox([
+		UI.button(t.text("net.rematch"), func(): send({"type": "ready", "ready": true}), 20),
+		UI.button(t.text("net.to_menu" if app.session.local else "net.to_lobby"), func(): app.leave_room(), 20)], 16),
+		Vector2(370, 460))
+	replay_speed_btn = UI.button("1×", _cycle_speed, 16)
+	replay_pause_btn = UI.button(t.text("replays.pause"), _toggle_replay_pause, 16)
+	replay_box = _put(UI.hbox([
+		UI.button(t.text("replays.seek_back"), func(): _seek(-10.0), 16),
+		UI.button(t.text("replays.seek_fwd"), func(): _seek(10.0), 16),
+		replay_speed_btn, replay_pause_btn,
+		UI.button(t.text("replays.leave"), func(): app.open_lobby(), 16)], 8), Vector2(330, 660))
 	hint_label = UI.label("", 20, UI.ACCENT)
 	hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint_label.custom_minimum_size = Vector2(600, 0)
-	hint_panel = UI.panel(hint_label)
-	hint_panel.position = Vector2(200, 120)
-	hint_panel.visible = false
-	layer.add_child(hint_panel)
-	scenario_back = UI.button(app.assets.text("replays.leave"), func(): app.open_lobby(), 18)
-	scenario_back.position = Vector2(20, 660)
-	scenario_back.visible = false
-	layer.add_child(scenario_back)
-	burn_btn = UI.button("Burn [Q]", func(): app.send({"type": "cmd", "burn": true}), 16)
-	burn_btn.position = Vector2(820, 620)
+	hint_panel = _put(UI.panel(hint_label), Vector2(200, 120))
+	hint_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	scenario_back = _put(UI.button(t.text("replays.leave"), func(): app.open_lobby(), 18), Vector2(20, 660))
+	burn_btn = _put(UI.button("Burn [Q]", func(): send({"type": "cmd", "burn": true, "seat": app.session.seat}), 16),
+		Vector2(820, 620))
 	burn_btn.size = Vector2(150, 36)
-	layer.add_child(burn_btn)
-	remote_pause = UI.label("Paused", 22, UI.ACCENT)
-	remote_pause.position = Vector2(430, 120)
-	remote_pause.visible = false
-	layer.add_child(remote_pause)
-	death_box = UI.hbox([], 8)
-	death_box.position = Vector2(300, 560)
-	death_box.theme = app.theme
-	layer.add_child(death_box)
-	controls_hint = UI.label("WASD — move · Space — shoot · E — melee · Q — burn · Esc — pause", 14, UI.DIM)
-	controls_hint.position = Vector2(16, 690)
-	layer.add_child(controls_hint)
-	pause_box = UI.vbox([
+	burn_btn.focus_mode = Control.FOCUS_NONE
+	remote_pause = _put(UI.label("Paused", 22, UI.ACCENT), Vector2(430, 120))
+	death_box = _put(UI.hbox([], 8), Vector2(300, 560))
+	keys_hint = _put(UI.label("WASD — move · Space — shoot · E — melee · Q — burn · Esc — pause", 14, UI.DIM),
+		Vector2(16, 690))
+	pause_box = _put(UI.panel(UI.vbox([
 		UI.label("Pause", 30, UI.ACCENT),
-		UI.button("Resume", func(): _menu_pause(), 20),
-		UI.button("Settings", func(): app.open_settings(func(): app._show(null)), 20),
-		UI.button("Leave", func(): app.leave_room(), 20)], 10)
-	pause_box.position = Vector2(390, 250)
-	pause_box.theme = app.theme
-	pause_box.visible = false
-	layer.add_child(pause_box)
-	shop = Shop.new()                    # панель магазина — та же, что в роликах (scene_player.gd)
+		UI.button("Resume", _toggle_menu_pause, 20),
+		UI.button("Settings", func(): app.open_settings(app.show_play), 20),
+		UI.button("Leave", func(): app.leave_room(), 20)], 10)), Vector2(390, 230))
+	shop = Shop.new()                          # панель магазина — та же, что в роликах (scene_player.gd)
 	shop.setup(app.assets, func(kind): send({"type": "buy", "kind": kind}))
 	shop.bounds = Rect2(0, HUD_H, 1000, 724 - HUD_H)
-	layer.add_child(shop)
+	add_child(shop)
+	for w in [over_box, replay_box, hint_panel, scenario_back, burn_btn, remote_pause, death_box, keys_hint, pause_box, shop]:
+		w.visible = false
+
+
+func _put(w: Control, at: Vector2) -> Control:
+	w.position = at
+	add_child(w)
+	return w
 
 
 func send(msg: Dictionary) -> void:
 	app.send(msg)
 
 
-var assets:
-	get:
-		return app.assets
-
-
-var layer: CanvasLayer
-
-
-# Экран спрятан (вышли в меню или лобби) — прячем и его слой кнопок, иначе пауза-меню висит поверх меню.
-func _notification(what: int) -> void:
-	if what == NOTIFICATION_VISIBILITY_CHANGED and layer != null:
-		layer.visible = is_visible_in_tree()
-
-
+# Новая комната / вышли из неё: всё от прошлой партии — прочь.
 func reset() -> void:
 	state = null
 	view_state = null
 	buffer = Buffer.new()
 	paused_by_menu = false
+	replay_paused = false
+	replay_speed = 1.0
 	play_time = 0.0
-	death_key = ""
-	if pause_box != null:
-		pause_box.visible = false
-	if death_box != null:
-		death_box.visible = false
+	hint_left = 0.0
+	_death_key = ""
+	room = {}
+	controls.clear()
+	if field != null:
+		field.coins.clear()
+		sfx.loops(null)
 
 
 func on_static(msg: Dictionary) -> void:
@@ -164,141 +153,196 @@ func on_snap(msg: Dictionary) -> void:
 		return
 	state = Delta.apply(state, msg)
 	buffer.push(state)
-	sfx.events(msg.get("events", []))
-	field.on_events(msg.get("events", []))   # монеты за добивание
-	for ev in msg.get("events", []):
-		if ev is Array and ev.size() > 1 and ev[0] == "shot" and ev[1] == seat:
+	var evs: Array = msg.get("events", [])
+	if is_inside_tree():                      # снимки идут и во время выбора героев — звук только на экране партии
+		sfx.events(evs)
+		field.on_events(evs)                  # монеты за добивание
+	for ev in evs:
+		if ev is Array and ev.size() > 1 and ev[0] == "shot" and ev[1] == app.session.seat:
 			my_shots += 1
 
 
-func me() -> Dictionary:
-	if view_state == null or seat == null:
+func phase() -> String:
+	return str(room.get("phase", ""))
+
+
+func seat():
+	return app.session.seat
+
+
+func player_by(pid) -> Dictionary:
+	if view_state == null or pid == null:
 		return {}
-	for p in view_state.get("players", []):
-		if p["id"] == seat:
-			return p
+	for q in view_state.get("players", []):
+		if str(q.get("id")) == str(pid):
+			return q
 	return {}
 
+
+func me() -> Dictionary:
+	return player_by(seat())
+
+
+# ------------------------------------------------------------------ кадр
 
 func _process(dt: float) -> void:
 	view_state = buffer.view(dt)
 	field.tick(dt)
 	field.state = view_state
-	field.me = seat
-	field.armed_kind = controls.armed[1] if controls.armed != null else null
+	field.me = seat()
+	var my_ctl = controls.get(str(seat()))
+	field.armed_kind = my_ctl.armed[1] if my_ctl != null and my_ctl.armed != null else null
 	field.aim_pos = field.get_local_mouse_position()
 	if view_state != null:
-		var k: float = float(view_state.get("field", [1000, 640])[0]) / 1000.0
+		var k: float = float(view_state.get("field", [1000, 640])[0]) / 1000.0     # 2×2: поле шире — мельче
 		field.scale = Vector2.ONE / k
 		field.position = Vector2(0, HUD_H - HUD_H / k)
-		field.margin = app.margin * k            # земли продолжаются в поля окна по бокам
+		field.margin = app.margin * k          # земли продолжаются в поля окна по бокам
 	field.queue_redraw()
 	hud.state = view_state
-	hud.me = seat
-	hud.armed = controls.armed
-	hud.names = app.seat_names
-	hud.banner = overlay_text()
+	hud.me = seat()
+	hud.armed = my_ctl.armed if my_ctl != null else null
+	hud.names = app.session.seat_names
+	hud.banner = _banner()
+	hud.visible = phase() != "replay"
 	hud.queue_redraw()
 	sfx.loops(view_state)
-	if room.get("phase") in ["play", "scenario"]:
-		remote_pause.visible = (room.get("paused") == true) and not paused_by_menu
-	if room.get("phase") == "play":
+	if phase() == "play":
 		play_time += dt
-	controls_hint.visible = visible and room.get("phase") == "play" and play_time < 10.0
-	burn_btn.visible = visible and room.get("phase") == "play" and seat != null
-	_update_death_pick()
-	var replay: bool = room.get("phase") == "replay"
-	var scenario: bool = room.get("phase") == "scenario"
-	scenario_back.visible = visible and scenario
 	if hint_left > 0:
 		hint_left -= dt
-		if hint_left <= 0:
-			hint_panel.visible = false
-	over_box.visible = visible and room.get("phase") == "over" and seat != null
-	hud.visible = not replay
-	replay_box.visible = visible and replay
-	if visible and not replay and not scenario:
-		shop.refresh(view_state, me(), room.get("phase", ""))     # сама прячется, когда маг не на магазине
+	_sync_widgets()
+
+
+# Что поверх поля — по фазе комнаты.
+func _sync_widgets() -> void:
+	var ph := phase()
+	var playing := ph in ["play", "scenario"]
+	var mine := seat() != null
+	over_box.visible = ph == "over" and mine
+	replay_box.visible = ph == "replay"
+	scenario_back.visible = ph == "scenario"
+	burn_btn.visible = ph == "play" and mine
+	keys_hint.visible = ph == "play" and play_time < KEYS_HINT_FOR
+	remote_pause.visible = playing and room.get("paused") == true and not paused_by_menu
+	hint_panel.visible = hint_left > 0
+	pause_box.visible = paused_by_menu
+	_sync_death_pick()
+	if ph in ["play", "countdown"]:
+		shop.refresh(view_state, me(), ph)    # сама прячется, когда маг не на магазине
 	else:
 		shop.visible = false
-	queue_redraw()
+
+
+func _banner() -> String:
+	match phase():
+		"countdown":
+			var c: float = float(room.get("countdown", 0.0))
+			return str(ceili(c)) if c > 0 else app.assets.text("countdown.go")
+		"replay":
+			return ""
+	return app.assets.text("net.watching") if seat() == null else ""
+
+
+# Погиб — выбрать героя следующей фракции (кнопки по pick_options своего мага).
+func _sync_death_pick() -> void:
+	var p := me()
+	if p.get("picking") != true:
+		death_box.visible = false
+		return
+	var opts: Array = p.get("pick_options", [])
+	var key := str(opts)
+	if key != _death_key:
+		_death_key = key
+		UI.clear(death_box)
+		for h in opts:
+			var kind := str(h)
+			death_box.add_child(UI.button(app.assets.text("hero." + kind), func(): send({"type": "cmd", "pick": kind}), 18))
+	death_box.visible = true
+
+
+# ------------------------------------------------------------------ управление
+
+# Чем управляется место: своё — левая раскладка с мышью; за одним компьютером — устройство места (сессия).
+func _controls_for(side: String) -> Controls:
+	var dev := str(app.session.devices.get(side, "g_")) if app.session.hotseat else "g_"
+	var c: Controls = controls.get(side)
+	if c == null:
+		c = Controls.new()
+		c.items_info = app.assets.content.get("items", {})
+		controls[side] = c
+	c.prefix = "g2_" if dev == "g2_" else "g_"
+	c.pad = int(dev.substr(4)) if dev.begins_with("pad:") else -1
+	c.move_aim = dev != "g_"                   # без мыши — прицел по движению
+	return c
+
+
+func _my_sides() -> Array:
+	if seat() == null:
+		return []
+	return ["blue", "red"] if app.session.hotseat else [str(seat())]
+
+
+func _can_act() -> bool:
+	return phase() in ["play", "scenario"] and seat() != null and not paused_by_menu and room.get("paused") != true
 
 
 func _physics_process(_dt: float) -> void:
-	if not visible:
+	if not _can_act():
 		return
-	if room.get("phase") in ["play", "scenario"] and seat != null and not paused_by_menu and not (room.get("paused") == true):
-		if hotseat:
-			for side in ["blue", "red"]:
-				var who = player_by(side)
-				if who == null:
-					continue
-				var dev := str(app.hotseat_devices.get(side, "g_"))
-				var ctl = controls if (dev == "g_" or (dev.begins_with("pad:") and side == "blue")) else controls2
-				if dev == "pad:":
-					pass
-				ctl.pad = int(dev.substr(4)) if dev.begins_with("pad:") else -1
-				var cmd: Dictionary = ctl.command(who, field.get_local_mouse_position(), _nearest_foe_pos(), ctl == controls2 or dev.begins_with("pad:"))
-				cmd["seat"] = side
-				app.send(cmd)
-		else:
-			var cmd: Dictionary = controls.command(me(), field.get_local_mouse_position(), _nearest_foe_pos())
-			cmd["seat"] = seat
-			if app.debug_input and cmd.get("move", [0, 0]) != [0, 0] and Engine.get_process_frames() % 15 == 0:
-				print("CMD move=", cmd["move"], " seat=", seat, " phase=", room.get("phase"), " paused=", room.get("paused"), " hotseat=", hotseat)
-			app.send(cmd)
+	for side in _my_sides():
+		var who := player_by(side)
+		if who.is_empty() and app.session.hotseat:
+			continue
+		var cmd: Dictionary = _controls_for(side).command(who, field.get_local_mouse_position(), _nearest_foe(who))
+		cmd["seat"] = side
+		send(cmd)
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if visible and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
-		_menu_pause()
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		_toggle_menu_pause()
 		get_viewport().set_input_as_handled()
 		return
-	if paused_by_menu:
+	if not _can_act():
 		return
-	if not (visible and room.get("phase") in ["play", "scenario"] and seat != null):
-		return
-	if hotseat:
-		controls2.handle(event, player_by("red") if player_by("red") != null else {})
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		if view_state != null and seat != null:
-			for sm in view_state.get("summons", []):
-				if sm.get("kind") == "hawk" and str(sm.get("owner")) == str(seat):
-					var pos := field.get_local_mouse_position()
-					app.send({"type": "cmd", "summon_to": [snappedf(pos.x, 0.1), snappedf(pos.y, 0.1)]})
-					get_viewport().set_input_as_handled()
-					return
-		var slot: int = hud.cell_at(event.position, seat)
-		if slot >= 0:
-			var p := me()
-			var sells: Array = p.get("item_sell", [])
-			if p.get("in_shop") and p.get("shop") == p.get("team") and slot < sells.size() and sells[slot] != null:
-				app.send({"type": "buy", "kind": "sell:%d" % slot})
-			else:
-				controls._slot_press(slot, p)
+		if _send_hawk() or _click_cell():
 			get_viewport().set_input_as_handled()
 			return
-	controls.handle(event, me())
+	for side in _my_sides():
+		_controls_for(side).handle(event, player_by(side))
 
 
-func _draw() -> void:
-	# поверх поля (рисуется после детей — через отдельный слой не нужно: текст крупный, в центре)
-	pass
-
-
-# Ближайший живой противник (для R2 «прицел на соперника»).
-func player_by(pid: String):
+# Ястреб Ветра в воздухе: щелчок — послать его в точку.
+func _send_hawk() -> bool:
 	if view_state == null:
-		return null
-	for q in view_state.get("players", []):
-		if str(q.get("id")) == pid:
-			return q
-	return null
+		return false
+	for sm in view_state.get("summons", []):
+		if sm.get("kind") == "hawk" and str(sm.get("owner")) == str(seat()):
+			var pos := field.get_local_mouse_position()
+			send({"type": "cmd", "summon_to": [snappedf(pos.x, 0.1), snappedf(pos.y, 0.1)], "seat": seat()})
+			return true
+	return false
 
 
-func _nearest_foe_pos():
-	var p = me()
-	if p == null or view_state == null:
+# Щелчок по своей ячейке в панели: на своём магазине — продать, иначе — как клавиша ячейки.
+func _click_cell() -> bool:
+	var slot: int = hud.cell_at(hud.get_local_mouse_position(), seat())
+	if slot < 0:
+		return false
+	var p := me()
+	var sells: Array = p.get("item_sell", [])
+	if p.get("in_shop") and p.get("shop") == p.get("team") and slot < sells.size() and sells[slot] != null:
+		send({"type": "buy", "kind": "sell:%d" % slot})
+	else:
+		_controls_for(str(seat())).press_slot(slot, p)
+	return true
+
+
+# Ближайший живой противник (геймпад: прицел на соперника).
+func _nearest_foe(p: Dictionary):
+	if p.is_empty() or view_state == null:
 		return null
 	var mine := str(p.get("team", p.get("id")))
 	var best = null
@@ -313,82 +357,43 @@ func _nearest_foe_pos():
 	return best
 
 
-func _update_death_pick() -> void:
-	if death_box == null or view_state == null:
-		return
-	var p = me()
-	if p == null or not (p.get("picking") == true):
-		death_box.visible = false
-		return
-	var opts: Array = p.get("pick_options", [])
-	var key := str(opts)
-	if key == death_key and death_box.get_child_count() > 0:
-		death_box.visible = true
-		return
-	death_key = key
-	UI.clear(death_box)
-	for h in opts:
-		var kind := str(h)
-		var b := UI.button(app.assets.text("hero." + kind), func(): app.send({"type": "cmd", "pick": kind}), 18)
-		death_box.add_child(b)
-	death_box.visible = true
+# ------------------------------------------------------------------ пауза, повтор, подсказки
 
-
-func _menu_pause() -> void:
+func _toggle_menu_pause() -> void:
 	paused_by_menu = not paused_by_menu
-	pause_box.visible = paused_by_menu
-	if room.get("phase") == "replay":
-		app.send({"type": "replay_ctl", "pause": paused_by_menu})
+	if phase() == "replay":
+		send({"type": "replay_ctl", "pause": paused_by_menu})
 	else:
-		app.send({"type": "pause", "pause": paused_by_menu})
+		send({"type": "pause", "pause": paused_by_menu})
 
 
-func _ctl_button(text: String, on_press: Callable) -> Button:
-	return UI.button(text, on_press, 16)
-
-
-# Перемотка повтора: seek — секунда партии (сервер пересчитывает от контрольной точки).
+# Перемотка повтора: секунда партии (сервер пересчитывает от контрольной точки).
 func _seek(by: float) -> void:
 	var t: float = float(view_state.get("time", 0)) if view_state != null else 0.0
-	app.send({"type": "replay_ctl", "seek": maxf(0.0, t + by)})
+	send({"type": "replay_ctl", "seek": maxf(0.0, t + by)})
 
 
 func _toggle_replay_pause() -> void:
 	replay_paused = not replay_paused
-	replay_pause.text = app.assets.text("replays.play" if replay_paused else "replays.pause")
-	app.send({"type": "replay_ctl", "pause": replay_paused})
+	replay_pause_btn.text = app.assets.text("replays.play" if replay_paused else "replays.pause")
+	send({"type": "replay_ctl", "pause": replay_paused})
 
 
 func _cycle_speed() -> void:
-	replay_speed = [1.0, 2.0, 4.0, 0.5][([1.0, 2.0, 4.0, 0.5].find(replay_speed) + 1) % 4]
-	replay_box.get_child(2).text = ("%g×" % replay_speed)
-	app.send({"type": "replay_ctl", "speed": replay_speed})
+	replay_speed = SPEEDS[(SPEEDS.find(replay_speed) + 1) % SPEEDS.size()]
+	replay_speed_btn.text = "%g×" % replay_speed
+	send({"type": "replay_ctl", "speed": replay_speed})
 
 
-# Подсказка сценария (hint): ключ текста из пакета, показывается несколько секунд.
+# Подсказка сценария (hint): ключ текста из пакета, несколько секунд.
 func show_hint(key: String, args = null) -> void:
-	var txt: String = app.assets.text_args(key, args) if args is Dictionary else app.assets.text(key)
-	hint_label.text = txt
-	hint_panel.visible = true
-	hint_left = 8.0
+	hint_label.text = app.assets.text_args(key, args) if args is Dictionary else app.assets.text(key)
 	hint_panel.reset_size()
+	hint_left = 8.0
 
 
 func show_goal(_goal: String) -> void:
 	if hint_left <= 0:
 		hint_label.text = app.assets.text("scenario.goal_done")
-		hint_panel.visible = true
-		hint_left = 3.0
 		hint_panel.reset_size()
-
-
-func overlay_text() -> String:
-	var phase: String = room.get("phase", "")
-	if phase == "replay":
-		return ""
-	if phase == "countdown":
-		var c: float = room.get("countdown", 0.0)
-		return str(ceili(c)) if c > 0 else app.assets.text("countdown.go")
-	if seat == null:
-		return app.assets.text("net.watching")
-	return ""
+		hint_left = 3.0

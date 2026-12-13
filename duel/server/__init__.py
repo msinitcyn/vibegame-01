@@ -73,6 +73,9 @@ __all__ = ["Server", "Room", "Seat", "clean_name", "open_fd", "start_in_thread",
            "Accounts", "default_path"]
 
 
+PRIVATE_FIRST_WAIT = 60.0                 # приватный сервер: ждать первого клиента, с
+PRIVATE_GRACE = 3.0                       # и после ухода последнего (переподключение после короткого обрыва)
+
 class Server(LobbyMixin, TransportMixin):
     def __init__(self, port=PORT, bot=False, host="0.0.0.0", proto=PROTO, log=print,
                  discovery_port=discovery.DISCOVERY_PORT, clock=time.monotonic, name=None, db=":memory:",
@@ -698,6 +701,22 @@ class Server(LobbyMixin, TransportMixin):
         finally:
             self.close()
 
+    # Приватный сервер одной партии (игра на компьютере запускает его на «1×1», «2×2»): ушёл последний клиент —
+    # сервер завершается; если никто так и не подключился за PRIVATE_FIRST_WAIT — тоже. Упала игра — сервер не висит.
+    private_idle = None                   # с какого момента нет ни одного клиента (None — сервер не приватный)
+    private_seen = False                  # кто-то уже подключался
+
+    def check_private(self):
+        now = time.monotonic()
+        if any(not c.closed for c in self.all_conns()):
+            self.private_seen = True
+            self.private_idle = now
+            return
+        limit = PRIVATE_GRACE if self.private_seen else PRIVATE_FIRST_WAIT
+        if now - self.private_idle > limit:
+            self.log("приватный сервер: клиентов нет — выхожу")
+            self.running = False
+
     def loop(self, next_tick):
         while self.running:
             # не дольше 0,1 с, чтобы stop() из другого потока срабатывал быстро
@@ -729,6 +748,8 @@ class Server(LobbyMixin, TransportMixin):
                 next_tick = time.monotonic() + STEP
             for conn in self.all_conns():
                 conn.flush()
+            if self.private_idle is not None:
+                self.check_private()
 
 
 def start_in_thread(port=PORT, bot=False, log=None, discovery_port=discovery.DISCOVERY_PORT, name=None,
@@ -819,6 +840,8 @@ def main(argv=None):
     ap.add_argument("--admin-password", default=None,
                     help=f"пароль админа «{ADMIN_NAME}» при первом запуске (иначе SPELLGUNNERS_ADMIN_PASSWORD "
                          f"или случайный)")
+    ap.add_argument("--private", action="store_true",
+                    help="сервер одной партии: выйти, когда ушёл последний клиент (или никто не пришёл за минуту)")
     ap.add_argument("--status-port", type=int, default=0,
                     help="страница состояния по HTTP на этом порту (/ — сводка JSON, /health — жив ли); 0 — нет")
     ap.add_argument("--status-host", default="127.0.0.1",
@@ -841,6 +864,8 @@ def main(argv=None):
         raise SystemExit(f"не удалось запустить сервер на порту {args.port}: {e.strerror or e}.\n"
                          f"Порт занят — уже работает другой сервер или игра со своим сервером; "
                          f"остановите его или запустите на другом порту: --port {args.port + 10}")
+    if args.private:
+        srv.private_idle = time.monotonic()
     if args.status_port:
         try:
             serve_status(srv.health, args.status_host, args.status_port)

@@ -31,3 +31,14 @@ static func account(server_id: String) -> Dictionary:
 
 static func set_account(server_id: String, value: Dictionary) -> void:
 	set_value("accounts", server_id, value)
+
+
+# Громкость музыки из настроек (0–10) в децибелах; gain — доля (нарастание музыки ролика). 0 — тишина.
+static func music_db(gain := 1.0) -> float:
+	var level := float(get_value("audio", "music", 5))
+	return -80.0 if level <= 0 or gain <= 0 else linear_to_db(level / 10.0 * gain) - 6.0
+
+
+# Громкость звуков из настроек, 0–10.
+static func sfx_level() -> float:
+	return float(get_value("audio", "sfx", 5))

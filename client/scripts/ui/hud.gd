@@ -124,7 +124,8 @@ func _wave_timer() -> void:
 	var t1: String = assets.text_args("wave.title", {"n": maxi(1, wave)})
 	var t2: String = assets.text_args("wave.in" if wave == 0 else "wave.next", {"s": "%d" % roundi(left)})
 	_text_c(t1, Vector2(box.get_center().x, box.position.y + 30), 14, col("MOB_IDLE_COLOR"))
-	_text_c(t2, Vector2(box.get_center().x, box.position.y + 47), 14, WHITE)
+	if left < 3600.0:                       # обучение: волн нет (срок «никогда») — без строки ожидания
+		_text_c(t2, Vector2(box.get_center().x, box.position.y + 47), 14, WHITE)
 	draw_circle(Vector2(box.get_center().x, box.position.y + 16), 8, Color8(90, 140, 60))
 
 

@@ -447,11 +447,12 @@ class Room(RunnerMixin):
                 inbox[p] = []
                 if msgs:
                     self.seats[p].last_seen = now
-            for m in msgs:
-                if protocol.kind(m) == "leave":
+            for i, m in enumerate(msgs):
+                if protocol.kind(m) == "leave":    # ушли все места соединения; следом — уже для лобби
                     for p in pids:
                         inbox[p].append(m)
-                    continue
+                    self.seats[pids[0]].conn.unread(msgs[i + 1:])
+                    break
                 target = m.get("seat") if isinstance(m, dict) else None
                 inbox[target if target in pids else pids[0]].append(m)
         return inbox
@@ -473,7 +474,8 @@ class Room(RunnerMixin):
     def read_player(self, pid, s, now, msgs=None):
         """Сообщения игрока за такт: команды, имя, готовность, герой, бот, выход (msgs — уже прочитанные
         для места соединения с несколькими местами). Возвращает соединение, если игрок вышел (leave)."""
-        for msg in (s.conn.recv() if msgs is None else msgs):
+        batch = s.conn.recv() if msgs is None else msgs
+        for i, msg in enumerate(batch):
             s.last_seen = now
             kind = protocol.kind(msg)
             if kind == "cmd":
@@ -537,6 +539,8 @@ class Room(RunnerMixin):
             elif kind == "resume":
                 self.release_hold(pid)
             elif kind == "leave":
+                if msgs is None:          # пришедшее следом — уже не комнате: лобби прочитает его само
+                    s.conn.unread(batch[i + 1:])
                 return self.free_seat(pid, "вышел", close=False)
         return None
 

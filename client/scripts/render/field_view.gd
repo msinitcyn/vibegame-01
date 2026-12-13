@@ -72,10 +72,9 @@ var props                         # стены, лучи, зоны, воронк
 var glow := GlowLayer.new()       # свечение: цвета складываются с тем, что под ним
 
 
-func _enter_tree() -> void:
+func _init() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST     # пиксель-арт: без размытия при увеличении
-	if glow.get_parent() == null:
-		add_child(glow)
+	add_child(glow)                                        # сразу ребёнком: освободится вместе с полем
 
 
 func _ground(hero) -> String:

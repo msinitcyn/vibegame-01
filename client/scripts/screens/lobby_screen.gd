@@ -113,6 +113,9 @@ func on_message(msg: Dictionary) -> void:
 			incoming = null
 			outgoing = null
 			_refresh_popup()
+		"full":
+			notice = t.text("lobby.full")
+			_refresh()
 		"declined":
 			notice = t.text_args("lobby.declined.%s" % str(msg.get("why")), {"name": outgoing if outgoing else "?"})
 			outgoing = null

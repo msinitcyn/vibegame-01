@@ -6,7 +6,7 @@
 #
 # Данные — room_state.pick из duel/pick/model.py: {pool, stages: ["lock", "ready"], exclusion,
 # sides: {blue|red: {preview, hero, stage, bot, owners}}}. Клик по герою — draft/preview, кнопка этапа —
-# draft/advance|back. За одним компьютером (app.hotseat) кликабельны обе половины, по сети — только своя;
+# draft/advance|back. За одним компьютером (app.session.hotseat) кликабельны обе половины, по сети — только своя;
 # в хотсите к сообщению добавлено поле seat, чтобы сервер отдал его нужному месту (duel/server/room.py).
 extends Control
 
@@ -126,11 +126,8 @@ func _act_first(side: String) -> void:
 		return
 
 
-var _debug_done := false
-
 func show_room(r: Dictionary) -> void:
 	room = r
-	_debug_args()
 	var sig := JSON.stringify({
 		"mode": r.get("mode"),
 		"pick": r.get("pick"),
@@ -205,12 +202,12 @@ func _faction(hero: String) -> String:
 
 
 func _interactive(side: String) -> bool:
-	if app.seat == null:
+	if app.session.seat == null:
 		return false
-	if app.hotseat:                       # за одним компьютером обе половины — свои
+	if app.session.hotseat:                       # за одним компьютером обе половины — свои
 		return true
 	var owners = _side_info(side).get("owners", [])
-	return owners is Array and owners.has(str(app.seat))
+	return owners is Array and owners.has(str(app.session.seat))
 
 
 func _actions(side: String) -> Array:
@@ -332,18 +329,11 @@ func _refresh() -> void:
 				pop.add_item("Remove bot", 3)
 		pop.id_pressed.connect(func(id):
 			if id <= 1:
-				var want := "g_" if id == 0 else "g2_"
-				var other := "red" if side == "blue" else "blue"
-				if str(app.hotseat_devices.get(other, "")) == want:
-					app.hotseat_devices[other] = "g2_" if want == "g_" else "g_"
-				app.hotseat_devices[side] = want
+				app.session.set_device(side, "g_" if id == 0 else "g2_")
 			elif id >= 100:
-				var other := "red" if side == "blue" else "blue"
-				app.hotseat_devices[side] = "pad:%d" % (id - 100)
-				if str(app.hotseat_devices.get(other, "")).begins_with("pad:"):
-					app.hotseat_devices[other] = "g2_" if side == "blue" else "g_"
+				app.session.set_device(side, "pad:%d" % (id - 100))
 			elif id == 2 and room.get("mode") == "1v1":
-				app.start_bot_room()
+				app.session.switch_to_bot_game()
 			elif id == 2:
 				app.send({"type": "seat_bot", "seat": side, "on": true})
 			elif id == 3:
@@ -425,7 +415,7 @@ func _device_text(side: String) -> String:
 		"bot": who = "bot"
 		"away": who = "away"
 		_: who = "free"
-	var dev: String = t.text("seats.kb_left") if str(app.hotseat_devices.get(side, "g_")) == "g_" else t.text("seats.kb_right")
+	var dev: String = t.text("seats.kb_left") if str(app.session.devices.get(side, "g_")) == "g_" else t.text("seats.kb_right")
 	if who == "bot":                              # бот — «Bot — normal», без раскладки и имени
 		var level := str(info.get("level", preload("res://scripts/settings.gd").get_value("bot", "level", "normal")))
 		return t.text_args("seats.bot_level", {"level": t.text("bot_level." + level)}) + "  ·  " + _status_text(side)
@@ -464,14 +454,14 @@ func _seat_group(side: String) -> Control:
 				who = "%s (%s)" % [s.get("name", ""), t.text("net.away")]
 			_:
 				who = t.text("net.free_seat")
-		if pid == app.seat:
+		if pid == app.session.seat:
 			who += "  (" + t.text("net.you") + ")"
 		var line := HBoxContainer.new()
 		line.alignment = BoxContainer.ALIGNMENT_BEGIN if side == "blue" else BoxContainer.ALIGNMENT_END
 		line.add_theme_constant_override("separation", 6)
 		line.add_child(UI.label("%s: %s" % [t.text("name." + str(pid)), who], 14, UI.TEAM[side]))
 		var on: bool = s.get("who") == null
-		if room.get("mode") == "2v2" and app.seat != null \
+		if room.get("mode") == "2v2" and app.session.seat != null \
 				and (s.get("who") == null or s.get("who") == "bot"):
 			var bot := UI.button(t.text("team.add_bot" if on else "team.remove_bot"),
 				func(): app.send({"type": "seat_bot", "seat": pid, "on": on}), 11)
@@ -540,7 +530,7 @@ func _send_draft(side: String, action: String, hero := "") -> void:
 	var msg := {"type": "draft", "side": side, "action": action}
 	if hero != "":
 		msg["hero"] = hero
-	if app.hotseat:                   # одно соединение на два места: сервер раздаёт по полю seat
+	if app.session.hotseat:                   # одно соединение на два места: сервер раздаёт по полю seat
 		msg["seat"] = side
 	app.send(msg)
 
@@ -554,7 +544,7 @@ func _actions_row(side: String, half_w: float) -> Control:
 	var acts := _actions(side)
 	if acts.is_empty():
 		var text := ""
-		if app.seat == null:
+		if app.session.seat == null:
 			text = t.text("net.watching") if side == "blue" else ""
 		elif not _interactive(side):
 			text = _status_text(side)
@@ -926,17 +916,7 @@ class CastIcon extends Button:
 		draw_arc(c, r + 4, 0, TAU, 48, ring, 3.0 if selected else 1.0, true)
 
 
-# Проверки: --pick-preview red:light — показать героя на стороне; --pick-focus red:flash — выбрать его каст.
-func _debug_args() -> void:
-	if _debug_done or room.get("movie"):
-		return
-	_debug_done = true
-	var args := OS.get_cmdline_user_args()
-	var i := args.find("--pick-preview")
-	if i >= 0 and i + 1 < args.size():
-		var sh: PackedStringArray = args[i + 1].split(":")
-		_send_draft(sh[0], "preview", sh[1])
-	var j := args.find("--pick-focus")
-	if j >= 0 and j + 1 < args.size():
-		var sk: PackedStringArray = args[j + 1].split(":")
-		_focus[sk[0]] = sk[1]
+# Открыть каст на карточке стороны (проверки: --pick-focus, dev_driver.gd).
+func set_focus(side: String, kind: String) -> void:
+	_focus[side] = kind
+	_build_card(side)
