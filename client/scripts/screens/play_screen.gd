@@ -186,7 +186,7 @@ func _process(dt: float) -> void:
 func _physics_process(_dt: float) -> void:
 	if not visible:
 		return
-	if room.get("phase") in ["play", "scenario"] and seat != null:
+	if room.get("phase") in ["play", "scenario"] and seat != null and not paused_by_menu:
 		if hotseat:
 			for side in ["blue", "red"]:
 				var who = player_by(side)
