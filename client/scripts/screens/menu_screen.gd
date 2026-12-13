@@ -29,9 +29,7 @@ func build() -> void:
 	# компьютер: 1×1 и 2×2 — на своём сервере (запускается сам), как раньше; браузер — только сервер сайта
 	var items := []
 	if OS.get_name() != "Web":
-		items += [["menu.two", func(): app.play_local("1v1")], ["menu.team", func(): app.play_local("2v2")],
-			["menu.hotseat", func(): app.play_local("hotseat")],
-			["menu.server", func(): app.play_local("server")]]
+		items += [["menu.two", func(): app.play_local("1v1")], ["menu.team", func(): app.play_local("2v2")]]
 	items += [["menu.net", func(): app.open_online()], ["menu.help", func(): app.open_help()],
 		["menu.settings", func(): app.open_settings()]]
 	var box := UI.vbox([UI.label(tr_("title"), 46, UI.TEXT)], 12)

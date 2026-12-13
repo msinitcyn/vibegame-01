@@ -349,6 +349,13 @@ func _refresh() -> void:
 
 
 
+func _add_leave(w: float) -> void:
+	var b := _button("←", func(): app.leave_room(), 18)
+	b.position = Vector2(w / 2.0 - 24, 6)
+	b.size = Vector2(48, 34)
+	add_child(b)
+
+
 func _seat_bar(w: float) -> Control:
 	var t = app.assets
 	var bar := Control.new()
@@ -667,7 +674,9 @@ func _casts_grid(hero: String, side: String) -> Control:
 		b.focus_mode = Control.FOCUS_NONE
 		b.custom_minimum_size = Vector2(44, 44)
 		b.add_child(cell)
-		b.pressed.connect(func(): _focus[side] = "" if _focus[side] == k else k; _build_card(side))
+		var cb := func(): _focus[side] = "" if _focus[side] == k else k; _build_card(side)
+		b.pressed.connect(cb)
+		_hits.append([b, cb])
 		grid.add_child(b)
 	return grid
 
