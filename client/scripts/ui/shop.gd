@@ -39,8 +39,9 @@ func refresh(state, me: Dictionary, room_phase: String) -> void:
 	bg.add_theme_stylebox_override("panel", sb)
 	bg.position = Vector2(x0, TOP)
 	var mine: Array = []
-	for si in (me.get("items") or []).size():
-		if me["items"][si] != null:
+	var slots: Array = me.get("items") if me.get("items") is Array else []   # в GDScript «x or []» — это bool
+	for si in slots.size():
+		if slots[si] != null:
 			mine.append(si)
 	bg.size = Vector2(WIDTH, 2 * PAD + ROW_H * (stock.size() + mine.size()))
 	bg.mouse_filter = MOUSE_FILTER_STOP

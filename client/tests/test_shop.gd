@@ -27,3 +27,37 @@ func test_stock_while_in_shop() -> void:
 				for k in p.get("items", []):
 					check(k == null or not (k in stock), "купленное не предлагаем: %s" % k)
 	check(seen > 0, "в партии маг ни разу не стоял на магазине")
+
+
+# Панель строится (refresh) — и с купленным, и с пустыми слотами: раньше «(items or [])» падало
+# (в GDScript or даёт bool) и панели с товарами не было — купить было нельзя.
+class FakeAssets:
+	var content := {"items": {}, "config": {}}
+	func texture(_p): return null
+	func item_name(k): return k
+	func item_help(_k): return ""
+
+class FakeHud:
+	func col(_k): return Color.YELLOW
+
+class FakeApp:
+	var assets := FakeAssets.new()
+	var hud := FakeHud.new()
+	var sent := []
+	func send(m): sent.append(m)
+
+
+func test_panel_builds() -> void:
+	var shop = Shop.new()
+	var app := FakeApp.new()
+	shop.app = app
+	var state := {"shops": [{"kind": "arena", "stock": ["boots", "armor"]}], "players": []}
+	var me := {"id": "blue", "team": "blue", "in_shop": true, "shop": "arena", "level": 1,
+		"items": [null, "gun", null, null]}
+	shop.refresh(state, me, "play")
+	var buttons := 0
+	for c in shop.get_children():
+		if c is Button:
+			buttons += 1
+	eq(buttons, 3, "две покупки и одна продажа")
+	shop.free()
