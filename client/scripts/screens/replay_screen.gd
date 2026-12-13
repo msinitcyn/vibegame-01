@@ -25,6 +25,7 @@ var camera_mode := false
 var frame_w := 1000.0
 var frame_h := 562.0
 var frame_box: Control
+var movie_ui: Control
 var subs: Array = []
 var music: AudioStreamPlayer
 var total_before: Array = []      # время начала каждой сцены в ролике
@@ -64,6 +65,11 @@ func _ready() -> void:
 	_load()
 	if movie:
 		_movie_setup()
+		movie_ui = Control.new()
+		movie_ui.size = Vector2(1000, 562)
+		movie_ui.position = Vector2(0, 81)
+		movie_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(movie_ui)
 
 
 func _load() -> void:
@@ -165,6 +171,8 @@ func _advance() -> void:
 	if int(fr.get("s", 0)) != stage:      # новая сцена — состояние с нуля
 		stage = int(fr.get("s", 0))
 		state = null
+		if movie:
+			_movie_scene(stage)
 	if fr.has("static"):
 		state = Delta.apply(null, {"static": fr["static"]})
 	if fr.has("snap"):
@@ -271,6 +279,48 @@ func _update_subs() -> void:
 		if t >= line[0] and t <= line[1]:
 			txt = line[2]
 	label.text = ("%s\n" % txt if txt != "" else "") + "[Esc] skip"
+
+
+# Свои кадры ролика: надпись и экран выбора героя (в записи это поле без героев).
+func _movie_scene(si: int) -> void:
+	if movie_ui == null or not header.get("stages") is Array or si >= header["stages"].size():
+		return
+	for c in movie_ui.get_children():
+		c.queue_free()
+	movie_ui.visible = false
+	var data: Dictionary = header["stages"][si].get("data", {})
+	if data.get("title"):
+		movie_ui.visible = true
+		field.visible = true
+		var l := UI.label("Spellgunners", 54, Color8(255, 230, 140))
+		l.position = Vector2(0, 180)
+		l.size = Vector2(1000, 80)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		movie_ui.add_child(l)
+	elif data.get("pick") is Dictionary:
+		movie_ui.visible = true
+		field.visible = false
+		var pick: Dictionary = data["pick"]
+		for i in 2:
+			var side := "blue" if i == 0 else "red"
+			var bg := ColorRect.new()
+			bg.color = Color8(40, 52, 80) if side == "blue" else Color8(92, 38, 30)
+			bg.position = Vector2(i * 500, 0)
+			bg.size = Vector2(500, 562)
+			movie_ui.add_child(bg)
+			var hero := str(pick.get(side, ""))
+			var l := UI.label(app.assets.text("hero." + hero), 32, Color8(255, 230, 140))
+			l.position = Vector2(i * 500, 220)
+			l.size = Vector2(500, 60)
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			movie_ui.add_child(l)
+		var t := UI.label(app.assets.text("help.tab_heroes") + "!", 26, Color8(255, 230, 140))
+		t.position = Vector2(0, 500)
+		t.size = Vector2(1000, 40)
+		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		movie_ui.add_child(t)
+	else:
+		field.visible = true
 
 
 func _finish() -> void:
