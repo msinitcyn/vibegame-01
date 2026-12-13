@@ -25,7 +25,6 @@ var app
 var room := {}
 var units
 var _sig := ""
-var _hover := {"blue": "", "red": ""}
 var _cards := {}
 var _leave: Button
 var _focus := {"blue": "", "red": ""}
@@ -285,7 +284,6 @@ func _refresh() -> void:
 	_cards.clear()
 	_leave = null
 	if _focus.get("blue", "") == "__reset": pass
-	_hover = {"blue": "", "red": ""}
 	var vp := get_viewport_rect().size
 	var w: float = maxf(vp.x, 800.0)
 	var h: float = maxf(vp.y, 600.0)
@@ -503,7 +501,6 @@ func _hero_grid(side: String, half_w: float) -> Control:
 		tile.size = Vector2(size, size)
 		tile.tooltip_text = _t("hero." + hero, hero)
 		tile.on_click = _clicker(side, hero)
-		tile.on_hover = _hoverer(side, hero)
 		grid.add_child(tile)
 	return grid
 
@@ -771,14 +768,11 @@ class HeroTile extends Control:
 	var interactive := false
 	var on_click := Callable()
 	var on_hover := Callable()
-	var _over := false
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_STOP
 		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if interactive else Control.CURSOR_ARROW
 		gui_input.connect(_on_gui_input)
-		mouse_entered.connect(_entered)
-		mouse_exited.connect(_exited)
 		resized.connect(queue_redraw)
 
 	func _on_gui_input(event: InputEvent) -> void:
@@ -786,18 +780,6 @@ class HeroTile extends Control:
 			if on_click.is_valid():
 				on_click.call()
 			accept_event()
-
-	func _entered() -> void:
-		_over = true
-		queue_redraw()
-		if on_hover.is_valid():
-			on_hover.call(true)
-
-	func _exited() -> void:
-		_over = false
-		queue_redraw()
-		if on_hover.is_valid():
-			on_hover.call(false)
 
 	func _draw() -> void:
 		draw_rect(Rect2(Vector2.ZERO, size), color.darkened(0.62))
@@ -808,7 +790,7 @@ class HeroTile extends Control:
 		if units != null and sprite != "":
 			var tint := Color(1, 1, 1, 0.35 if blocked else 1.0)
 			_draw_unit(tint)
-		var border := color if selected else (ACCENT if _over else Color(0.24, 0.26, 0.34))
+		var border := color if selected else Color(0.24, 0.26, 0.34)
 		draw_rect(Rect2(Vector2(1.5, 1.5), size - Vector2(3, 3)), border, false, 3.0 if selected else 1.5)
 		if blocked:
 			_tag("LOCKED", LOCKED)
