@@ -13,10 +13,10 @@ extends Control
 const UI = preload("res://scripts/ui/ui.gd")
 const Units = preload("res://scripts/render/units.gd")
 
-const TOP := 52.0                     # ряд мест сверху
+const TOP := 0.0                     # ряд мест сверху
 const MARGIN := 12.0                  # отступ половины
 const GAP := 6.0                      # между героями в сетке
-const GRID_MAX := 66.0                # значок героя, пикс (меньше, если не влезает по ширине)
+const GRID_MAX := 72.0                # значок героя, пикс (меньше, если не влезает по ширине)
 const GRID_COLS := 8                  # больше в ряд не ставим: 24 героя — 3 ряда
 const ACTION_H := 38.0                # строка кнопок стороны
 const CARD_GAP := 10.0                # сетка → карточка, карточка → кнопки
@@ -27,6 +27,7 @@ var units
 var _sig := ""
 var _hover := {"blue": "", "red": ""}
 var _cards := {}
+var _leave: Button
 var _hits: Array = []      # [кнопка, действие]: клик ловим и в _input, если GUI не дошёл
 
 
@@ -50,6 +51,11 @@ func _button(text: String, cb: Callable, size := 16) -> Button:
 	var b := UI.button(text, cb, size)
 	_hits.append([b, cb])
 	return b
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and e.keycode == KEY_ESCAPE:
+		app.leave_room()
 
 
 func show_room(r: Dictionary) -> void:
@@ -188,6 +194,10 @@ func _sprite(hero: String) -> String:
 func _land_texture(hero: String):
 	var hl = _cfg().get("HERO_LAND", {}).get(hero)
 	if hl is Array and hl.size() > 0:
+		var n := str(hl[0]).trim_prefix("bg_")
+		var tile = app.assets.texture("sprites/tile_%s.png" % n)
+		if tile != null:
+			return tile
 		return app.assets.texture("sprites/%s.png" % str(hl[0]))
 	return null
 
@@ -207,12 +217,11 @@ func _refresh() -> void:
 	UI.clear(self)
 	_hits.clear()
 	_cards.clear()
+	_leave = null
 	_hover = {"blue": "", "red": ""}
 	var vp := get_viewport_rect().size
 	var w: float = maxf(vp.x, 800.0)
 	var h: float = maxf(vp.y, 600.0)
-	add_child(_seat_bar(w))
-
 	var half_w := w / 2.0
 	var half_h := h - TOP
 	var actions_y := half_h - MARGIN - ACTION_H
@@ -223,17 +232,22 @@ func _refresh() -> void:
 		half.size = Vector2(half_w, half_h)
 		half.clip_contents = true
 		add_child(half)
-
 		var bg := LandBack.new()
 		bg.tex = _land_texture(_current(side))
 		bg.tint = _hero_color(_current(side))
 		bg.size = Vector2(half_w, half_h)
 		half.add_child(bg)
+		var layout := Button.new()
+		layout.text = "Keyboard left + mouse" if side == "blue" else "Keyboard right"
+		layout.focus_mode = Control.FOCUS_NONE
+		layout.position = Vector2(MARGIN, 6)
+		layout.size = Vector2(half_w - 2.0 * MARGIN, 34)
+		half.add_child(layout)
 
 		var grid := _hero_grid(side, half_w)
 		half.add_child(grid)
 
-		var card := PanelContainer.new()
+		var card := Control.new()
 		card.position = Vector2(MARGIN, grid.position.y + grid.size.y + CARD_GAP)
 		card.size = Vector2(half_w - 2.0 * MARGIN, actions_y - CARD_GAP - card.position.y)
 		half.add_child(card)
@@ -243,6 +257,7 @@ func _refresh() -> void:
 		var row := _actions_row(side, half_w)
 		row.position = Vector2(0, actions_y)
 		half.add_child(row)
+
 
 
 func _seat_bar(w: float) -> Control:
@@ -343,7 +358,7 @@ func _hero_grid(side: String, half_w: float) -> Control:
 	var rows: int = ceili(float(n) / cols)
 	var gw: float = cols * size + (cols - 1) * GAP
 	var gh: float = rows * size + (rows - 1) * GAP
-	grid.position = Vector2((half_w - gw) / 2.0, 10.0)
+	grid.position = Vector2((half_w - gw) / 2.0, 48.0)
 	grid.size = Vector2(gw, gh)
 
 	var info := _side_info(side)
@@ -434,7 +449,7 @@ func _display_hero(side: String) -> String:
 
 func _build_card(side: String) -> void:
 	var t = app.assets
-	var card: PanelContainer = _cards.get(side)
+	var card: Control = _cards.get(side)
 	if card == null:
 		return
 	UI.clear(card)
@@ -443,36 +458,26 @@ func _build_card(side: String) -> void:
 		card.add_child(UI.label("—", 18, UI.DIM))
 		return
 	var color := _hero_color(hero)
-	card.add_theme_stylebox_override("panel", _card_style(color))
-
 	var info := _side_info(side)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 6)
+	box.add_theme_constant_override("separation", 4)
 	card.add_child(box)
 
 	var header := HBoxContainer.new()
-	header.add_theme_constant_override("separation", 8)
 	var name := UI.label(_t("hero." + hero, hero), 21, color)
 	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	name.clip_text = true
+	name.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if side == "blue" else HORIZONTAL_ALIGNMENT_LEFT
 	header.add_child(name)
 	var status := _status_text(side)
-	var status_color := UI.DIM
-	var blocked: bool = _blocked(side).has(hero) and int(info.get("stage", 0)) == 0 \
-		and not bool(info.get("bot"))
-	if blocked:
-		status = t.text("pick.locked")
-		status_color = Color8(230, 160, 160)
-	elif status == t.text("pick.ready_done"):
-		status_color = UI.ACCENT
-	header.add_child(UI.label(status, 14, status_color))
+	if int(info.get("stage", 0)) > 0 or bool(info.get("bot")):
+		header.add_child(UI.label(status, 13, UI.DIM))
 	box.add_child(header)
 
 	var view := SpriteView.new()
 	view.units = units
 	view.sprite = _sprite(hero)
 	view.flip = side == "red"
-	view.custom_minimum_size = Vector2(0, 150)
+	view.custom_minimum_size = Vector2(0, 158)
 	view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	box.add_child(view)
 
@@ -480,13 +485,6 @@ func _build_card(side: String) -> void:
 	spells.add_child(_casts_grid(hero))
 	box.add_child(spells)
 	box.add_child(_stats_box(hero))
-
-	if card.size.y > 480.0:           # высокий экран (6 героев) — есть место и для описания
-		var desc := _t("hero.%s.desc" % hero, "")
-		if desc != "":
-			var l := UI.label(desc, 14, UI.DIM)
-			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			box.add_child(l)
 
 
 func _casts_grid(hero: String) -> Control:
@@ -527,9 +525,9 @@ func _stats_box(hero: String) -> Control:
 			continue
 		var line := HBoxContainer.new()
 		line.add_theme_constant_override("separation", 6)
-		var label := UI.label(_t("stat." + str(row[0]), str(row[0])), 12, UI.DIM)
+		var label := UI.label(_t("stat." + str(row[0]), str(row[0])), 12, UI.TEXT)
 		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		label.clip_text = true
+		label.custom_minimum_size = Vector2(130, 0)
 		line.add_child(label)
 		var value := UI.label(str(row[1]), 12, Color8(150, 210, 255))
 		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -577,10 +575,18 @@ class LandBack extends Control:
 		texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 
 	func _draw() -> void:
-		draw_rect(Rect2(Vector2.ZERO, size), tint.darkened(0.72))
+		draw_rect(Rect2(Vector2.ZERO, size), tint.darkened(0.35))
 		if tex != null:
-			draw_texture_rect(tex, Rect2(Vector2.ZERO, size), true)
-		draw_rect(Rect2(Vector2.ZERO, size), Color(0.03, 0.035, 0.05, 0.42))
+			# как tiled_image старого клиента: тайл 32×32 растянут вчетверо, без швов
+			var ts := 128.0
+			var x := 0.0
+			while x < size.x:
+				var y := 0.0
+				while y < size.y:
+					draw_texture_rect(tex, Rect2(Vector2(x, y), Vector2(ts, ts)), false)
+					y += ts
+				x += ts
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.03, 0.035, 0.05, 0.22))
 
 
 # Значок героя в сетке: цвет земли, спрайт (units.gd), имя героя в подсказке, «✓»/«LOCKED» и рамка выбора.
