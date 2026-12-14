@@ -77,6 +77,15 @@ func _init() -> void:
 	add_child(glow)                                        # сразу ребёнком: освободится вместе с полем
 
 
+# Доля опыта до следующего уровня (config XP_LEVELS — порог каждого уровня; xp_next нет — уровень последний).
+func _xp_share(p: Dictionary) -> float:
+	var levels: Array = assets.content.get("config", {}).get("XP_LEVELS", [0])
+	var lv := int(p.get("level", 1))
+	var start: float = float(levels[lv - 1]) if lv > 0 and lv <= levels.size() else 0.0
+	var nxt = p.get("xp_next")
+	return 1.0 if nxt == null else clampf((float(p.get("xp", 0)) - start) / maxf(1.0, float(nxt) - start), 0, 1)
+
+
 func _ground(hero) -> String:
 	return assets.hero_ground(str(hero))
 
@@ -1014,11 +1023,14 @@ func _draw_player(p: Dictionary, players: Array, t: float, now: float) -> void:
 	var top: float = fx.hp_bar_top(pos.y, r * bar_scale)
 	fx.hp_bar(self, pos.x, top, float(p.get("hp", 0)), float(p.get("max_hp", 1)), int(p.get("shield_hits", 0)),
 		c, float(p.get("hit_flash", 0)) > 0, font)
+	var below := top + int(fx.params("hpbar").get("height", 10)) + 4
 	if p.get("max_mana"):
-		fx.mana_bar(self, pos.x, top, float(p.get("mana", 0)), float(p["max_mana"]))
+		fx.mana_bar(self, pos.x, top, float(p.get("mana", 0)), float(p["max_mana"]), font)
+		below += fx.MANA_H
+	fx.level_badge(self, pos.x, top, int(p.get("level", 1)), _xp_share(p), c, font)
 	var cast = p.get("cast")
 	if cast is Dictionary:
-		fx.cast_bar(self, pos.x, top + int(fx.params("hpbar").get("height", 10)) + 4, float(cast.get("p", 0)), c, cast.get("fired") == true)
+		fx.cast_bar(self, pos.x, below, float(cast.get("p", 0)), c, cast.get("fired") == true)
 
 
 # Срабатывание кражи между магами (duel/fx/arts.py draw_release, «custom»):

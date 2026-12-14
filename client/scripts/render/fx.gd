@@ -345,16 +345,47 @@ func hp_bar(ci: CanvasItem, cx: float, top: float, hp: float, max_hp: float, shi
 		ci.draw_string(font, at, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE)
 
 
-func mana_bar(ci: CanvasItem, cx: float, hp_top: float, mana: float, max_mana: float) -> void:
+# Полоска маны под полоской жизней — с числом, как у жизней (в панели сверху маны больше нет).
+const MANA_H := 8
+
+
+func mana_bar(ci: CanvasItem, cx: float, hp_top: float, mana: float, max_mana: float, font: Font = null) -> void:
 	var P := params("hpbar")
 	var width := int(P.get("width", 40))
 	var x0 := int(cx - width / 2.0)
 	var top := hp_top + int(P.get("height", 10)) + 2
-	ci.draw_rect(Rect2(x0 - 1, top - 1, width + 2, 5), INK)
-	ci.draw_rect(Rect2(x0, top, width, 3), Color8(24, 28, 48))
+	ci.draw_rect(Rect2(x0 - 2, top - 1, width + 4, MANA_H + 3), INK)
+	ci.draw_rect(Rect2(x0, top, width, MANA_H), Color8(24, 28, 48))
 	var fw := roundi(width * clampf(mana / maxf(1, max_mana), 0, 1))
 	if fw > 0:
-		ci.draw_rect(Rect2(x0, top, fw, 3), Color8(90, 150, 255))
+		ci.draw_rect(Rect2(x0, top, fw, MANA_H), Color8(70, 130, 255))
+		ci.draw_line(Vector2(x0 + 1, top + 0.5), Vector2(x0 + fw - 2, top + 0.5), Color8(150, 190, 255), 1)
+	if font != null:
+		var txt := str(int(mana))
+		var fs := 9
+		var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var at := Vector2(x0 + width / 2.0 - tw / 2.0, top + MANA_H / 2.0 + fs * 0.36)
+		ci.draw_string_outline(font, at, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 2, INK)
+		ci.draw_string(font, at, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE)
+
+
+# Уровень мага — кружок слева от полосок, по ободу — опыт до следующего уровня (share 0..1).
+func level_badge(ci: CanvasItem, cx: float, hp_top: float, level: int, share: float, color: Color, font: Font) -> void:
+	var P := params("hpbar")
+	var width := int(P.get("width", 40))
+	var span := int(P.get("height", 10)) + 2 + MANA_H          # обе полоски по высоте
+	var r := 8.0
+	var c := Vector2(int(cx - width / 2.0) - 3 - r, hp_top + span / 2.0)
+	ci.draw_circle(c, r + 1.5, INK)
+	ci.draw_circle(c, r, Color8(30, 26, 44))
+	ci.draw_arc(c, r - 1, 0, TAU, 24, Color8(70, 64, 90), 2.0, true)
+	if share > 0:
+		ci.draw_arc(c, r - 1, -PI / 2, -PI / 2 + TAU * clampf(share, 0, 1), 24, Color8(170, 140, 255), 2.0, true)
+	if font != null:
+		var txt := str(level)
+		var fs := 10
+		var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		ci.draw_string(font, c + Vector2(-tw / 2.0, fs * 0.36), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, color.lightened(0.4))
 
 
 func cast_bar(ci: CanvasItem, cx: float, top: float, share: float, color: Color, fired: bool) -> void:

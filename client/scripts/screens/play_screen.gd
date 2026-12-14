@@ -17,7 +17,9 @@ const UI = preload("res://scripts/ui/ui.gd")
 const Shop = preload("res://scripts/ui/shop.gd")
 const Settings = preload("res://scripts/settings.gd")
 
-const HUD_H := 84
+const HUD_H := 42                         # полоса сверху (hud.gd); поле — сразу под ней
+const WORLD_TOP := 84                     # у сервера поле начинается с y = 84 (под старой панелью)
+const CONTENT := Vector2(1000, HUD_H + 640)   # полоса и поле 1×1 — растягиваются на высоту сцены (724)
 const SPEEDS := [1.0, 2.0, 4.0, 0.5]       # повтор: скорости по кругу
 const KEYS_HINT_FOR := 10.0               # подсказка клавиш в начале партии, с
 
@@ -28,6 +30,7 @@ var view_state: Variant = null            # что рисуем в этом ка
 var buffer = Buffer.new()
 var my_shots := 0                         # сколько раз выстрелил свой маг (проверки)
 
+var view: Node2D                          # полоса, поле и магазин — одним куском, крупнее сцены (_fit)
 var field: FieldView
 var hud: Hud
 var sfx: Sfx
@@ -46,7 +49,6 @@ var pause_box: Control
 var keys_hint: Label
 var death_box: Control                    # выбор героя после гибели
 var remote_pause: Label                   # партию поставил на паузу другой игрок
-var burn_btn: Button
 
 var paused_by_menu := false
 var replay_paused := false
@@ -62,12 +64,14 @@ func setup(a) -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE      # щелчки по полю — в _unhandled_input (стрельба)
 	Controls.setup("g_", Controls.load_bindings())
 	Controls.setup("g2_", Controls.RED_DEFAULTS)
+	view = Node2D.new()
+	add_child(view)
 	field = FieldView.new()
 	field.assets = app.assets
-	add_child(field)
+	view.add_child(field)
 	hud = Hud.new()
 	hud.assets = app.assets
-	add_child(hud)
+	view.add_child(hud)
 	sfx = Sfx.new()
 	add_child(sfx)
 	sfx.setup(app.assets)
@@ -95,10 +99,6 @@ func _build_widgets() -> void:
 	hint_panel = _put(UI.panel(hint_label), Vector2(200, 120))
 	hint_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	scenario_back = _put(UI.button(t.text("replays.leave"), func(): app.open_lobby(), 18), Vector2(20, 660))
-	burn_btn = _put(UI.button("Burn [Q]", func(): send({"type": "cmd", "burn": true, "seat": app.session.seat}), 16),
-		Vector2(820, 620))
-	burn_btn.size = Vector2(150, 36)
-	burn_btn.focus_mode = Control.FOCUS_NONE
 	remote_pause = _put(UI.label("Paused", 22, UI.ACCENT), Vector2(430, 120))
 	death_box = _put(UI.hbox([], 8), Vector2(300, 560))
 	keys_hint = _put(UI.label("WASD — move · Space — shoot · E — melee · Q — burn · Esc — pause", 14, UI.DIM),
@@ -110,9 +110,9 @@ func _build_widgets() -> void:
 		UI.button("Leave", func(): app.leave_room(), 20)], 10)), Vector2(390, 230))
 	shop = Shop.new()                          # панель магазина — та же, что в роликах (scene_player.gd)
 	shop.setup(app.assets, func(kind): send({"type": "buy", "kind": kind}))
-	shop.bounds = Rect2(0, HUD_H, 1000, 724 - HUD_H)
-	add_child(shop)
-	for w in [over_box, replay_box, hint_panel, scenario_back, burn_btn, remote_pause, death_box, keys_hint, pause_box, shop]:
+	shop.bounds = Rect2(0, HUD_H, 1000, 640)
+	view.add_child(shop)
+	for w in [over_box, replay_box, hint_panel, scenario_back, remote_pause, death_box, keys_hint, pause_box, shop]:
 		w.visible = false
 
 
@@ -186,6 +186,7 @@ func me() -> Dictionary:
 # ------------------------------------------------------------------ кадр
 
 func _process(dt: float) -> void:
+	var extra := _fit()
 	view_state = buffer.view(dt)
 	field.tick(dt)
 	field.state = view_state
@@ -196,13 +197,14 @@ func _process(dt: float) -> void:
 	if view_state != null:
 		var k: float = float(view_state.get("field", [1000, 640])[0]) / 1000.0     # 2×2: поле шире — мельче
 		field.scale = Vector2.ONE / k
-		field.position = Vector2(0, HUD_H - HUD_H / k)
-		field.margin = app.margin * k          # земли продолжаются в поля окна по бокам
+		field.position = Vector2(0, HUD_H - WORLD_TOP / k)
+		field.margin = extra * k               # земли продолжаются в поля окна по бокам
 	field.queue_redraw()
 	hud.state = view_state
 	hud.me = seat()
 	hud.armed = my_ctl.armed if my_ctl != null else null
 	hud.names = app.session.seat_names
+	hud.hotseat = app.session.hotseat
 	hud.banner = _banner()
 	hud.visible = phase() != "replay"
 	hud.queue_redraw()
@@ -222,7 +224,6 @@ func _sync_widgets() -> void:
 	over_box.visible = ph == "over" and mine
 	replay_box.visible = ph == "replay"
 	scenario_back.visible = ph == "scenario"
-	burn_btn.visible = ph == "play" and mine
 	keys_hint.visible = ph == "play" and play_time < KEYS_HINT_FOR
 	remote_pause.visible = playing and room.get("paused") == true and not paused_by_menu
 	hint_panel.visible = hint_left > 0
@@ -232,6 +233,16 @@ func _sync_widgets() -> void:
 		shop.refresh(view_state, me(), ph)    # сама прячется, когда маг не на магазине
 	else:
 		shop.visible = false
+
+
+# Полоса с полем занимают сцену по высоте (724 вместо 682) — крупнее; шире сцены они заходят в поля окна,
+# но не дальше, чем окно позволяет. Вернёт, сколько ещё видно по бокам за краем поля (в единицах view).
+func _fit() -> float:
+	var s := minf(724.0 / CONTENT.y, (1000.0 + 2.0 * app.margin) / CONTENT.x)
+	view.scale = Vector2(s, s)
+	view.position = Vector2(500.0 - 500.0 * s, 0)
+	hud.extend = maxf(0.0, (app.margin + view.position.x) / s)
+	return hud.extend
 
 
 func _banner() -> String:
@@ -307,11 +318,20 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not _can_act():
 		return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		if _send_hawk() or _click_cell():
+		if _click_burn() or _send_hawk() or _click_cell():
 			get_viewport().set_input_as_handled()
 			return
 	for side in _my_sides():
 		_controls_for(side).handle(event, player_by(side))
+
+
+# Щелчок по кнопке «Жжения» своего мага в полосе.
+func _click_burn() -> bool:
+	var who = hud.burn_at(hud.get_local_mouse_position())
+	if who == null or not (str(who) in _my_sides()):
+		return false
+	send({"type": "cmd", "burn": true, "seat": str(who)})
+	return true
 
 
 # Ястреб Ветра в воздухе: щелчок — послать его в точку.
