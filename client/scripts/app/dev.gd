@@ -22,6 +22,7 @@
 #   --quit-on-end           выйти, когда партия кончилась (печатает итог)
 #   --autofire | --autowalk  щёлкать ЛКМ / держать D через ввод Godot (проверка пути ввода)
 #   --debug-input           печатать отправляемые команды движения
+#   --fps                   раз в секунду: кадры, худший кадр, сборка снимков, отрисовка поля
 extends RefCounted
 
 const VALUED := ["--server", "--mode", "--hero", "--movie", "--replay", "--replay-room", "--guest", "--help-tab",

@@ -148,11 +148,18 @@ func on_static(msg: Dictionary) -> void:
 	state = Delta.apply(state, {"static": msg["static"]})
 
 
+var snaps_n := 0                          # замер --fps: снимков и сколько мкс заняла их сборка
+var snaps_us := 0
+
+
 func on_snap(msg: Dictionary) -> void:
 	if state == null:
 		return
+	var t0 := Time.get_ticks_usec()
 	state = Delta.apply(state, msg)
 	buffer.push(state)
+	snaps_n += 1
+	snaps_us += Time.get_ticks_usec() - t0
 	var evs: Array = msg.get("events", [])
 	if is_inside_tree():                      # снимки идут и во время выбора героев — звук только на экране партии
 		sfx.events(evs)

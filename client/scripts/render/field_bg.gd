@@ -7,6 +7,10 @@
 #   смешанный круг в центре — косые полосы обеих земель;
 #   «Смена земель» — поверх те же слои с землями наоборот (swap 0..1).
 # Всё считает шейдер на каждый пиксель: картинок фона в пакете нет.
+# Шейдер дорогой (каждый пиксель перебирает куски земель): на слабой видеокарте он один ронял партию до 30 кадров.
+# Поэтому он рисует фон один раз в текстуру (_bake: SubViewport, разрешение — как на экране) и дальше на экран
+# идёт готовая картинка; заново — когда сменились земли, поля окна или масштаб. Живьём шейдер работает только
+# пока идёт «Смена земель» (swap между 0 и 1).
 #
 #   bg.setup(assets, geom)           # geom — content["fields"][режим]
 #   bg.set_grounds("lava", "ice")    # земли синих и красных (HERO_LAND героев без «bg_»)
@@ -133,6 +137,10 @@ var swap := 0.0:
 	set(v):
 		if absf(v - swap) > 0.001 and _mat != null:
 			_mat.set_shader_parameter("swap", v)
+			if _live != null:
+				_live.queue_redraw()
+			if v <= 0.0 or v >= 1.0:              # смена кончилась — новый вид запечь
+				_dirty = true
 		swap = v
 # Широкое окно: фон продолжается за края поля на margin — земля синих влево, красных вправо.
 var margin := 0.0:
@@ -143,6 +151,24 @@ var margin := 0.0:
 var _mat: ShaderMaterial
 var _tiles := {}               # земля -> [ImageTexture, размер на экране]
 var _rect := Rect2()
+var _vp: SubViewport           # здесь шейдер рисует фон один раз (UPDATE_ONCE)
+var _painter: Quad             # прямоугольник с шейдером внутри _vp
+var _live: Quad                # тот же шейдер прямо на экран — только во время «Смены земель»
+var _dirty := true             # запечь заново
+var _wait := 0                 # кадров до готовности запечённого (до тех пор — живьём)
+var _baked_scale := 0.0
+
+
+# Прямоугольник с UV 0..1 — цвет каждого пикселя считает шейдер (материал задаёт владелец).
+class Quad extends Node2D:
+	var rect := Rect2()
+	var white: ImageTexture
+	func _draw() -> void:
+		if white == null:
+			var img := Image.create_empty(1, 1, false, Image.FORMAT_RGBA8)
+			img.fill(Color.WHITE)
+			white = ImageTexture.create_from_image(img)
+		draw_texture_rect(white, rect, false)
 
 
 func setup(a, g: Dictionary) -> void:
@@ -153,7 +179,6 @@ func setup(a, g: Dictionary) -> void:
 	sh.code = SHADER
 	_mat = ShaderMaterial.new()
 	_mat.shader = sh
-	material = _mat
 	var left := float(g.get("left", 0))
 	var top := float(g.get("top", 84))
 	var w := float(g.get("right", 1000)) - left
@@ -216,6 +241,19 @@ func setup(a, g: Dictionary) -> void:
 	_mat.set_shader_parameter("hole_origin", Vector2(c.x - floorf(d / 2), c.y - floorf(d / 2)))
 	_mat.set_shader_parameter("stripe", MIXED_STRIPE)
 	_mat.set_shader_parameter("swap", swap)
+	_vp = SubViewport.new()
+	_vp.transparent_bg = false
+	_vp.disable_3d = true
+	_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	_vp.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
+	add_child(_vp)
+	_painter = Quad.new()
+	_painter.material = _mat
+	_vp.add_child(_painter)
+	_live = Quad.new()
+	_live.material = _mat
+	_live.show_behind_parent = true
+	add_child(_live)
 	_apply_margin()
 
 
@@ -229,7 +267,7 @@ func set_grounds(blue: String, red: String) -> void:
 	_mat.set_shader_parameter("blue_px", tb[1])
 	_mat.set_shader_parameter("tile_red", tr[0])
 	_mat.set_shader_parameter("red_px", tr[1])
-	queue_redraw()
+	_dirty = true
 
 
 func _apply_margin() -> void:
@@ -237,18 +275,55 @@ func _apply_margin() -> void:
 		return
 	_mat.set_shader_parameter("from_x", -margin)
 	_mat.set_shader_parameter("draw_w", _rect.size.x + 2 * margin)
-	queue_redraw()
+	_dirty = true
 
 
-var _white: ImageTexture
+func _area() -> Rect2:
+	return _rect.grow_individual(margin, 0, margin, 0)
+
+
+# Во сколько раз фон крупнее на экране (окно, масштаб сцены и поля) — в таком разрешении и печём.
+func _screen_scale() -> float:
+	var k := get_global_transform_with_canvas().get_scale().x * get_viewport().get_final_transform().get_scale().x
+	return clampf(k, 0.5, 3.0)
+
+
+func _process(_dt: float) -> void:
+	if _vp == null:
+		return
+	var k := _screen_scale()
+	if absf(k - _baked_scale) > 0.02:
+		_dirty = true
+	var swapping := swap > 0.0 and swap < 1.0
+	if _dirty and not swapping:
+		_bake(k)
+	elif _wait > 0:
+		_wait -= 1
+		if _wait == 0:
+			queue_redraw()
+	var live := swapping or _wait > 0
+	if _live.visible != live:
+		_live.visible = live
+		queue_redraw()
+	_live.rect = _area()
+
+
+func _bake(k: float) -> void:
+	_dirty = false
+	_baked_scale = k
+	var area := _area()
+	_vp.size = Vector2i(maxi(1, ceili(area.size.x * k)), maxi(1, ceili(area.size.y * k)))
+	_painter.rect = Rect2(Vector2.ZERO, Vector2(_vp.size))
+	_painter.queue_redraw()
+	_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_wait = 2                                # кадр — нарисовать, кадр — запас; пока — живьём
+	_live.visible = true
 
 
 func _draw() -> void:
-	if _white == null:                     # прямоугольник с UV 0..1 — цвет каждого пикселя считает шейдер
-		var img := Image.create_empty(1, 1, false, Image.FORMAT_RGBA8)
-		img.fill(Color.WHITE)
-		_white = ImageTexture.create_from_image(img)
-	draw_texture_rect(_white, _rect.grow_individual(margin, 0, margin, 0), false)
+	if _vp == null or _live.visible:
+		return
+	draw_texture_rect(_vp.get_texture(), _area(), false)
 
 
 # Тайл земли в общей гамме (нуар: меньше цвета, ярче; у air и ash — своя гамма). На экране — во столько раз

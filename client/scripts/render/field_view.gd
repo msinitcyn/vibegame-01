@@ -132,9 +132,18 @@ func _landswap_alpha() -> float:
 	return clampf(minf(maxf(0.0, since) / fade, left / fade), 0.0, 1.0)
 
 
+var draw_us := 0                  # сколько заняла последняя отрисовка, мкс (замер --fps)
+
+
 func _draw() -> void:
 	if state == null:
 		return
+	var t0 := Time.get_ticks_usec()
+	_draw_all()
+	draw_us = Time.get_ticks_usec() - t0
+
+
+func _draw_all() -> void:
 	var field: Array = state.get("field", [1000, 640])     # размер поля; координаты — экранные (поле с y=HUD_H)
 	if plain or not _draw_background():
 		if bg != null:

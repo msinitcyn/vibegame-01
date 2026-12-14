@@ -129,8 +129,16 @@ func _bot_seat(room: Dictionary) -> void:
 		app.send({"type": "draft", "side": side, "action": "advance"})
 
 
+var _fps_t := 0.0
+var _fps_frames := 0
+var _fps_worst := 0.0
+var _fps_draw := 0
+
+
 func _process(dt: float) -> void:
 	_t += dt
+	if Dev.has("--fps"):
+		_measure(dt)
 	if _shot_at >= 0 and _t >= _shot_at:
 		_shot_at = -1.0
 		_shot.call_deferred()
@@ -163,6 +171,32 @@ func _process(dt: float) -> void:
 		_ended = true
 		print("итог: winner=%s time=%.0f my_shots=%d" % [play.state.get("winner"), play.state.get("time", 0.0), play.my_shots])
 		app.quit()
+
+
+# --fps: раз в секунду — кадров, худший кадр, сборка снимков, отрисовка поля (средняя и худшая), время _process.
+func _measure(dt: float) -> void:
+	_fps_t += dt
+	_fps_frames += 1
+	_fps_worst = maxf(_fps_worst, dt)
+	var play = app.play_screen
+	if play != null and play.field != null:
+		_fps_draw = maxi(_fps_draw, play.field.draw_us)
+	if _fps_t < 1.0:
+		return
+	var sn := 0
+	var su := 0
+	if play != null:
+		sn = play.snaps_n
+		su = play.snaps_us
+		play.snaps_n = 0
+		play.snaps_us = 0
+	print("fps: %d кадров, худший %.1f мс | снимков %d, сборка %.2f мс/снимок | поле худшее %.1f мс | process %.1f мс" % [
+		_fps_frames, _fps_worst * 1000, sn, (su / 1000.0 / sn) if sn > 0 else 0.0, _fps_draw / 1000.0,
+		Performance.get_monitor(Performance.TIME_PROCESS) * 1000])
+	_fps_t = 0.0
+	_fps_frames = 0
+	_fps_worst = 0.0
+	_fps_draw = 0
 
 
 func _shot() -> void:
