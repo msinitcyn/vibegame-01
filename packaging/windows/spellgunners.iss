@@ -1,5 +1,9 @@
 ﻿; Установщик Spellgunners для Windows (Inno Setup 6).
-; Собирается tools\build.py после PyInstaller:  iscc /DAppVersion=0.2.0 packaging\windows\spellgunners.iss
+; Собирается tools\build.py --package (после экспорта Godot-клиента и сборки сервера):
+;   iscc /DAppVersion=0.2.0 packaging\windows\spellgunners.iss
+; Внутри: игра (Godot-клиент, dist\spellgunners-godot.exe) и сервер своих партий (dist\spellgunners-server-windows.exe)
+; под именами spellgunners.exe и spellgunners-server.exe — так их ищет клиент (net/local_server.gd).
+; AppId — тот же, что у прежнего pygame-клиента: установщик ставит поверх него (старый клиент так и обновляется).
 ; Ставит для текущего пользователя (без администратора), ярлыки в «Пуск» и на рабочем столе.
 
 #ifndef AppVersion
@@ -33,15 +37,17 @@ Name: "fi"; MessagesFile: "compiler:Languages\Finnish.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
 [Files]
-Source: "..\..\dist\spellgunners-windows.exe"; DestDir: "{app}"; DestName: "spellgunners.exe"; Flags: ignoreversion
+Source: "..\..\dist\spellgunners-godot.exe"; DestDir: "{app}"; DestName: "spellgunners.exe"; Flags: ignoreversion
+Source: "..\..\dist\spellgunners-server-windows.exe"; DestDir: "{app}"; DestName: "spellgunners-server.exe"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\Spellgunners"; Filename: "{app}\spellgunners.exe"
 Name: "{autodesktop}\Spellgunners"; Filename: "{app}\spellgunners.exe"; Tasks: desktopicon
 
 [Code]
-// Автообновление запускает установщик и сразу выходит из игры — ждём, пока игра закроется
-// (мьютекс берёт duel/single.py), иначе spellgunners.exe занят, замена не удаётся и всё откатывается.
+// Автообновление запускает установщик и сразу выходит из игры — ждём, пока игра закроется,
+// иначе spellgunners.exe занят, замена не удаётся и всё откатывается. Мьютекс берёт старый pygame-клиент
+// (duel/single.py); Godot-клиент его не берёт — для него ниже просто пауза в тихой установке.
 function InitializeSetup(): Boolean;
 var
   i: Integer;
@@ -55,7 +61,7 @@ begin
   if i > 0 then
     Sleep(2000)    // собранная игра (onefile) ещё секунду-другую убирает за собой и держит файл
   else if WizardSilent then
-    Sleep(4000);   // обновление из версии до 0.7.2: мьютекса там нет — просто даём игре закрыться
+    Sleep(4000);   // мьютекса нет (Godot-клиент, старые версии) — просто даём игре закрыться
   if CheckForMutexes('SpellgunnersRunning') and not WizardSilent then
     MsgBox('Spellgunners ещё открыт — закройте игру, и установка продолжится.', mbInformation, MB_OK);
   Result := True;

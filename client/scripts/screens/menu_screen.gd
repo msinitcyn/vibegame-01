@@ -17,6 +17,7 @@ var hint: Label
 var pads_label: Label
 var quit_btn: Button
 var version: Label
+var update_btn: Button                # обновление игры (app.updater): «Update to X», ход скачивания, ошибка
 
 
 func setup(a) -> void:
@@ -63,12 +64,27 @@ func build() -> void:
 		quit_btn.size = Vector2(110, 34)
 		add_child(quit_btn)
 	version = null
-	if app.assets != null:
-		version = UI.label("v" + str(app.assets.content.get("game", "")), 13, UI.DIM)
+	var own: String = app.updater.version if app.updater != null and app.updater.enabled() else ""
+	if own != "" or app.assets != null:
+		version = UI.label("v" + (own if own != "" else str(app.assets.content.get("game", ""))), 13, UI.DIM)
 		version.size = Vector2(120, 20)
 		version.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		add_child(version)
+	update_btn = UI.button("", func(): app.run_update(), 15)
+	update_btn.size = Vector2(320, 32)
+	add_child(update_btn)
+	show_update()
 	relayout()
+
+
+# Кнопка обновления: есть что сказать — видна; нажать можно, когда выпуск есть или прошлая попытка не удалась.
+func show_update() -> void:
+	if update_btn == null or app.updater == null:
+		return
+	var t: String = app.updater.label()
+	update_btn.text = t
+	update_btn.visible = t != ""
+	update_btn.disabled = app.updater.state not in ["available", "error"]
 
 
 # Меню — во всю ширину окна (окно шире сцены 1000 — экран раздвигается на app.margin с каждой стороны):
@@ -89,6 +105,8 @@ func relayout() -> void:
 		quit_btn.position = Vector2(20, 672)
 	if version != null:
 		version.position = Vector2(w - 140, 684)
+	if update_btn != null:
+		update_btn.position = Vector2(w - 340, 644)
 
 
 func _unhandled_input(e: InputEvent) -> void:

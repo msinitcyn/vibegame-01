@@ -4,6 +4,9 @@
     python tools\\build.py                     # Windows: dist\\spellgunners-windows.exe (+ spellgunners-setup.exe, если есть Inno Setup)
     .venv/bin/python tools/build.py --icon    # только перерисовать assets/icon.png
     .venv/bin/python tools/build.py --server  # сервер без pygame: dist/spellgunners-server-linux (Windows — .exe)
+    .venv/bin/python tools/build.py --package # выпуск Godot-клиента: dist/spellgunners-linux.tar.gz
+                                              # (Windows — dist\\spellgunners-setup.exe); нужны экспорт Godot
+                                              # (dist/spellgunners-godot.x86_64 или .exe) и сервер (--server)
 
 Нужны только для сборки: pip install pyinstaller pillow (Pillow — значок .ico для Windows).
 Версия — из переменной DUEL_VERSION (на GitHub — из метки v*), иначе из pyproject.toml.
@@ -143,9 +146,48 @@ def build_server():
     return out
 
 
+def package():
+    """Выпуск Godot-клиента под прежними именами файлов — по ним обновляется и старый pygame-клиент
+    (duel/update.py), и сам Godot-клиент (client/scripts/app/updater.gd):
+      Linux:   spellgunners-linux.tar.gz — spellgunners/spellgunners-linux (игра), spellgunners/spellgunners-server
+               (сервер своих партий), install.sh, spellgunners.png;
+      Windows: spellgunners-setup.exe — игра и сервер (packaging/windows/spellgunners.iss)."""
+    server = DIST / (SERVER_NAME + (".exe" if WINDOWS else ""))
+    game = DIST / ("spellgunners-godot.exe" if WINDOWS else "spellgunners-godot.x86_64")
+    for f in (server, game):
+        if not f.exists():
+            sys.exit(f"нет {f.relative_to(ROOT)} — сначала экспорт Godot и сборка сервера (--server)")
+    if WINDOWS:
+        WORK.mkdir(exist_ok=True)
+        make_ico(ICON, WORK / "icon.ico")
+        iscc = find_iscc()
+        if not iscc:
+            sys.exit("Inno Setup не найден — установщик не собрать")
+        subprocess.check_call([iscc, f"/DAppVersion={version()}",
+                               str(ROOT / "packaging" / "windows" / "spellgunners.iss")], cwd=ROOT)
+        out = DIST / "spellgunners-setup.exe"
+    else:
+        import tarfile
+        shutil.copy2(ROOT / "packaging" / "linux" / "install.sh", DIST / "install.sh")
+        os.chmod(DIST / "install.sh", 0o755)
+        shutil.copy2(ICON, DIST / "spellgunners.png")
+        os.chmod(game, 0o755)
+        os.chmod(server, 0o755)
+        out = DIST / "spellgunners-linux.tar.gz"
+        with tarfile.open(out, "w:gz") as tar:           # архив сохраняет права на запуск
+            for src, name in ((game, "spellgunners-linux"), (server, "spellgunners-server"),
+                              (DIST / "install.sh", "install.sh"), (DIST / "spellgunners.png", "spellgunners.png")):
+                tar.add(src, arcname=f"spellgunners/{name}")
+    print("выпуск готов, версия", version())
+    print(f"  {out}  ({out.stat().st_size / 1e6:.1f} МБ)")
+    return out
+
+
 if __name__ == "__main__":
     if "--server" in sys.argv:
         build_server()
+    elif "--package" in sys.argv:
+        package()
     elif "--icon" in sys.argv:
         print("значок:", make_icon())
     else:

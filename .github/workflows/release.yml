@@ -3,7 +3,9 @@
 # Сначала — «Проверки» (ci.yml: тесты на Linux и Windows, OpenSpec) и сверка метки с версией;
 # сборка начинается, только если всё зелёное.
 #   Actions → «Сборка и выпуск» → Run workflow  — просто собрать (файлы — в результатах запуска)
-# Сервер — отдельный файл без pygame (spellgunners-server-linux, spellgunners-server-windows.exe).
+# Игра — клиент на Godot (client/) с сервером своих партий: spellgunners-linux.tar.gz и spellgunners-setup.exe —
+# под теми же именами, что у прежнего pygame-клиента: он по ним обновляется до Godot-клиента (duel/update.py).
+# Сервер — ещё и отдельными файлами (spellgunners-server-linux, spellgunners-server-windows.exe).
 # Браузерная версия (задача web) — spellgunners-web.zip в выпуске; сервер кладёт её на свой сайт (deploy/site.sh).
 name: Сборка и выпуск
 
@@ -34,18 +36,70 @@ jobs:
             echo "тег ${{ github.ref_name }}, а в pyproject.toml версия $v — сначала коммит «Версия …»"; exit 1
           fi
 
-  build:
+  godot:
+    # клиент на Godot: экспорт веб, Linux, Windows одним job на Ubuntu (шаблонами). Версия игры вшивается
+    # в project.godot (application/config/version) — по ней клиент ищет обновления (scripts/app/updater.gd)
     needs: [ci, checks]
+    runs-on: ubuntu-latest
+    env:
+      DUEL_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.7.2
+          use-dotnet: false
+          include-templates: true
+
+      - name: Версия в project.godot
+        run: |
+          v="${DUEL_VERSION#v}"
+          [ -n "$v" ] || v=$(python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
+          sed -i "/^\[application\]/a config/version=\"$v\"" client/project.godot
+          grep -n "config/version" client/project.godot
+
+      - name: Импорт проекта
+        run: godot --headless --path client --import
+
+      - name: Экспорт (Web, Linux, Windows)
+        run: |
+          mkdir -p client/export/web dist
+          # пути — абсолютные: --path меняет рабочий каталог проекта
+          godot --headless --path client --export-release "Web" "$PWD/client/export/web/index.html"
+          godot --headless --path client --export-release "Linux" "$PWD/dist/spellgunners-godot.x86_64"
+          godot --headless --path client --export-release "Windows" "$PWD/dist/spellgunners-godot.exe"
+          (cd client/export/web && zip -q -r ../../../dist/spellgunners-web-godot.zip .)
+          ls -l dist
+
+      - name: Самопроверка Linux-сборки (запускается)
+        run: ./dist/spellgunners-godot.x86_64 --headless --quit
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: godot-export            # сырые сборки — для build (в выпуск не идут)
+          path: |
+            dist/spellgunners-godot.x86_64
+            dist/spellgunners-godot.exe
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: spellgunners-web-godot
+          path: dist/spellgunners-web-godot.zip
+
+  build:
+    # выпуск Godot-клиента под прежними именами (по ним обновляется и старый pygame-клиент — duel/update.py):
+    # Linux — spellgunners-linux.tar.gz (игра + сервер своих партий + install.sh), Windows — spellgunners-setup.exe.
+    # Тут же проверка обновления на подставном выпуске (tools/fake_release.py) и перехода со старого клиента.
+    needs: [ci, checks, godot]
     strategy:
       fail-fast: false
       matrix:
-        # Ubuntu 22.04 — чтобы сборка запускалась и на системах постарше
+        # Ubuntu 22.04 — чтобы сервер запускался и на системах постарше
         os: [ubuntu-22.04, windows-latest]
     runs-on: ${{ matrix.os }}
     env:
       DUEL_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
-      SDL_VIDEODRIVER: dummy
-      SDL_AUDIODRIVER: dummy
       PYTHONUTF8: "1"               # русские сообщения в журнале и на Windows
     steps:
       - uses: actions/checkout@v5
@@ -55,25 +109,16 @@ jobs:
           python-version: "3.12"
 
       - name: Зависимости
-        run: python -m pip install pygame==2.5.2 pyinstaller pillow
+        run: python -m pip install pyinstaller pillow
 
       - name: Inno Setup (установщик Windows)
         if: runner.os == 'Windows'
         run: choco install innosetup -y --no-progress
 
-      - name: Сборка
-        run: python tools/build.py
-
-      - name: Самопроверка сборки (Linux)
-        if: runner.os == 'Linux'
-        run: ./dist/spellgunners-linux --selftest
-
-      - name: Самопроверка сборки (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $p = Start-Process -FilePath dist\spellgunners-windows.exe -ArgumentList '--selftest' -Wait -PassThru
-          if ($p.ExitCode -ne 0) { throw "самопроверка не прошла: код $($p.ExitCode)" }
+      - uses: actions/download-artifact@v4
+        with:
+          name: godot-export
+          path: dist
 
       - name: Сборка сервера (без pygame)
         run: python tools/build.py --server
@@ -89,57 +134,73 @@ jobs:
           $p = Start-Process -FilePath dist\spellgunners-server-windows.exe -ArgumentList '--selftest' -Wait -PassThru -NoNewWindow
           if ($p.ExitCode -ne 0) { throw "самопроверка сервера не прошла: код $($p.ExitCode)" }
 
+      - name: Выпуск (архив / установщик)
+        run: python tools/build.py --package
+
+      - name: Обновление и переход со старого клиента (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          set -ex
+          chmod +x dist/spellgunners-godot.x86_64
+          python tools/fake_release.py /tmp/rel dist/spellgunners-linux.tar.gz --version 999.0.0 --port 8765 &
+          sleep 2
+          API="--update-api http://127.0.0.1:8765/api.json"
+          # 1) Godot-клиент своей вшитой версией видит выпуск новее и ставит игру и сервер в пустую папку
+          ./dist/spellgunners-godot.x86_64 --headless -- --update-selftest $API --update-target /tmp/new
+          test -x /tmp/new/spellgunners && test -x /tmp/new/spellgunners-server
+          /tmp/new/spellgunners-server --selftest
+          # 2) переход: код старого клиента (duel/update.py) ставит из архива только игру — вместо себя;
+          #    новая игра той же версии, что выпуск, сама докачивает сервер своих партий
+          mkdir -p /tmp/old
+          python -c "from duel.update import install_linux; install_linux('dist/spellgunners-linux.tar.gz', '/tmp/old/spellgunners')"
+          test ! -e /tmp/old/spellgunners-server
+          /tmp/old/spellgunners --headless -- --update-selftest $API --update-version 999.0.0 --update-target /tmp/old
+          test -x /tmp/old/spellgunners-server
+          # 3) испорченная сумма — ставить отказывается
+          python tools/fake_release.py /tmp/bad dist/spellgunners-linux.tar.gz --version 999.0.0 --port 8766 --sums-wrong &
+          sleep 2
+          if ./dist/spellgunners-godot.x86_64 --headless -- --update-selftest --update-api http://127.0.0.1:8766/api.json --update-target /tmp/bad-target; then
+            echo "поставил испорченное обновление"; exit 1
+          fi
+          test ! -e /tmp/bad-target/spellgunners
+
+      - name: Обновление и переход со старого клиента (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          function Run($exe, $argv) {
+            $p = Start-Process -FilePath $exe -ArgumentList $argv -Wait -PassThru
+            Start-Sleep -Seconds 3
+            Get-Process spellgunners -ErrorAction SilentlyContinue | Stop-Process -Force   # тихая установка запускает игру
+            return $p.ExitCode
+          }
+          # старый pygame-клиент последнего выпуска — тихо в C:\sg
+          Invoke-WebRequest "https://github.com/${{ github.repository }}/releases/download/v0.15.1/spellgunners-setup.exe" -OutFile old-setup.exe
+          if ((Run old-setup.exe @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/DIR=C:\sg')) -ne 0) { throw "старый клиент не встал" }
+          # так ставит обновление старый клиент: новый установщик тихо поверх
+          if ((Run dist\spellgunners-setup.exe @('/SILENT','/SUPPRESSMSGBOXES','/NORESTART','/DIR=C:\sg')) -ne 0) { throw "установщик не прошёл" }
+          if (-not (Test-Path C:\sg\spellgunners-server.exe)) { throw "нет сервера своих партий" }
+          $p = Start-Process -FilePath C:\sg\spellgunners-server.exe -ArgumentList '--selftest' -Wait -PassThru -NoNewWindow
+          if ($p.ExitCode -ne 0) { throw "сервер после перехода не работает" }
+          # на месте старого — Godot-клиент: он сам качает выпуск новее и ставит его установщиком (в C:\sg2)
+          Start-Process python -ArgumentList 'tools/fake_release.py','C:\rel','dist/spellgunners-setup.exe','--version','999.0.0','--port','8765' -NoNewWindow
+          Start-Sleep -Seconds 3
+          $p = Start-Process -FilePath C:\sg\spellgunners.exe -ArgumentList '--headless','--','--update-selftest','--update-api','http://127.0.0.1:8765/api.json','--update-target','C:\sg2' -Wait -PassThru
+          Start-Sleep -Seconds 3
+          Get-Process spellgunners -ErrorAction SilentlyContinue | Stop-Process -Force
+          if ($p.ExitCode -ne 0) { throw "Godot-клиент не обновился: код $($p.ExitCode)" }
+          if (-not (Test-Path C:\sg2\spellgunners.exe) -or -not (Test-Path C:\sg2\spellgunners-server.exe)) { throw "обновление не встало в C:\sg2" }
+
       - uses: actions/upload-artifact@v4
         with:
           name: spellgunners-${{ runner.os }}
           if-no-files-found: ignore
           path: |
             dist/spellgunners-linux.tar.gz
-            dist/spellgunners-linux
             dist/install.sh
-            dist/spellgunners-windows.exe
             dist/spellgunners-setup.exe
             dist/spellgunners-server-linux
             dist/spellgunners-server-windows.exe
-
-  godot:
-    # клиент на Godot: веб, Linux, Windows одним job на Ubuntu (экспорт шаблонами)
-    needs: [ci, checks]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-
-      - uses: chickensoft-games/setup-godot@v2
-        with:
-          version: 4.7.2
-          use-dotnet: false
-          include-templates: true
-
-      - name: Импорт проекта
-        run: godot --headless --path client --import
-
-      - name: Экспорт (Web, Linux, Windows)
-        run: |
-          mkdir -p client/export/web client/export/linux client/export/windows dist
-          # пути — абсолютные: --path меняет рабочий каталог проекта
-          godot --headless --path client --export-release "Web" "$PWD/client/export/web/index.html"
-          godot --headless --path client --export-release "Linux" "$PWD/client/export/linux/spellgunners-godot.x86_64"
-          godot --headless --path client --export-release "Windows" "$PWD/client/export/windows/spellgunners-godot.exe"
-          (cd client/export/web && zip -q -r ../../../dist/spellgunners-web-godot.zip .)
-          tar -czf dist/spellgunners-linux-godot.tar.gz -C client/export/linux .
-          (cd client/export/windows && zip -q -r ../../../dist/spellgunners-windows-godot.zip .)
-          ls -l dist
-
-      - name: Самопроверка Linux-сборки (запускается)
-        run: ./client/export/linux/spellgunners-godot.x86_64 --headless --quit
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: spellgunners-godot
-          path: |
-            dist/spellgunners-web-godot.zip
-            dist/spellgunners-linux-godot.tar.gz
-            dist/spellgunners-windows-godot.zip
 
   release:
     if: github.ref_type == 'tag'
@@ -149,6 +210,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: files
+          pattern: spellgunners-*       # без godot-export: сырые сборки уже внутри архива и установщика
           merge-multiple: true
 
       - name: Страница выпуска

@@ -13,6 +13,7 @@ extends Node
 const Dev = preload("res://scripts/app/dev.gd")
 const DevDriver = preload("res://scripts/app/dev_driver.gd")
 const Session = preload("res://scripts/app/session.gd")
+const Updater = preload("res://scripts/app/updater.gd")
 const Pack = preload("res://scripts/content/pack.gd")
 const Assets = preload("res://scripts/content/assets.gd")
 const Settings = preload("res://scripts/settings.gd")
@@ -32,6 +33,7 @@ const RecentScreen = preload("res://scripts/screens/recent_screen.gd")
 const STAGE := Vector2(1000, 724)
 
 var session: Session
+var updater: Updater              # обновление собранной игры с GitHub Releases (app/updater.gd)
 var pack: Pack
 var assets                        # Assets — тексты, картинки, звуки пакета (null — пакета ещё нет)
 var theme: Theme
@@ -55,6 +57,13 @@ var recent_screen
 
 
 func _ready() -> void:
+	if _restart_clean():
+		return
+	updater = Updater.new()
+	add_child(updater)
+	if updater.selftest:
+		_update_selftest()
+		return
 	var bg := ColorRect.new()
 	bg.color = UI.BG
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -112,6 +121,65 @@ func _ready() -> void:
 		open_movie("intro", open_menu)
 	else:
 		open_menu()
+	updater.changed.connect(func(): menu_screen.show_update())
+	updater.check()
+
+
+# «Update to X» в меню: скачать (первое нажатие), поставить (когда скачано) — и выйти: новая версия
+# уже запущена (Linux) или ставится установщиком (Windows), он запустит её сам.
+func run_update() -> void:
+	if updater.state in ["available", "error"]:
+		updater.start()
+		while updater.state in ["downloading", "verifying"]:
+			await updater.changed
+	if updater.state == "ready" and updater.install():
+		session.shutdown()
+		get_tree().quit()
+
+
+# Проверка обновления с подставным выпуском (CI): скачать, проверить, поставить в --update-target, выйти.
+func _update_selftest() -> void:
+	if not updater.enabled():
+		print("update selftest: FAIL (no version: application/config/version is empty)")
+		get_tree().quit(1)
+		return
+	updater.check()
+	while updater.state in ["checking", "downloading", "verifying"]:     # проверка (и докачка сервера)
+		await updater.changed
+	if updater.state == "available":
+		updater.start()
+		while updater.state in ["downloading", "verifying"]:
+			await updater.changed
+	var ok := false
+	if updater.state == "ready":
+		ok = updater.install()
+	elif updater.state == "none":                    # нечего ставить — годится, если сервер на месте
+		ok = not updater.server_missing()
+	print("update selftest: %s (state %s%s)" % ["OK" if ok else "FAIL", updater.state,
+		", " + updater.error if updater.error != "" else ""])
+	get_tree().quit(0 if ok else 1)
+
+
+# Старый pygame-клиент, поставив эту игру вместо себя, запускает её из своего процесса — с окружением
+# PyInstaller: LD_LIBRARY_PATH указывает на его распакованные библиотеки (свой libX11, libstdc++…).
+# Тогда перезапускаемся с чистым окружением. true — перезапустились, этот процесс выходит.
+func _restart_clean() -> bool:
+	if not OS.has_feature("linux") or not OS.has_feature("template"):
+		return false
+	var ld := OS.get_environment("LD_LIBRARY_PATH")
+	if not OS.has_environment("_MEIPASS2") and not ld.contains("_MEI") \
+			and not OS.has_environment("PYINSTALLER_RESET_ENVIRONMENT"):
+		return false
+	if OS.has_environment("LD_LIBRARY_PATH_ORIG"):
+		OS.set_environment("LD_LIBRARY_PATH", OS.get_environment("LD_LIBRARY_PATH_ORIG"))
+	else:
+		OS.unset_environment("LD_LIBRARY_PATH")
+	for v in ["LD_LIBRARY_PATH_ORIG", "_MEIPASS2", "_PYI_APPLICATION_HOME_DIR", "_PYI_ARCHIVE_FILE",
+			"_PYI_PARENT_PROCESS_LEVEL", "_PYI_LINUX_PROCESS_NAME", "PYINSTALLER_RESET_ENVIRONMENT"]:
+		OS.unset_environment(v)
+	OS.create_process(OS.get_executable_path(), OS.get_cmdline_user_args())
+	get_tree().quit()
+	return true
 
 
 # Окно шире сцены: сцена по центру.
@@ -251,6 +319,8 @@ func quit() -> void:
 # Дерево разбирается (выход, закрытие окна): экраны вне дерева сами не освобождаются — освободить
 # (иначе «leaked at exit»).
 func _exit_tree() -> void:
+	if session == null:                   # перезапуск с чистым окружением или проверка обновления — экранов нет
+		return
 	session.shutdown()
 	for sc in _kept():
 		if sc != null and is_instance_valid(sc) and not sc.is_inside_tree():
