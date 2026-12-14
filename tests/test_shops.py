@@ -4,7 +4,7 @@ import json
 import pytest
 
 from duel.config import (TOP, ARENA, FIELD_WIDTH, BOTTOM, CONSUMABLES, GEAR_ITEMS, HERO_CASTS, GEAR_STACK, ITEM_PRICES, MONEY_DROP, SHOP_RADIUS,
-                         SHOP_SPRITE_SIZE, SHOP_X, WIDTH)
+                         SHOP_SPRITE_SIZE, SHOP_X)
 from duel.entities import Mob, Money
 from duel.items import HERO_ONLY_ITEMS, ITEMS, RETIRED_ITEMS, shop_items
 from duel.match import Match
