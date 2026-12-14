@@ -20,7 +20,7 @@ const Settings = preload("res://scripts/settings.gd")
 const Fx = preload("res://scripts/render/fx.gd")
 const Shop = preload("res://scripts/ui/shop.gd")
 
-const MOVIE_FRAME := Rect2(0, 81, 1000, 562)   # ролик: кадр 16:9, сверху и снизу — чёрные полосы кино
+const MOVIE_FRAME := Rect2(0, 81, 1000, 562)   # ролик: кадр 16:9 (на окне шире сцены — больше: _movie_frame)
 const TRANSITION := 0.5                  # переход между сценами, с
 const MUSIC_FROM := 0.12                 # надпись «zoom»: громкость музыки в начале полёта
 const PICK_CROP := Vector2(48, 666)      # экран выбора по высоте: без строк сверху и подсказок снизу
@@ -54,6 +54,8 @@ var prev_box: Control                    # прошлая сцена — для 
 var prev_tex: TextureRect
 var veil: ColorRect                      # затемнение (fade) и вспышка (flash)
 var subs_label: Label
+var hint: Label
+var back: ColorRect
 var sfx: Sfx
 var music: AudioStreamPlayer
 var subs := []
@@ -75,13 +77,60 @@ func setup_demo(a, kind: String, size_: Vector2) -> void:
 	frame = Rect2(Vector2.ZERO, size_)
 
 
+# Кадр ролика — всё окно (окно шире сцены — проигрыватель раздвигается на app.margin с каждой стороны), без
+# полос при любых пропорциях окна. Ничего не растягивается: камера вписывает свой участок поля с сохранением
+# пропорций (_cam), а по лишней оси видно больше поля; выбор героя раздвигает свои половины (room_screen.gd).
+func _movie_frame() -> Rect2:
+	return Rect2(0, 0, 1000.0 + 2.0 * app.margin, 724.0)
+
+
+# Окно сменило размер (вступительный ролик начинается, пока окно ещё не развернулось во весь экран) —
+# кадр и всё, что от него зависит, заново (main.gd зовёт relayout у показанного экрана).
+func relayout() -> void:
+	if embedded or frame_box == null:
+		return
+	var f := _movie_frame()
+	if f == frame:
+		return
+	frame = f
+	position = Vector2(-app.margin, 0)
+	size = Vector2(1000 + 2 * app.margin, 724)
+	back.size = size
+	frame_box.position = frame.position
+	frame_box.size = frame.size
+	title.resize(frame.size)
+	for c in [pick_box, over, prev_box, prev_tex, veil]:
+		c.size = frame.size
+	shop.bounds = Rect2(4, 4, frame.size.x - 8, frame.size.y - 8)
+	_place_subs()
+	hint.position = Vector2(size.x - 300, 8)
+	if pick != null:
+		_fit_pick()
+
+
+func _place_subs() -> void:
+	var below := 724.0 - frame.end.y >= 60          # под кадром есть место — там, иначе — внизу кадра, с тенью
+	subs_label.position = Vector2(frame.position.x + 20, frame.end.y + 12 if below else frame.end.y - 74)
+	subs_label.size = Vector2(frame.size.x - 40, 60)
+
+
+func _fit_pick() -> void:
+	var k := minf(frame.size.x / 1000.0, frame.size.y / (PICK_CROP.y - PICK_CROP.x))
+	pick.scale = Vector2(k, k)
+	pick.position = Vector2((frame.size.x - 1000.0 * k) / 2.0, -PICK_CROP.x * k)
+	pick.side_extra = maxf(0.0, (frame.size.x / k - 1000.0) / 2.0)   # половины — до краёв кадра
+
+
 func _ready() -> void:
-	size = Vector2(1000, 724) if not embedded else frame.size
-	var bg := ColorRect.new()
-	bg.color = Color.BLACK
-	bg.size = size
-	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(bg)
+	if not embedded:
+		frame = _movie_frame()
+		position = Vector2(-app.margin, 0)
+	size = Vector2(1000 + 2 * app.margin, 724) if not embedded else frame.size
+	back = ColorRect.new()
+	back.color = Color.BLACK
+	back.size = size
+	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(back)
 	frame_box = Control.new()
 	frame_box.position = frame.position
 	frame_box.size = frame.size
@@ -137,15 +186,17 @@ func _ready() -> void:
 		_load()
 		return
 	subs_label = UI.label("", 22, Color.WHITE)
-	subs_label.position = Vector2(20, frame.end.y + 12)
-	subs_label.size = Vector2(960, 60)
+	_place_subs()
+	subs_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
+	subs_label.add_theme_constant_override("shadow_outline_size", 6)
 	subs_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(subs_label)
-	var hint := UI.label("[Esc] skip   [Space] pause", 13, Color8(150, 150, 160))
-	hint.position = Vector2(700, 8)
+	hint = UI.label("[Esc] skip   [Space] pause", 13, Color8(150, 150, 160))
+	hint.position = Vector2(size.x - 300, 8)
 	hint.size = Vector2(286, 20)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	add_child(hint)
+	create_tween().tween_property(hint, "modulate:a", 0.0, 1.0).set_delay(4.0)   # кадр во всё окно — не мешать
 	sfx = Sfx.new()
 	add_child(sfx)
 	sfx.setup(app.assets)
@@ -404,10 +455,8 @@ func _pick_tick(p) -> void:
 		pick.read_only = true                # только показ: ни меню, ни кнопок, ни клавиш
 		pick.setup(app)
 		pick.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var k := minf(frame.size.x / 1000.0, frame.size.y / (PICK_CROP.y - PICK_CROP.x))
-		pick.scale = Vector2(k, k)
-		pick.position = Vector2((frame.size.x - 1000.0 * k) / 2.0, -PICK_CROP.x * k)
 		pick_box.add_child(pick)
+		_fit_pick()
 	pick.show_room(room)                     # меняет только то, что изменилось
 
 

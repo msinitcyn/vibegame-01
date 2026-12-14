@@ -93,6 +93,16 @@ func _ready() -> void:
 	add_child(_cover)
 
 
+# Кадр сменил размер (окно развернулось): слои и шейдер — под новый.
+func resize(size_: Vector2) -> void:
+	frame_size = size_
+	size = size_
+	if _light != null:
+		_light.size = size_
+		_cover.size = size_
+		(_cover.material as ShaderMaterial).set_shader_parameter("frame_size", size_)
+
+
 # Новая сцена-надпись: параметры из данных сцены, слово — заново (язык мог смениться).
 func start(data: Dictionary, stage_length: float) -> void:
 	mode = str(data.get("title", "zoom"))

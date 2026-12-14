@@ -36,6 +36,45 @@ var _focus := {"blue": "", "red": ""} # открытый на карточке �
 var _sig := ""
 
 
+# Окно шире сцены: каждая половина шире на столько — синяя тянется влево до края окна, красная вправо;
+# всё в половине (значки героев, карточка, кнопки) раскладывается по её настоящей ширине. В игре — поля окна
+# (relayout), в ролике — что остаётся по бокам кадра (scene_player.gd).
+var side_extra := 0.0:
+	set(v):
+		if absf(v - side_extra) < 0.5:
+			return
+		side_extra = v
+		_place_halves()
+
+
+func relayout() -> void:
+	if not read_only:
+		side_extra = app.margin
+
+
+func _half_w() -> float:
+	return W / 2.0 + side_extra
+
+
+# Половины и всё, что зависит от их ширины; значки и карточка соберутся заново.
+func _place_halves() -> void:
+	var half_w := _half_w()
+	for side in _halves:
+		var h: Dictionary = _halves[side]
+		var rect := Rect2(-side_extra if side == "blue" else W / 2.0, 0, half_w, H)
+		for node in [h["half"], h["bg"]]:
+			node.position = rect.position
+			node.size = rect.size
+		h["device"].size = Vector2(half_w - 2.0 * MARGIN, 34)
+		h["card"].size.x = half_w - 2.0 * MARGIN
+		h["actions"].size = Vector2(half_w, ACTION_H)
+		h["pool_sig"] = ""
+		h["card_sig"] = ""
+	if not room.is_empty():
+		for side in _halves:
+			_update_half(side)
+
+
 func setup(a) -> void:
 	app = a
 	set_anchors_preset(PRESET_FULL_RECT)
@@ -253,10 +292,9 @@ func _build() -> void:
 		half.size = Vector2(half_w, H)
 		half.clip_contents = true
 		half.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var bg := LandBack.new()             # фон земли половины (под ней; размер — _place_halves)
+		add_child(bg)
 		add_child(half)
-		var bg := LandBack.new()
-		bg.size = half.size
-		half.add_child(bg)
 
 		var device := MenuButton.new()        # кто играет местом: раскладка, геймпад, бот
 		device.focus_mode = Control.FOCUS_NONE
@@ -290,8 +328,9 @@ func _build() -> void:
 		actions.position = Vector2(0, actions_y)
 		actions.size = Vector2(half_w, ACTION_H)
 		half.add_child(actions)
-		_halves[side] = {"bg": bg, "device": device, "grid": grid, "tiles": [], "card": card, "actions": actions,
-			"pool_sig": "", "card_sig": "", "act_sig": ""}
+		_halves[side] = {"half": half, "bg": bg, "device": device, "grid": grid, "tiles": [], "card": card,
+			"actions": actions, "pool_sig": "", "card_sig": "", "act_sig": ""}
+	_place_halves()
 
 
 # Обновить половину по комнате: каждое — только если изменилось.
@@ -387,7 +426,7 @@ func _update_grid(side: String) -> void:
 		UI.clear(grid)
 		h["tiles"] = []
 		var n: int = pool.size()
-		var half_w := W / 2.0
+		var half_w := _half_w()
 		var cols: int = maxi(1, mini(n, GRID_COLS))
 		var size: float = minf(GRID_MAX, (half_w - 2.0 * MARGIN - (cols - 1) * GAP) / cols)
 		var rows: int = ceili(float(n) / cols)
@@ -401,6 +440,7 @@ func _update_grid(side: String) -> void:
 			tile.hero = hero
 			tile.sprite = _sprite(hero)
 			tile.color = _hero_color(hero)
+			tile.land = _land_texture(hero)
 			tile.flip = side == "red"
 			tile.position = Vector2((i % cols) * (size + GAP), (i / cols) * (size + GAP))
 			tile.size = Vector2(size, size)
@@ -491,32 +531,23 @@ func _build_card(side: String) -> void:
 	box.size = card.size - Vector2(16, 0)
 	card.add_child(box)
 
+	# шапка: имя героя — у середины экрана, статус (бот / забит / готов) — отдельно, у внешнего края половины
 	var header := HBoxContainer.new()
+	header.custom_minimum_size = Vector2(0, 32)
 	var hp := PanelContainer.new()
 	hp.add_theme_stylebox_override("panel", _plate(Color(0.03, 0.035, 0.055, 0.7), 3.0))
-	if side == "blue":
-		var push := Control.new()
-		push.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		header.add_child(push)
-		header.add_child(hp)
-	else:
-		header.add_child(hp)
-		var push2 := Control.new()
-		push2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		header.add_child(push2)
 	var name := UI.label(_t("hero." + hero, hero), 21, color)
-	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	name.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if side == "blue" else HORIZONTAL_ALIGNMENT_LEFT
-	var lines := VBoxContainer.new()             # имя и под ним статус (бот / забит / готов) — в одной подложке
-	lines.add_theme_constant_override("separation", 0)
-	lines.add_child(name)
-	# строка статуса есть всегда (пустая — тоже): появилась надпись «выбран для бота» — ничего не сдвигается
-	var st := UI.label(_card_status(side), 13, UI.DIM)
-	st.horizontal_alignment = name.horizontal_alignment
-	st.custom_minimum_size = Vector2(0, 17)
-	# без обрезки: подложка шире имени, если статус длиннее (вширь можно — вниз ничего не сдвигается)
-	lines.add_child(st)
-	hp.add_child(lines)
+	hp.add_child(name)
+	var status_text := _card_status(side)
+	var sp := PanelContainer.new()
+	sp.add_theme_stylebox_override("panel", _plate(Color(0.03, 0.035, 0.055, 0.7), 3.0))
+	sp.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	sp.add_child(UI.label(status_text, 13, UI.DIM))
+	sp.visible = status_text != ""
+	var push := Control.new()
+	push.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for part in ([sp, push, hp] if side == "blue" else [hp, push, sp]):
+		header.add_child(part)
 	box.add_child(header)
 
 	var focus: String = _focus[side]
@@ -743,6 +774,7 @@ class HeroTile extends Control:
 	var hero := ""
 	var sprite := ""
 	var color := Color.WHITE
+	var land: Texture2D                    # тайл земли героя — фон значка (в натуральную величину, повтором)
 	var flip := false
 	var selected := false
 	var held := false
@@ -751,6 +783,7 @@ class HeroTile extends Control:
 	var on_click := Callable()
 
 	func _ready() -> void:
+		texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED     # тайл земли — повтором
 		gui_input.connect(_on_gui_input)
 		resized.connect(queue_redraw)
 
@@ -772,6 +805,9 @@ class HeroTile extends Control:
 
 	func _draw() -> void:
 		draw_rect(Rect2(Vector2.ZERO, size), color.darkened(0.62))
+		if land != null:
+			draw_texture_rect(land, Rect2(Vector2.ZERO, size), true)
+			draw_rect(Rect2(Vector2.ZERO, size), Color(0.03, 0.035, 0.05, 0.25))   # как фон половины
 		if blocked:
 			draw_rect(Rect2(Vector2.ZERO, size), Color(0.05, 0.05, 0.07, 0.55))
 		elif not selected:

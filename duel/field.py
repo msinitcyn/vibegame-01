@@ -16,6 +16,8 @@ from dataclasses import dataclass
 from . import config
 
 FIELD_2V2 = 1.5                         # во сколько раз поле 2×2 больше поля 1×1
+BASE_NEUTRAL_HALF = 150                 # на базовой карте земли магов — до 350 и от 650 (раскладка камней)
+BASE_W, BASE_H = 1000.0, 640.0          # базовая карта: в её координатах заданы куски земель, лес, лагеря, дороги
 
 
 @dataclass(frozen=True)
@@ -35,6 +37,23 @@ class Field:
     arena_on: bool = True               # есть ли арена мобов (нет — zone_at никогда не "arena")
     patches: tuple = ()                 # куски земель поверх полос: ((хозяин, точки многоугольника, рамка), …)
     hole: float = 0.0                   # смешанный круг в центре — земля обоих (радиус; поверх кусков)
+    stretch: float = 0.0                # на столько нейтральная полоса раздвинута с каждой стороны (в пикс базовой карты)
+
+    def place(self, u, v):
+        """Точка базовой карты 1000×640 (от верха игровой части) — на этом поле. Поле — базовое в k раз больше
+        (2×2), раздвинутое в нейтральной полосе на stretch с каждой стороны: у земли синих (u ≤ 350) точка на
+        месте, в нейтральной полосе — сдвинута на stretch (вместе с центром), у земли красных — на 2·stretch.
+        Поворот на 180° вокруг центра сохраняется: точки и их повороты ложатся в повороты."""
+        k = self.height / BASE_H
+        edge = BASE_W / 2 - BASE_NEUTRAL_HALF                             # край земли синих на базовой карте
+        shift = 0.0 if u <= edge else self.stretch if u < BASE_W - edge else 2 * self.stretch
+        return self.left + (u + shift) * k, self.top + v * k
+
+    def place_mid(self, u, v):
+        """Точка базовой карты — вместе с центром (сдвиг на stretch, где бы она ни была): так стоит «крест»
+        кусков земель с лагерями на нём — он не растягивается, а между ним и землями магов — новая нейтральная."""
+        k = self.height / BASE_H
+        return self.left + (u + self.stretch) * k, self.top + v * k
 
     def fillet_at(self, y):
         """Насколько земля мага заходит в нейтральную полосу на высоте y: полоса — два полуовала (у верхнего
@@ -97,24 +116,48 @@ def _inside(pts, x, y):
     return inside
 
 
-def land_patches(top, k=1.0):
-    """Куски земель карты «крест» на поле с верхом top в k раз больше базового: ((хозяин, точки, рамка), …)."""
-    c = config
-    W, H = 1000, 640
-    cx, cy = W / 2, H / 2
-    ax, ay = c.LAND_BAND_START
-    ux, uy = cx - ax, cy - ay
-    d = math.hypot(ux, uy)
-    ux, uy = ux / d, uy / d
-    nx, ny = -uy, ux
-    pad, hw = c.LAND_BAND_PAD, c.LAND_BAND_W / 2
-    e0 = (ax - ux * pad, ay - uy * pad)
-    e1 = (cx, cy)
-    band = [(e0[0] + nx * hw, e0[1] + ny * hw), (e1[0] + nx * hw, e1[1] + ny * hw),
-            (e1[0] - nx * hw, e1[1] - ny * hw), (e0[0] - nx * hw, e0[1] - ny * hw)]
-    red = [band, [(x, H - y) for x, y in band], list(c.LAND_WEDGE)]
+def _clip_x(pts, cx, keep_left):
+    """Выпуклый многоугольник, обрезанный вертикалью x = cx: оставить левую (keep_left) или правую часть."""
+    inside = (lambda q: q[0] <= cx + 1e-9) if keep_left else (lambda q: q[0] >= cx - 1e-9)
     out = []
-    for owner, polys in (("red", red), ("blue", [[(W - x, H - y) for x, y in p] for p in red])):
+    for i, cur in enumerate(pts):
+        prev = pts[i - 1]
+        if inside(cur):
+            if not inside(prev):
+                t = (cx - prev[0]) / (cur[0] - prev[0])
+                out.append((cx, prev[1] + t * (cur[1] - prev[1])))
+            out.append(cur)
+        elif inside(prev):
+            t = (cx - prev[0]) / (cur[0] - prev[0])
+            out.append((cx, prev[1] + t * (cur[1] - prev[1])))
+    return out
+
+
+def land_patches(top, k=1.0, stretch=0.0):
+    """Куски земель карты «звезда» на поле с верхом top в k раз больше базового, раздвинутом на stretch с каждой
+    стороны: ((хозяин, точки, рамка), …). Звезда — у центра поля (config/field.py: LAND_BAND_W).
+
+    Считаем в повёрнутых на 45° осях: s1 — вдоль диагонали «вверх-влево → вниз-вправо», s2 — вдоль
+    «вниз-влево → вверх-вправо»; прямоугольник в этих осях — на поле ромб или полоса под 45°."""
+    c = config
+    cx, cy = BASE_W / 2 + stretch, BASE_H / 2
+    w = c.LAND_BAND_W
+    a = w / 2
+    length = a + 2 * w                         # острия полос — на том же расстоянии от центра, что и острия углов
+    r2 = math.sqrt(2)
+
+    def rect(s1a, s1b, s2a, s2b):
+        """Прямоугольник в повёрнутых осях → точки на поле (x = (s1 + s2)/√2, y = (s1 − s2)/√2)."""
+        return [(cx + (u + v) / r2, cy + (u - v) / r2) for u, v in ((s1a, s2a), (s1b, s2a), (s1b, s2b), (s1a, s2b))]
+
+    red = [
+        _clip_x(rect(-length, a, -a, a), cx, True),        # полоса вверх-влево (левая половина — красная)
+        _clip_x(rect(-a, a, -length, a), cx, True),        # полоса вниз-влево
+        rect(-a - w, -a, -a - w, -a),                      # угол слева
+        rect(-a - w, -a, a, a + w),                        # угол сверху
+    ]
+    out = []
+    for owner, polys in (("red", red), ("blue", [[(2 * cx - x, 2 * cy - y) for x, y in p] for p in red])):
         for p in polys:
             pts = tuple((x * k, top + y * k) for x, y in p)
             xs, ys = [q[0] for q in pts], [q[1] for q in pts]
@@ -129,7 +172,8 @@ def from_config():
                  neutral_half=c.NEUTRAL_HALF, left=c.FIELD_LEFT, right=c.FIELD_RIGHT,
                  blue_land=tuple(c.BLUE_LAND), red_land=tuple(c.RED_LAND), arena_ry=c.ARENA_RY,
                  neutral_oval=c.NEUTRAL_OVAL, arena_on=c.ARENA_ON,
-                 patches=() if c.ARENA_ON else land_patches(c.TOP), hole=0.0 if c.ARENA_ON else c.CENTER_HOLE)
+                 patches=() if c.ARENA_ON else land_patches(c.TOP, 1.0, c.NEUTRAL_EXTRA),
+                 hole=0.0 if c.ARENA_ON else c.CENTER_HOLE, stretch=c.NEUTRAL_EXTRA)
 
 
 _by_mode = {}
@@ -155,7 +199,8 @@ def _scaled(base):
                  arena_r=base.arena_r * k, neutral_half=base.neutral_half * k, left=0, right=width,
                  blue_land=(0, width / 2), red_land=(width / 2, width), arena_ry=base.ry * k,
                  neutral_oval=base.neutral_oval * k, arena_on=base.arena_on,
-                 patches=land_patches(base.top, k) if base.patches else (), hole=base.hole * k)
+                 patches=land_patches(base.top, k, base.stretch) if base.patches else (), hole=base.hole * k,
+                 stretch=base.stretch)
 
 
 _default = [None]                       # поле 1×1 из config — собирается заново после invalidate()

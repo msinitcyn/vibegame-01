@@ -19,9 +19,13 @@ const Settings = preload("res://scripts/settings.gd")
 
 const HUD_H := 42                         # полоса сверху (hud.gd); поле — сразу под ней
 const WORLD_TOP := 84                     # у сервера поле начинается с y = 84 (под старой панелью)
-const CONTENT := Vector2(1000, HUD_H + 640)   # полоса и поле 1×1 — растягиваются на высоту сцены (724)
+const FIELD_H := 640.0                    # высота поля 1×1 у сервера; поле 2×2 — во столько раз выше, во сколько крупнее
 const SPEEDS := [1.0, 2.0, 4.0, 0.5]       # повтор: скорости по кругу
 const KEYS_HINT_FOR := 10.0               # подсказка клавиш в начале партии, с
+
+# Полоса и поле внутри view: ширина — ширина поля в масштабе поля 1×1 (сервер шлёт размер поля в снимке:
+# 1×1 — 1200×640, 2×2 — в полтора раза больше и рисуется в полтора раза мельче), высота — полоса + 640.
+var content := Vector2(1200, HUD_H + FIELD_H)
 
 var app
 var room := {}                            # room_state
@@ -110,7 +114,7 @@ func _build_widgets() -> void:
 		UI.button("Leave", func(): app.leave_room(), 20)], 10)), Vector2(390, 230))
 	shop = Shop.new()                          # панель магазина — та же, что в роликах (scene_player.gd)
 	shop.setup(app.assets, func(kind): send({"type": "buy", "kind": kind}))
-	shop.bounds = Rect2(0, HUD_H, 1000, 640)
+	shop.bounds = Rect2(0, HUD_H, content.x, FIELD_H)
 	view.add_child(shop)
 	for w in [over_box, replay_box, hint_panel, scenario_back, remote_pause, death_box, keys_hint, pause_box, shop]:
 		w.visible = false
@@ -202,7 +206,9 @@ func _process(dt: float) -> void:
 	field.armed_kind = my_ctl.armed[1] if my_ctl != null and my_ctl.armed != null else null
 	field.aim_pos = field.get_local_mouse_position()
 	if view_state != null:
-		var k: float = float(view_state.get("field", [1000, 640])[0]) / 1000.0     # 2×2: поле шире — мельче
+		var fs: Array = view_state.get("field", [1200, 640])
+		var k: float = float(fs[1]) / FIELD_H                  # 2×2: поле крупнее — рисуем мельче
+		content.x = float(fs[0]) / k
 		field.scale = Vector2.ONE / k
 		field.position = Vector2(0, HUD_H - WORLD_TOP / k)
 		field.margin = extra * k               # земли продолжаются в поля окна по бокам
@@ -245,9 +251,11 @@ func _sync_widgets() -> void:
 # Полоса с полем занимают сцену по высоте (724 вместо 682) — крупнее; шире сцены они заходят в поля окна,
 # но не дальше, чем окно позволяет. Вернёт, сколько ещё видно по бокам за краем поля (в единицах view).
 func _fit() -> float:
-	var s := minf(724.0 / CONTENT.y, (1000.0 + 2.0 * app.margin) / CONTENT.x)
+	var s := minf(724.0 / content.y, (1000.0 + 2.0 * app.margin) / content.x)
 	view.scale = Vector2(s, s)
-	view.position = Vector2(500.0 - 500.0 * s, 0)
+	view.position = Vector2(500.0 - content.x / 2.0 * s, (724.0 - content.y * s) / 2.0)
+	hud.W = content.x
+	shop.bounds = Rect2(0, HUD_H, content.x, FIELD_H)
 	hud.extend = maxf(0.0, (app.margin + view.position.x) / s)
 	return hud.extend
 

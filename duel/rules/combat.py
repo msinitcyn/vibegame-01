@@ -143,6 +143,7 @@ class CombatRules:
             if foe.dead_at is None and math.hypot(foe.x - p.x, foe.y - p.y) <= p.radius + foe.radius + reach:
                 landed = True
                 struck.add(foe)
+                p.attack_target = getattr(foe, "owner", foe)     # зомби без приказа — за магом (rules/items.py)
                 if not foe.shield_absorb(damage):      # щит гасит удар целиком
                     self.hurt_player(foe, damage)
                     self.vamp(p, damage)
@@ -359,6 +360,7 @@ class CombatRules:
                 target.evade_flash = 0.45     # «Промахи»: пуля дошла, но урона нет
                 self.hit_at(b, "miss", target)
             else:
+                b.owner.attack_target = target        # зомби без приказа — за магом (rules/items.py)
                 self.hurt_player(target, b.damage)
                 self.vamp(b.owner, b.damage)
                 reflect = mult(target, "reflect")

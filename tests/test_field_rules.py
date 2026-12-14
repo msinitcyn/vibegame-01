@@ -35,7 +35,7 @@ def test_icewalk_is_frost_land():
     m = Match(seed=2, heroes={"blue": "frost", "red": "fire"})
     m.guardians, m.mobs, m.next_wave = [], [], 1e9
     b, r = m.blue, m.red
-    b.x, b.y = 850, 200                                      # синий на земле красного
+    b.x, b.y = 1000, 200                                     # синий на земле красного
     assert m.ground_slow(b) == FOE_LAND_SLOW
     m.apply_item(b, "icewalk")
     assert m.ground_slow(b) == 1.0 and not m.in_danger(b)   # с тропой — как дома

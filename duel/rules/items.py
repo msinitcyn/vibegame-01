@@ -680,9 +680,26 @@ class ItemsRules:
         if d > ZOMBIE_LEASH:
             m.x, m.y = o.x + (m.x - o.x) / d * ZOMBIE_LEASH, o.y + (m.y - o.y) / d * ZOMBIE_LEASH
 
+    def zombie_default_target(self, m, owner):
+        """Цель зомби без приказа: кого бьёт хозяин (последний, по кому он попал, — маг или моб), если тот жив,
+        виден и в радиусе ZOMBIE_LEASH от хозяина; иначе — защита: мобы, злые на хозяина (или его двойников),
+        потом соперник рядом. Посторонних мобов не трогает."""
+        near = lambda u: math.hypot(u.x - owner.x, u.y - owner.y) <= ZOMBIE_LEASH     # noqa: E731
+        t = getattr(owner, "attack_target", None)
+        if t is not None and t is not m and getattr(t, "alive", True) and getattr(t, "dead_at", None) is None \
+                and not getattr(t, "offstage", False) and getattr(t, "zombie_of", None) is not owner \
+                and not self.hidden(t) and near(t):
+            return t
+        mine = [owner] + self.clones_of(owner)
+        attackers = [x for x in self.mobs if x.alive and x.zombie_of is None and x.target in mine and near(x)]
+        if attackers:
+            return min(attackers, key=lambda x: math.hypot(x.x - m.x, x.y - m.y))
+        foe = self.other(owner)
+        return foe if near(foe) and not self.hidden(foe) and not foe.offstage else None
+
     def update_zombie(self, m, dt):
-        """Зомби защищает хозяина: бьёт мобов, которые злы на него (или его двойников) и в радиусе ZOMBIE_LEASH
-        вокруг хозяина; а нет таких — соперника, если тот в этом радиусе. Посторонних мобов не трогает."""
+        """Зомби без приказа бьёт того, кого бьёт хозяин, а нет такого — защищает хозяина
+        (zombie_default_target); с приказом — цель приказа (zombie_order_target)."""
         m.zombie_life -= dt
         m.flash = max(0.0, m.flash - dt)
         m.heal_fx = max(0.0, m.heal_fx - dt)
@@ -696,12 +713,7 @@ class ItemsRules:
         owner = m.zombie_of
         target = self.zombie_order_target(m)
         if getattr(m, "order", None) is None:
-            near = lambda u: math.hypot(u.x - owner.x, u.y - owner.y) <= ZOMBIE_LEASH     # noqa: E731
-            mine = [owner] + self.clones_of(owner)
-            attackers = [x for x in self.mobs if x.alive and x.zombie_of is None and x.target in mine and near(x)]
-            foe = self.other(owner)
-            target = (min(attackers, key=lambda x: math.hypot(x.x - m.x, x.y - m.y)) if attackers
-                      else foe if near(foe) and not self.hidden(foe) and not foe.offstage else None)
+            target = self.zombie_default_target(m, owner)
             if target is None:                # целей рядом нет — к хозяину
                 m.windup = 0.0
                 self.zombie_follow(m, owner, dt)

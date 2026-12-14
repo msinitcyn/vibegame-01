@@ -12,11 +12,15 @@ var note: Label
 var buttons: Array = []
 var index := 0
 var note_text := ""
+var box: Control
+var hint: Label
+var pads_label: Label
+var quit_btn: Button
+var version: Label
 
 
 func setup(a) -> void:
 	app = a
-	set_anchors_preset(PRESET_FULL_RECT)
 	build()
 
 
@@ -32,7 +36,7 @@ func build() -> void:
 		items += [["menu.two", func(): app.play_local("hotseat")], ["menu.team", func(): app.play_local("2v2")]]
 	items += [["menu.net", func(): app.open_online()], ["menu.help", func(): app.open_help()],
 		["menu.settings", func(): app.open_settings()]]
-	var box := UI.vbox([UI.label(tr_("title"), 46, UI.TEXT)], 12)
+	box = UI.vbox([UI.label(tr_("title"), 46, UI.TEXT)], 12)
 	buttons.clear()
 	for i in items.size():
 		var it = items[i]
@@ -42,32 +46,48 @@ func build() -> void:
 		buttons.append(b)
 	note = UI.label(note_text, 16, Color8(255, 110, 90))
 	box.add_child(note)
-	box.position = Vector2(320, 100)
 	add_child(box)
 	note_text = ""
-	var hint := UI.label("↑/↓ — move,  Enter — select", 15, UI.DIM)
-	hint.position = Vector2(0, 640)
-	hint.size = Vector2(1000, 20)
+	hint = UI.label("↑/↓ — move,  Enter — select", 15, UI.DIM)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(hint)
 	var pads := Input.get_connected_joypads().size()
 	var pad_text := "Gamepads: %d" % pads if pads > 0 else "No gamepads connected"
-	var pl := UI.label(pad_text, 15, UI.DIM)
-	pl.position = Vector2(0, 664)
-	pl.size = Vector2(1000, 20)
-	pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	add_child(pl)
+	pads_label = UI.label(pad_text, 15, UI.DIM)
+	pads_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	add_child(pads_label)
+	quit_btn = null
 	if OS.get_name() != "Web":
-		var quit := UI.button(tr_("menu.quit"), func(): app.quit(), 16)
-		quit.position = Vector2(20, 672)
-		quit.size = Vector2(110, 34)
-		add_child(quit)
+		quit_btn = UI.button(tr_("menu.quit"), func(): app.quit(), 16)
+		quit_btn.size = Vector2(110, 34)
+		add_child(quit_btn)
+	version = null
 	if app.assets != null:
-		var v := UI.label("v" + str(app.assets.content.get("game", "")), 13, UI.DIM)
-		v.position = Vector2(860, 684)
-		v.size = Vector2(120, 20)
-		v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		add_child(v)
+		version = UI.label("v" + str(app.assets.content.get("game", "")), 13, UI.DIM)
+		version.size = Vector2(120, 20)
+		version.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		add_child(version)
+	relayout()
+
+
+# Меню — во всю ширину окна (окно шире сцены 1000 — экран раздвигается на app.margin с каждой стороны):
+# пункты — по центру окна, «Выход» — в левом нижнем углу окна, версия — в правом. Ничего не растягивается.
+func relayout() -> void:
+	var m: float = app.margin
+	var w := 1000.0 + 2.0 * m
+	position = Vector2(-m, 0)
+	size = Vector2(w, 724)
+	if box == null:
+		return
+	box.position = Vector2((w - box.get_combined_minimum_size().x) / 2.0, 100)
+	hint.position = Vector2(0, 640)
+	hint.size = Vector2(w, 20)
+	pads_label.position = Vector2(0, 664)
+	pads_label.size = Vector2(w, 20)
+	if quit_btn != null:
+		quit_btn.position = Vector2(20, 672)
+	if version != null:
+		version.position = Vector2(w - 140, 684)
 
 
 func _unhandled_input(e: InputEvent) -> void:

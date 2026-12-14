@@ -4,7 +4,7 @@
 #   hud.assets = assets; hud.state = снимок; hud.me = своё место; hud.names = {место: имя}; hud.armed = выбор
 extends Node2D
 
-const W := 1000
+var W := 1200.0                  # ширина полосы — ширина поля на экране (play_screen._fit)
 const HUD_H := 42                 # полоса в одну строку; поле — сразу под ней
 const CELL_1V1 := 32              # ячейка инвентаря (и «Жжения») в 1×1
 const CELL_2V2 := 28              # …в 2×2, если двоим в половине тесно
@@ -34,6 +34,9 @@ var extend := 0.0                # окно шире сцены: фон поло
 var hotseat := false             # за одним компьютером подписи клавиш — у обоих
 var burn_key := "Q"
 var burn_key_red := "Ctrl"
+var _tips := []                  # [Rect2, что под ним] — собирается каждой отрисовкой: ячейки, «Жжение», значки
+var _hover := {"key": null, "since": 0}
+const TIP_DELAY := 420           # мс: подсказка к ячейке — когда мышь задержалась (как в старом клиенте)
 
 
 func cfg(key: String, default = null):
@@ -71,6 +74,7 @@ func side_color(p: Dictionary) -> Color:
 func _draw() -> void:
 	draw_rect(Rect2(-extend, 0, W + 2 * extend, HUD_H), BG)       # полоса во всю ширину окна
 	draw_line(Vector2(-extend, HUD_H), Vector2(W + extend, HUD_H), GREY, 1)
+	_tips = []
 	if state == null or assets == null:
 		return
 	if banner != "":
@@ -93,7 +97,85 @@ func _draw() -> void:
 			draw_line(Vector2(sl["edge"], 6), Vector2(sl["edge"], HUD_H - 6), GREY.darkened(0.3), 1)
 		_cells(sl["p"], sl["cells"], sl["cell"])
 		_burn_cell(sl["p"], sl["burn"])
+		_tips.append([sl["burn"], {"burn": sl["p"]}])
 		_info(sl)
+	_tooltip()
+
+
+# ------------------------------------------------------------------ подсказки (duel/ui/play.py draw_hud_tooltips)
+
+# Под мышью ячейка с артефактом (после задержки), «Жжение» или значок эффекта — карточка под полосой:
+# имя и описание (до 5 строк), рамка — цветом артефакта.
+func _tooltip() -> void:
+	var pos := get_local_mouse_position()
+	var hit = null
+	for t in _tips:
+		if t[0].has_point(pos):
+			hit = t
+			break
+	if hit == null:
+		_hover = {"key": null, "since": 0}
+		return
+	var what = hit[1]
+	var now := Time.get_ticks_msec()
+	if what is Array:                                  # ячейка: [место, номер, артефакт] — с задержкой
+		var key := str(what)
+		if _hover["key"] != key:
+			_hover = {"key": key, "since": now}
+		if now - int(_hover["since"]) < TIP_DELAY:
+			return
+		_card(hit[0], assets.item_name(what[2]), _item_color(what[2]), assets.item_help(what[2]))
+	elif what is Dictionary:                           # «Жжение»: сейчас горит / перезарядка / готово + что делает
+		var p: Dictionary = what["burn"]
+		var on := float(p.get("land_burn", 0) if p.get("land_burn") != null else 0)
+		var cd := float(p.get("land_burn_cd", 0) if p.get("land_burn_cd") != null else 0)
+		var st: String = assets.text("burn.on").format({"s": "%d" % ceili(on)}) if on > 0 else \
+			assets.text("burn.cd").format({"s": "%d" % ceili(cd)}) if cd > 0 else assets.text("burn.ready")
+		var help: String = assets.text("burn.help").format({"time": "%g" % float(cfg("LAND_BURN_TIME", 8.0)),
+			"cd": "%g" % float(cfg("LAND_BURN_COOLDOWN", 30.0))})
+		_card(hit[0], assets.text("keys.burn"), Color8(255, 140, 50), st + " " + help)
+	else:                                              # значок эффекта или снаряжения
+		var kind := str(what)
+		if assets.content.get("items", {}).has(kind):
+			_card(hit[0], assets.item_name(kind), _item_color(kind), assets.item_help(kind))
+
+
+func _card(anchor: Rect2, title: String, color: Color, body: String) -> void:
+	var f := font()
+	var fb := font(true)
+	var lines := _wrap(f, body, 260, 12).slice(0, 5)
+	var w := 280.0
+	var h := 12 + 16 + 6 + lines.size() * 15 + 6
+	var x := clampf(anchor.position.x, -extend + 6, W + extend - w - 6)
+	var box := Rect2(x, HUD_H + 4, w, h)
+	draw_rect(box, Color8(8, 10, 17, 245))
+	var sb := StyleBoxFlat.new()
+	sb.draw_center = false
+	sb.border_color = color
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(6)
+	draw_style_box(sb, box)
+	var yy := box.position.y + 8 + 14
+	draw_string(fb, Vector2(box.position.x + 10, yy), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, color)
+	yy += 6
+	for line in lines:
+		yy += 15
+		draw_string(f, Vector2(box.position.x + 10, yy), str(line), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, WHITE)
+
+
+static func _wrap(f: Font, text: String, width: float, fs: int) -> Array:
+	var out := []
+	var line := ""
+	for word in text.split(" ", false):
+		var next := word if line == "" else line + " " + word
+		if line != "" and f.get_string_size(next, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > width:
+			out.append(line)
+			line = word
+		else:
+			line = next
+	if line != "":
+		out.append(line)
+	return out
 
 
 # Места в полосе: у каждой стороны своя половина (синие слева, красные справа, зеркально); в 2×2 половина
@@ -174,6 +256,7 @@ func _cells(p: Dictionary, cells: Array, size: int) -> void:
 			var k := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 120.0)
 			draw_rect(rect.grow(2), Color8(255, int(200 + 40 * k), 80), false, 3)
 		if kind:
+			_tips.append([rect, [str(p["id"]), i, str(kind)]])
 			_icon(kind, rect.get_center(), size / 2.0 - 4)
 			if i < charges.size() and charges[i]:
 				_text(n(charges[i]), rect.position + Vector2(2, 11), 11, GOLD_TEXT, true)
@@ -280,12 +363,18 @@ func _info(sl: Dictionary) -> void:
 	var gx := name_w + 10
 	for g in shown_gear:
 		_icon(g, Vector2(gx + 10, 0), 9)
+		_tips.append([Rect2(start + gx * k, cy - 10, 20 * k, 20), g])
 		var cnt := have.count(g)
 		if cnt > 1:
 			_text(str(cnt), Vector2(gx + 13, 10), 10, GOLD_TEXT, true)
 		gx += 22
 	draw_set_transform(Vector2(start + (gx + 6) * k, cy), 0, Vector2(k, 1))
 	_draw_chips(chips, sf)
+	var cx := 0.0                            # значки эффектов — тоже с подсказками (в экранных координатах полосы)
+	for c in chips:
+		var cw := _chip_w(c, sf)
+		_tips.append([Rect2(start + (gx + 6 + cx) * k, cy - CHIP_R, cw * k, 2 * CHIP_R), c[0]])
+		cx += cw + CHIP_GAP
 	draw_set_transform(Vector2.ZERO)
 
 

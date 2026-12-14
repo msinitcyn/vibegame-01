@@ -182,7 +182,7 @@ class MobsRules:
 
     def update_hawk(self, s, dt):
         """«Ястреб»: летит в точку, если послали; раз в HAWK_EVERY бьёт молнией ближайшего врага под собой —
-        мага или двойника, а нет их — моба (не своего зомби)."""
+        мага или двойника, а нет их — моба (не своего зомби; моб от молнии не злится)."""
         from .. import config as _config
         if s.dest is not None:
             dx, dy = s.dest[0] - s.x, s.dest[1] - s.y
@@ -214,7 +214,7 @@ class MobsRules:
         t = min(pool, key=lambda u: math.hypot(u.x - s.x, u.y - s.y))
         dmg = scaling.of("HAWK_DAMAGE", s.owner)
         if t in self.mobs:
-            t.hurt(s.owner, dmg)
+            t.hurt(s.owner, dmg, anger=False)     # молния ястреба мобов не злит
         elif hasattr(t, "shield_absorb"):
             if not t.shield_absorb(dmg):
                 self.hurt_unit(t, dmg)
@@ -509,12 +509,12 @@ class MobsRules:
     def camp_points(self, pair):
         """Места мобов лагерей пары pair на текущем поле: [((x, y), ключ места), …]."""
         f = F()
-        k = f.width / 1000
         out = []
         for ci, (sx, sy) in enumerate(CAMP_SPOTS[pair % len(CAMP_SPOTS)]):
             sign = 1 if ci == 0 else -1                 # второй лагерь — поворот первого
+            x, y = f.place_mid(sx, sy)                  # лагеря стоят на кресте — едут вместе с центром
             for j, (ox, oy) in enumerate(CAMP_SLOTS):
-                out.append(((sx * k + sign * ox, f.top + sy * k + sign * oy), (pair % len(CAMP_SPOTS), ci, j)))
+                out.append(((x + sign * ox, y + sign * oy), (pair % len(CAMP_SPOTS), ci, j)))
         return out
 
     def spawn_camp_wave(self):

@@ -119,6 +119,9 @@ func _layout() -> void:
 	var vis := get_viewport().get_visible_rect().size
 	margin = maxf(0.0, floorf((vis.x - STAGE.x) / 2.0))
 	_layer.offset = Vector2(margin, 0)
+	for sc in screens.get_children():          # экраны во всю ширину окна (меню) раскладываются заново
+		if sc.has_method("relayout"):
+			sc.relayout()
 
 
 func _keep(screen: Control) -> Control:
@@ -161,6 +164,8 @@ func show_screen(screen: Control) -> void:
 		screens.add_child(screen)
 		if theme != null:
 			screen.theme = theme
+		if screen.has_method("relayout"):       # окно могло поменяться, пока экран был не показан
+			screen.relayout()
 
 
 func current_screen() -> Control:

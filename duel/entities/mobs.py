@@ -133,16 +133,21 @@ class Mob:
         self.swap, self.swap_by = MOBSWAP_FX, caster
         self.swap_dir = None if target is None else math.atan2(target.y - self.y, target.x - self.x)
 
-    def hurt(self, attacker, damage=1):
+    def hurt(self, attacker, damage=1, anger=True):
+        """Попадание: моб злится на того, кто ударил (маг или двойник). anger=False — урон без злости (молния
+        «Ястреба»: птицу моб не достанет, а злиться на хозяина ему не за что)."""
         if self.armor != 1.0:
             damage *= self.armor
-        """Попадание: моб злится на того, кто ударил (маг или двойник)."""
         self.hp -= damage
         self.flash = 0.12
         self.hit_ago = 0.0
         hero = getattr(attacker, "owner", attacker)
         self.last_attacker = hero
-        if "mobpeace" in hero.effects:        # «Мир с мобами» хозяина: не злит
+        if anger:
+            hero.attack_target = self         # кого бьёт маг — туда идут его зомби без приказа (rules/items.py)
+        if not anger:
+            pass
+        elif "mobpeace" in hero.effects:        # «Мир с мобами» хозяина: не злит
             if self.target is attacker:
                 self.target = None
         elif "firmground" in hero.effects:    # «Твёрдая почва»: Земля напала на моба — почва слетает, моб злится
