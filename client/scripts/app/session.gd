@@ -51,6 +51,7 @@ var local_mode := ""              # "1v1" | "2v2" | "hotseat" — какую к�
 var hotseat := false              # два места на одном соединении (за одним компьютером)
 var devices := {"blue": "g_", "red": "g2_"}   # хотсит: чем играет место — g_ (левая раскладка + мышь),
                                               # g2_ (правая раскладка), pad:N (геймпад N)
+var _carry := {}                  # хотсит → игра с ботом: герой синего {hero, locked} — выбрать его и в новой комнате
 var _fill_bots := false           # своя 2×2: свободные места займут боты, как только придёт комната
 var _wait_until := 0.0            # сервер ещё поднимается — до этого времени пробуем подключиться снова
 var _heard_at := 0.0
@@ -112,6 +113,7 @@ func close(note := "") -> void:
 	local = false
 	local_mode = ""
 	hotseat = false
+	_carry = {}
 	status.emit("")
 	closed.emit(note)
 
@@ -309,6 +311,11 @@ func bot_game() -> void:
 # Из комнаты за одним компьютером — в 1×1 с ботом: выйти и сразу попросить игру с ботом. Сервер отдаёт лобби
 # всё, что пришло после «leave» (duel/server/room.py: unread), поэтому ждать ответа не нужно.
 func switch_to_bot_game() -> void:
+	var blue = room.get("pick", {}).get("sides", {}).get("blue", {}) if room.get("pick") is Dictionary else {}
+	if blue is Dictionary:                     # свой герой не сбрасывается: новая комната получит его же
+		var held = blue.get("hero")
+		var hero: String = str(held) if held != null and str(held) != "" else str(blue.get("preview", ""))
+		_carry = {"hero": hero, "locked": int(blue.get("stage", 0)) > 0} if hero != "" else {}
 	hotseat = false
 	_forget_room()
 	send({"type": "leave"})
@@ -387,6 +394,12 @@ func _on_room_state(msg: Dictionary) -> void:
 	if hotseat:
 		seat = "blue"
 	room = msg
+	if not _carry.is_empty() and seat == "blue" and msg.get("pick") is Dictionary:
+		var c := _carry
+		_carry = {}
+		send({"type": "draft", "side": "blue", "action": "preview", "hero": c["hero"]})
+		if c["locked"]:
+			send({"type": "draft", "side": "blue", "action": "advance"})
 	if _fill_bots and msg.get("mode") == "2v2" and seat != null:
 		_fill_bots = false
 		for s in ["blue2", "red", "red2"]:

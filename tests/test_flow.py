@@ -85,11 +85,13 @@ def test_ash_prevents_death_and_keeps_lives():
     b = m.blue
     b.ash_until = m.match_time + config.ASH_TIME
     b.hp = 0
+    b.mana = 0
     events = m.step(DT)
     assert ("ash", "blue") in events_of(events, "ash")
     assert b.dead_at is None and b.lives == 1 and not b.picking
     assert b.ash_until == 0.0
     assert b.hp == max(1, int(b.max_hp * config.ASH_HP_SHARE))
+    assert b.mana >= b.max_mana * config.ASH_MANA_SHARE - 1e-6     # встал с маной: есть чем отбиваться
 
 
 def test_draw_when_both_die_last_lives():

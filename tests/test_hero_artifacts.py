@@ -719,3 +719,17 @@ def test_every_hero_cast_has_stats_from_config():
             stats = cast_stats(kind)
             assert len(stats) >= 3 + len(CAST_STATS[kind]) - 1, kind      # цена, мана, кулдаун + свои
             assert all(label and value and "{" not in label + value for label, value, _ in stats), stats
+
+
+def test_firewings_trail_burns_mobs():
+    """Горящий след «Огненных крыльев» жжёт и мобов (кроме зомби команды хозяина следа)."""
+    from duel.entities import Mob
+    from duel.entities.zones import FireTrail
+    m = new_match()
+    m.next_wave = 1e9
+    mob = Mob(600, 300)
+    m.mobs = [mob]
+    m.fire_trail = [FireTrail(m.blue, 600, 300)]
+    hp = mob.hp
+    step(m, 1.1)
+    assert mob.hp < hp

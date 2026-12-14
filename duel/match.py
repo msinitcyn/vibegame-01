@@ -151,6 +151,7 @@ class Match(CombatRules, ItemsRules, TerrainRules, VisionRules, EconomyRules, Mo
         self.holes = []               # «Чёрная дыра»
         self.bone_hands = []          # «Костяные руки»
         self.fire_trail = []          # горящий след «Огненных крыльев»
+        self.fire_trail_tick = 0.0    # часы ударов следа по мобам (rules/terrain.py: burn_mobs_on_trail)
         self.hits = []                # попадания пуль для анимации: [x, y, чья пуля, во что, сколько прошло]
         self.deflects = []            # «Дубовая кора» отбила: [артефакт, откуда x, y, в кого, сколько прошло] (картинка)
         self.rings = []               # «Огненный круг»

@@ -675,7 +675,7 @@
  "item.bloodrage": "Blood Rage",
  "help.bloodrage": "Lives cannot drop below 1, and low health makes you shoot faster.",
  "item.ash": "From Ashes",
- "help.ash": "Die while it lasts \u2014 and rise from the fire on the spot with {ash_hp}% lives, without losing a life. Embers above you warn the opponent.",
+ "help.ash": "Die while it lasts \u2014 and rise from the fire on the spot with {ash_hp}% lives and full mana, without losing a life. Embers above you warn the opponent.",
  "item.firewings": "Fire Wings",
  "help.firewings": "Fly forward through rocks and enemies, leaving a burning trail.",
  "item.heat": "Heat",

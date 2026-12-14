@@ -65,3 +65,19 @@ func test_click_hero_in_place() -> void:
 	check(r._halves["blue"]["tiles"][1] == tile, "значки те же — не пересозданы")
 	check(tile.selected, "отметка выбора переехала")
 	vp.free()
+
+
+# За бота героя выбирает игрок другой стороны: у стороны бота сервер ставит последний этап
+# (PickSession.set_roles), щёлкать её героев можно, пока бот без героя; выбрал — нельзя, пока не отменит.
+func test_bot_side_heroes_clickable_until_chosen() -> void:
+	var r := RoomScreen.new()
+	r.app = ClickApp.new()
+	r.room = {"mode": "1v1", "pick": {"pool": ["fire", "frost"], "stages": ["lock", "ready"], "sides": {
+		"blue": {"preview": "fire", "stage": 0, "owners": ["blue"]},
+		"red": {"preview": "frost", "hero": null, "stage": 2, "bot": true, "owners": ["blue"]}}}}
+	check(r._can_preview("red"), "бот без героя — его героев можно щёлкать")
+	r.room["pick"]["sides"]["red"]["hero"] = "frost"
+	check(not r._can_preview("red"), "боту выбран герой — щёлкать нельзя")
+	r.room["pick"]["sides"]["blue"]["stage"] = 1
+	check(not r._can_preview("blue"), "свой герой закреплён — щёлкать нельзя")
+	r.free()

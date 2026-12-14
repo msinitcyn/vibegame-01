@@ -293,6 +293,24 @@ class TerrainRules:
             self.ice.append(IceTrail(p.x, p.y, p))
             self.trail_last[p] = (p.x, p.y)
 
+    def burn_mobs_on_trail(self, dt):
+        """Горящий след «Огненных крыльев» жжёт и мобов — как магов: FOE_LAND_DPS ударов в секунду по
+        LAND_DAMAGE (кроме зомби команды хозяина следа). Удар злит моба на хозяина, как любой урон."""
+        if not self.fire_trail:
+            self.fire_trail_tick = 0.0
+            return
+        self.fire_trail_tick = getattr(self, "fire_trail_tick", 0.0) + dt
+        if self.fire_trail_tick < 1.0 / FOE_LAND_DPS:
+            return
+        self.fire_trail_tick -= 1.0 / FOE_LAND_DPS
+        for m in self.mobs:
+            if not m.alive:
+                continue
+            ft = next((t for t in self.fire_trail if t.under(m.x, m.y)
+                       and not (m.zombie_of is not None and m.zombie_of.team == t.owner.team)), None)
+            if ft is not None:
+                m.hurt(ft.owner, LAND_DAMAGE)
+
     def acid_damage(self, rain):
         """Один тик кислоты: врагам, их двойникам и мобам под облаком (своих — хозяина, союзника,
         своих двойников и прирученных мобов — не трогает)."""
@@ -353,6 +371,7 @@ class TerrainRules:
         for ft in self.fire_trail:
             ft.life -= dt
         self.fire_trail = [ft for ft in self.fire_trail if ft.life > 0]
+        self.burn_mobs_on_trail(dt)
         for sm in self.smokes:
             sm.life -= dt
         self.smokes = [sm for sm in self.smokes if sm.life > 0]

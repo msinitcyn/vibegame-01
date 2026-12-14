@@ -8,7 +8,7 @@
 спрашивает его. В 2×2 возрождения общие у команды, героя не выбирают — провайдер не участвует.
 """
 from .config import (
-    ASH_HP_SHARE,
+    ASH_HP_SHARE, ASH_MANA_SHARE,
     DEATH_BONUS,
     DEATH_TIME,
     RESPAWN_TIME,
@@ -78,6 +78,7 @@ class MatchFlow:
                 if getattr(p, "ash_until", 0) > m.match_time:
                     p.ash_until = 0.0
                     p.hp = max(1, int(p.max_hp * ASH_HP_SHARE))
+                    p.mana = max(p.mana, p.max_mana * ASH_MANA_SHARE)   # и с маной — есть чем отбиваться
                     p.dead_at = None
                     p.ash_rise_at = m.match_time      # для анимации возрождения
                     m.give(p, "rebirth")              # секунду в огне: неуязвим, не действует, потом встаёт

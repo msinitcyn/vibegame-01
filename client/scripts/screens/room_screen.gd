@@ -458,8 +458,15 @@ func _update_grid(side: String) -> void:
 		tile.set_marks(tile.hero == cur, tile.hero == held, blocked.has(tile.hero), can_click)
 
 
+# Можно ли щёлкать героев стороны. Человек — пока не закрепил (этап 0); бот — пока ему не выбран герой:
+# у стороны бота этап всегда последний (сервер: PickSession.set_roles), по нему не судить.
 func _can_preview(side: String) -> bool:
-	return not read_only and _interactive(side) and int(_side_info(side).get("stage", 0)) == 0
+	if read_only or not _interactive(side):
+		return false
+	var info := _side_info(side)
+	if info.get("bot") == true:
+		return _info_hero(side) == ""
+	return int(info.get("stage", 0)) == 0
 
 
 func _on_hero_click(side: String, hero: String) -> void:

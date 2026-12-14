@@ -79,8 +79,7 @@ func _draw() -> void:
 		return
 	if banner != "":
 		_text_c(banner, Vector2(W / 2, 300), 48 if banner.length() < 4 else 22, Color(1, 1, 1, 0.9), true)
-	if state.get("winner") != null:                      # итог партии — поверх поля
-		draw_rect(Rect2(300, 360, 400, 80), Color(0, 0, 0, 0.7))
+	if state.get("winner") != null:                      # итог партии — поверх поля, по центру ширины W
 		var wid := str(state.get("winner"))
 		var wname := ""
 		for p in state.get("players", []):
@@ -91,6 +90,9 @@ func _draw() -> void:
 					wname = str(p.get("name", p.get("id")))
 				break
 		var line := ("%s wins" % wname) if wname != "" else ("%s wins" % wid.capitalize())
+		var tw := font(true).get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 32).x
+		var bw := tw + 64.0                               # плашка — по надписи, с полями по 32
+		draw_rect(Rect2(W / 2 - bw / 2, 372, bw, 56), Color(0, 0, 0, 0.7))
 		_text_c(line, Vector2(W / 2, 410), 32, TEAM.get(wid, WHITE), true)
 	for sl in _slots():
 		if sl["edge"] != null:                        # 2×2: черта между двумя магами одной стороны
