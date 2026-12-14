@@ -42,7 +42,7 @@ def test_team_game_from_lobby_join_bots_captain_and_play(server):
     heroes = {p.id: p.hero for p in room.match.players}
     assert heroes == {"blue": "dark", "blue2": "dark", "red": "light", "red2": "light"}
     st = papa.last("state")
-    assert st["mode"] == "2v2" and len(st["snap"]["players"]) == 4 and st["snap"]["field"] == [1500, 960]
+    assert st["mode"] == "2v2" and len(st["snap"]["players"]) == 4 and st["snap"]["field"] == [1800, 960]
 
 
 def test_non_captain_cannot_pick_and_open_seat_blocks_start(server):

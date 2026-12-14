@@ -74,7 +74,13 @@ def test_frost_and_light_demos():
 
 @pytest.mark.arena_map
 def test_demos_on_neutral_strip_except_foe_land():
+    from duel import field
     from duel.entities import zone_at
+    with field.use(field.scene_field()):                 # сценки — на своём поле (duel/scene.py)
+        _demos_on_neutral(zone_at)
+
+
+def _demos_on_neutral(zone_at):
     for f in sorted(demos.DEMO_DIR.glob("*.json")):
         if f.stem in ("foe_land", "icewalk", "landswap", "firmground", "beam"):   # про землю и арену, луч — в углу: нарочно
             continue
@@ -125,6 +131,7 @@ def test_demo_events_sound_and_music_goes_quiet(game, monkeypatch):
 
 def run_demo(kind, fps=60):
     """Прогнать сценку целиком с заданной частотой кадров; вернуть сведения по ходу."""
+    from duel import field
     from duel.entities import zone_at
     demos.reload_all()
     dm = demos.Demo(demos.load(kind))
@@ -132,9 +139,10 @@ def run_demo(kind, fps=60):
     while dm.t < dm.length - 0.1:                     # до конца по часам самой сценки
         dm.update(1 / fps)
         for p in dm.match.players:
-            seen["zones"].setdefault(p.id, set()).add(zone_at(p.x, p.y))
-            if dm.match.danger(p)[1]:
-                seen["burn"].setdefault(p.id, set()).add(dm.match.danger(p)[1])
+            with field.use(dm.match.field):                # сценка — на своём поле (duel/scene.py)
+                seen["zones"].setdefault(p.id, set()).add(zone_at(p.x, p.y))
+                if dm.match.danger(p)[1]:
+                    seen["burn"].setdefault(p.id, set()).add(dm.match.danger(p)[1])
         for m in dm.match.mobs:
             seen["mob_min"] = min(seen["mob_min"], m.hp)
     return seen

@@ -73,17 +73,18 @@ class Match(CombatRules, ItemsRules, TerrainRules, VisionRules, EconomyRules, Mo
     """Партия: состояние и шаг. Правила по системам — в примесях duel/rules/ (бой, артефакты, земля,
     экономика, мобы); здесь — создание партии, игроки и команды, шаг и его порядок, возрождения, итог."""
     def __init__(self, hp=None, seed=None, heroes=None, mode="1v1", lives=1, hero_pool=None,
-                 life_provider: LifeProviderProtocol | None = None):
+                 life_provider: LifeProviderProtocol | None = None, field_=None):
         """mode: "1v1" — синий против красного; "2v2" — команды blue1, blue2 против red1, red2 на поле в 1,5 раза
         больше (duel/field.py), у команды TEAM_LIVES возрождений. heroes: сторона -> герой (список — берётся
-        первый); lives — жизней у игрока в 1×1: после гибели — пауза и выбор нового героя (pick_candidates)."""
+        первый); lives — жизней у игрока в 1×1: после гибели — пауза и выбор нового героя (pick_candidates).
+        field_ — своё поле вместо поля режима (сценки и ролики: field.scene_field())."""
         from .heroes import PLAYABLE_HEROES
         from .lives import LifeProvider
         self.hero_pool = tuple(hero_pool or PLAYABLE_HEROES)
         self.life_provider = life_provider or LifeProvider(self.hero_pool, lives)
         self.mode = mode
         self.lives = self.life_provider.initial_lives(mode)
-        self.field = field.for_mode(mode)     # своё поле партии: правила берут размеры через F()
+        self.field = field_ or field.for_mode(mode)     # своё поле партии: правила берут размеры через F()
         with field.use(self.field):
             self._init(hp, seed, heroes)
         self.number_new()                     # номера камням и магазинам сразу: сервер шлёт статику до первого такта

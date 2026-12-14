@@ -31,7 +31,7 @@ def test_landswap_own_land_burns_until_it_ends():
     b, r = m.blue, m.red
     b.land_burn = r.land_burn = 1e9                      # «Жжение земли» у обоих
     b.x, b.y = 150, 300                                  # оба — на своей земле
-    r.x, r.y = 850, 300
+    r.x, r.y = 1050, 300
     assert m.danger(b) == (0, None) and m.danger(r) == (0, None)
     m.apply_item(b, "landswap")
     assert m.danger(b) == (FOE_LAND_DPS, "fire")         # своя земля стала чужой — жжёт стихией соперника
@@ -40,7 +40,7 @@ def test_landswap_own_land_burns_until_it_ends():
     assert m.danger(r) == (0, None)
     run(m, DURATION["landswap"] + 0.1)
     assert not m.lands_swapped()
-    r.x = 850
+    r.x = 1050
     assert m.danger(r) == (0, None)                      # кончилось — земли снова свои
 
 
@@ -151,7 +151,9 @@ def test_earth_demos_show_their_point():
 
 
 def m_danger(d, pid):
-    return d.match.danger(getattr(d.match, pid))[0] > 0
+    from duel import field
+    with field.use(d.match.field):                       # сценка — на своём поле (duel/scene.py)
+        return d.match.danger(getattr(d.match, pid))[0] > 0
 
 
 def test_earth_effects_and_bullets_draw():
@@ -205,7 +207,7 @@ def test_firmground_removes_foe_land_slow_but_not_burn():
     m = earth_match()
     b = m.blue
     m.red.land_burn = 1e9                                # «Жжение земли» Огня включено
-    b.x, b.y = 850, 150                                  # на земле Огня
+    b.x, b.y = 1050, 150                                 # на земле Огня
     assert m.ground_slow(b) == FOE_LAND_SLOW
     m.apply_item(b, "firmground")
     assert m.ground_slow(b) == 1.0 and m.danger(b)[0] == FOE_LAND_DPS    # не замедляет, но жжёт

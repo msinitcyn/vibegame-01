@@ -22,7 +22,7 @@ def walk(m, pid, move, seconds):
 def test_icewalk_no_burn_and_trail():
     m = new_match()
     b = m.blue
-    b.x, b.y = 300, TOP + 40
+    b.x, b.y = 450, TOP + 40                             # нейтральная полоса у края поля
     m.apply_item(b, "icewalk")
     walk(m, "blue", (1, 0), 3.8)                         # уходит на землю красного (через полосу)
     assert b.on_foe_land() and b.hp == MAX_HP
@@ -402,6 +402,7 @@ def sentry_match():
     r.hp = 1000
     b.add_item("sentries")
     slot = b.items.index("sentries")
+    b.x = 300                                # от края своей земли: в 700 вправо — земля красных (от 900)
     b.aim, b.reach = 0.0, 700
     for _ in range(3):                       # три заряда — три стража (каждый — свой каст)
         m.use_item(b, slot)

@@ -40,7 +40,8 @@ func build() -> void:
 	buttons.clear()
 	for i in items.size():
 		var it = items[i]
-		var b := UI.button(tr_(it[0]), it[1], 21)
+		var act: Callable = it[1]
+		var b := UI.button(tr_(it[0]), func(): _activate(act), 21)
 		b.custom_minimum_size = Vector2(340, 44)
 		box.add_child(b)
 		buttons.append(b)
@@ -120,6 +121,15 @@ func _unhandled_input(e: InputEvent) -> void:
 		_:
 			return
 	get_viewport().set_input_as_handled()
+
+
+# Пункт меню. Пока идёт подключение (своя партия запускает сервер и, бывает, качает пакет — несколько секунд)
+# новые нажатия не принимаются: каждое запускало бы сервер заново, убивая поднимающийся.
+func _activate(act: Callable) -> void:
+	if app.session.is_open():
+		show_note("Starting… please wait")
+		return
+	act.call()
 
 
 func show_note(text: String) -> void:

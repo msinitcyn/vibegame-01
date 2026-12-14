@@ -126,10 +126,10 @@ def test_foe_land_burns_two_per_second(match):
     from tests.conftest import step
     b = match.blue
     match.red.land_burn = 1e9                   # чужая земля жжёт, пока хозяин включил «Жжение земли»
-    b.x, b.y = 700, TOP + 40                    # на земле красного
+    b.x, b.y = 1000, TOP + 40                   # на земле красного
     step(match, 2.1)                            # 2 с (+ запас на округление тактов)
     assert b.hp == MAX_HP - 2 * FOE_LAND_DPS * LAND_DAMAGE
-    b.x = 300                                   # вернулся к себе — урон прекратился
+    b.x = 200                                   # вернулся к себе — урон прекратился
     step(match, 2.0)
     assert b.hp == MAX_HP - 2 * FOE_LAND_DPS * LAND_DAMAGE
 

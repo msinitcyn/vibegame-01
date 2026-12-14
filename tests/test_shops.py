@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from duel.config import (TOP, ARENA, BOTTOM, CONSUMABLES, GEAR_ITEMS, HERO_CASTS, GEAR_STACK, ITEM_PRICES, MONEY_DROP, SHOP_RADIUS,
+from duel.config import (TOP, ARENA, FIELD_WIDTH, BOTTOM, CONSUMABLES, GEAR_ITEMS, HERO_CASTS, GEAR_STACK, ITEM_PRICES, MONEY_DROP, SHOP_RADIUS,
                          SHOP_SPRITE_SIZE, SHOP_X, WIDTH)
 from duel.entities import Mob, Money
 from duel.items import HERO_ONLY_ITEMS, ITEMS, RETIRED_ITEMS, shop_items
@@ -138,7 +138,7 @@ def test_shop_buildings_stand_at_edges_and_arena(match):
     """Нейтральных магазинов нет — на нейтральной земле точки снабжения."""
     shops = {s.kind: s for s in match.shops}
     assert set(shops) == {"blue", "red", "arena"}
-    assert shops["blue"].x == SHOP_X and shops["red"].x == WIDTH - SHOP_X
+    assert shops["blue"].x == SHOP_X and shops["red"].x == FIELD_WIDTH - SHOP_X
     assert (shops["arena"].x, shops["arena"].y) == ARENA
     assert shops["blue"].y == BOTTOM - SHOP_RADIUS and shops["red"].y == TOP + SHOP_RADIUS   # дальние углы
     assert SHOP_SPRITE_SIZE < 48

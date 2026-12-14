@@ -34,6 +34,7 @@ import math
 import time
 from collections import Counter
 
+from . import field
 from .commands import Command
 from .config import COIN_POPUP_TIME, ITEM_PRICES, MONEY_COLOR, REVEAL_TIME, SHOP_PAD, SHOP_ROW_H, SHOP_WIDTH, TOP, WIDTH, HEIGHT
 from .entities import Artifact, Mob
@@ -113,7 +114,8 @@ class Scene:
     def reset(self):
         d = self.data
         self.rate = max(0.05, float(d.get("speed", 1.0) or 1.0))
-        m = Match(seed=int(d.get("seed", 1)), heroes=d.get("heroes") or {})
+        # сценки и ролики — на базовом поле 1000×640 без «звезды» (field.scene_field): по нему они расставлены
+        m = Match(seed=int(d.get("seed", 1)), heroes=d.get("heroes") or {}, field_=field.scene_field())
         m.level_gate = False                  # сценки и ролики покупают что угодно
         m.ammo_timer = {p: 1e9 for p in m.players}
         m.supply = []                                 # сценке точки снабжения не нужны

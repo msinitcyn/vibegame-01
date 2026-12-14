@@ -158,7 +158,7 @@ def test_pick_1v1_two_dropdowns_bot_side(game):
 
 
 def test_snapshot_burn_uses_2v2_field():
-    """Горение в снимке считается по полю 2×2: маг в нейтральной полосе (x=700 из 1500) не горит, на земле врага (x=1100) — горит."""
+    """Горение в снимке считается по полю 2×2: маг в нейтральной полосе (x=700 из 1800) не горит, на земле врага (x=1500) — горит."""
     from duel.snapshot import snapshot
     m = Match(seed=4, heroes={"blue": "fire", "red": "frost"}, mode="2v2")
     b = m.player("blue")
@@ -166,7 +166,7 @@ def test_snapshot_burn_uses_2v2_field():
         q.land_burn = 1e9 if q.team == "red" else 0.0         # «Жжение земли» красных включено
     b.x, b.y = 700, 140                                       # над ареной
     assert snapshot(m)["players"][0]["burn"] is None          # раньше: по полю 1×1 x=700 — чужая земля
-    b.x = 1100                                                # за нейтральной полосой — земля красных
+    b.x = 1500                                                # за нейтральной полосой — земля красных
     assert snapshot(m)["players"][0]["burn"] == "frost"
 
 
@@ -176,7 +176,7 @@ def test_dead_mage_on_enemy_land_does_not_burn():
     b = m.player("blue")
     for q in m.players:
         q.land_burn = 1e9 if q.team == "red" else 0.0
-    b.x, b.y = 1100, 140
+    b.x, b.y = 1500, 140
     assert snapshot(m)["players"][0]["burn"] == "frost"
     b.hp = 0
     m.step(STEP)
@@ -194,5 +194,5 @@ def test_field_is_per_thread_and_constants_untouched():
         t = threading.Thread(target=lambda: seen.append(field.F().width))
         t.start()
         t.join(2)
-        assert field.F().width == big.width == 1500 and config.WIDTH == 1000
-    assert seen == [1000] and field.F().width == 1000
+        assert field.F().width == big.width == 1800 and config.WIDTH == 1000
+    assert seen == [1200] and field.F().width == 1200

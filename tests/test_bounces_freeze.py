@@ -1,5 +1,6 @@
 """Отскоки пуль от стенок (не больше трёх), заморозка тает от попаданий, «Твёрдая почва» — свой для мобов."""
-from duel.config import BOTTOM, BULLET_R, BULLET_RANGE, DURATION, FREEZE_BREAK_DAMAGE, TOP, WIDTH
+from duel.config import BOTTOM, BULLET_R, BULLET_RANGE, DURATION, FREEZE_BREAK_DAMAGE, TOP
+from duel.config import FIELD_WIDTH as WIDTH          # задняя стенка — край поля 1200
 from duel.entities import Bullet, Mob
 from tests.conftest import DT, new_match, step
 
@@ -67,7 +68,7 @@ def test_land_burn_does_not_thaw_freeze():
     b, r = m.blue, m.red
     m.apply_item(r, "foe_freeze")
     r.land_burn = 1e9                                    # «Жжение земли» красного включено
-    b.x = 800                                            # заморожен на чужой земле — горит, но не тает
+    b.x = 1000                                           # заморожен на чужой земле — горит, но не тает
     step(m, DURATION["freeze"] - 0.2)
     assert b.hp < b.max_hp and "freeze" in b.effects
 
