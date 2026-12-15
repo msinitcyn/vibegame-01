@@ -60,6 +60,10 @@ var replay_speed := 1.0
 var hint_left := 0.0
 var play_time := 0.0
 var _death_key := ""
+# Свои призванные, выбранные щелчком: "" | "hawk" | "zombies" | "sentries". Следующий щелчок по полю — приказ
+# (summon_to: ястреб летит в точку; зомби и стражи — на цель под щелчком, мимо — снова сами). Esc, ПКМ — отмена.
+var _sel := ""
+var sel_marks: Node2D
 
 
 func setup(a) -> void:
@@ -73,6 +77,9 @@ func setup(a) -> void:
 	field = FieldView.new()
 	field.assets = app.assets
 	view.add_child(field)
+	sel_marks = Node2D.new()                 # обводка выбранных щелчком: ястреб, зомби, стражи (поверх поля)
+	sel_marks.draw.connect(_draw_selection)
+	field.add_child(sel_marks)
 	hud = Hud.new()
 	hud.assets = app.assets
 	view.add_child(hud)
@@ -213,6 +220,7 @@ func _process(dt: float) -> void:
 		field.position = Vector2(0, HUD_H - WORLD_TOP / k)
 		field.margin = extra * k               # земли продолжаются в поля окна по бокам
 	field.queue_redraw()
+	sel_marks.queue_redraw()
 	hud.state = view_state
 	hud.me = seat()
 	hud.armed = my_ctl.armed if my_ctl != null else null
@@ -235,6 +243,9 @@ func _sync_widgets() -> void:
 	var playing := ph in ["play", "scenario"]
 	var mine := seat() != null
 	over_box.visible = ph == "over" and mine
+	if over_box.visible:                     # под плашкой итога (hud.gd: y 372..428 в координатах поля) — по центру
+		var bw := over_box.get_combined_minimum_size().x
+		over_box.position = Vector2(500.0 - bw / 2.0, view.position.y + 440.0 * view.scale.y)
 	replay_box.visible = ph == "replay"
 	scenario_back.visible = ph == "scenario"
 	keys_hint.visible = ph == "play" and play_time < KEYS_HINT_FOR
@@ -326,6 +337,11 @@ func _physics_process(_dt: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _sel != "" and ((event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE)
+			or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT)):
+		_sel = ""                                # отмена выбора призванных — раньше паузы
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
 		_toggle_menu_pause()
 		get_viewport().set_input_as_handled()
@@ -333,7 +349,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not _can_act():
 		return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		if _click_burn() or _send_hawk() or _click_cell():
+		if _click_burn() or _summon_click() or _click_cell():
 			get_viewport().set_input_as_handled()
 			return
 	for side in _my_sides():
@@ -349,16 +365,68 @@ func _click_burn() -> bool:
 	return true
 
 
-# Ястреб Ветра в воздухе: щелчок — послать его в точку.
-func _send_hawk() -> bool:
+# Свои призванные под щелчком: ястреб (круг парения), зомби, лесные стражи.
+func _mine(kind: String) -> Array:
 	if view_state == null:
-		return false
-	for sm in view_state.get("summons", []):
-		if sm.get("kind") == "hawk" and str(sm.get("owner")) == str(seat()):
-			var pos := field.get_local_mouse_position()
-			send({"type": "cmd", "summon_to": [snappedf(pos.x, 0.1), snappedf(pos.y, 0.1)], "seat": seat()})
-			return true
+		return []
+	var me_id := str(seat())
+	var out := []
+	match kind:
+		"hawk":
+			for sm in view_state.get("summons", []):
+				if sm.get("kind") == "hawk" and str(sm.get("owner")) == me_id:
+					out.append(sm)
+		"zombies":
+			for mb in view_state.get("mobs", []):
+				if str(mb.get("zombie", "")) == me_id:
+					out.append(mb)
+		"sentries":
+			for st in view_state.get("sentries", []):
+				if str(st.get("owner")) == me_id:
+					out.append(st)
+	return out
+
+
+const PICK_R := {"hawk": 44.0, "zombies": 22.0, "sentries": 28.0}   # докуда щелчок «попадает» в своего
+
+
+# Щелчок по своему ястребу, зомби или стражу — выбрать (все зомби / все стражи разом); следующий щелчок — приказ.
+func _summon_click() -> bool:
+	var pos := field.get_local_mouse_position()
+	if _sel != "":
+		var kind := _sel
+		_sel = ""
+		if _mine(kind).is_empty():               # улетел, кончились — щелчок обычный
+			return false
+		var to := [snappedf(pos.x, 0.1), snappedf(pos.y, 0.1)]
+		if kind == "zombies":
+			to.append(1)
+		elif kind == "sentries":
+			to.append(2)
+		send({"type": "cmd", "summon_to": to, "seat": seat()})
+		return true
+	for kind in ["hawk", "zombies", "sentries"]:
+		for u in _mine(kind):
+			var r: float = PICK_R[kind] + (float(u.get("r", 0)) if kind == "zombies" else 0.0)
+			if pos.distance_to(Vector2(float(u.get("x", 0)), float(u.get("y", 0)))) <= r:
+				_sel = kind
+				return true
 	return false
+
+
+func _draw_selection() -> void:
+	if _sel == "":
+		return
+	var units := _mine(_sel)
+	if units.is_empty():
+		_sel = ""
+		return
+	var c := Color(1, 1, 1, 0.85)
+	for u in units:
+		var p := Vector2(float(u.get("x", 0)), float(u.get("y", 0)))
+		sel_marks.draw_arc(p, PICK_R[_sel] + (float(u.get("r", 0)) if _sel == "zombies" else 0.0), 0, TAU, 40, c, 2.0)
+	var m := field.get_local_mouse_position()           # куда уйдёт приказ
+	sel_marks.draw_line(Vector2(float(units[0].get("x", 0)), float(units[0].get("y", 0))), m, Color(1, 1, 1, 0.35), 1.5)
 
 
 # Щелчок по своей ячейке в панели: на своём магазине — продать, иначе — как клавиша ячейки.

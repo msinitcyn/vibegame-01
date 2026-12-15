@@ -116,3 +116,15 @@ func test_hotseat_devices_never_clash() -> void:
 	s.set_device("red", "pad:1")
 	eq(s.devices, {"blue": "g_", "red": "pad:1"}, "геймпад у одного места — другое на клавиатуре")
 	s.free()
+
+
+# Пакет содержимого: у сервера за прокси (wss:// — сайт) — с того же сайта, https://домен/content/ (deploy/site.sh);
+# у сервера в сети (ws://) — по порту пакета из hello; адрес из hello — главнее.
+func test_content_base_for_site_and_lan() -> void:
+	var s := Session.new()
+	s.url = "wss://spellgunners.example/"
+	eq(s._content_base({"content_port": 5561}), "https://spellgunners.example/content/", "сайт")
+	s.url = "ws://192.168.1.5:5560/"
+	eq(s._content_base({"content_port": 5561}), "http://192.168.1.5:5561/", "сеть")
+	eq(s._content_base({"content_url": "https://cdn.example/p/"}), "https://cdn.example/p/", "адрес из hello")
+	s.free()

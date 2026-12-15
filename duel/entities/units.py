@@ -18,6 +18,7 @@ from ..config import (
     CLONE_TURN_EVERY,
     DURATION,
     EXPOSE_SHOT,
+    MOB_NOTICE,
     FOE_LAND_SLOW,
     FREEZE_BREAK_DAMAGE,
     GEAR_FIRE,
@@ -67,10 +68,13 @@ class Unit:
         self.shield_break = 0.0       # для анимации: щит только что лопнул
         self.reveal = 0.0             # для анимации: невидимка только что проявился
         self.exposed = 0.0            # невидимка выстрелил или колдует — сколько ещё его видно
+        self.noticed = 0.0            # выстрелил, ударил, колдует — сколько ещё мобы знают, где он (MOB_NOTICE)
         self.evade_flash = 0.0         # «Промахи»: только что увернулся — для анимации
 
     def expose(self, seconds):
-        """Выстрел, удар или каст выдают невидимку на время (невидимость не кончается)."""
+        """Выстрел, удар или каст выдают невидимку на время (невидимость не кончается) — и выдают мага мобам
+        на MOB_NOTICE секунд, кто бы он ни был и где бы ни стоял."""
+        self.noticed = MOB_NOTICE
         if "invisible" in self.effects:
             self.exposed = max(self.exposed, seconds)
 
@@ -145,6 +149,7 @@ class Unit:
         self.shield_break = max(0.0, getattr(self, "shield_break", 0.0) - dt)
         self.reveal = max(0.0, getattr(self, "reveal", 0.0) - dt)
         self.exposed = max(0.0, getattr(self, "exposed", 0.0) - dt)
+        self.noticed = max(0.0, getattr(self, "noticed", 0.0) - dt)
         for name in list(self.effects):
             self.effects[name] -= dt
             if self.effects[name] <= 0:

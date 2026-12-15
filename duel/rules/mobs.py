@@ -19,12 +19,14 @@ from ..config import (
     MOB_RING_RADIUS,
     MOB_RING_SLOTS,
     MOB_SHOT_R,
+    SENTRY_RANGE,
     MOB_SWING_TIME,
     MOB_TIERS,
     MOB_RANGED_HP,
     MOB_HOME_NEAR,
     MOB_WAVE_PLAN,
     CAMP_SPOTS,
+    MOB_NOTICE,
     CAMP_SLOTS,
     SHIELD_GAP,
     TOP,
@@ -214,7 +216,7 @@ class MobsRules:
         t = min(pool, key=lambda u: math.hypot(u.x - s.x, u.y - s.y))
         dmg = scaling.of("HAWK_DAMAGE", s.owner)
         if t in self.mobs:
-            t.hurt(s.owner, dmg, anger=False)     # молния ястреба мобов не злит
+            t.hurt(s.owner, dmg)              # злит на хозяина, если моб его находит (mob_locates)
         elif hasattr(t, "shield_absorb"):
             if not t.shield_absorb(dmg):
                 self.hurt_unit(t, dmg)
@@ -272,9 +274,10 @@ class MobsRules:
                     self.leash(m)
                 p = None
             else:
-                if m.target is not None and (self.mob_hidden(m.target) or not getattr(m.target, "alive", True)
+                if m.target is not None and (not getattr(m.target, "alive", True)
                                              or getattr(m.target, "dead_at", None) is not None):
-                    m.target = None           # невидимку не видно, двойник исчез — моб теряет цель
+                    m.target = None           # двойник исчез, маг погиб — моб теряет цель
+                self.mob_track(m, dt)
                 self.mob_aggro(m, dt)
                 fooled = m.target if (m.target in self.players and "mirage" in m.target.effects) else None
                 if fooled is not None:        # «Мираж»: моб видит копию — идёт и бьёт туда (настоящего не задевает)
@@ -312,10 +315,9 @@ class MobsRules:
                 shot, m.shot_cd = None, 0.0
             if shot:
                 self.mob_shots.append(shot)
-        for st in self.sentries:              # лесные стражи стреляют по сопернику хозяина (невидимку не видят)
-            foe = self.other(st.owner)
-            shot = st.update(dt, foe)
-            if shot and not self.mob_hidden(foe) and self.sees(st, foe) and not self.smoke_between(st, foe):
+        for st in self.sentries:              # лесные стражи: цель — sentry_target (невидимку не видят)
+            shot = st.update(dt, self.sentry_target(st))
+            if shot:
                 self.mob_shots.append(shot)
         self.sentries = [st for st in self.sentries if st.alive]
         self.update_mob_shots(dt)
@@ -334,13 +336,70 @@ class MobsRules:
             m.ring_t -= 1 / rate
             m.hurt(burners[0], LAND_DAMAGE)
 
+    def sentry_target(self, st):
+        """Куда стреляет лесной страж: цель приказа; без приказа (или её не достать) — тот, кого бьёт хозяин
+        (attack_target: моб, маг, двойник); иначе — ближайший маг соперника, его двойник или копия «Миража».
+        Только в радиусе SENTRY_RANGE, на виду (не невидимка, не за камнем, не в дыму)."""
+        owner = st.owner
+        team = owner.team
+
+        def aim(u):                           # маг в «Мираже» — виден только копией: стреляют в неё
+            if u in self.players and "mirage" in u.effects:
+                x, y = self.mirage_shown(u)
+                return _Point(x, y, u)
+            return u
+
+        def ok(u):
+            if u is None or not getattr(u, "alive", True) or getattr(u, "dead_at", None) is not None \
+                    or getattr(u, "offstage", False):
+                return False
+            if u in self.mobs:
+                if u.zombie_of is not None and u.zombie_of.team == team:
+                    return False
+            elif getattr(self.hero_of(u), "team", team) == team or self.mob_hidden(u):
+                return False
+            a = aim(u)
+            return (math.hypot(a.x - st.x, a.y - st.y) <= SENTRY_RANGE + getattr(u, "radius", 0)
+                    and self.sees(st, a) and not self.smoke_between(st, a))
+
+        if st.order is not None:
+            if ok(st.order):
+                return aim(st.order)
+            if not getattr(st.order, "alive", True) or getattr(st.order, "dead_at", None) is not None:
+                st.order = None               # цель приказа погибла — снова сам
+        at = getattr(owner, "attack_target", None)
+        if ok(at):
+            return aim(at)
+        foes = [q for q in self.enemies(owner)] + [c for q in self.enemies(owner) for c in self.clones_of(q)]
+        foes = [u for u in foes if ok(u)]
+        if not foes:
+            return None
+        return aim(min(foes, key=lambda u: math.hypot(aim(u).x - st.x, aim(u).y - st.y)))
+
+    def send_sentries(self, p, x, y):
+        """Щелчок по своему стражу, потом по цели: маг (двойник, копия «Миража»), моб — все стражи бьют её, пока
+        достают; щелчок мимо — приказ снят, стражи снова выбирают сами."""
+        team = p.team
+        cands = [u for u in self.enemies(p) if u.dead_at is None] + \
+            [c for q in self.enemies(p) for c in self.clones_of(q)] + \
+            [m for m in self.mobs if m.alive and not (m.zombie_of is not None and m.zombie_of.team == team)]
+
+        def where(u):
+            return self.mirage_shown(u) if u in self.players and "mirage" in u.effects else (u.x, u.y)
+        hit = [u for u in cands if math.hypot(where(u)[0] - x, where(u)[1] - y) <= u.radius + 26]
+        order = min(hit, key=lambda u: math.hypot(where(u)[0] - x, where(u)[1] - y)) if hit else None
+        for st in self.sentries:
+            if st.owner is p:
+                st.order = order
+
     def update_mob_shots(self, dt):
         """Снаряды мобов: скорость — как у движения мобов на эту цель; попадают в любого мага."""
         for s in self.mob_shots:
             if not s.alive:
                 continue                      # сбит (лучом)
             prev_x, prev_y = s.x, s.y
-            k = self.chaser_speed(s.target)
+            target = getattr(s.target, "unit", s.target)          # копия «Миража» — по её магу
+            k = self.chaser_speed(target) if target in self.players or target in self.clones else 1.0
             if self.winds:                    # «Попутный ветер»: по ветру быстрее, против — медленнее
                 k *= self.wind_factor(s.x, s.y, s.dx, s.dy)
             s.update(dt, k)
@@ -369,6 +428,14 @@ class MobsRules:
                     if not p.shield_absorb(dmg):
                         self.hurt_unit(p, dmg)
                     break
+            if s.alive and s.owner is not None:   # семя стража бьёт и мобов (кроме зомби команды хозяина)
+                for m in self.mobs:
+                    if not m.alive or (m.zombie_of is not None and m.zombie_of.team == s.owner.team):
+                        continue
+                    if math.hypot(s.x - m.x, s.y - m.y) < m.radius + MOB_SHOT_R:
+                        s.alive = False
+                        m.hurt(s.owner, scaling.of("SENTRY_DAMAGE", s.owner))
+                        break
         self.mob_shots = [s for s in self.mob_shots if s.alive]
 
     def mob_slot_counts(self):
@@ -391,6 +458,58 @@ class MobsRules:
         sight = b["sight_ranged"] if m.ranged else b["sight"]
         return (getattr(p, "dead_at", None) is None and "mobpeace" not in p.effects and not self.mob_hidden(p)
                 and math.hypot(p.x - m.x, p.y - m.y) <= sight + p.radius and self.sees(m, p))
+
+    def mob_locates(self, m, u, notice=True):
+        """Моб знает, где u: видит его (mob_sees) или u выдал себя выстрелом, ударом, кастом не дольше MOB_NOTICE
+        назад (где бы ни стоял; notice=False — только глазами). Маг в «Мираже» — всегда: мобы видят его копию и
+        бегут к ней."""
+        if not getattr(u, "alive", True) or getattr(u, "dead_at", None) is not None:
+            return False
+        effects = getattr(u, "effects", {})
+        if "mobpeace" in effects:
+            return False
+        if u in self.players:
+            if "mirage" in effects:
+                return True
+            return (notice and getattr(u, "noticed", 0.0) > 0) or self.mob_sees(m, u)
+        if notice and getattr(u, "noticed", 0.0) > 0:
+            return True
+        b = mob_behavior(m.behavior)
+        sight = b["sight_ranged"] if m.ranged else b["sight"]
+        return (not self.mob_hidden(u) and math.hypot(u.x - m.x, u.y - m.y) <= sight + getattr(u, "radius", 0)
+                and self.sees(m, u))
+
+    def mob_track(self, m, dt):
+        """Злость по обзору. Урон от нового обидчика (Mob.hurt → aggro_check) злит, только если моб его находит
+        (mob_locates); не находит — остаётся при прежней цели или стоит (бежать некуда). Цель пропала из виду и
+        не выдаёт себя дольше MOB_NOTICE — бросает её (ткнул и ушёл в невидимость — моб возвращается).
+        Перенаправленный Тьмой («Перевод стрелок») и моб без своего места — по-старому: теряют цель, только когда
+        её не видно вовсе."""
+        chk, m.aggro_check = m.aggro_check, None
+        if m.home is None:                    # моб без своего места (сцены, старая арена): возвращаться некуда —
+            if m.target is not None and self.mob_hidden(m.target):   # гонится, пока цель не скроется вовсе
+                m.target = None
+            return
+        if chk is not None and m.target is not None and not self.mob_locates(m, m.target):
+            prev = chk[0]
+            if prev is not None and self.mob_locates(m, prev):
+                m.target = prev
+            else:
+                self.mob_calm(m)
+        if m.target is None:
+            m.lost_t = 0.0
+            return
+        if m.unleashed:
+            if self.mob_hidden(m.target):
+                m.target = None
+            return
+        if self.mob_locates(m, m.target, notice=False):
+            m.lost_t = 0.0
+            return
+        m.lost_t += dt                        # не видно глазами; выдал себя недавно — ещё помнит, где он
+        if m.lost_t > MOB_NOTICE and getattr(m.target, "noticed", 0.0) <= 0:
+            self.mob_calm(m)
+            m.lost_t = 0.0
 
     def mob_calm(self, m):
         """Остыл: бросает цель и идёт домой."""
@@ -572,3 +691,10 @@ class MobsRules:
         self.emit("wave", k + 1, spawned, min(hps or [0]), max(hps or [0]))
         return spawned
 
+
+class _Point:
+    """Точка-цель для снаряда стража: копия «Миража» (unit — её маг)."""
+    def __init__(self, x, y, unit):
+        self.x, self.y, self.unit = x, y, unit
+        self.radius = getattr(unit, "radius", 0)
+        self.effects = {}

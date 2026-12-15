@@ -733,3 +733,52 @@ def test_firewings_trail_burns_mobs():
     hp = mob.hp
     step(m, 1.1)
     assert mob.hp < hp
+
+
+# --- лесные стражи: цель
+
+def sentry_at(m, x, y):
+    from duel.entities.summons import Sentry
+    st = Sentry(m.blue, x, y)
+    st.shot_timer = 0.0
+    m.sentries = [st]
+    m.obstacles = []                                     # камни не загораживают
+    return st
+
+
+def test_sentry_shoots_nearest_foe_by_default():
+    m = new_match()
+    m.next_wave = 1e9
+    m.mobs = []
+    st = sentry_at(m, 600, 300)
+    m.red.x, m.red.y = 750, 300
+    assert m.sentry_target(st) is m.red
+
+
+def test_sentry_shoots_what_its_owner_attacks_and_hits_mobs():
+    from duel.entities import Mob
+    m = new_match()
+    m.next_wave = 1e9
+    st = sentry_at(m, 600, 300)
+    mob = Mob(700, 300)
+    m.mobs = [mob]
+    m.red.x, m.red.y = 620, 420                          # соперник ближе, но маг бьёт моба
+    m.blue.attack_target = mob
+    assert m.sentry_target(st) is mob
+    hp = mob.hp
+    step(m, 1.0)
+    assert mob.hp < hp                                   # семя попало в моба
+
+
+def test_sentry_order_by_click_and_reset():
+    from duel.entities import Mob
+    m = new_match()
+    m.next_wave = 1e9
+    st = sentry_at(m, 600, 300)
+    mob = Mob(700, 300)
+    m.mobs = [mob]
+    m.red.x, m.red.y = 650, 300
+    m.send_summon(m.blue, (700, 300, 2))                 # щелчок по мобу — приказ
+    assert st.order is mob and m.sentry_target(st) is mob
+    m.send_summon(m.blue, (600, 500, 2))                 # мимо — приказ снят
+    assert st.order is None and m.sentry_target(st) is m.red

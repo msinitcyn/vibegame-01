@@ -1059,11 +1059,14 @@ class ItemsRules:
 
     def send_summon(self, p, to):
         """Щелчок по своему ястребу (или зомби), потом по полю: ястреб летит туда, зомби — по приказу.
-        to = (x, y) или (x, y, 1) — 1 значит зомби."""
+        to = (x, y) или (x, y, 1) — 1 значит зомби, 2 — лесные стражи (rules/mobs.py: send_sentries)."""
         f = F()
         x, y = max(f.left + 10, min(f.right - 10, to[0])), max(TOP + 10, min(f.bottom - 10, to[1]))
         if len(to) > 2 and to[2] == 1:
             self.send_zombies(p, x, y)
+            return
+        if len(to) > 2 and to[2] == 2:
+            self.send_sentries(p, x, y)
             return
         for s in self.summons:
             if s.alive and s.owner is p and s.kind == "hawk":

@@ -101,7 +101,7 @@ def _decode_value(name, value):
         if isinstance(value, (list, tuple)) and len(value) == 2 and all(_finite_number(v) for v in value):
             return (float(value[0]), float(value[1]))
         if isinstance(value, (list, tuple)) and len(value) == 3 and all(_finite_number(v) for v in value[:2]) \
-                and value[2] in (0, 1) and not isinstance(value[2], bool):
+                and value[2] in (0, 1, 2) and not isinstance(value[2], bool):     # 1 — зомби, 2 — лесные стражи
             return (float(value[0]), float(value[1]), int(value[2]))
         return _INVALID
     if name == "pick":

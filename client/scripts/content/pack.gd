@@ -38,6 +38,14 @@ func files_dir() -> String:
 
 
 func start(base_url: String, ver: String) -> void:
+	# Новое подключение (своя партия запускается заново, другой сервер): тот же пакет уже загружен — сразу «готово»
+	# (отложенно: подписчик ждёт сигнал после этого вызова); иначе — заново, с чистого счёта.
+	if core_done and ver == version:
+		base = base_url if base_url.ends_with("/") else base_url + "/"
+		core_ready.emit.call_deferred()
+		return
+	core_done = false
+	queue = []
 	base = base_url if base_url.ends_with("/") else base_url + "/"
 	version = ver
 	DirAccess.make_dir_recursive_absolute(files_dir())

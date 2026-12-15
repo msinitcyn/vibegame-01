@@ -248,7 +248,11 @@ func _on_hello(msg: Dictionary) -> void:
 func _content_base(hello: Dictionary) -> String:
 	if hello.get("content_url"):
 		return str(hello["content_url"])
-	var host := url.trim_prefix("wss://").trim_prefix("ws://").get_slice("/", 0).get_slice(":", 0)
+	# сервер за прокси (сайт, wss://): пакет лежит на том же сайте в /content/ (deploy/site.sh) — браузер со страницы
+	# https не возьмёт http, а порт пакета снаружи закрыт
+	if url.begins_with("wss://"):
+		return "https://%s/content/" % url.trim_prefix("wss://").get_slice("/", 0)
+	var host := url.trim_prefix("ws://").get_slice("/", 0).get_slice(":", 0)
 	return "http://%s:%d/" % [host, int(hello.get("content_port", 5561))]
 
 

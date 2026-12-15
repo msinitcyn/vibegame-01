@@ -61,8 +61,9 @@ class Summon:
 
 
 class Sentry:
-    """«Лесные стражи»: дерево-стрелок на земле соперника. Стреляет семенем в соперника хозяина,
-    если тот не дальше SENTRY_RANGE; пули соперника его рубят."""
+    """«Лесные стражи»: дерево-стрелок. Стреляет семенем в цель не дальше SENTRY_RANGE: по приказу хозяина,
+    иначе — в того, кого бьёт хозяин, иначе — в ближайшего мага соперника (или его двойника, копию «Миража»);
+    пули соперника его рубят."""
     nature = PHYSICAL                 # природа тела: что его держит (duel/rules/obstacles.py)
 
 
@@ -75,16 +76,18 @@ class Sentry:
         self.life = SENTRY_TIME
         self.shot_timer = owner.rng.uniform(0.2, SENTRY_EVERY)
         self.flash = 0.0
+        self.order = None             # цель по приказу хозяина (щелчок по стражу, потом по цели) или None —
+                                      # сам выбирает (rules/mobs.py: sentry_target)
 
-    def update(self, dt, foe):
-        """Возвращает снаряд, если выстрелил."""
+    def update(self, dt, target):
+        """Возвращает снаряд, если выстрелил: target — точка с x, y (маг, двойник, моб, копия «Миража») или None."""
         self.life -= dt
         self.flash = max(0.0, self.flash - dt)
         self.shot_timer -= dt
-        if self.shot_timer > 0 or math.hypot(foe.x - self.x, foe.y - self.y) > SENTRY_RANGE:
+        if target is None or self.shot_timer > 0 or math.hypot(target.x - self.x, target.y - self.y) > SENTRY_RANGE:
             return None
         self.shot_timer = SENTRY_EVERY
-        return MobShot(self.x, self.y - self.radius * 0.6, foe, owner=self.owner, reach=SENTRY_RANGE + 20)
+        return MobShot(self.x, self.y - self.radius * 0.6, target, owner=self.owner, reach=SENTRY_RANGE + 20)
 
     def hurt(self, n=1):
         self.hp -= n
@@ -93,5 +96,3 @@ class Sentry:
     @property
     def alive(self):
         return self.hp > 0 and self.life > 0
-
-

@@ -84,6 +84,8 @@ class Mob:
         self.returning = False           # остыл и идёт домой — по пути не агрится на увиденных (урон — агрит)
         self.unleashed = False           # перенаправлен Тьмой — гонится без поводка, пока не потеряет цель
         self.regen_t = 0.0               # накопленное время восстановления жизней без цели
+        self.aggro_check = None          # (прежняя цель,) — урон от нового обидчика: правила проверят, видит ли его
+        self.lost_t = 0.0                # сколько цель не видна и не выдаёт себя (дольше MOB_NOTICE — бросает)
         self.aggro_t = 0.0               # терпение: сколько ещё гонится за целью вне радиуса боя без нового урона
         self.behavior = "default"        # профиль поведения (config.MOB_BEHAVIORS)
         self.money = MONEY_DROP if money is None else money
@@ -134,8 +136,9 @@ class Mob:
         self.swap_dir = None if target is None else math.atan2(target.y - self.y, target.x - self.x)
 
     def hurt(self, attacker, damage=1, anger=True):
-        """Попадание: моб злится на того, кто ударил (маг или двойник). anger=False — урон без злости (молния
-        «Ястреба»: птицу моб не достанет, а злиться на хозяина ему не за что)."""
+        """Попадание: моб злится на того, кто ударил (маг или двойник), — если видит его или тот выдал себя
+        выстрелом, ударом, кастом не дольше MOB_NOTICE назад (проверяют правила: rules/mobs.py, aggro_check).
+        anger=False — урон без злости."""
         if self.armor != 1.0:
             damage *= self.armor
         self.hp -= damage
@@ -143,6 +146,7 @@ class Mob:
         self.hit_ago = 0.0
         hero = getattr(attacker, "owner", attacker)
         self.last_attacker = hero
+        prev = self.target
         if anger:
             hero.attack_target = self         # кого бьёт маг — туда идут его зомби без приказа (rules/items.py)
         if not anger:
@@ -155,6 +159,8 @@ class Mob:
             self.target = attacker
         else:
             self.target = attacker
+        if self.target is attacker and prev is not attacker:
+            self.aggro_check = (prev,)        # на нового обидчика — если моб его видит или тот себя выдал (rules/mobs.py)
         if self.target is not None:           # урон — злится заново (rules/mobs.py: mob_aggro)
             self.aggro_t = max(self.aggro_t, hit_aggro_time(self, attacker))
             self.returning = False

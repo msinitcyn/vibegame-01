@@ -1,7 +1,7 @@
 """Агр мобов волны: своё место до смерти; обзор и радиус боя; терпение погони; урон издалека — агр дольше."""
 import math
 
-from duel.config import (BULLET_DAMAGE, MOB_AGGRO_R, MOB_AGGRO_R_RANGED, MOB_AGGRO_TIME, MOB_CHASE_SLACK,
+from duel.config import (MOB_NOTICE, BULLET_DAMAGE, MOB_AGGRO_R, MOB_AGGRO_R_RANGED, MOB_AGGRO_TIME, MOB_CHASE_SLACK,
                          MOB_HOME_REGEN, MOB_SPEED, WIDTH)
 from duel.entities.mobs import mob_behavior, mob_fight_range
 from duel.entities import Bullet
@@ -82,16 +82,17 @@ def test_peace_and_hidden_mage_do_not_aggro(match):
 
 
 def test_seen_then_gone_mob_calms_down_after_aggro_time(match):
+    """Цель пропала из виду и не выдаёт себя — моб ещё MOB_NOTICE идёт следом, потом бросает и идёт домой."""
     m = calm(match)
     b = match.blue
     park(b, m.x - 60, m.y)
     step(match)
     assert m.target is b
     park(b, *beyond(m, 600))                                        # пропал из виду, урона нет
-    step(match, MOB_AGGRO_TIME - 0.5)
-    assert m.target is b                                            # ещё злится — идёт следом
-    step(match, 1.0)
-    assert m.target is None                                         # остыл — идёт домой
+    step(match, MOB_NOTICE - 0.3)
+    assert m.target is b                                            # ещё помнит — идёт следом
+    step(match, 0.6)
+    assert m.target is None                                         # потерял — идёт домой
 
 
 def chase_away(match, m, gap, seconds):
@@ -181,17 +182,46 @@ def test_endless_patience_behavior(match, monkeypatch):
 
 
 def test_damage_renews_aggro_from_afar(match):
-    """Стреляют издалека: каждый урон продлевает агр — моб не остывает и идёт на стрелка."""
+    """Стреляют издалека, выдавая себя выстрелом (MOB_NOTICE): каждый урон продлевает агр — моб идёт на стрелка."""
     m = calm(match)
     b = match.blue
     park(b, *beyond(m, 400))
     b.hp = b.max_hp = 999                            # стоит на чужой земле — пусть не гибнет
     x0 = m.x
     for _ in range(3):
+        b.expose(0)                                  # выстрел выдаёт мага мобам
         hit(match, m, b)
-        step(match, MOB_AGGRO_TIME * 0.6)            # без урона агр бы уже почти истёк
+        for _ in range(int(MOB_AGGRO_TIME * 0.6 / 0.5)):
+            step(match, 0.5)
+            b.expose(0)                              # стреляет дальше
         assert m.target is b
     assert abs(m.x - x0) > 100                       # шёл на стрелка
+
+
+def test_unseen_damage_does_not_pull_the_mob(match):
+    """Урон от невидимого обидчика, который давно не выдавал себя (туча, птица издалека), — моб не уходит из лагеря."""
+    m = calm(match)
+    b = match.blue
+    park(b, *beyond(m, 400))
+    b.noticed = 0.0
+    x0, y0 = m.x, m.y
+    hit(match, m, b)
+    step(match, 2.0)
+    assert m.target is None and math.hypot(m.x - x0, m.y - y0) < 5
+
+
+def test_hit_and_vanish_mob_returns(match):
+    """Ткнул и ушёл из виду: моб гонится, пока помнит (MOB_NOTICE), потом возвращается."""
+    m = calm(match)
+    b = match.blue
+    park(b, m.x - 60, m.y)
+    b.expose(0)
+    hit(match, m, b)
+    step(match, 0.1)
+    assert m.target is b
+    park(b, *beyond(m, 600))
+    step(match, MOB_NOTICE + 0.5)
+    assert m.target is None
 
 
 def test_calm_mob_goes_home_and_heals_there(match):
