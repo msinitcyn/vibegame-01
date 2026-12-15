@@ -92,6 +92,7 @@ jobs:
     # Linux — spellgunners-linux.tar.gz (игра + сервер своих партий + install.sh), Windows — spellgunners-setup.exe.
     # Тут же проверка обновления на подставном выпуске (tools/fake_release.py) и перехода со старого клиента.
     needs: [ci, checks, godot]
+    timeout-minutes: 40               # зависла проверка — не ждать 6 часов
     strategy:
       fail-fast: false
       matrix:
@@ -168,8 +169,12 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
+          # Ждать только сам процесс: Start-Process -Wait ждёт и всех его потомков, а тихая установка запускает
+          # игру (она не выходит) — так шаг висел до снятия по времени.
           function Run($exe, $argv) {
-            $p = Start-Process -FilePath $exe -ArgumentList $argv -Wait -PassThru
+            $p = Start-Process -FilePath $exe -ArgumentList $argv -PassThru
+            $null = $p.Handle                       # без этого PowerShell не отдаёт код выхода
+            if (-not $p.WaitForExit(600000)) { throw "$exe не закончил за 10 минут" }
             Start-Sleep -Seconds 3
             Get-Process spellgunners -ErrorAction SilentlyContinue | Stop-Process -Force   # тихая установка запускает игру
             return $p.ExitCode
@@ -183,12 +188,11 @@ jobs:
           $p = Start-Process -FilePath C:\sg\spellgunners-server.exe -ArgumentList '--selftest' -Wait -PassThru -NoNewWindow
           if ($p.ExitCode -ne 0) { throw "сервер после перехода не работает" }
           # на месте старого — Godot-клиент: он сам качает выпуск новее и ставит его установщиком (в C:\sg2)
-          Start-Process python -ArgumentList 'tools/fake_release.py','C:\rel','dist/spellgunners-setup.exe','--version','999.0.0','--port','8765' -NoNewWindow
+          $srv = Start-Process python -ArgumentList 'tools/fake_release.py','C:\rel','dist/spellgunners-setup.exe','--version','999.0.0','--port','8765' -NoNewWindow -PassThru
           Start-Sleep -Seconds 3
-          $p = Start-Process -FilePath C:\sg\spellgunners.exe -ArgumentList '--headless','--','--update-selftest','--update-api','http://127.0.0.1:8765/api.json','--update-target','C:\sg2' -Wait -PassThru
-          Start-Sleep -Seconds 3
-          Get-Process spellgunners -ErrorAction SilentlyContinue | Stop-Process -Force
-          if ($p.ExitCode -ne 0) { throw "Godot-клиент не обновился: код $($p.ExitCode)" }
+          $code = Run C:\sg\spellgunners.exe @('--headless','--','--update-selftest','--update-api','http://127.0.0.1:8765/api.json','--update-target','C:\sg2')
+          Stop-Process -Id $srv.Id -Force -ErrorAction SilentlyContinue
+          if ($code -ne 0) { throw "Godot-клиент не обновился: код $code" }
           if (-not (Test-Path C:\sg2\spellgunners.exe) -or -not (Test-Path C:\sg2\spellgunners-server.exe)) { throw "обновление не встало в C:\sg2" }
 
       - uses: actions/upload-artifact@v4
