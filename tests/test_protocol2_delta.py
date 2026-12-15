@@ -68,3 +68,30 @@ def test_delta_is_smaller_than_snapshot():
             delta += len(json.dumps(diff(prev, cur)))
         prev = cur
     assert delta < full / 3
+
+
+def test_static_change_on_keyframe_reaches_client():
+    """Магазины меняются, когда герои выбраны после создания партии (реванш). Если смена попала на опорный
+    снимок (он статику не несёт), поток шлёт static заново — у клиента товары того героя, что у сервера."""
+    from duel.match import Match
+    from duel.protocol2.delta import apply
+    from duel.protocol2.stream import Stream
+    from duel.snapshot import snapshot
+    m = Match(seed=1)                                   # герои по умолчанию — как при создании партии реванша
+    st, state = Stream(), None
+    every = None
+    for i in range(200):
+        if every is None and i > 0 and st.sends % max(1, round(st_every())) == 0:
+            m.set_heroes({"blue": "wind", "red": "light"})  # смена ровно перед опорным снимком
+            every = i
+        for msg in st.messages(1, i, (1, 1, id(m)), snapshot(m), {}, []):
+            if msg["type"] in ("static", "snap"):
+                state = apply(state, msg)
+    assert every is not None
+    assert state["shops"] == snapshot(m)["shops"]
+
+
+def st_every():
+    from duel.config.net import PROTO2_KEYFRAME
+    from duel.protocol2.stream import SENDS_PER_SECOND
+    return PROTO2_KEYFRAME * SENDS_PER_SECOND
