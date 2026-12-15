@@ -195,7 +195,7 @@ func _ready() -> void:
 	subs_bar = ColorRect.new()
 	subs_bar.color = Color.BLACK
 	subs_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	subs_bar.visible = false
+	subs_bar.visible = false                         # до загрузки субтитров
 	add_child(subs_bar)
 	subs_label = UI.label("", 30, Color.WHITE)
 	subs_label.add_theme_color_override("font_outline_color", Color.WHITE)
@@ -389,7 +389,7 @@ func _show() -> void:
 		if t >= line[0] and t < line[1]:
 			txt = line[2]
 	subs_label.text = txt
-	subs_bar.visible = txt != ""
+	subs_bar.visible = not subs.is_empty()          # полоса — весь ролик, и между субтитрами тоже
 
 
 func _movie_time() -> float:

@@ -421,7 +421,7 @@
  "cmd.level_usage": "/level [target] N — level (1–{max}); levels only go up",
  "cmd.level_target": "level {n} → {targets}",
  "cmd.console_in_match": "Game commands work during a match",
- "cmd.console_local": "Console: /pause, /disconnect, /clear; ↑/↓ — previous commands; Esc or ~ — close",
+ "cmd.console_local": "Console: /net — performance and connection stats, /net report — summary to clipboard, /pause, /disconnect, /clear; ↑/↓ — previous commands; Esc or ~ — close",
  "cmd.bot_target": "bot {mode} → {targets}",
  "cmd.test_off": "Test mode is off — type /test on",
  "cmd.no_target": "No such target",

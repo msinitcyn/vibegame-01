@@ -30,6 +30,7 @@ const SettingsScreen = preload("res://scripts/screens/settings_screen.gd")
 const HelpScreen = preload("res://scripts/screens/help_screen.gd")
 const RecentScreen = preload("res://scripts/screens/recent_screen.gd")
 const Console = preload("res://scripts/ui/console.gd")
+const NetStats = preload("res://scripts/ui/net_stats.gd")
 
 const STAGE := Vector2(1000, 724)
 
@@ -55,6 +56,7 @@ var lobby_screen
 var room_screen
 var play_screen
 var recent_screen
+var net_stats                     # панель замеров (/net): кадры и связь (ui/net_stats.gd)
 var console                       # консоль (~) — в партии и на выборе героев (ui/console.gd); создаётся при первом ~
 
 
@@ -84,6 +86,9 @@ func _ready() -> void:
 	status.position = Vector2(20, 690)
 	status.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_layer.add_child(status)
+	net_stats = NetStats.new()
+	net_stats.setup(self)
+	_layer.add_child(net_stats)
 	get_viewport().size_changed.connect(_layout)
 	_layout()
 

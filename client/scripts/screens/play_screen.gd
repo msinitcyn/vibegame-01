@@ -9,6 +9,7 @@ extends Control
 
 const Delta = preload("res://scripts/state/delta.gd")
 const Buffer = preload("res://scripts/state/buffer.gd")
+const Perf = preload("res://scripts/app/perf.gd")
 const FieldView = preload("res://scripts/render/field_view.gd")
 const Controls = preload("res://scripts/input/controls.gd")
 const Hud = preload("res://scripts/ui/hud.gd")
@@ -171,6 +172,8 @@ func on_snap(msg: Dictionary) -> void:
 	buffer.push(state)
 	snaps_n += 1
 	snaps_us += Time.get_ticks_usec() - t0
+	Perf.add("snap", Time.get_ticks_usec() - t0)
+	Perf.snap_arrived()
 	var evs: Array = msg.get("events", [])
 	if is_inside_tree():                      # снимки идут и во время выбора героев — звук только на экране партии
 		sfx.events(evs)
@@ -205,7 +208,14 @@ func me() -> Dictionary:
 
 func _process(dt: float) -> void:
 	var extra := _fit()
+	var t0 := Time.get_ticks_usec()
 	view_state = buffer.view(dt)
+	Perf.add("mix", Time.get_ticks_usec() - t0)
+	if not buffer.snaps.is_empty():
+		var ahead: float = buffer.snaps[-1]["t"] - buffer.clock
+		Perf.buffer(ahead * 1000.0, buffer.snaps.size(), ahead <= 0.0)
+	if app.session.conn != null:
+		Perf.wire(app.session.conn.bytes_in)
 	field.tick(dt)
 	field.state = view_state
 	field.me = seat()

@@ -1,10 +1,11 @@
 # Консоль (~), как в старом клиенте (duel/client_chat.py): строка ввода внизу, над ней — история ответов.
 # Команды игры (/give, /money, /mana, /level, /ammo, /hp, /bot, /drops, /test, /items, /help) разбирает сервер
-# (duel/server/console.py): сюда — только текст и ответ строками. Свои, без сервера: /pause, /disconnect, /clear.
+# (duel/server/console.py): сюда — только текст и ответ строками. Свои, без сервера: /net, /pause, /disconnect, /clear.
 # ↑/↓ — прежние команды, PgUp/PgDn и колесо — листать ответы, Enter — выполнить (консоль остаётся открытой),
 # Esc или ~ — закрыть. Пока консоль открыта, маг не управляется (play_screen._can_act).
 extends Control
 
+const Perf = preload("res://scripts/app/perf.gd")
 const UI = preload("res://scripts/ui/ui.gd")
 const KEEP := 200                     # строк истории ответов
 const SHOW := 14                      # строк на экране
@@ -113,6 +114,8 @@ func _submit(text: String) -> void:
 		"pause":                                # пауза стоит — снять, нет — поставить
 			var held: bool = app.play_screen.room.get("hold") != null
 			app.send({"type": "pause", "pause": not held})
+		"net", "stats":
+			_net(text)
 		"disconnect":
 			add_line(app.assets.text("cmd.disconnect"))
 			app.session.drop_connection()
@@ -124,6 +127,19 @@ func _submit(text: String) -> void:
 				_send(text)
 			else:                                # без «/» — в чат комнаты
 				app.send({"type": "chat", "text": text})
+
+
+# /net — панель замеров вкл/выкл; /net report — сводка за последние две минуты сюда и в буфер обмена.
+func _net(text: String) -> void:
+	if text.to_lower().ends_with(" report"):
+		var rows := Perf.report(str(ProjectSettings.get_setting("application/config/version", "")))
+		for r in rows:
+			add_line(r)
+		DisplayServer.clipboard_set("\n".join(rows))
+		add_line("Copied to clipboard", UI.DIM)
+		return
+	app.net_stats.visible = not app.net_stats.visible
+	add_line(app.assets.text("cmd.net_on" if app.net_stats.visible else "cmd.net_off"))
 
 
 func _send(text: String) -> void:

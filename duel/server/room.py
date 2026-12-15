@@ -42,7 +42,8 @@ MAX_SPECTATORS = 8                # зрителей в комнате боль�
 NAME_MAX = 16
 
 
-STAT_KEYS = ("ping", "rate", "jitter", "buf", "fps")
+# worst — худший кадр за секунду, code / render — наш код и отдача кадра видеокарте (мс), web — 1: браузер
+STAT_KEYS = ("ping", "rate", "jitter", "buf", "fps", "worst", "code", "render", "web")
 
 
 def clean_stats(stats):
@@ -434,7 +435,9 @@ class Room(RunnerMixin):
         st = s.stats or {}
         self.log(f"{pid} ({s.name or 'гость'}): обрыв — {why or 'причина неизвестна'}; фаза {self.phase}, "
                  f"последняя связь: пинг {st.get('ping', '—')} мс, снимков {st.get('rate', '—')}/с, "
-                 f"джиттер {st.get('jitter', '—')}, fps {st.get('fps', '—')}")
+                 f"джиттер {st.get('jitter', '—')}, fps {st.get('fps', '—')}, "
+                             f"худший кадр {st.get('worst', '—')} мс, код {st.get('code', '—')}, "
+                             f"отрисовка {st.get('render', '—')}" + (", браузер" if st.get("web") else ""))
         if s.conn:
             s.conn.close()
             s.conn = None

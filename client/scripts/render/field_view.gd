@@ -2,6 +2,7 @@
 # остальные виды снимка пока простыми фигурами: свой цвет, неизвестные — серые точки.
 extends Node2D
 
+const Perf = preload("res://scripts/app/perf.gd")
 const Units = preload("res://scripts/render/units.gd")
 const Fx = preload("res://scripts/render/fx.gd")
 const Settings = preload("res://scripts/settings.gd")
@@ -141,6 +142,7 @@ func _draw() -> void:
 	var t0 := Time.get_ticks_usec()
 	_draw_all()
 	draw_us = Time.get_ticks_usec() - t0
+	Perf.add("field", draw_us)
 
 
 func _draw_all() -> void:

@@ -16,6 +16,7 @@ extends Node
 const Connection = preload("res://scripts/net/connection.gd")
 const LocalServer = preload("res://scripts/net/local_server.gd")
 const Settings = preload("res://scripts/settings.gd")
+const Perf = preload("res://scripts/app/perf.gd")
 
 const RECONNECT_FOR := 30.0       # сколько пытаться вернуться в комнату после обрыва, с
 const SILENCE := 3.0              # без сообщений столько секунд — связь оборвалась
@@ -198,7 +199,10 @@ func send(msg: Dictionary) -> void:
 func _process(_dt: float) -> void:
 	if conn == null:
 		return
-	for msg in conn.poll():
+	var t0 := Time.get_ticks_usec()
+	var msgs: Array = conn.poll()
+	Perf.add("net", Time.get_ticks_usec() - t0)
+	for msg in msgs:
 		_heard_at = now()
 		_on_message(msg)
 		if conn == null:                 # сообщение закрыло сессию (bye)
@@ -215,7 +219,7 @@ func _process(_dt: float) -> void:
 		_ping_at = t
 		# качаем пакет (в браузере — долго): сервер вне лобби молчит и через 5 с закрывает того, кто не вошёл;
 		# «wait» — «ещё выбираю», а тишину сервера, пока качаем, не считаем обрывом
-		send({"type": "wait"} if loading else {"type": "ping", "t": t})
+		send({"type": "wait"} if loading else {"type": "ping", "t": t, "stats": Perf.for_server()})
 	if _lost_at >= 0 and not conn.is_open():         # переподключаемся: отсчёт и попытки, пока не откроется
 		_on_lost()
 	elif conn.is_closed() or (conn.is_open() and t - _heard_at > SILENCE and not loading):
@@ -258,6 +262,9 @@ func _on_message(msg: Dictionary) -> void:
 	match str(msg.get("type", "")):
 		"hello":
 			_on_hello(msg)
+		"pong":
+			if msg.get("t") is float or msg.get("t") is int:
+				Perf.pong((now() - float(msg["t"])) * 1000.0)
 		"auth":
 			if msg.get("ok"):
 				if msg.get("token"):

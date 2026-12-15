@@ -5,6 +5,7 @@
 extends Node2D
 
 var W := 1200.0                  # ширина полосы — ширина поля на экране (play_screen._fit)
+const Perf = preload("res://scripts/app/perf.gd")
 const HUD_H := 42                 # полоса в одну строку; поле — сразу под ней
 const CELL_1V1 := 32              # ячейка инвентаря (и «Жжения») в 1×1
 const CELL_2V2 := 28              # …в 2×2, если двоим в половине тесно
@@ -72,6 +73,12 @@ func side_color(p: Dictionary) -> Color:
 
 
 func _draw() -> void:
+	var t0 := Time.get_ticks_usec()
+	_draw_all()
+	Perf.add("hud", Time.get_ticks_usec() - t0)
+
+
+func _draw_all() -> void:
 	draw_rect(Rect2(-extend, 0, W + 2 * extend, HUD_H), BG)       # полоса во всю ширину окна
 	draw_line(Vector2(-extend, HUD_H), Vector2(W + extend, HUD_H), GREY, 1)
 	_tips = []
