@@ -14,10 +14,12 @@ extends RefCounted
 
 const KEEP := 120                     # секунд в сводке
 const HITCH := 0.034                  # кадр дольше — рывок (пропущено обновление экрана 60 Гц)
+const AWAY := 1000000                  # мкс: «кадр» дольше секунды — вкладка скрыта, окно свёрнуто или загрузка
 const PARTS := ["net", "snap", "mix", "field", "hud"]   # разбор сообщений, сборка снимка, сглаживание, поле, полоса
 
 static var last := {}
 static var history: Array = []        # итоги секунд, старые — первыми
+static var away := 0                  # сколько таких пропущено
 static var ping := -1.0               # мс, сглаженный; -1 — ещё нет
 
 static var _start := 0                # начало кадра, мкс
@@ -35,6 +37,7 @@ static var _buf := 0
 static func reset() -> void:
 	last = {}
 	history = []
+	away = 0
 	ping = -1.0
 	_start = 0
 	_pre = 0
@@ -53,8 +56,10 @@ static func add(part: String, usec: int) -> void:
 # Начался новый кадр: прошлый закончен — учесть его.
 static func begin(now_us := -1) -> void:
 	var t := now_us if now_us >= 0 else Time.get_ticks_usec()
-	if _start > 0:
+	if _start > 0 and t - _start < AWAY:
 		_count(t - _start)
+	elif _start > 0:
+		away += 1
 	_start = t
 	_pre = 0
 	_post = 0
@@ -73,7 +78,7 @@ static func post_draw(now_us := -1) -> void:
 static func _count(frame_us: int) -> void:
 	if _sec.is_empty():
 		_sec = {"frames": [], "code": 0.0, "render": 0.0, "parts": {}, "worst": 0.0, "worst_of": {},
-			"burst": 0, "starved": 0, "gap": 0.0, "bytes": 0, "t": 0.0}
+			"burst": 0, "snaps": 0, "starved": 0, "gap": 0.0, "bytes": 0, "t": 0.0}
 	var ms := frame_us / 1000.0
 	var code := maxf(0.0, (_pre - _start) / 1000.0) if _pre > 0 else 0.0
 	var render := maxf(0.0, (_post - _pre) / 1000.0) if _post > 0 and _pre > 0 else 0.0
@@ -83,6 +88,7 @@ static func _count(frame_us: int) -> void:
 	_sec["render"] += render
 	for k in _cur:
 		_sec["parts"][k] = float(_sec["parts"].get(k, 0.0)) + _cur[k] / 1000.0
+	_sec["snaps"] += _snaps_in_frame
 	_sec["burst"] = maxi(_sec["burst"], _snaps_in_frame)
 	if ms > _sec["worst"]:
 		_sec["worst"] = ms
@@ -114,7 +120,8 @@ static func _close() -> void:
 		"prims": int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),
 		"vram": Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0,
 		"nodes": int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))}
-	history.append(last)
+	if _sec["snaps"] > 0:                        # в сводку — только секунды партии, без меню и лобби
+		history.append(last)
 	if history.size() > KEEP:
 		history.pop_front()
 	_sec = {}
@@ -200,15 +207,18 @@ static func split(of: Dictionary) -> String:
 	for k in ["code", "render", "rest"]:
 		parts.append("%s %.1f" % [k, float(of.get(k, 0.0))])
 	var inner := PackedStringArray()
+	var known := 0.0
 	for k in PARTS:
+		known += float(of.get(k, 0.0))
 		inner.append("%s %.1f" % [k, float(of.get(k, 0.0))])
+	inner.append("other %.1f" % maxf(0.0, float(of.get("code", 0.0)) - known))
 	return "%s  (in code: %s)" % [", ".join(parts), ", ".join(inner)]
 
 
 static func report(version := "") -> PackedStringArray:
 	var out := PackedStringArray()
 	if history.is_empty():
-		out.append("no data yet")
+		out.append("no data yet: play a match first")
 		return out
 	var frames := []
 	var hitches := 0
@@ -227,7 +237,7 @@ static func report(version := "") -> PackedStringArray:
 		total += ms
 	var avg: float = total / frames.size()
 	mean["rest"] = maxf(0.0, avg - mean["code"] - mean["render"])
-	out.append("Spellgunners %s, last %d s" % [version, history.size()])
+	out.append("Spellgunners %s, last %d s of play, frames over 1 s skipped: %d" % [version, history.size(), away])
 	out.append("system: " + system())
 	out.append("frames: %.0f FPS, average %.1f ms, 95%% under %.1f ms, 99%% under %.1f ms, worst %.1f ms, hitches over 34 ms: %d" % [
 		1000.0 / avg, avg, frames[int((frames.size() - 1) * 0.95)], frames[int((frames.size() - 1) * 0.99)],

@@ -30,10 +30,16 @@ __all__ = [
 ]
 
 
-def staff_tip(x, y, radius, angle):
-    """Где навершие посоха мага в (x, y), развёрнутого по прицелу angle (кадр — ближайшее из 4 направлений)."""
+def staff_tip(x, y, radius, angle, mirrored=False):
+    """Где навершие посоха мага в (x, y), развёрнутого по прицелу angle (кадр — ближайшее из 4 направлений).
+    mirrored — правый маг: он нарисован зеркально (посох в другой руке), влево смотрит отражённый кадр «вправо»."""
     from ..config import STAFF_TIP
-    dx, dy = STAFF_TIP[round(math.degrees(angle) % 360 / 90) % 4]
+    d = round(math.degrees(angle) % 360 / 90) % 4
+    if mirrored:
+        dx, dy = STAFF_TIP[(2, 1, 0, 3)[d]]
+        dx = -dx
+    else:
+        dx, dy = STAFF_TIP[d]
     return x + dx * radius, y + dy * radius
 
 
@@ -41,7 +47,7 @@ def make_bullets(owner, x, y, angle, radius, offsets, wavy=False):
     """Пули из края мага в точке (x, y) по направлению angle (радианы: 0 — вправо, π — влево,
     ось Y — вниз) со смещениями offsets (веер — ±45°). Волна — поперёк направления полёта."""
     bullets = []
-    tx, ty = staff_tip(x, y, radius, angle)       # вылетают из навершия посоха
+    tx, ty = staff_tip(x, y, radius, angle, owner.team == "red")      # вылетают из навершия посоха
     for off in offsets:
         ang = angle + off
         cos, sin = math.cos(ang), math.sin(ang)

@@ -17,7 +17,7 @@ var history: Array = []
 var _hist_i := 0
 var _scroll := 0                      # на сколько строк пролистано назад
 var edit: LineEdit
-var box: VBoxContainer
+var box: RichTextLabel                 # ответы; выделяются мышью, Ctrl+C — скопировать
 
 
 func setup(a) -> void:
@@ -29,8 +29,13 @@ func setup(a) -> void:
 	back.mouse_filter = Control.MOUSE_FILTER_STOP
 	back.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(back)
-	box = VBoxContainer.new()
-	box.add_theme_constant_override("separation", 1)
+	box = RichTextLabel.new()
+	box.selection_enabled = true
+	box.context_menu_enabled = true
+	box.focus_mode = Control.FOCUS_CLICK
+	box.scroll_active = false
+	box.add_theme_font_size_override("normal_font_size", 15)
+	box.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	box.position = Vector2(10, 6)
 	add_child(box)
 	edit = LineEdit.new()
@@ -88,13 +93,14 @@ func on_message(msg: Dictionary) -> void:
 
 
 func _refresh() -> void:
-	UI.clear(box)
+	box.clear()
 	var end: int = lines.size() - _scroll
 	for l in lines.slice(maxi(0, end - SHOW), end):
-		var lab := UI.label(str(l[0]), 15, l[1])
-		lab.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		lab.custom_minimum_size = Vector2(size.x - 24, 0)
-		box.add_child(lab)
+		if box.get_parsed_text() != "":
+			box.newline()
+		box.push_color(l[1])
+		box.add_text(str(l[0]))
+		box.pop()
 
 
 func _submit(text: String) -> void:
@@ -135,11 +141,43 @@ func _net(text: String) -> void:
 		var rows := Perf.report(str(ProjectSettings.get_setting("application/config/version", "")))
 		for r in rows:
 			add_line(r)
-		DisplayServer.clipboard_set("\n".join(rows))
-		add_line("Copied to clipboard", UI.DIM)
+		if OS.has_feature("web"):
+			_web_text("\n".join(rows))
+		else:
+			DisplayServer.clipboard_set("\n".join(rows))
+			add_line("Copied to clipboard", UI.DIM)
 		return
 	app.net_stats.visible = not app.net_stats.visible
 	add_line(app.assets.text("cmd.net_on" if app.net_stats.visible else "cmd.net_off"))
+
+
+# Браузер не всегда даёт игре буфер обмена: показываем сводку обычным полем страницы поверх игры — текст уже
+# выделен, копируется как на любом сайте. Esc или Close — убрать и вернуть клавиши игре.
+func _web_text(text: String) -> void:
+	JavaScriptBridge.eval("""(function (text) {
+		var old = document.getElementById('sg-text');
+		if (old) old.remove();
+		var back = document.createElement('div');
+		back.id = 'sg-text';
+		back.style.cssText = 'position:fixed;left:5%%;right:5%%;top:8%%;z-index:1000;background:#14161e;border:1px solid #889;padding:12px;font:14px sans-serif;color:#dde';
+		var area = document.createElement('textarea');
+		area.value = text;
+		area.readOnly = true;
+		area.style.cssText = 'display:block;box-sizing:border-box;width:100%%;height:220px;margin-bottom:8px;background:#0c0d12;color:#dde;font:13px monospace';
+		var note = document.createElement('span');
+		note.textContent = ' Ctrl+C to copy, Esc to close';
+		function close() { back.remove(); var c = document.getElementById('canvas'); if (c) c.focus(); }
+		var copy = document.createElement('button');
+		copy.textContent = 'Copy';
+		copy.onclick = function () { area.focus(); area.select(); note.textContent = document.execCommand('copy') ? ' Copied' : ' Press Ctrl+C'; };
+		var shut = document.createElement('button');
+		shut.textContent = 'Close';
+		shut.onclick = close;
+		back.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Escape') close(); });
+		back.append(area, copy, shut, note);
+		document.body.appendChild(back);
+		setTimeout(function () { area.focus(); area.select(); }, 50);
+	})(%s)""" % JSON.stringify(text), true)
 
 
 func _send(text: String) -> void:
@@ -154,6 +192,9 @@ func _input(e: InputEvent) -> void:
 	if not opened:
 		return
 	if e is InputEventKey and e.pressed:
+		# щёлкнули по ответам, чтобы выделить, — следующая буква снова идёт в строку ввода
+		if not edit.has_focus() and e.unicode >= 32 and not e.ctrl_pressed and not e.meta_pressed:
+			edit.grab_focus()
 		match e.keycode:
 			KEY_UP:
 				if not history.is_empty():

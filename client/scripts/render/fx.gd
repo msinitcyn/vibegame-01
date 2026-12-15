@@ -490,19 +490,23 @@ func supply(ci: CanvasItem, s: Dictionary, now: float) -> void:
 
 
 # Фонтан команды: светлая вода, кольцо в цвет героя, белый крест лечения (render.draw_fountain).
-func fountain(ci: CanvasItem, f: Dictionary, now: float) -> void:
+func fountain(ci: CanvasItem, f: Dictionary) -> void:
 	var r := int(f["r"])
 	var edge: Dictionary = cfg("HERO_EDGE", {})
 	var accent := rgb(edge[f["hero"]][0], Color8(154, 160, 176)) if edge.has(str(f.get("hero"))) else Color8(154, 160, 176)
 	var c := Vector2(int(f["x"]), int(f["y"]))
-	var pulse := 0.5 + 0.5 * sin(now * 2.0)
-	ci.draw_circle(c, r, Color8(150, 210, 255, 60 + int(30 * pulse)))
 	_ring(ci, c, r, accent, 3)
 	_ring(ci, c, r - 7, Color8(235, 245, 255, 140), 1)
 	var arm := r / 3
 	var w := maxi(4, r / 8)
 	ci.draw_rect(Rect2(c.x - w / 2, c.y - arm, w, 2 * arm), Color8(245, 250, 255, 200))
 	ci.draw_rect(Rect2(c.x - arm, c.y - w / 2, 2 * arm, w), Color8(245, 250, 255, 200))
+
+
+# Вода фонтана — мерцает, поэтому отдельно от колец (они впечатаны в фон: field_bg.gd).
+func fountain_water(ci: CanvasItem, f: Dictionary, now: float) -> void:
+	var pulse := 0.5 + 0.5 * sin(now * 2.0)
+	ci.draw_circle(Vector2(int(f["x"]), int(f["y"])), int(f["r"]), Color8(150, 210, 255, 60 + int(30 * pulse)))
 
 
 # --- на маге (fx/mage.py) ---
@@ -553,12 +557,13 @@ func reach_ring(ci: CanvasItem, pos: Vector2, r: float, p: Dictionary, color: Co
 
 
 # Вспышка выстрела у навершия посоха (draw_muzzle + flash). k — 1 в миг выстрела, гаснет к 0.
-func muzzle(ci: CanvasItem, pos: Vector2, r: float, k: float, aim: float) -> void:
+func muzzle(ci: CanvasItem, pos: Vector2, r: float, k: float, aim: float, mirrored := false) -> void:
 	var P := params("shot")
 	var size := r * float(P.get("size", 0.9)) * (0.5 + 0.5 * k)
 	var tips: Array = cfg("STAFF_TIP", [[1, 0], [0, 1], [-1, 0], [0, -1]])
-	var tip_off: Array = tips[roundi(fposmod(rad_to_deg(aim), 360.0) / 90.0) % 4]
-	var tip := pos + Vector2(tip_off[0], tip_off[1]) * r
+	var d := roundi(fposmod(rad_to_deg(aim), 360.0) / 90.0) % 4
+	var tip_off: Array = tips[[2, 1, 0, 3][d] if mirrored else d]        # как staff_tip на сервере
+	var tip := pos + Vector2(-tip_off[0] if mirrored else tip_off[0], tip_off[1]) * r
 	var rays := int(P.get("rays", 5))
 	var outer := rgb(P.get("outer_color"), Color8(255, 154, 48))
 	for i in rays:

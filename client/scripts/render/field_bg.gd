@@ -11,10 +11,14 @@
 # Поэтому он рисует фон один раз в текстуру (_bake: SubViewport, разрешение — как на экране) и дальше на экран
 # идёт готовая картинка; заново — когда сменились земли, поля окна или масштаб. Живьём шейдер работает только
 # пока идёт «Смена земель» (swap между 0 и 1).
+# Второй шаг (_stamp): на копию земли впечатываются камни, магазины и фонтаны (ground_layer.gd), на экран идёт одна
+# картинка. Пропал камень — повторяется только этот дешёвый шаг, землю заново не считаем.
 #
 #   bg.setup(assets, geom)           # geom — content["fields"][режим]
 #   bg.set_grounds("lava", "ice")    # земли синих и красных (HERO_LAND героев без «bg_»)
 #   bg.swap = 0.0..1.0
+#   bg.add_ground(узел)              # что впечатать; изменился — bg.restamp()
+#   bg.ready_made()                  # на экране готовая картинка (с впечатанным)
 extends Node2D
 
 const FEATHER := 16.0                 # мягкий переход земель, пикс
@@ -152,6 +156,10 @@ var _mat: ShaderMaterial
 var _tiles := {}               # земля -> [ImageTexture, размер на экране]
 var _rect := Rect2()
 var _vp: SubViewport           # здесь шейдер рисует фон один раз (UPDATE_ONCE)
+var _stamp: SubViewport        # земля + впечатанное: это и видно на экране
+var _copy: Sprite2D            # земля внутри _stamp
+var _ground: Node2D            # впечатанное (ground_layer.gd)
+var _stamp_left := 0           # сколько кадров ещё обновлять _stamp
 var _painter: Quad             # прямоугольник с шейдером внутри _vp
 var _live: Quad                # тот же шейдер прямо на экран — только во время «Смены земель»
 var _dirty := true             # запечь заново
@@ -250,11 +258,34 @@ func setup(a, g: Dictionary) -> void:
 	_painter = Quad.new()
 	_painter.material = _mat
 	_vp.add_child(_painter)
+	_stamp = SubViewport.new()
+	_stamp.disable_3d = true
+	_stamp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	_stamp.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
+	add_child(_stamp)
+	_copy = Sprite2D.new()
+	_copy.centered = false
+	_copy.texture = _vp.get_texture()
+	_stamp.add_child(_copy)
 	_live = Quad.new()
 	_live.material = _mat
 	_live.show_behind_parent = true
 	add_child(_live)
 	_apply_margin()
+
+
+func add_ground(node: Node2D) -> void:
+	_ground = node
+	_stamp.add_child(node)
+
+
+# Два кадра подряд: в первом узел мог ещё не успеть перерисоваться.
+func restamp() -> void:
+	_stamp_left = 2
+
+
+func ready_made() -> bool:
+	return _vp != null and not _live.visible
 
 
 func set_grounds(blue: String, red: String) -> void:
@@ -299,6 +330,8 @@ func _process(_dt: float) -> void:
 		_bake(k)
 	elif _wait > 0:
 		_wait -= 1
+		if _wait == 2:                       # земля готова — впечатать остальное
+			restamp()
 		if _wait == 0:
 			queue_redraw()
 	var live := swapping or _wait > 0
@@ -306,6 +339,9 @@ func _process(_dt: float) -> void:
 		_live.visible = live
 		queue_redraw()
 	_live.rect = _area()
+	if _stamp_left > 0:
+		_stamp_left -= 1
+		_stamp.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 func _bake(k: float) -> void:
@@ -316,14 +352,18 @@ func _bake(k: float) -> void:
 	_painter.rect = Rect2(Vector2.ZERO, Vector2(_vp.size))
 	_painter.queue_redraw()
 	_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
-	_wait = 2                                # кадр — нарисовать, кадр — запас; пока — живьём
+	_stamp.size = _vp.size
+	if _ground != null:                      # координаты поля -> точки картинки
+		_ground.scale = Vector2(_vp.size) / area.size
+		_ground.position = -area.position * _ground.scale
+	_wait = 4                                # два кадра — земля, два — впечатать остальное; пока — живьём
 	_live.visible = true
 
 
 func _draw() -> void:
 	if _vp == null or _live.visible:
 		return
-	draw_texture_rect(_vp.get_texture(), _area(), false)
+	draw_texture_rect(_stamp.get_texture(), _area(), false)
 
 
 # Тайл земли в общей гамме (нуар: меньше цвета, ярче; у air и ash — своя гамма). На экране — во столько раз

@@ -70,6 +70,9 @@ func draw_unit(ci: CanvasItem, name: String, center: Vector2, r: float, frame: S
 		var sh := maxf(2, roundf(size / float(e["scale"]) * 0.2))
 		var base := roundi(r * 2.0 * SPRITE_TO_HITBOX)
 		_ellipse(ci, center + Vector2(0, base * 0.42), sw * 0.5, sh * 0.5, SHADOW)
+	if frame.ends_with("~"):
+		frame = frame.trim_suffix("~")
+		flip = not flip
 	var variant := "_white" if white else ("_edge" if edge else "")
 	var reg := _region(name, frame, variant)
 	if reg[0] == null:
@@ -78,7 +81,7 @@ func draw_unit(ci: CanvasItem, name: String, center: Vector2, r: float, frame: S
 	var full: float = reg[1].size.x * px
 	var rect := Rect2(center - Vector2(full, full) / 2.0, Vector2(full, full))
 	if flip:
-		rect = Rect2(rect.position + Vector2(full, 0), Vector2(-full, full))
+		rect.size.x = -full              # Godot отражает на месте: левый край остаётся прежним
 	ci.draw_texture_rect_region(reg[0], rect, reg[1], tint)
 
 
@@ -90,6 +93,9 @@ func draw_unit_hazed(ci: CanvasItem, name: String, center: Vector2, r: float, fr
 		return
 	var e: Dictionary = info[name]
 	var size := float(roundi(roundi(r * 2.0 * SPRITE_TO_HITBOX) * float(e["scale"])))
+	if frame.ends_with("~"):
+		frame = frame.trim_suffix("~")
+		flip = not flip
 	var variant := "_edge" if edge else ""
 	var reg := _region(name, frame, variant)
 	if reg[0] == null:
@@ -107,19 +113,20 @@ func draw_unit_hazed(ci: CanvasItem, name: String, center: Vector2, r: float, fr
 		var x := left + dx
 		var w := full
 		if flip:
-			x = left + full + dx
 			w = -full
 		var strip := Rect2(reg[1].position + Vector2(0, y), Vector2(cell.x, h))
 		ci.draw_texture_rect_region(reg[0], Rect2(Vector2(x, top + y * px), Vector2(w, h * px)), strip, tint)
 		y += 2.0
 
 
+static var _circle := PackedVector2Array()    # круг радиуса 1 — растягивается в тень
+
+
 func _ellipse(ci: CanvasItem, c: Vector2, rx: float, ry: float, color: Color) -> void:
-	var pts := PackedVector2Array()
-	for i in 24:
-		var a := TAU * i / 24.0
-		pts.append(c + Vector2(cos(a) * rx, sin(a) * ry))
-	ci.draw_colored_polygon(pts, color)
+	if _circle.is_empty():
+		for i in 24:
+			_circle.append(Vector2.from_angle(TAU * i / 24.0))
+	ci.draw_colored_polygon(Transform2D(0.0, Vector2(rx, ry), 0.0, c) * _circle, color)
 
 
 # Один кадр (дерево, камень, магазин): левый верхний угол at, размер size (0 — как в файле).
@@ -133,6 +140,22 @@ func draw_single(ci: CanvasItem, name: String, at: Vector2, size := Vector2.ZERO
 func image_size(name: String) -> Vector2:
 	var tex = sheets.texture(name) if info.has(name) else null
 	return tex.get_size() if tex != null else Vector2.ZERO
+
+
+# Правый маг нарисован зеркально: посох в другой руке, чем у левого. Кадр с «~» на конце рисуется отражённым;
+# чтобы маг смотрел туда же, для «вправо» берётся отражённый кадр «влево» и наоборот.
+static func mirrored(p: Dictionary) -> bool:
+	return str(p.get("team", p.get("id", ""))).begins_with("red")
+
+
+static func side_frame(p: Dictionary, frame: String) -> String:
+	if not mirrored(p):
+		return frame
+	if frame.begins_with("dir0"):
+		return "dir2" + frame.substr(4) + "~"
+	if frame.begins_with("dir2"):
+		return "dir0" + frame.substr(4) + "~"
+	return frame + "~"
 
 
 func _frame_exists(name: String, frame: String) -> bool:
@@ -175,8 +198,8 @@ func _dir(ang: float) -> String:
 
 func _with_walk(name: String, p: Dictionary, frame: String, time: float) -> String:
 	if p.get("moving") and _frame_exists(name, frame + "_walk1"):
-		return "%s_walk%d" % [frame, int(time * DIR_WALK_FPS) % 2 + 1]
-	return frame
+		frame = "%s_walk%d" % [frame, int(time * DIR_WALK_FPS) % 2 + 1]
+	return side_frame(p, frame)
 
 
 # Моб (render.mob_dir_frame): направление и шаг — по сдвигу между кадрами; замах — к цели; стрелок — к цели.

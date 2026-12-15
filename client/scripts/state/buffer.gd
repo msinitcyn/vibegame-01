@@ -47,18 +47,42 @@ func view(dt: float):
 	return snaps[-1]["state"]
 
 
-static func _mix(a: Dictionary, b: Dictionary, k: float) -> Dictionary:
-	var out := b.duplicate()
+# Между двумя снимками показывается несколько кадров: кто из объектов кем был, ищем один раз на пару снимков.
+var _pair_a = null
+var _pair_b = null
+var _pairs := {}               # вид -> [[было или null, стало], …]
+
+
+func _match(a: Dictionary, b: Dictionary) -> void:
+	_pair_a = a
+	_pair_b = b
+	_pairs = {}
 	for kind in SMOOTH:
 		if not b.has(kind) or not a.has(kind):
+			continue
+		var now: Array = b[kind]
+		if now.is_empty():
 			continue
 		var before := {}
 		for o in a[kind]:
 			before[Delta.key_str(kind, o)] = o
 		var list := []
-		for o in b[kind]:
+		for o in now:
 			var was = before.get(Delta.key_str(kind, o))
-			if was == null or not o.has("x") or not was.has("x"):
+			list.append([was if was != null and o.has("x") and was.has("x") else null, o])
+		_pairs[kind] = list
+
+
+func _mix(a: Dictionary, b: Dictionary, k: float) -> Dictionary:
+	if not is_same(a, _pair_a) or not is_same(b, _pair_b):
+		_match(a, b)
+	var out := b.duplicate()
+	for kind in _pairs:
+		var list := []
+		for pair in _pairs[kind]:
+			var was = pair[0]
+			var o: Dictionary = pair[1]
+			if was == null:
 				list.append(o)
 				continue
 			var m: Dictionary = o.duplicate()

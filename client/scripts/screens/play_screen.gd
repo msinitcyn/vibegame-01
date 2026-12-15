@@ -32,6 +32,8 @@ var app
 var room := {}                            # room_state
 var state: Variant = null                 # собранное из снимков состояние (последнее)
 var view_state: Variant = null            # что рисуем в этом кадре (сглажено буфером)
+const HUD_EVERY := 1.0 / 15.0             # сек между перерисовками полосы сверху
+var _hud_left := 0.0
 var buffer = Buffer.new()
 var my_shots := 0                         # сколько раз выстрелил свой маг (проверки)
 
@@ -238,7 +240,10 @@ func _process(dt: float) -> void:
 	hud.hotseat = app.session.hotseat
 	hud.banner = _banner()
 	hud.visible = phase() != "replay"
-	hud.queue_redraw()
+	_hud_left -= dt
+	if _hud_left <= 0:                       # цифры полосы меняются редко — каждый кадр рисовать их незачем
+		_hud_left = HUD_EVERY
+		hud.queue_redraw()
 	sfx.loops(view_state)
 	if phase() == "play":
 		play_time += dt

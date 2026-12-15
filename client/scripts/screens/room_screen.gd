@@ -917,8 +917,7 @@ class HeroTile extends Control:
 		elif held:
 			_tag("✓", CHECK)
 
-	# units.draw_unit с отрицательной шириной в Godot 4.7 не зеркалит, а сдвигает спрайт вправо:
-	# красную половину отражаем холстом.
+	# Красную половину отражаем холстом.
 	func _draw_unit(tint: Color) -> void:
 		if flip:
 			draw_set_transform(Vector2(size.x, 0), 0.0, Vector2(-1, 1))

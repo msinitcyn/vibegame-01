@@ -56,8 +56,8 @@ def test_respawn_then_team_elimination():
 def test_bots_finish_a_2v2_game():
     m = Match(seed=5, mode="2v2")
     bots = {p.id: SmartBot(m, p.id, "hard", i) for i, p in enumerate(m.players)}
-    # без магазинов боты не получают артефактов и побеждают медленнее — даём больше времени
-    for _ in range(int(800 / STEP)):
+    # без магазинов боты не получают артефактов и побеждают медленнее — даём больше времени (стреляют стороны одинаково метко — бой ровный и долгий)
+    for _ in range(int(2400 / STEP)):
         m.step(STEP, {pid: Command(*b.act()) for pid, b in bots.items()})
         if m.winner:
             break

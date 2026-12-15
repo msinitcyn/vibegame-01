@@ -13,6 +13,7 @@ const Dark = preload("res://scripts/render/dark.gd")
 const Earth = preload("res://scripts/render/earth.gd")
 const Props = preload("res://scripts/render/props.gd")
 const GlowLayer = preload("res://scripts/render/glow_layer.gd")
+const GroundLayer = preload("res://scripts/render/ground_layer.gd")
 const FieldBg = preload("res://scripts/render/field_bg.gd")
 # Виды снимка со своей отрисовкой; остальные пока — простыми фигурами (KINDS).
 const DRAWN := ["players", "obstacles", "mobs", "shops", "fountains", "bullets", "hits", "money", "ammo_packs",
@@ -70,11 +71,14 @@ var water                         # Холод и вода: льдинки, лу
 var dark                          # Тьма: дыра, руки, призрак, зомби, обмен мобов (dark.gd)
 var earth                         # Земля: плита, толчки, кража скорости, терновник, часовой (earth.gd)
 var props                         # стены, лучи, зоны, воронки, пни (props.gd)
+var ground := GroundLayer.new(self)   # неподвижное (фонтаны, магазины, камни), пока нет готовой картинки фона
+var _stamped                           # оно же, впечатанное в картинку фона (field_bg.gd)
 var glow := GlowLayer.new()       # свечение: цвета складываются с тем, что под ним
 
 
 func _init() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST     # пиксель-арт: без размытия при увеличении
+	add_child(ground)
 	add_child(glow)                                        # сразу ребёнком: освободится вместе с полем
 
 
@@ -107,6 +111,8 @@ func _draw_background() -> bool:
 		add_child(bg)
 		move_child(bg, 0)
 		bg.setup(assets, geom)
+		_stamped = GroundLayer.new(self)
+		bg.add_ground(_stamped)
 		_bg_mode = mode
 	var heroes: Dictionary = state.get("heroes", {}).duplicate() if state.get("heroes") is Dictionary else {}
 	for p in state.get("players", []):        # герои сторон; в сценке с одним магом — из heroes состояния
@@ -185,12 +191,15 @@ func _draw_all() -> void:
 				c = TEAM[o["team"]].darkened(0.2)
 			var r: float = o["r"] if o.get("r") is float else look[1]
 			draw_circle(Vector2(o["x"], o["y"]), r, c)
+	ground.update(state, heroes)
+	var made: bool = bg != null and bg.visible
+	if made and _stamped.update(state, heroes):
+		bg.restamp()
+	ground.visible = not (made and bg.ready_made())
+	for f in state.get("fountains", []):   # вода фонтанов мерцает — поверх колец, каждый кадр
+		fx.fountain_water(self, f, now)
 	for rk in state.get("rockets", []):    # куда упадёт ракета — метка на земле
 		fx.rocket_mark(self, rk, now)
-	for f in state.get("fountains", []):
-		fx.fountain(self, f, now)
-	for shop in state.get("shops", []):
-		_draw_shop(shop)
 	for a in state.get("artifacts", []):
 		fx.artifact(self, font, a)
 	for sp in state.get("supply", []):
@@ -200,19 +209,13 @@ func _draw_all() -> void:
 	for m in state.get("money", []):
 		fx.money(self, font, m)
 	for o in state.get("obstacles", []):
-		if o.get("hidden") or o["kind"] == "tree":
+		if o.get("hidden") or o["kind"] == "tree" or o["kind"] in GroundLayer.KINDS:
 			continue
 		if o["kind"] == "trees":           # терновник Земли
 			earth.thorns(self, o, now)
 			continue
-		if o["kind"] == "column":          # колонна арены: статуя на постаменте
-			_draw_column(o)
-			continue
 		if o["kind"] == "wall_block":      # каменная стенка поперёк прицела
 			_draw_wall_block(o)
-			continue
-		if o["kind"] == "rock":
-			_draw_rock(o, heroes)
 			continue
 		var p := Vector2(o["x"], o["y"])
 		if o.get("len", 0.0) > 0.0:         # стена-отрезок: от start длиной len под углом angle
@@ -478,21 +481,21 @@ func _named(prefix: String, ground: String) -> String:
 
 
 # Колонна арены: тень, постамент, статуя и полупрозрачный камень поверх (render.draw_column).
-func _draw_column(o: Dictionary) -> void:
+func _draw_column(ci: CanvasItem, o: Dictionary) -> void:
 	var pos := Vector2(o["x"], o["y"])
 	var r: float = o["r"]
-	_fx_ellipse(pos + Vector2(0, r * 0.55), r + 4, r * 0.35, Color8(16, 12, 20))
-	_fx_ellipse(pos + Vector2(0, r * 0.6), r + 2, r * 0.275, Color8(110, 110, 120))
+	_fx_ellipse(ci, pos + Vector2(0, r * 0.55), r + 4, r * 0.35, Color8(16, 12, 20))
+	_fx_ellipse(ci, pos + Vector2(0, r * 0.6), r + 2, r * 0.275, Color8(110, 110, 120))
 	var name := "mob_weak_ranged" if str(o.get("look")) == "ranged" else "mob_weak_melee"
-	units.draw_unit(self, name, pos, r, "idle", false, false, int(o.get("facing", 1)) < 0)
-	draw_circle(pos, r + 1, Color(150.0 / 255, 150.0 / 255, 160.0 / 255, 170.0 / 255))
+	units.draw_unit(ci, name, pos, r, "idle", false, false, int(o.get("facing", 1)) < 0)
+	ci.draw_circle(pos, r + 1, Color(150.0 / 255, 150.0 / 255, 160.0 / 255, 170.0 / 255))
 
 
-func _fx_ellipse(c: Vector2, rx: float, ry: float, color: Color) -> void:
+func _fx_ellipse(ci: CanvasItem, c: Vector2, rx: float, ry: float, color: Color) -> void:
 	var pts := PackedVector2Array()
 	for i in 20:
 		pts.append(c + Vector2(cos(TAU * i / 20.0) * rx, sin(TAU * i / 20.0) * ry))
-	Fx._poly(self, pts, color)
+	Fx._poly(ci, pts, color)
 
 
 func _outline(pts, color: Color, width := 1.0) -> void:
@@ -548,11 +551,11 @@ func _draw_wall_block(o: Dictionary) -> void:
 				pt.call(t + 4, half - 2)]), Color8(40, 36, 44), 2)
 
 
-func _draw_rock(o: Dictionary, heroes: Dictionary) -> void:
+func _draw_rock(ci: CanvasItem, o: Dictionary, heroes: Dictionary) -> void:
 	var name := _named("rock", _tree_ground(o.get("look"), heroes))
 	var sz: Vector2 = units.image_size(name)
 	var base: float = units.info[name].get("base", sz.y)
-	units.draw_single(self, name, Vector2(int(o["x"]) - int(sz.x / 2), int(o["y"] + o["r"] * 0.7) - base))
+	units.draw_single(ci, name, Vector2(int(o["x"]) - int(sz.x / 2), int(o["y"] + o["r"] * 0.7) - base))
 
 
 func _draw_tree(o: Dictionary, heroes: Dictionary, under: Array) -> void:
@@ -572,11 +575,11 @@ func _draw_tree(o: Dictionary, heroes: Dictionary, under: Array) -> void:
 	units.draw_single(self, name, Vector2(x, y), Vector2.ZERO, TREE_SEE_THROUGH if hidden else 1.0)
 
 
-func _draw_shop(shop: Dictionary) -> void:
+func _draw_shop(ci: CanvasItem, shop: Dictionary) -> void:
 	var hero = shop.get("hero")
 	var name := "shop_%s" % hero if hero != null and units.has("shop_%s" % hero) else "shop_neutral"
 	var top: float = maxf(int(shop["y"] + shop["r"]) - SHOP_SIZE, HUD_H)
-	units.draw_single(self, name, Vector2(int(shop["x"]) - SHOP_SIZE / 2, top), Vector2(SHOP_SIZE, SHOP_SIZE))
+	units.draw_single(ci, name, Vector2(int(shop["x"]) - SHOP_SIZE / 2, top), Vector2(SHOP_SIZE, SHOP_SIZE))
 
 
 func _draw_mob(m: Dictionary, t: float, now: float) -> void:
@@ -775,6 +778,7 @@ func _draw_clone(c: Dictionary, players: Array, t: float, now: float) -> void:
 	var owner = _player(c.get("owner"))
 	if owner == null:
 		return
+	c["team"] = str(owner.get("team", owner.get("id")))      # в какой руке посох — по стороне хозяина
 	var name := "mage_%s" % owner.get("hero")
 	if not units.has(name):
 		return
@@ -809,7 +813,7 @@ func _draw_clone(c: Dictionary, players: Array, t: float, now: float) -> void:
 		fx.rapid(self, pos, r, 1 if aim == null or cos(aim) >= 0 else -1,
 			fx.since_start("rapid", float(effects["rapid"])), now, shot)
 	if shot > 0 and aim != null:
-		fx.muzzle(self, pos, r, shot, aim)
+		fx.muzzle(self, pos, r, shot, aim, units.mirrored(c))
 	auras.draw(self, glow.rec, c, now)
 	var gap := float(fx.cfg("SHIELD_GAP", 10))
 	if effects.has("shield"):             # щит двойника — как у мага
@@ -913,12 +917,12 @@ func _draw_player(p: Dictionary, players: Array, t: float, now: float) -> void:
 	if p.get("dead") != null:             # погиб: тело лежит, вылетает дух («dead» — секунд после смерти)
 		var a := 150.0 / 255.0 * float(fx.params("spirit").get("corpse_alpha", 150)) / 150.0
 		draw_set_transform(pos + Vector2(0, r * 0.45), -PI / 2)
-		units.draw_unit(self, name, Vector2.ZERO, r, "dir0", false, false, false, Color(70 / 255.0, 70 / 255.0, 80 / 255.0, a))
+		units.draw_unit(self, name, Vector2.ZERO, r, units.side_frame(p, "dir0"), false, false, false, Color(70 / 255.0, 70 / 255.0, 80 / 255.0, a))
 		draw_set_transform(Vector2.ZERO)
 		var ghost: Array = fx.death(self, glow.rec, pos, r, float(p["dead"]))
 		if not ghost.is_empty():
 			var gc: Color = ghost[2]
-			units.draw_unit(self, name, ghost[1], r, "dir1", true, false, false, Color(gc.r, gc.g, gc.b, 220.0 / 255.0 * pow(1 - ghost[0], 1.2)))
+			units.draw_unit(self, name, ghost[1], r, units.side_frame(p, "dir1"), true, false, false, Color(gc.r, gc.g, gc.b, 220.0 / 255.0 * pow(1 - ghost[0], 1.2)))
 		return
 	_draw_mirage(p, name, pos, r, t, now) # «Мираж»: копия, тающий настоящий, проявление от попадания
 	if effects.has("quake"):              # «Толчки»: мага трясёт, трещины, камни, звёздочки
@@ -972,7 +976,7 @@ func _draw_player(p: Dictionary, players: Array, t: float, now: float) -> void:
 			fx.rapid(self, pos, r, 1 if aim == null or cos(aim) >= 0 else -1,
 				fx.since_start("rapid", float(effects["rapid"])), now, shot)
 		if shot > 0 and p.get("aim") != null:      # вспышка у навершия посоха
-			fx.muzzle(self, pos, r, shot, p["aim"])
+			fx.muzzle(self, pos, r, shot, p["aim"], units.mirrored(p))
 	if p.get("burn"):                     # горит на чужой земле — стихией хозяина земли
 		fx.burn(self, pos, r, p["burn"], now)
 	if effects.has("icewalk"):            # «Ледяная тропа»: снежинки у ног

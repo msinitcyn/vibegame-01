@@ -25,6 +25,7 @@ const EntryScreen = preload("res://scripts/screens/entry_screen.gd")
 const LobbyScreen = preload("res://scripts/screens/lobby_screen.gd")
 const RoomScreen = preload("res://scripts/screens/room_screen.gd")
 const PlayScreen = preload("res://scripts/screens/play_screen.gd")
+const StartScreen = preload("res://scripts/screens/start_screen.gd")
 const MenuScreen = preload("res://scripts/screens/menu_screen.gd")
 const SettingsScreen = preload("res://scripts/screens/settings_screen.gd")
 const HelpScreen = preload("res://scripts/screens/help_screen.gd")
@@ -126,7 +127,11 @@ func _ready() -> void:
 		add_child(driver)
 		driver.start(self)
 		return
-	if _intro_ready():
+	if _intro_ready() and OS.has_feature("web"):   # без щелчка браузер не даст ролику звук
+		var start := StartScreen.new()
+		start.setup(self, func(): open_movie("intro", open_menu))
+		show_screen(start)
+	elif _intro_ready():
 		open_movie("intro", open_menu)
 	else:
 		open_menu()

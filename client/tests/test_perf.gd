@@ -10,6 +10,7 @@ func test_second_summary_and_worst_frame() -> void:
 	Perf.begin(t)
 	for i in 52:                                # 50 кадров по 18 мс и один в 100 мс с долгим полем
 		var slow := i == 20
+		Perf.snap_arrived(1.0 + i * 0.033)          # в сводку идут только секунды со снимками
 		Perf.add("field", 60000 if slow else 2000)
 		Perf.pre_draw(t + (70000 if slow else 5000))
 		Perf.post_draw(t + (75000 if slow else 6000))
