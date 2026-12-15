@@ -360,7 +360,6 @@
  "feat.shop": "kaupat",
  "feat.bots": "palvelimen botit",
  "feat.admin": "ylläpitovalikko",
- "feat.room_setup": "own room",
  "cmd.server_old": "Vanha palvelin ei tunne testikomentoja — päivitä palvelin",
  "net.st_ver_old": "v{v}, vanhempi",
  "net.st_ver_new": "v{v}, uudempi — päivitä peli",

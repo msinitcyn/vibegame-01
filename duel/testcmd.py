@@ -10,6 +10,8 @@
     {"do": "ammo", "n": 1..999, "targets": [...]}     патроны
     {"do": "hp", "n": 1..HP_MAX_GIVE, "targets": [...]}   жизни: столько и есть, и максимум
     {"do": "drops", "on": bool}                        мобы роняют артефакты или нет
+    {"do": "mana", "n": 1..MANA_MAX_GIVE, "targets": [...]}   мана: столько и есть, и запас
+    {"do": "level", "n": 1..число уровней, "targets": [...]}  уровень: опыт до этого уровня (вниз — нельзя)
     Старые сообщения с "to": "me" | "foe" тоже понимаются.
 """
 from .config import GEAR_ITEMS
@@ -18,6 +20,7 @@ from .items import INSTANT_ITEMS, ITEMS, item_name
 HP_MAX_GIVE = 99999                  # /hp: не больше стольких жизней
 AMMO_MAX_GIVE = 999                  # /ammo: не больше стольких патронов за раз
 MONEY_MAX_GIVE = 99999               # /money: не больше стольких денег за раз
+MANA_MAX_GIVE = 99999                # /mana: не больше стольких маны
 BOT_MODES = ("play", "stop", "fire", "stand", "walk", "noshoot", "shoot")
 
 # слова команд чата (и русские) — разбирает client_chat
@@ -160,6 +163,26 @@ def run(match, bots, pid, msg):
             return False
         for t in targets:
             match.player(t).money += n
+        return True
+    if do == "mana":
+        n = msg.get("n")
+        if not isinstance(n, int) or isinstance(n, bool) or not 1 <= n <= MANA_MAX_GIVE:
+            return False
+        for t in targets:
+            p = match.player(t)
+            p.max_mana = max(p.max_mana, n)
+            p.mana = float(n)
+        return True
+    if do == "level":
+        from .config import XP_LEVELS
+        n = msg.get("n")
+        if not isinstance(n, int) or isinstance(n, bool) or not 1 <= n <= len(XP_LEVELS):
+            return False
+        for t in targets:
+            p = match.player(t)
+            need = XP_LEVELS[n - 1]
+            if p.xp < need:
+                match.gain_xp(p, need - p.xp)
         return True
     if do == "drops" and isinstance(msg.get("on"), bool):
         match.drops = msg["on"]

@@ -16,7 +16,6 @@ from dataclasses import dataclass
 from . import config
 
 FIELD_2V2 = 1.5                         # во сколько раз поле 2×2 больше поля 1×1
-SCENE_NEUTRAL_HALF = 200                # поле сценок и роликов: нейтральная полоса — от центра на столько
 BASE_NEUTRAL_HALF = 150                 # на базовой карте земли магов — до 350 и от 650 (раскладка камней)
 BASE_W, BASE_H = 1000.0, 640.0          # базовая карта: в её координатах заданы куски земель, лес, лагеря, дороги
 
@@ -175,18 +174,6 @@ def from_config():
                  neutral_oval=c.NEUTRAL_OVAL, arena_on=c.ARENA_ON,
                  patches=() if c.ARENA_ON else land_patches(c.TOP, 1.0, c.NEUTRAL_EXTRA),
                  hole=0.0 if c.ARENA_ON else c.CENTER_HOLE, stretch=c.NEUTRAL_EXTRA)
-
-
-def scene_field():
-    """Поле сценок «Обучения» и роликов: базовое 1000×640 — земли магов до 300 и от 700, между ними нейтральная
-    полоса, смешанный круг в центре, без «звезды». Сценки расставлены по нему (assets/demos, movies), а звезда —
-    про карту партии, не про артефакт."""
-    c = config
-    w = BASE_W
-    return Field(width=w, top=c.TOP, bottom=c.BOTTOM, arena=(w / 2, (c.TOP + c.BOTTOM) / 2), arena_r=c.ARENA_R,
-                 neutral_half=SCENE_NEUTRAL_HALF, left=0, right=w, blue_land=(0, w / 2), red_land=(w / 2, w),
-                 arena_ry=c.ARENA_RY, neutral_oval=c.NEUTRAL_OVAL, arena_on=c.ARENA_ON,
-                 hole=0.0 if c.ARENA_ON else c.CENTER_HOLE)
 
 
 _by_mode = {}

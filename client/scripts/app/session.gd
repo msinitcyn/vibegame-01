@@ -173,6 +173,12 @@ func close(note := "") -> void:
 	closed.emit(note)
 
 
+# Консоль /disconnect: оборвать связь, как будто пропала сеть, — дальше обычное переподключение на своё место.
+func drop_connection() -> void:
+	if conn != null:
+		conn.close()
+
+
 # Выход из игры: молча закрыть всё, без сигналов (экранов уже может не быть).
 func shutdown() -> void:
 	if conn != null:

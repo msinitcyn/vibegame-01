@@ -3,10 +3,10 @@ import pygame
 import pytest
 
 from duel import movie
-from duel.config import HEROES, REVEAL_TIME, TOP, WIDTH
+from duel.config import HEROES, REVEAL_TIME, TOP
 from duel.items import ITEMS
 from duel.movie import ASPECT, FRAME, Movie, load_subs, parse_srt
-from duel.scene import API, Scene, fit_view
+from duel.scene import API, FIELD, Scene, fit_view
 
 
 def Stage(data):
@@ -33,7 +33,7 @@ def test_fit_camera_keeps_aspect_and_field():
     x, y, w, h = fit_camera((400, 100, 400, 100))
     assert w / h == pytest.approx(ASPECT) and w == pytest.approx(400) and y >= TOP
     x, y, w, h = fit_camera((0, 0, 2000, 2000))                    # больше поля — целиком в поле, без искажений
-    assert w / h == pytest.approx(ASPECT) and x >= 0 and x + w <= WIDTH + 1e-6 and y >= TOP
+    assert w / h == pytest.approx(ASPECT) and x >= 0 and x + w <= FIELD[2] + 1e-6 and y >= TOP
 
 
 def test_stage_api_appear_vanish_hero_walk():

@@ -77,7 +77,7 @@ class Match(CombatRules, ItemsRules, TerrainRules, VisionRules, EconomyRules, Mo
         """mode: "1v1" — синий против красного; "2v2" — команды blue1, blue2 против red1, red2 на поле в 1,5 раза
         больше (duel/field.py), у команды TEAM_LIVES возрождений. heroes: сторона -> герой (список — берётся
         первый); lives — жизней у игрока в 1×1: после гибели — пауза и выбор нового героя (pick_candidates).
-        field_ — своё поле вместо поля режима (сценки и ролики: field.scene_field())."""
+        field_ — своё поле вместо поля режима."""
         from .heroes import PLAYABLE_HEROES
         from .lives import LifeProvider
         self.hero_pool = tuple(hero_pool or PLAYABLE_HEROES)

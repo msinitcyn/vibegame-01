@@ -4,39 +4,39 @@
   "red": "frost"
  },
  "view": [
-  230,
-  80,
+  270,
+  90,
   520,
   260
  ],
  "length": 4.2,
  "setup": {
   "blue": {
-   "x": 310,
-   "y": 230
+   "x": 350,
+   "y": 240
   },
   "red": {
-   "x": 600,
-   "y": 220
+   "x": 640,
+   "y": 230
   },
   "mobs": [
    {
-    "x": 640,
-    "y": 260,
+    "x": 680,
+    "y": 270,
     "hp": 20,
     "ranged": false,
     "angry": false
    },
    {
-    "x": 565,
-    "y": 175,
+    "x": 605,
+    "y": 185,
     "hp": 20,
     "ranged": false,
     "angry": false
    },
    {
-    "x": 655,
-    "y": 180,
+    "x": 695,
+    "y": 190,
     "hp": 20,
     "ranged": true,
     "angry": false

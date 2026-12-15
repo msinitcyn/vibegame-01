@@ -16,6 +16,7 @@ import secrets
 import threading
 
 from .. import config, testcmd
+from . import console
 from ..brain import LEVELS
 from ..commands import Command
 from ..config import DEFAULT_HERO
@@ -642,6 +643,8 @@ class Room(RunnerMixin):
                         and (self.test_mode or bots) and testcmd.run(self.match, bots, pid, msg):
                     self.rec().action(pid, {k: v for k, v in msg.items() if k != "type"})
                     self.log(f"{pid} тест: {msg.get('do')} {msg.get('kind') or msg.get('mode') or msg.get('use') or msg.get('on')}")
+            elif kind == "console":           # консоль Godot-клиента (~): разбор и ответ — duel/server/console.py
+                s.conn.send(protocol.console(console.run(self, pid, msg.get("text"))))
             elif kind == "menu":              # открыл/закрыл меню — игра у него идёт
                 s.in_menu = bool(msg.get("open"))
             elif kind == "pause":

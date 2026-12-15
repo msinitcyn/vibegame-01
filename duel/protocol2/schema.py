@@ -204,6 +204,7 @@ _lob("recent_part", S2C, "Кусок записи «Последних игр».
      O("data", "str"), O("error", "str"))
 _lob("pong", S2C, "Ответ на ping.", F("t", "num"))
 _lob("chat", S2C, "Строка чата комнаты.", F("from", "any"), F("name", "str"), F("text", "str"))
+_lob("console", S2C, "Ответ консоли (~): строки на языке игры.", F("lines", "list"))
 _lob("bye", S2C, "Сервер закрывает соединение.")
 
 _lob("compress", C2S, "Включить сжатие потока сервер→клиент (zlib).")
@@ -251,6 +252,8 @@ _lob("bot_level", C2S, "Уровень или сеть бота.", F("level", "s
 _lob("net_report", C2S, "Журнал связи после разрыва.", O("journal", "any"))
 _lob("ping", C2S, "Пинг и статистика связи.", F("t", "num"), O("stats", "dict"))
 _lob("chat", C2S, "Написать в чат комнаты.", F("text", "str"))
+_lob("console", C2S, "Строка консоли (~): /help, /give, /money … — разбирает сервер (duel/server/console.py).",
+     F("text", "str"), O("seat", "str"))
 _lob("test_mode", C2S, "Тестовые команды вкл/выкл.", F("on", "bool"))
 _lob("test", C2S, "Тестовая команда (с ботом или в тестовом режиме).", F("do", "str"))
 _lob("menu", C2S, "Открыл/закрыл меню (пауза в партии с ботом).", F("open", "bool"))

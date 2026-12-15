@@ -76,7 +76,7 @@ def test_frost_and_light_demos():
 def test_demos_not_on_foe_land():
     from duel import field
     from duel.entities import zone_at
-    with field.use(field.scene_field()):                 # сценки — на своём поле (duel/scene.py)
+    with field.use(field.default()):                     # сценки — на карте партии (duel/scene.py)
         _demos_on_neutral(zone_at)
 
 

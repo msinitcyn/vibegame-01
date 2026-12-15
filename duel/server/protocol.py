@@ -18,7 +18,7 @@
 SERVER_TO_CLIENT = frozenset({
     "hello", "rooms", "lobby", "lobby_chat_log", "lobby_chat", "challenged", "challenge_over",
     "declined", "seat", "seats", "watch", "full", "noroom", "state", "room_closed", "bots", "bot_error",
-    "bot_uploaded", "bot_deleted", "auth", "recent", "recent_part", "pong", "chat", "bye", "z",
+    "bot_uploaded", "bot_deleted", "auth", "recent", "recent_part", "pong", "chat", "console", "bye", "z",
     "replay_error", "scenario_error", "hint", "goal_done",
 })
 CLIENT_TO_SERVER = frozenset({
@@ -26,7 +26,7 @@ CLIENT_TO_SERVER = frozenset({
     "bot_delete", "lobby_chat", "challenge", "cancel", "answer", "seek", "unseek", "team_game",
     "bot_game", "wait", "register", "login", "resume", "logout", "create", "join", "leave",
     "cmd", "buy", "ready", "name", "hero", "draft", "seat_bot", "switch", "pick", "bot", "bot_level",
-    "net_report", "ping", "chat", "test_mode", "test", "menu", "pause", "resume",
+    "net_report", "ping", "chat", "console", "test_mode", "test", "menu", "pause", "resume",
     "replay_open", "replay_ctl", "scenario_open", "play", "room_setup",
 })
 
@@ -171,6 +171,11 @@ def scenario_error(error):
 
 def pong(t):
     return message("pong", t=t)
+
+
+def console(lines):
+    """Ответ консоли (~): строки на языке игры."""
+    return message("console", lines=[str(x) for x in lines])
 
 
 def chat(frm, name, text):

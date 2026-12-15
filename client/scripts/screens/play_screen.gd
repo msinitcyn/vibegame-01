@@ -321,7 +321,8 @@ func _my_sides() -> Array:
 
 
 func _can_act() -> bool:
-	return phase() in ["play", "scenario"] and seat() != null and not paused_by_menu and room.get("paused") != true
+	return phase() in ["play", "scenario"] and seat() != null and not paused_by_menu and room.get("paused") != true \
+		and not app.console_open()            # консоль (~) открыта — набираем текст, маг стоит
 
 
 func _physics_process(_dt: float) -> void:

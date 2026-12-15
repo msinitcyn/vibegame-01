@@ -959,6 +959,22 @@
     "text"
    ]
   },
+  "s2c_console": {
+   "description": "Ответ консоли (~): строки на языке игры.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "console"
+    },
+    "lines": {
+     "type": "array"
+    }
+   },
+   "required": [
+    "type",
+    "lines"
+   ]
+  },
   "s2c_bye": {
    "description": "Сервер закрывает соединение.",
    "type": "object",
@@ -1595,6 +1611,25 @@
     "text"
    ]
   },
+  "c2s_console": {
+   "description": "Строка консоли (~): /help, /give, /money … — разбирает сервер (duel/server/console.py).",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "console"
+    },
+    "text": {
+     "type": "string"
+    },
+    "seat": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type",
+    "text"
+   ]
+  },
   "c2s_test_mode": {
    "description": "Тестовые команды вкл/выкл.",
    "type": "object",
@@ -1749,6 +1784,9 @@
     "$ref": "#/$defs/s2c_chat"
    },
    {
+    "$ref": "#/$defs/s2c_console"
+   },
+   {
     "$ref": "#/$defs/s2c_bye"
    }
   ]
@@ -1889,6 +1927,9 @@
    },
    {
     "$ref": "#/$defs/c2s_chat"
+   },
+   {
+    "$ref": "#/$defs/c2s_console"
    },
    {
     "$ref": "#/$defs/c2s_test_mode"

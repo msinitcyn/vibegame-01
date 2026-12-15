@@ -56,7 +56,6 @@ var aim_pos := Vector2.ZERO
 var font: Font = ThemeDB.fallback_font
 var assets                        # ресурсы пакета (null — только простые фигуры)
 var plain := false                # сценка эффектов (tools/fx_sheet): без фона поля
-var scene := false                # сценка или ролик: своё поле 1000×640 (content fields "scene"), не карта партии
 var bg                            # фон поля (field_bg.gd)
 var _bg_mode := ""
 var margin := 0.0                 # фон продолжается за края поля на столько (широкое окно)
@@ -96,7 +95,7 @@ func _ground(hero) -> String:
 func _draw_background() -> bool:
 	if assets == null:
 		return false
-	var mode: String = "scene" if scene else str(state.get("mode", "1v1"))
+	var mode: String = str(state.get("mode", "1v1"))
 	var geom = assets.content.get("fields", {}).get(mode)
 	if not geom is Dictionary:
 		return false

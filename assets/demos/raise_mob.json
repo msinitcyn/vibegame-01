@@ -4,7 +4,7 @@
   "red": "fire"
  },
  "view": [
-  290,
+  500,
   90,
   420,
   260
@@ -12,30 +12,30 @@
  "length": 5.0,
  "setup": {
   "blue": {
-   "x": 340,
+   "x": 550,
    "y": 180
   },
   "red": {
-   "x": 600,
+   "x": 810,
    "y": 180
   },
   "mobs": [
    {
-    "x": 470,
+    "x": 680,
     "y": 290,
     "hp": 6,
     "ranged": false,
     "angry": false
    },
    {
-    "x": 540,
+    "x": 750,
     "y": 310,
     "hp": 6,
     "ranged": false,
     "angry": false
    },
    {
-    "x": 610,
+    "x": 820,
     "y": 285,
     "hp": 6,
     "ranged": false,

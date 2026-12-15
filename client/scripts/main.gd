@@ -29,6 +29,7 @@ const MenuScreen = preload("res://scripts/screens/menu_screen.gd")
 const SettingsScreen = preload("res://scripts/screens/settings_screen.gd")
 const HelpScreen = preload("res://scripts/screens/help_screen.gd")
 const RecentScreen = preload("res://scripts/screens/recent_screen.gd")
+const Console = preload("res://scripts/ui/console.gd")
 
 const STAGE := Vector2(1000, 724)
 
@@ -54,6 +55,7 @@ var lobby_screen
 var room_screen
 var play_screen
 var recent_screen
+var console                       # консоль (~) — в партии и на выборе героев (ui/console.gd); создаётся при первом ~
 
 
 func _ready() -> void:
@@ -347,10 +349,30 @@ func apply_settings() -> void:
 
 # F11 — окно / полный экран; запоминается в настройках.
 func _input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_QUOTELEFT and _console_here():
+		if console == null:
+			console = Console.new()
+			_layer.add_child(console)
+			console.setup(self)
+		console.position = Vector2.ZERO
+		console.size = Vector2(STAGE.x, STAGE.y * 0.45)
+		console.toggle()                       # закрывает консоль сама (её _input — раньше этого)
+		get_viewport().set_input_as_handled()
+		return
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F11 and OS.get_name() != "Web":
 		Settings.set_value("video", "fullscreen", not (Settings.get_value("video", "fullscreen", false) == true))
 		apply_settings()
 		get_viewport().set_input_as_handled()
+
+
+# Консоль открывается в партии и на выборе героев (как в старом клиенте — там, где есть сервер и комната).
+func _console_here() -> bool:
+	return assets != null and session.entered and not session.away \
+		and current_screen() in [play_screen, room_screen]
+
+
+func console_open() -> bool:
+	return console != null and console.visible
 
 
 # ------------------------------------------------------------------ сервер
@@ -468,6 +490,9 @@ func _on_session_closed(note: String) -> void:
 
 func _on_message(msg: Dictionary) -> void:
 	match str(msg.get("type", "")):
+		"console":
+			if console != null:
+				console.on_message(msg)
 		"lobby", "lobby_chat", "lobby_chat_log", "challenged", "challenge_over", "declined", "full":
 			if lobby_screen != null:
 				lobby_screen.on_message(msg)

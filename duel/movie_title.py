@@ -11,8 +11,9 @@
     {"length": 4.4, "title": "slide",           // slide — надпись въезжает слева, встаёт и трясётся, уезжает вправо
      "slide": [1.1, 1.6, 1.0], "shake": 7, ...} //   въезд, стоит (трясётся), выезд — секунды; сила тряски, пикс
 
-Бой — живые боты по текущим правилам (детерминированно по зерну), а не повтор из файла: правка баланса
-повтор бы рассинхронизировала. Звуки боя слышны, когда камера пролетела сквозь надпись (zoom) или сразу (slide);
+Бой — либо отрезок настоящей партии готовыми кадрами ("battle": {"clip": "intro/battle-start.clip.json.gz",
+"view": [...]}, файл — tools/replay_clip.py; правила ему уже не важны), либо живые боты по текущим правилам
+(детерминированно по зерну: seed, heroes, skip, level). Звуки боя слышны, когда камера пролетела сквозь надпись (zoom) или сразу (slide);
 пока надпись летит, громкость музыки нарастает (music_gain).
 """
 import math
@@ -61,6 +62,16 @@ class TitleStage:
         self.acc = 0.0
         self.events = []
         self.mask = None              # надпись (белая, с прозрачностью) и «глубокая» точка в букве
+        self.clip = None              # отрезок партии кадрами: {"fps", "frames": [{"snap", "events"}]}
+        if battle.get("clip"):
+            import gzip
+            import json
+            from .movie import MOVIE_DIR
+            with gzip.open(MOVIE_DIR / battle["clip"], "rt", encoding="utf-8") as f:
+                self.clip = json.load(f)
+            self.clip_i = -1
+            self.pending = 0
+            return
         self.new_match(self.seed)
         # прокрутить вперёд (на поле уже мобы, артефакты, бой) — не сразу, а по SKIP_PER_FRAME тактов за кадр:
         # в браузере Python медленный, разом было бы заметное подвисание
@@ -81,6 +92,15 @@ class TitleStage:
             self.new_match(self.seed)
 
     def update(self, dt):
+        if self.clip is not None:                 # отрезок партии: кадр по времени, после конца — последний
+            self.t += dt
+            frames = self.clip["frames"]
+            i = min(len(frames) - 1, int(self.t * self.clip.get("fps", 30) + 1e-6))
+            while self.clip_i < i:
+                self.clip_i += 1
+                if self.mode != "zoom" or self.t >= self.zoom_time:
+                    self.events += [tuple(e) for e in frames[self.clip_i].get("events", [])]
+            return
         for _ in range(min(self.pending, SKIP_PER_FRAME)):
             self.step(record=False)
         self.pending = max(0, self.pending - SKIP_PER_FRAME)
@@ -95,11 +115,16 @@ class TitleStage:
         return out
 
     def snapshot(self):
+        if self.clip is not None:
+            return self.clip["frames"][max(0, self.clip_i)]["snap"]
         snap = snapshot(self.match)
         snap["heroes"] = {p.id: p.hero for p in self.match.players}
         return snap
 
     def lands_pair(self):
+        if self.clip is not None:
+            h = self.clip["frames"][0]["snap"].get("heroes", {})
+            return (h.get("blue"), h.get("red"))
         return (self.match.blue.hero, self.match.red.hero)
 
     def shake_offset(self):
