@@ -117,7 +117,7 @@ func open_local(mode: String) -> bool:
 # Запуск игры на компьютере: свой сервер — сразу, тихо (лобби не показываем, комнату не открываем). Заодно
 # свежий пакет содержимого: справка, ролик и обучение берут его, а не старый из кеша. Нет сервера — молча.
 func warm_local() -> void:
-	if conn != null:
+	if conn != null or OS.has_feature("web"):   # в браузере своего сервера нет
 		return
 	var u := LocalServer.start()
 	if u == "":
@@ -210,12 +210,15 @@ func _process(_dt: float) -> void:
 		if t - _heard_at > 0.5:          # сервер ещё не слушает — новая попытка
 			_dial()
 		return
+	var loading: bool = conn.is_open() and pack_version != "" and not has_pack
 	if conn.is_open() and t - _ping_at > PING_EVERY:     # без сообщений SILENCE с сервер считает связь оборванной
 		_ping_at = t
-		send({"type": "ping", "t": t})
+		# качаем пакет (в браузере — долго): сервер вне лобби молчит и через 5 с закрывает того, кто не вошёл;
+		# «wait» — «ещё выбираю», а тишину сервера, пока качаем, не считаем обрывом
+		send({"type": "wait"} if loading else {"type": "ping", "t": t})
 	if _lost_at >= 0 and not conn.is_open():         # переподключаемся: отсчёт и попытки, пока не откроется
 		_on_lost()
-	elif conn.is_closed() or (conn.is_open() and t - _heard_at > SILENCE):
+	elif conn.is_closed() or (conn.is_open() and t - _heard_at > SILENCE and not loading):
 		_on_lost()
 
 
@@ -320,6 +323,7 @@ func _on_hello(msg: Dictionary) -> void:
 		pack_ready()                                     # переподключение: пакет уже есть
 		return
 	pack_version = ver
+	has_pack = false                                     # качаем (poll держит связь «wait»)
 	need_pack.emit(_content_base(msg), ver)
 
 
