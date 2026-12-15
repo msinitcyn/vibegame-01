@@ -50,7 +50,7 @@ func setup(a) -> void:
 		seek_btn,
 		UI.button(t.text("lobby.play"), _play),
 		UI.button(t.text("replays.title"), func(): app.send({"type": "recent"})),
-		UI.button(t.text("lobby.tutorial"), func(): app.send({"type": "scenario_open", "name": "shooting"})),
+		UI.button(t.text("lobby.tutorial"), func(): app.open_scenario("shooting")),
 		UI.button(t.text("menu.disconnect"), func(): app.disconnect_to_menu())])
 	players_box = UI.vbox([], 4)
 	games_box = UI.vbox([], 4)

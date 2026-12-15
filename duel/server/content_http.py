@@ -1,6 +1,7 @@
 """Раздача пакета содержимого (duel/content_pack.py) по HTTP — отдельным потоком, такты игры не ждут.
 
     GET /manifest.json      -> версия и список файлов с хешами
+    GET /core.zip           -> почти весь пакет одним архивом (первый запуск клиента)
     GET /files/<путь>       -> файл пакета (только из списка)
 Клиент берёт адрес из hello (content_url). За прокси (Caddy) папку можно отдавать и им —
 тогда сервер запускают с --content-url, а этот поток не нужен.
@@ -12,14 +13,15 @@ from pathlib import Path
 from urllib.parse import unquote
 
 TYPES = {".json": "application/json", ".png": "image/png", ".ogg": "audio/ogg", ".wav": "audio/wav",
-         ".mp3": "audio/mpeg", ".ttf": "font/ttf", ".otf": "font/otf", ".gz": "application/gzip"}
+         ".mp3": "audio/mpeg", ".ttf": "font/ttf", ".otf": "font/otf", ".gz": "application/gzip",
+         ".zip": "application/zip"}
 
 
 def serve(folder, host="127.0.0.1", port=0):
     """Запустить раздачу папки пакета; вернуть (httpd, порт)."""
     folder = Path(folder).resolve()
     manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
-    allowed = {"manifest.json"} | {"files/" + p for p in manifest["files"]}
+    allowed = {"manifest.json", "core.zip"} | {"files/" + p for p in manifest["files"]}
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):

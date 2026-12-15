@@ -8,7 +8,8 @@
 #                                     #  "edge_cell" (у магов), "h", "base" (у деревьев)}
 #   sh.texture(name, "")              # лист: "" — как есть, "_edge" — с контуром, "_white" — силуэт
 #
-# Лист строится при первом запросе (у партии — только её герои), дальше берётся из памяти.
+# Лист строится при первом запросе, дальше берётся из памяти. Построить — до десятков мс, в бою это рывок, поэтому
+# main.gd строит всё заранее, по листу за раз, пока открыты меню и выбор героев: while sh.warm(): …
 # Кадры в листе — по строкам, не больше COLS в строке, клетка cell×cell (с контуром — на 2 пикселя шире).
 extends RefCounted
 
@@ -100,6 +101,25 @@ func texture(name: String, variant := "") -> Texture2D:
 	if not _tex.has(key):
 		_tex[key] = _build(name, variant)
 	return _tex[key]
+
+
+var _warm_left = null                       # что ещё построить заранее: [имя, вариант]
+
+
+# Построить ещё один лист заранее; false — всё готово.
+func warm() -> bool:
+	if _warm_left == null:
+		_warm_left = []
+		for name in info:
+			var sheet: bool = _src[name]["kind"] == "sheet"
+			for v in (["_edge", "_white"] if info[name].has("edge_cell") else ["", "_white"]) if sheet else [""]:
+				_warm_left.append([name, v])
+	while not _warm_left.is_empty():
+		var job: Array = _warm_left.pop_front()
+		if not _tex.has(job[0] + job[1]):
+			texture(job[0], job[1])
+			break
+	return not _warm_left.is_empty()
 
 
 # --- описание листов (без пикселей) ---
@@ -200,53 +220,54 @@ func _eyes(img: Image, file: String) -> void:
 			img.set_pixel(int(px[0]), int(px[1]), Color(rgb.r, rgb.g, rgb.b, c.a))
 
 
-# Замена цветов {"#было": "#стало"} у непрозрачных пикселей (sprites.recolor); прозрачность сохраняется.
+# Заменить цвета непрозрачных пикселей: new_color(Color) -> Color зовётся один раз на каждый разный цвет (в наших
+# листах их десятки, а пикселей — сотни тысяч). Прозрачность сохраняется.
+static func _map(img: Image, new_color: Callable) -> void:
+	var px := img.get_data().to_int32_array()          # пиксель — одно число: R, G, B, A от младшего байта
+	var known := {}
+	for i in px.size():
+		var v := px[i]
+		if v & 0xFF000000 == 0:
+			continue
+		var to = known.get(v)
+		if to == null:
+			var c: Color = new_color.call(Color8(v & 255, (v >> 8) & 255, (v >> 16) & 255))
+			to = (v & 0xFF000000) | (c.b8 << 16) | (c.g8 << 8) | c.r8
+			known[v] = to
+		px[i] = to
+	img.set_data(img.get_width(), img.get_height(), false, Image.FORMAT_RGBA8, px.to_byte_array())
+
+
+# Замена цветов {"#было": "#стало"} (sprites.recolor).
 static func _recolor(img: Image, palette: Dictionary) -> void:
 	var swap := {}
 	for k in palette:
-		var a := Color.html(str(k))
-		var b := Color.html(str(palette[k]))
-		swap[(a.r8 << 16) | (a.g8 << 8) | a.b8] = PackedByteArray([b.r8, b.g8, b.b8])
-	var d := img.get_data()
-	for i in range(0, d.size(), 4):
-		if d[i + 3] == 0:
-			continue
-		var to = swap.get((d[i] << 16) | (d[i + 1] << 8) | d[i + 2])
-		if to != null:
-			d[i] = to[0]
-			d[i + 1] = to[1]
-			d[i + 2] = to[2]
-	img.set_data(img.get_width(), img.get_height(), false, Image.FORMAT_RGBA8, d)
+		swap[Color.html(str(k)).to_rgba32()] = Color.html(str(palette[k]))
+	_map(img, func(c: Color) -> Color: return swap.get(c.to_rgba32(), c))
 
 
-# Поворот оттенка непрозрачных пикселей на deg градусов (sprites.recolor с ключом "hue").
+# Поворот оттенка на deg градусов (sprites.recolor с ключом "hue").
 static func _hue(img: Image, deg: float) -> void:
-	for y in img.get_height():
-		for x in img.get_width():
-			var c := img.get_pixel(x, y)
-			if c.a > 0:
-				img.set_pixel(x, y, Color.from_hsv(fposmod(c.h + deg / 360.0, 1.0), c.s, c.v, c.a))
+	_map(img, func(c: Color) -> Color: return Color.from_hsv(fposmod(c.h + deg / 360.0, 1.0), c.s, c.v))
 
 
 # Нуар деревьев и камней: меньше цвета, чуть темнее (sprites.noir).
 static func _noir(img: Image) -> void:
-	var d := img.get_data()
-	for i in range(0, d.size(), 4):
-		var grey := 0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2]
-		for k in 3:
-			d[i + k] = clampi(roundi((grey + (d[i + k] - grey) * TREE_SATURATION) * TREE_BRIGHTNESS), 0, 255)
-	img.set_data(img.get_width(), img.get_height(), false, Image.FORMAT_RGBA8, d)
+	_map(img, func(c: Color) -> Color:
+		var grey := 0.3 * c.r8 + 0.59 * c.g8 + 0.11 * c.b8
+		var out := []
+		for v in [c.r8, c.g8, c.b8]:
+			out.append(clampi(roundi((grey + (v - grey) * TREE_SATURATION) * TREE_BRIGHTNESS), 0, 255))
+		return Color8(out[0], out[1], out[2]))
 
 
-# Маска как в pygame.mask.from_surface: пиксель «есть», если непрозрачность больше 127.
+# Силуэт цветом color. Полупрозрачных пикселей в наших листах нет: «есть» — всё, что не совсем прозрачно.
 static func _mask(img: Image, color: Color) -> Image:
-	var d := img.get_data()
-	var c := PackedByteArray([color.r8, color.g8, color.b8, color.a8])
-	for i in range(0, d.size(), 4):
-		var on := d[i + 3] > 127
-		for k in 4:
-			d[i + k] = c[k] if on else 0
-	return Image.create_from_data(img.get_width(), img.get_height(), false, Image.FORMAT_RGBA8, d)
+	var fill := Image.create_empty(img.get_width(), img.get_height(), false, Image.FORMAT_RGBA8)
+	fill.fill(color)
+	var out := Image.create_empty(img.get_width(), img.get_height(), false, Image.FORMAT_RGBA8)
+	out.blit_rect_mask(fill, img, Rect2i(Vector2i.ZERO, img.get_size()), Vector2i.ZERO)
+	return out
 
 
 static func _white(img: Image) -> Image:
@@ -265,13 +286,12 @@ static func _edged(img: Image, color: Color) -> Image:
 	return out
 
 
+# Из файла, а не из текстуры: забирать картинку у видеокарты обратно — долго.
 func _image(path: String) -> Image:
-	var tex: Texture2D = assets.texture(path)
-	if tex == null:
+	var data: PackedByteArray = assets.bytes(path)
+	var img := Image.new()
+	if data.is_empty() or img.load_png_from_buffer(data) != OK:
 		return null
-	var img: Image = tex.get_image().duplicate()
-	if img.is_compressed():
-		img.decompress()
 	img.convert(Image.FORMAT_RGBA8)
 	return img
 

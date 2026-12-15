@@ -49,6 +49,8 @@ class LobbyMixin:
 
     def status(self, conn):
         room, role = self.room_of(conn)
+        if room is None and getattr(conn, "in_room", False):     # повтор или обучение (solo_rooms): вызвать нельзя
+            return "watching"
         if room is None:
             return "seeking" if conn in self.seeking else "lobby"
         if role == "spectator":
@@ -100,7 +102,8 @@ class LobbyMixin:
         return self.player_name(conn, getattr(conn, "wanted_name", "")) if conn else "?"
 
     def challenge(self, conn, to):
-        target = self.find_member(to) if isinstance(to, int) and not isinstance(to, bool) else None
+        to = protocol.number(to)
+        target = self.find_member(to) if to is not None else None
         mid = self.ensure_member(conn)
         busy = (target is None or target is conn or target not in self.lobby
                 or any(ch["to"] == to for ch in self.challenges.values())
@@ -314,7 +317,7 @@ class LobbyMixin:
             elif kind == "answer":
                 where = where or "lobby"
                 if conn in self.lobby:
-                    self.answer(conn, msg.get("from"), bool(msg.get("accept")), now)
+                    self.answer(conn, protocol.number(msg.get("from")), bool(msg.get("accept")), now)
                     if getattr(conn, "in_room", False):
                         return self.to_room(conn, msgs, i)
             elif kind in ("seek", "unseek") and getattr(conn, "member", None) is not None:
@@ -366,7 +369,7 @@ class LobbyMixin:
                 elif rid is None:
                     room = self.quick_room(role)
                 else:
-                    room = self.rooms.get(rid) if isinstance(rid, int) and not isinstance(rid, bool) else None
+                    room = self.rooms.get(protocol.number(rid))
                 if room is None:
                     conn.send(protocol.noroom() if rid is not None else protocol.full())
                     where = "lobby"

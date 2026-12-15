@@ -5,14 +5,17 @@
 В out_dir:
     content.json   — данные: константы конфига, артефакты, герои, эффекты, магазины, тексты по языкам
     manifest.json  — версия пакета и файлы ресурсов: путь -> {"sha": хеш, "size": байт}
+    core.zip       — всё, без чего не начать игру, одним архивом (остальная музыка — отдельно)
     files/<путь>   — сами файлы (значки, спрайты, звуки, музыка, шрифты, эффекты, тексты, схема протокола)
-Клиент скачивает manifest.json, сравнивает хеши с кешем и докачивает только изменившиеся файлы.
+Клиент скачивает manifest.json, сравнивает хеши с кешем и докачивает только изменившиеся файлы; в первый раз
+(не хватает почти всего) берёт core.zip: сотни мелких файлов по одному качаются в разы дольше.
 Версия — хеш content.json и списка файлов: одинаковые исходники — одна версия.
 """
 import hashlib
 import json
 import os
 import shutil
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -22,6 +25,7 @@ ASSET_DIRS = ("icons", "sprites", "sounds", "music", "fonts", "effects", "lang",
 ASSET_FILES = ("icon.png",)
 SKIP_SUFFIXES = (".py", ".pyc", ".md")
 FORMAT = 1
+FIRST_MUSIC = "music/background-normal-01.mp3"      # для меню и первого ролика — в core.zip, прочая музыка потом
 
 
 def _jsonable(value):
@@ -160,6 +164,25 @@ def _sha(data):
     return hashlib.sha256(data).hexdigest()[:16]
 
 
+def is_core(rel):
+    """Нужен ли файл до начала игры (client/scripts/content/pack.gd качает такие первыми)."""
+    return not rel.startswith("music/") or rel == FIRST_MUSIC
+
+
+def _bundle(out_dir, files):
+    """core.zip: файлы is_core под теми же путями; время в архиве постоянное — одинаковые файлы дают один архив."""
+    path = out_dir / "core.zip"
+    with zipfile.ZipFile(path, "w") as z:
+        for rel in sorted(files):
+            if not is_core(rel):
+                continue
+            info = zipfile.ZipInfo(rel, (2020, 1, 1, 0, 0, 0))
+            packed = rel.endswith((".png", ".mp3", ".gz"))            # уже сжаты
+            info.compress_type = zipfile.ZIP_STORED if packed else zipfile.ZIP_DEFLATED
+            z.writestr(info, (out_dir / "files" / rel).read_bytes())
+    return {"path": path.name, "size": path.stat().st_size}
+
+
 def build(out_dir):
     """Собрать пакет в out_dir (старое содержимое заменяется). Возвращает версию."""
     out_dir = Path(out_dir)
@@ -180,7 +203,8 @@ def build(out_dir):
     version = _sha(json.dumps(files, sort_keys=True).encode())
     (out_dir / "content.json").write_bytes(data)
     (out_dir / "files" / "content.json").write_bytes(data)
-    manifest = {"format": FORMAT, "version": version, "files": files}
+    manifest = {"format": FORMAT, "version": version, "files": files, "first_music": FIRST_MUSIC,
+                "bundle": _bundle(out_dir, files)}
     (out_dir / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1, sort_keys=True) + "\n",
                                            encoding="utf-8")
     return version

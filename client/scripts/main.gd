@@ -25,6 +25,8 @@ const EntryScreen = preload("res://scripts/screens/entry_screen.gd")
 const LobbyScreen = preload("res://scripts/screens/lobby_screen.gd")
 const RoomScreen = preload("res://scripts/screens/room_screen.gd")
 const PlayScreen = preload("res://scripts/screens/play_screen.gd")
+const Sheets = preload("res://scripts/render/sheets.gd")
+const LoadingScreen = preload("res://scripts/screens/loading_screen.gd")
 const StartScreen = preload("res://scripts/screens/start_screen.gd")
 const MenuScreen = preload("res://scripts/screens/menu_screen.gd")
 const SettingsScreen = preload("res://scripts/screens/settings_screen.gd")
@@ -98,10 +100,10 @@ func _ready() -> void:
 	pack = Pack.new()
 	add_child(pack)
 	pack.progress.connect(func(done, total):
-		if not session.quiet:
+		if not session.quiet and not _booting:
 			status.text = "content %d / %d" % [done, total])
 	pack.core_ready.connect(_on_pack_ready)
-	pack.failed.connect(func(why): status.text = "content error: " + why)
+	pack.failed.connect(_on_pack_failed)
 	session = Session.new()
 	add_child(session)
 	session.status.connect(func(t): status.text = t)
@@ -122,22 +124,64 @@ func _ready() -> void:
 	settings_screen = _keep(SettingsScreen.new())
 	help_screen = _keep(HelpScreen.new())
 	apply_settings()
+	if OS.has_feature("web"):                # пакет — сразу, с сайта; потом щелчок и ролик
+		_boot_site(_site() + "/content/")
+		return
+	if Dev.has("--site"):                    # та же загрузка на компьютере (проверка): --site http://хост/content/
+		_boot_site(Dev.value("--site"))
+		return
 	if Dev.jumps() or Dev.has("--intro"):
 		var driver := DevDriver.new()
 		add_child(driver)
 		driver.start(self)
 		return
-	if _intro_ready() and OS.has_feature("web"):   # без щелчка браузер не даст ролику звук
-		var start := StartScreen.new()
-		start.setup(self, func(): open_movie("intro", open_menu))
-		show_screen(start)
-	elif _intro_ready():
+	if _intro_ready():
 		open_movie("intro", open_menu)
 	else:
 		open_menu()
 	updater.changed.connect(func(): menu_screen.show_update())
 	updater.check()
 	session.warm_local()                      # свой сервер — сразу: свежий пакет для справки, ролика, обучения
+
+
+# ------------------------------------------------------------------ браузер: загрузка при открытии страницы
+
+var _assets_version := ""                 # версия пакета, из которого assets ("" — из кеша до подключения)
+var _booting := false                     # качаем пакет с сайта, ещё до подключения к серверу
+
+
+# Пакет того же сайта, с которого открыта страница: скачан раньше — докачается только новое. Не вышло — меню:
+# при подключении к серверу пакет попробуем ещё раз.
+func _boot_site(base: String) -> void:
+	_booting = true
+	var sc := LoadingScreen.new()
+	sc.setup(self)
+	show_screen(sc)
+	pack.start_latest(base)
+
+
+func _boot_done() -> void:
+	_booting = false
+	status.text = ""
+	if not _intro_ready():
+		open_menu()
+		return
+	var start := StartScreen.new()            # без щелчка браузер не даст ролику звук
+	start.setup(self, func(): open_movie("intro", open_menu))
+	show_screen(start)
+
+
+func _on_pack_failed(why: String) -> void:
+	status.text = "content error: " + why
+	if _booting:
+		_boot_done()
+		if assets == null:                    # прежний пакет есть — играем с ним и не пугаем
+			status.text = "Could not load the game content: " + why
+
+
+# Сайт, с которого открыта страница: "https://хост".
+func _site() -> String:
+	return str(JavaScriptBridge.eval("location.origin"))
 
 
 # «Update to X» в меню: скачать (первое нажатие), поставить (когда скачано) — и выйти: новая версия
@@ -227,6 +271,28 @@ func _use_assets(a) -> void:
 	theme = UI.theme(assets)
 	session.texts = assets
 	music.play_menu(assets, pack.files_dir())
+
+
+# Спрайты и звуки боя — заранее, понемногу (лист раз в WARM_EVERY кадров), пока игрок в меню, лобби или выбирает
+# героя: построенные по ходу боя, они давали рывки до 0,2 с. В бою, ролике и справке со сценками — не трогаем.
+const WARM_EVERY := 3
+var _warm_frame := 0
+var _warm_for = null                       # ресурсы, для которых готовим
+var _warm_sounds: Array = []
+
+
+func _process(_dt: float) -> void:
+	if assets == null or current_screen() not in [menu_screen, connect_screen, entry_screen, lobby_screen, room_screen]:
+		return
+	_warm_frame += 1
+	if _warm_frame % WARM_EVERY != 0:
+		return
+	if not is_same(_warm_for, assets):
+		_warm_for = assets
+		_warm_sounds = Array(DirAccess.get_files_at(pack.files_dir() + "sounds")).filter(
+			func(f): return f.get_extension() == "mp3")
+	if not Sheets.of(assets).warm() and not _warm_sounds.is_empty():
+		assets.sound("sounds/" + _warm_sounds.pop_back())
 
 
 func _intro_ready() -> bool:
@@ -439,7 +505,9 @@ func player_name() -> String:
 
 
 func _on_pack_ready() -> void:
-	_use_assets(Assets.new(pack.files_dir(), pack.content))
+	if assets == null or _assets_version != pack.version:     # тот же пакет — оставить: спрайты уже построены
+		_use_assets(Assets.new(pack.files_dir(), pack.content))
+		_assets_version = pack.version
 	for sc in [entry_screen, lobby_screen, room_screen, play_screen, recent_screen]:   # экраны на новом пакете
 		if sc != null and is_instance_valid(sc):
 			if sc.get_parent() != null:
@@ -453,7 +521,10 @@ func _on_pack_ready() -> void:
 	for sc in [menu_screen, connect_screen, settings_screen, help_screen]:
 		sc.theme = theme
 	apply_settings()
-	session.pack_ready()
+	if _booting:
+		_boot_done()
+	elif session.is_open():
+		session.pack_ready()
 
 
 func _on_need_entry(why: String) -> void:

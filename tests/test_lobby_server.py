@@ -77,6 +77,25 @@ def test_challenge_accept_starts_pick(server):
     assert game["blue"]["name"] == "Папа" and game["red"]["name"] == "Маша" and game["phase"] == "lobby"
 
 
+def test_numbers_from_godot_come_as_floats(server):
+    """Клиент Godot присылает номера дробными (3.0): вызов, ответ и вход в комнату должны работать."""
+    papa, masha, petya = Member(server, "Папа"), Member(server, "Маша"), Member(server, "Петя")
+    papa.send({"type": "challenge", "to": float(masha.id)})
+    assert masha.got("challenged")["from"] == papa.id
+    masha.send({"type": "answer", "from": float(papa.id), "accept": True})
+    assert papa.got("seat")["you"] == "blue" and masha.got("seat")["you"] == "red"
+    petya.send({"type": "join", "room": float(server.room.id), "role": "spectator", "name": "Петя"})
+    assert petya.got("watch")["room"] == server.room.id
+
+
+def test_player_in_tutorial_is_not_shown_as_free(server):
+    """В обучении и повторе игрок вне лобби — вызвать его нельзя, и в списке он не «в лобби»."""
+    papa, masha = Member(server, "Папа"), Member(server, "Маша")
+    papa.send({"type": "scenario_open", "name": "shooting"})
+    wait(server, lambda: papa.poll() and server.solo_rooms)
+    assert fresh_list(server, masha) == {"Папа": "watching", "Маша": "lobby"}
+
+
 def test_challenge_declined_busy_cancel(server):
     papa, masha, petya = Member(server, "Папа"), Member(server, "Маша"), Member(server, "Петя")
     papa.send({"type": "challenge", "to": masha.id})

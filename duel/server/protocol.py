@@ -184,3 +184,11 @@ def chat(frm, name, text):
 
 def bye():
     return message("bye")
+
+
+def number(v):
+    """Целый номер (участника, комнаты) из сообщения или None. Godot читает все числа JSON как дробные и
+    возвращает наш номер 3 как 3.0 — это тоже номер."""
+    if isinstance(v, float) and v.is_integer():
+        return int(v)
+    return v if isinstance(v, int) and not isinstance(v, bool) else None
