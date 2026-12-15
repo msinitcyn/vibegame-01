@@ -257,7 +257,7 @@ _lob("console", C2S, "Строка консоли (~): /help, /give, /money … 
 _lob("test_mode", C2S, "Тестовые команды вкл/выкл.", F("on", "bool"))
 _lob("test", C2S, "Тестовая команда (с ботом или в тестовом режиме).", F("do", "str"))
 _lob("menu", C2S, "Открыл/закрыл меню (пауза в партии с ботом).", F("open", "bool"))
-_lob("pause", C2S, "Пауза.")
+_lob("pause", C2S, "Пауза; pause: false — снять (как resume).", O("pause", "bool"))
 
 LOBBY_MESSAGES = tuple(_L)
 MESSAGES = MESSAGES + LOBBY_MESSAGES

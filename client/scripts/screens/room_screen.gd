@@ -378,7 +378,11 @@ func _build() -> void:
 	mode_btn.size = Vector2(2.0 * MODE_GAP - 12.0, 34)
 	mode_btn.visible = false
 	mode_btn.pressed.connect(func():
-		app.send({"type": "room_setup", "mode": "1v1" if str(room.get("mode", "1v1")) == "2v2" else "2v2"}))
+		var to := "1v1" if str(room.get("mode", "1v1")) == "2v2" else "2v2"
+		app.send({"type": "room_setup", "mode": to})
+		if to == "2v2" and app.session.local:    # своя партия: новые места — ботам (свободными их никто не займёт)
+			for s in ["blue2", "red", "red2"]:   # seat_bot ставит бота только на свободное место
+				app.send({"type": "seat_bot", "seat": s, "on": true}))
 	add_child(mode_btn)
 	open_btn = Button.new()
 	open_btn.focus_mode = Control.FOCUS_NONE
@@ -424,7 +428,7 @@ func _update_half(side: String) -> void:
 
 
 # Меню «кто играет» места pid: своё место или свободное — раскладки и геймпады (второй игрок за этим компьютером);
-# бот; «Free» — убрать бота или своё лишнее место. Чужой человек на месте — меню пустое.
+# бот; «Free» — убрать бота или своё лишнее место (только на сервере в сети). Чужой человек на месте — меню пустое.
 func _fill_device_menu(pid: String, pop: PopupMenu) -> void:
 	pop.clear()
 	var info: Dictionary = _seats().get(pid, {}) if _seats().get(pid) is Dictionary else {}
@@ -442,6 +446,8 @@ func _fill_device_menu(pid: String, pop: PopupMenu) -> void:
 		return                                # старый сервер: только устройство своего места
 	if who != "bot":
 		pop.add_item(t.text("seats.to_bot"), 2)
+	if app.session.local:                     # своя партия: из лобби сюда никто не придёт — свободное место ни к чему
+		return
 	if who == "bot" or (mine and app.session.my_seats.size() > 1):
 		pop.add_item(t.text("seats.to_free"), 3)
 

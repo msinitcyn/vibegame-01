@@ -177,3 +177,31 @@ def test_test_mode_from_console_in_net_game(game):
     finally:
         game.net, game.net_session.me = None, None
         game.state = "menu"
+
+
+def test_own_game_pause_unlimited_and_instant(monkeypatch):
+    """Партия с ботом (люди — одно соединение): пауза без лимита и запрета, снимается сразу, без отсчёта;
+    "pause": false — то же, что resume (так шлёт Godot-клиент)."""
+    from tests.test_lobby_server import Member
+    monkeypatch.setattr(config, "COUNTDOWN", 0.0)
+    srv = make_server()
+    try:
+        papa = Member(srv, "Папа")
+        papa.send({"type": "bot_game"})
+        papa.got("seat")
+        room = srv.room
+        papa.send({"type": "ready", "ready": True})
+        wait(srv, lambda: room.phase == "play" and room.match.match_time > 0, clients=())
+        for _ in range(config.PAUSE_LIMIT + 2):
+            papa.send({"type": "pause", "pause": True})
+            wait(srv, lambda: room.hold == "blue", clients=())
+            t0 = room.match.match_time
+            for _ in range(20):
+                srv.step()
+            assert room.match.match_time == t0                   # стоит, бот тоже
+            papa.send({"type": "pause", "pause": False})
+            wait(srv, lambda: room.hold is None, clients=())
+            assert room.resume == 0
+            wait(srv, lambda: room.match.match_time > t0, clients=())
+    finally:
+        srv.close()

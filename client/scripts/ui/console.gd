@@ -46,15 +46,31 @@ func _layout() -> void:
 	box.size = Vector2(size.x - 20, size.y - 48)
 
 
+const SLIDE := 0.15                   # секунд выезда снизу
+var shown_at := Vector2.ZERO          # где стоит открытая (задаёт main.gd: низ экрана)
+var _tween: Tween
+var opened := false                   # открыта (видна и во время выезда; при уезде — уже нет)
+
+
+# Открыть/закрыть: выезжает снизу и уезжает вниз.
 func toggle() -> void:
-	visible = not visible
-	if visible:
+	if _tween != null:
+		_tween.kill()
+	var hidden_at := Vector2(shown_at.x, shown_at.y + size.y)
+	_tween = create_tween()
+	opened = not opened
+	if opened:
+		visible = true
+		position = hidden_at
 		_layout()
 		_refresh()
 		edit.clear()
 		edit.grab_focus.call_deferred()
+		_tween.tween_property(self, "position", shown_at, SLIDE)
 	else:
 		edit.release_focus()
+		_tween.tween_property(self, "position", hidden_at, SLIDE)
+		_tween.tween_callback(hide)
 
 
 func add_line(text: String, color := Color(0.85, 0.85, 0.9)) -> void:
@@ -94,8 +110,9 @@ func _submit(text: String) -> void:
 		"clear":
 			lines.clear()
 			_refresh()
-		"pause":
-			app.send({"type": "pause"})
+		"pause":                                # пауза стоит — снять, нет — поставить
+			var held: bool = app.play_screen.room.get("hold") != null
+			app.send({"type": "pause", "pause": not held})
 		"disconnect":
 			add_line(app.assets.text("cmd.disconnect"))
 			app.session.drop_connection()
@@ -118,7 +135,7 @@ func _send(text: String) -> void:
 
 # Клавиши консоли — раньше поля ввода и экранов (_input): история, листание, закрыть. ~ открывает main.gd.
 func _input(e: InputEvent) -> void:
-	if not visible:
+	if not opened:
 		return
 	if e is InputEventKey and e.pressed:
 		match e.keycode:

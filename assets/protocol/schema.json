@@ -1679,11 +1679,14 @@
    ]
   },
   "c2s_pause": {
-   "description": "Пауза.",
+   "description": "Пауза; pause: false — снять (как resume).",
    "type": "object",
    "properties": {
     "type": {
      "const": "pause"
+    },
+    "pause": {
+     "type": "boolean"
     }
    },
    "required": [

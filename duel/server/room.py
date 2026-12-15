@@ -647,8 +647,11 @@ class Room(RunnerMixin):
                 s.conn.send(protocol.console(console.run(self, pid, msg.get("text"))))
             elif kind == "menu":              # открыл/закрыл меню — игра у него идёт
                 s.in_menu = bool(msg.get("open"))
-            elif kind == "pause":
-                self.set_hold(pid)
+            elif kind == "pause":             # "pause": false — то же, что resume
+                if msg.get("pause", True) is False:
+                    self.release_hold(pid)
+                else:
+                    self.set_hold(pid)
             elif kind == "resume":
                 self.release_hold(pid)
             elif kind == "leave":
@@ -672,25 +675,33 @@ class Room(RunnerMixin):
 
     # ------------------------------------------------------------------ общая пауза
 
+    def alone(self):
+        """Люди в комнате — одно соединение (с ботом или вдвоём за одним компьютером), зрителей нет: пауза своя —
+        без лимита, без запрета сразу после и без отсчёта при снятии."""
+        return len({id(c) for c in self.conns.values()}) <= 1 and not self.spectators
+
     def can_hold(self, pid):
         """Можно ли игроку pid поставить общую паузу: идёт бой, паузы нет, остались паузы, не сразу после."""
-        return (self.phase == "play" and not self.match.winner and self.hold is None and self.resume <= 0
-                and self.pause_cool <= 0 and self.pauses.get(pid, 0) > 0)
+        if not (self.phase == "play" and not self.match.winner and self.hold is None):
+            return False
+        return self.alone() or (self.resume <= 0 and self.pause_cool <= 0 and self.pauses.get(pid, 0) > 0)
 
     def set_hold(self, pid):
         if self.can_hold(pid):
             self.hold = pid
-            self.pauses[pid] -= 1
+            self.resume = 0.0
+            if not self.alone():
+                self.pauses[pid] -= 1
             self.events.append(["hold", pid])
-            self.log(f"{pid} поставил паузу (осталось {self.pauses[pid]})")
+            self.log(f"{pid} поставил паузу (осталось {self.pauses.get(pid)})")
 
     def release_hold(self, pid):
-        """Снять паузу может любой игрок; игра продолжится после отсчёта."""
+        """Снять паузу может любой игрок; по сети игра продолжится после отсчёта, в своей партии — сразу."""
         if self.hold is not None:
             self.hold = None
-            self.resume = config.PAUSE_RESUME
+            self.resume = 0.0 if self.alone() else config.PAUSE_RESUME
             self.events.append(["unhold", pid])
-            self.log(f"{pid} снял паузу — отсчёт")
+            self.log(f"{pid} снял паузу")
 
     # ------------------------------------------------------------------ такт
 

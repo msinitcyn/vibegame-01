@@ -54,6 +54,7 @@ var prev_box: Control                    # прошлая сцена — для 
 var prev_tex: TextureRect
 var veil: ColorRect                      # затемнение (fade) и вспышка (flash)
 var subs_label: Label
+var subs_bar: ColorRect                  # чёрная полоса под субтитрами внизу экрана
 var hint: Label
 var back: ColorRect
 var sfx: Sfx
@@ -108,10 +109,16 @@ func relayout() -> void:
 		_fit_pick()
 
 
+const SUBS_BAR_H := 64.0
+
+# Субтитры — белым по чёрной полосе внизу экрана (полоса поверх нижнего края кадра, во всю ширину).
 func _place_subs() -> void:
-	var below := 724.0 - frame.end.y >= 60          # под кадром есть место — там, иначе — внизу кадра, с тенью
-	subs_label.position = Vector2(frame.position.x + 20, frame.end.y + 12 if below else frame.end.y - 74)
-	subs_label.size = Vector2(frame.size.x - 40, 60)
+	if subs_bar == null:
+		return
+	subs_bar.position = Vector2(0, size.y - SUBS_BAR_H)
+	subs_bar.size = Vector2(size.x, SUBS_BAR_H)
+	subs_label.position = Vector2(20, size.y - SUBS_BAR_H)
+	subs_label.size = Vector2(size.x - 40, SUBS_BAR_H)
 
 
 func _fit_pick() -> void:
@@ -185,12 +192,18 @@ func _ready() -> void:
 		sfx.level = Settings.sfx_level()
 		_load()
 		return
-	subs_label = UI.label("", 22, Color.WHITE)
-	_place_subs()
-	subs_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
-	subs_label.add_theme_constant_override("shadow_outline_size", 6)
+	subs_bar = ColorRect.new()
+	subs_bar.color = Color.BLACK
+	subs_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	subs_bar.visible = false
+	add_child(subs_bar)
+	subs_label = UI.label("", 30, Color.WHITE)
+	subs_label.add_theme_color_override("font_outline_color", Color.WHITE)
+	subs_label.add_theme_constant_override("outline_size", 3)        # толще букв без жирного шрифта
 	subs_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subs_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	add_child(subs_label)
+	_place_subs()
 	hint = UI.label("[Esc] skip   [Space] pause", 13, Color8(150, 150, 160))
 	hint.position = Vector2(size.x - 300, 8)
 	hint.size = Vector2(286, 20)
@@ -376,6 +389,7 @@ func _show() -> void:
 		if t >= line[0] and t < line[1]:
 			txt = line[2]
 	subs_label.text = txt
+	subs_bar.visible = txt != ""
 
 
 func _movie_time() -> float:

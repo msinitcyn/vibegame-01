@@ -354,8 +354,9 @@ func _input(e: InputEvent) -> void:
 			console = Console.new()
 			_layer.add_child(console)
 			console.setup(self)
-		console.position = Vector2.ZERO
-		console.size = Vector2(STAGE.x, STAGE.y * 0.45)
+		var h := STAGE.y * 0.45                 # снизу экрана, во всю ширину окна
+		console.size = Vector2(STAGE.x + 2 * margin, h)
+		console.shown_at = Vector2(-margin, STAGE.y - h)
 		console.toggle()                       # закрывает консоль сама (её _input — раньше этого)
 		get_viewport().set_input_as_handled()
 		return
@@ -372,7 +373,7 @@ func _console_here() -> bool:
 
 
 func console_open() -> bool:
-	return console != null and console.visible
+	return console != null and console.opened
 
 
 # ------------------------------------------------------------------ сервер
