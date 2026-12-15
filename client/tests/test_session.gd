@@ -110,11 +110,68 @@ func test_reconnect_gives_up() -> void:
 
 func test_hotseat_devices_never_clash() -> void:
 	var s := Session.new()
+	s.my_seats = ["blue", "red"]
 	s.set_device("red", "g_")
-	eq(s.devices, {"blue": "g2_", "red": "g_"}, "левая раскладка ушла красному — синему правая")
+	eq(s.devices, {"blue": "g2_", "red": "g_"}, "левая раскладка ушла красному — синему его прежняя")
 	s.set_device("blue", "pad:0")
-	s.set_device("red", "pad:1")
-	eq(s.devices, {"blue": "g_", "red": "pad:1"}, "геймпад у одного места — другое на клавиатуре")
+	s.set_device("red", "pad:0")
+	eq(s.devices, {"blue": "g_", "red": "pad:0"}, "тот же геймпад — другому месту прежнее устройство красного")
+	s.free()
+
+
+func _sent_types(c) -> Array:
+	var out := []
+	for m in c.sent:
+		var t := str(m.get("type"))
+		if t == "room_setup":
+			t += ":" + str(m.get("mode", "")) + str(m.get("seat", "")) + str(m.get("who", ""))
+		out.append(t)
+	return out
+
+
+# Своя комната (openspec one-room-per-player): заготовки меню — play и room_setup, без bot_game/team_game/create;
+# в уже настроенной комнате места не трогаются.
+func test_own_room_presets() -> void:
+	var rig := _rig()
+	var s = rig.session
+	s.open("ws://local/")
+	rig.conns[0].up()
+	s.open_own_room("hotseat")
+	eq(_sent_types(rig.conns[0]), ["play", "room_setup:1v1", "room_setup:redlocal"], "вдвоём: второй игрок на красном")
+	rig.conns[0].sent.clear()
+	s.open_own_room("1v1")
+	eq(_sent_types(rig.conns[0]), ["play", "room_setup:1v1", "room_setup:redbot"], "1×1: бот на красном")
+	rig.conns[0].inbox = [{"type": "seat", "you": "blue", "room": 3, "token": "k"},
+		{"type": "seats", "room": 3, "you": ["blue", "red"], "tokens": {"blue": "k", "red": "k2"}}]
+	_step(rig)
+	check(s.entered and s.hotseat, "вошли, два своих места")
+	check(s.devices["blue"] != s.devices["red"], "у мест разные устройства: %s" % str(s.devices))
+	rig.conns[0].sent.clear()
+	var shown := [0]
+	s.in_room.connect(func(): shown[0] += 1)
+	s.open_own_room("2v2")
+	eq(_sent_types(rig.conns[0]), ["play", "room_setup:2v2", "seat_bot", "seat_bot", "seat_bot"],
+		"2×2 в той же комнате: режим и боты на свободные места")
+	eq(shown[0], 1, "выбор героев той же комнаты — сразу")
+	s.free()
+
+
+# Своя партия: «в меню» из выбора героев — комната остаётся (leave не уходит), сервер не закрывается.
+func test_local_menu_keeps_room() -> void:
+	var rig := _rig()
+	var s = rig.session
+	s.open("ws://local/")
+	rig.conns[0].up()
+	s.local = true
+	rig.conns[0].inbox = [{"type": "seat", "you": "blue", "room": 3, "token": "k"},
+		{"type": "room_state", "room": 3, "phase": "lobby"}]
+	_step(rig)
+	rig.conns[0].sent.clear()
+	s.leave_room()
+	check(s.away and s.entered, "в меню, комната своя")
+	eq(_sent_types(rig.conns[0]), [], "серверу ничего: комната остаётся")
+	eq(rig.closed_notes.size(), 0, "сессия жива")
+	s.local = false                               # тест не запускал сервер — не останавливать
 	s.free()
 
 
@@ -127,4 +184,20 @@ func test_content_base_for_site_and_lan() -> void:
 	s.url = "ws://192.168.1.5:5560/"
 	eq(s._content_base({"content_port": 5561}), "http://192.168.1.5:5561/", "сеть")
 	eq(s._content_base({"content_url": "https://cdn.example/p/"}), "https://cdn.example/p/", "адрес из hello")
+	s.free()
+
+
+# Сервер другой версии протокола v2 (до своей комнаты — PROTO2 1) — «обновите игру», пакет не качаем.
+func test_old_server_asks_to_update() -> void:
+	var s := Session.new()
+	var said := []
+	var wanted := []
+	s.status.connect(func(t): said.append(t))
+	s.need_pack.connect(func(b, v): wanted.append(v))
+	s._on_hello({"type": "hello", "proto": 2, "proto2": 1, "content": "v1", "features": ["chat"]})
+	check(not said.is_empty() and str(said[-1]).contains("update"), "просит обновить: %s" % str(said))
+	eq(wanted.size(), 0, "пакет не качаем")
+	s._on_hello({"type": "hello", "proto": 2, "proto2": preload("res://scripts/net/connection.gd").PROTO2,
+		"content": "v1", "features": ["room_setup"]})
+	check(s.server_features.has("room_setup"), "новый сервер: своя комната есть")
 	s.free()

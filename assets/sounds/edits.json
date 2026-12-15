@@ -33,5 +33,49 @@
     "start": 0.2,
     "end": 4.0,
     "fade_out": 0.8
+  },
+  "rocket-flight": {
+    "end": 1.3,
+    "fade_out": 0.25
+  },
+  "rocket-blast": {
+    "end": 2.0,
+    "fade_out": 0.5
+  },
+  "tailwind": {
+    "end": 3.0,
+    "fade_out": 0.8
+  },
+  "static": {
+    "end": 3.0,
+    "fade_out": 0.8
+  },
+  "mirage": {
+    "end": 3.0,
+    "fade_out": 0.8
+  },
+  "land-swap": {
+    "end": 3.0,
+    "fade_out": 0.8
+  },
+  "bullet-wind": {
+    "end": 3.0,
+    "fade_out": 0.8
+  },
+  "holy-ground": {
+    "end": 3.0,
+    "fade_out": 0.8
+  },
+  "black-hole": {
+    "end": 3.0,
+    "fade_out": 0.8
+  },
+  "bone-hands": {
+    "end": 3.0,
+    "fade_out": 0.8
+  },
+  "buy-a-cast": {
+    "end": 1.2,
+    "fade_out": 0.3
   }
 }

@@ -24,8 +24,11 @@ func test_card_follows_preview() -> void:
 # новое состояние комнаты не пересоздаёт значки — кнопка под мышью не пропадает между нажатием и отпусканием.
 class ClickSession:
 	var seat = "blue"
+	var my_seats: Array = ["blue"]
 	var hotseat := false
 	var devices := {"blue": "g_", "red": "g2_"}
+	var server_features: Array = ["room_setup"]
+	var local := true
 
 
 class ClickApp:

@@ -89,7 +89,9 @@ func _ready() -> void:
 	add_child(music)
 	pack = Pack.new()
 	add_child(pack)
-	pack.progress.connect(func(done, total): status.text = "content %d / %d" % [done, total])
+	pack.progress.connect(func(done, total):
+		if not session.quiet:
+			status.text = "content %d / %d" % [done, total])
 	pack.core_ready.connect(_on_pack_ready)
 	pack.failed.connect(func(why): status.text = "content error: " + why)
 	session = Session.new()
@@ -123,6 +125,7 @@ func _ready() -> void:
 		open_menu()
 	updater.changed.connect(func(): menu_screen.show_update())
 	updater.check()
+	session.warm_local()                      # свой сервер — сразу: свежий пакет для справки, ролика, обучения
 
 
 # «Update to X» в меню: скачать (первое нажатие), поставить (когда скачано) — и выйти: новая версия
@@ -353,6 +356,9 @@ func _input(e: InputEvent) -> void:
 # ------------------------------------------------------------------ сервер
 
 func connect_to(url: String) -> void:
+	if session.conn != null:                  # свой сервер (поднят при запуске) — закрыть молча: идём на другой
+		session.quiet = true
+		session.close()
 	session.open(url)
 
 
@@ -431,6 +437,8 @@ func _on_in_room() -> void:
 
 func _on_room_changed(room: Dictionary) -> void:
 	play_screen.room = room
+	if session.away:                        # своя партия: игрок в меню — комната живёт без экрана
+		return
 	if str(room.get("phase", "")) == "lobby":
 		room_screen.show_room(room)
 		if current_screen() != room_screen:
@@ -441,6 +449,11 @@ func _on_room_changed(room: Dictionary) -> void:
 
 func _on_left_room(notice: String) -> void:
 	play_screen.reset()
+	if session.local:                       # своя партия: в меню (сервер и комната остаются)
+		open_menu()
+		if notice != "":
+			menu_screen.show_note(notice)
+		return
 	lobby_screen.notice = notice
 	show_screen(lobby_screen)
 

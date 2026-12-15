@@ -112,12 +112,19 @@ ITEM_SOUNDS = {"beam": ("sun-ray.mp3", 0.9), "firering": ("fire-ring.mp3", 0.45)
                "heal": ("healing.mp3", 0.6),            # лечение: при подборе
                "cleanse": ("cleanse.mp3", 0.6),
                "immune": ("oak-bark.mp3", 0.6),        # дубовая кора: скрип дерева
-               "mobpeace": ("mob-truce.mp3", 0.6)}     # мир с мобами
+               "mobpeace": ("mob-truce.mp3", 0.6),     # мир с мобами
+               "mirage": ("mirage.mp3", 0.6), "haze": ("tailwind.mp3", 0.6), "landswap": ("land-swap.mp3", 0.6),
+               "bulletvortex": ("bullet-wind.mp3", 0.6), "holy_ground": ("holy-ground.mp3", 0.6),
+               "hawk": ("eagle.mp3", 0.6), "foe_noitems": ("nullify.mp3", 0.6), "blackhole": ("black-hole.mp3", 0.6),
+               "static": ("static.mp3", 0.6), "bone_cage": ("bone-hands.mp3", 0.6),
+               "rocket": ("rocket-flight.mp3", 0.6)}   # ракета: звук полёта; взрыв — ROCKET_BLAST_SOUND
 # звуки-циклы: играют, пока это происходит (шаги — маг идёт; чужая земля — горит; ледяная тропа — действует)
 LOOP_SOUNDS = {"steps": ("steps.mp3", 0.32), "enemy-land": ("enemy-land.mp3", 0.35), "ice-road": ("ice-road.mp3", 0.5)}
 LOOP_FADE_MS = 150
 HIT_SOUND = ("hit-into-body.mp3", 0.6)   # пуля попала в мага
 DEATH_SOUND = ("dying.mp3", 0.8)         # маг погиб (вылетает дух)
+ROCKET_BLAST_SOUND = ("rocket-blast.mp3", 0.7)   # ракета упала и взорвалась (событие rocket_blast)
+BUY_SOUND = ("buy-a-cast.mp3", 0.6)      # покупка в магазине (монетка); раньше играл звук самого артефакта
 # правки звуков (обрезка, склейка шагов, усиление) — assets/sounds/edits.json; источники — assets/sounds/SOURCES.md
 AMMO_COLOR = (190, 175, 255)      # заряды посоха — сиреневые, как кристалл на значке (деньги — золотые)
 MOB_IDLE_COLOR = (200, 200, 210) # жизни моба, пока он ни на кого не злится

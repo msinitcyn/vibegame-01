@@ -317,7 +317,7 @@ func _controls_for(side: String) -> Controls:
 func _my_sides() -> Array:
 	if seat() == null:
 		return []
-	return ["blue", "red"] if app.session.hotseat else [str(seat())]
+	return app.session.my_seats.duplicate() if app.session.hotseat else [str(seat())]
 
 
 func _can_act() -> bool:

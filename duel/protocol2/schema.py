@@ -11,7 +11,7 @@ from dataclasses import dataclass, field as _field, fields as _dc_fields
 from ..commands import Command
 from ..wire import NETWORK_FIELDS, WIRE_NAMES
 
-PROTO2 = 1                       # основная версия протокола v2
+PROTO2 = 2                       # основная версия протокола v2
 S2C, C2S = "s2c", "c2s"          # сервер → клиент, клиент → сервер
 
 TYPES = {
@@ -116,6 +116,7 @@ MESSAGES = (
         O("bot_level", "str?"),
         O("bots", "any", "уровни ботов на местах"),
         O("test_mode", "bool"),
+        O("open", "bool", "своя комната открыта людям из лобби (видна в списке партий)"),
         O("pick", "dict?", "выбор героев (в лобби комнаты)"),
         O("speed", "num", "комната повтора: скорость"),
         O("replay", "dict", "комната повтора: length (с), done"),
@@ -185,6 +186,9 @@ _lob("challenged", S2C, "Вас вызвали на партию.", F("from", "a
 _lob("challenge_over", S2C, "Вызов снят.", F("from", "any"))
 _lob("declined", S2C, "Вызов отклонён.", F("name", "str"), O("why", "str?"))
 _lob("seat", S2C, "Место в комнате выдано.", F("room", "int"), F("you", "str"), F("token", "str"))
+_lob("seats", S2C, "Все места соединения в комнате (за одним компьютером — несколько); после «seat» и при каждой "
+     "смене мест (room_setup, смена режима).", F("room", "int"), F("you", "list", "места, первое — главное"),
+     F("tokens", "dict", "место → ключ переподключения"))
 _lob("watch", S2C, "Вошли зрителем.", F("room", "int"))
 _lob("full", S2C, "Мест или комнат нет.", O("why", "str?"))
 _lob("noroom", S2C, "Такой комнаты нет.")
@@ -219,7 +223,13 @@ _lob("answer", C2S, "Ответить на вызов.", F("from", "any"), F("ac
 _lob("seek", C2S, "Искать соперника.")
 _lob("unseek", C2S, "Перестать искать.")
 _lob("team_game", C2S, "Командная партия (2×2) из лобби.")
-_lob("bot_game", C2S, "Партия с ботом.", O("level", "str"))
+_lob("bot_game", C2S, "Партия с ботом (старое; новое — play и room_setup).", O("level", "str"))
+_lob("play", C2S, "«Играть»: своя комната игрока (создаётся при первом play: 1×1, игрок на синем; ответ — seat и "
+     "seats). Уже в комнате — повторно её места.")
+_lob("room_setup", C2S, "Своя комната до отсчёта (любой человек комнаты): режим; кто на месте — bot (бот), local "
+     "(второй игрок за этим компьютером, то же соединение), free (убрать бота или своё лишнее место); "
+     "открыта ли людям из лобби.", O("mode", "str", "1v1, 2v2"), O("seat", "str"),
+     O("who", "str", "bot, local, free (вместе с seat)"), O("open", "bool"))
 _lob("wait", C2S, "Человек выбирает, как войти — не закрывать соединение.")
 _lob("register", C2S, "Регистрация.", F("name", "str"), F("password", "str"))
 _lob("login", C2S, "Вход.", F("name", "str"), F("password", "str"))
@@ -234,7 +244,7 @@ _lob("hero", C2S, "Смотреть героя (старый выбор).", F("h
 _lob("draft", C2S, "Действие выбора героев.", F("action", "str"), O("hero", "str"), O("side", "str"),
      O("pool", "list"))
 _lob("pick", C2S, "Выбор героя после гибели.", F("hero", "str"))
-_lob("seat_bot", C2S, "Бот на место (2×2).", F("seat", "str"), F("on", "bool"))
+_lob("seat_bot", C2S, "Бот на место (1×1 и 2×2).", F("seat", "str"), F("on", "bool"))
 _lob("switch", C2S, "Пересесть на свободное место (2×2).", F("seat", "str"))
 _lob("bot", C2S, "Позвать бота на свободное место (1×1).")
 _lob("bot_level", C2S, "Уровень или сеть бота.", F("level", "str"))

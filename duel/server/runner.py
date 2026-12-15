@@ -112,7 +112,7 @@ class RunnerMixin:
                 stats={pid: s.stats for pid, s in self.seats.items() if s.conn and s.stats},
                 seats=self.seats_info(), spectators=len(self.spectators), mode=self.mode,
                 captains=dict(self.captain), bot_level=self.bot_level, bots=self.bot_levels(),
-                test_mode=self.test_mode, events=self.events,
+                test_mode=self.test_mode, events=self.events, open=self.open,
                 pick=self.pick.to_dict() if self.phase == "lobby" else None)
             self.events = []
             self.send_v2(fields)

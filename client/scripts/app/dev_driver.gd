@@ -101,7 +101,7 @@ func _on_room(room: Dictionary) -> void:
 	if Dev.auto_mode() == "" or Dev.has("--no-ready") or not Dev.has("--quit-on-end"):
 		return
 	if s.hotseat:
-		for side in ["blue", "red"]:
+		for side in s.my_seats:
 			if not _readied.has(side):        # по одному месту на состояние комнаты
 				_readied[side] = true
 				app.send({"type": "ready", "ready": true, "seat": side})
@@ -115,11 +115,11 @@ func _on_room(room: Dictionary) -> void:
 		app.send({"type": "ready", "ready": true})
 
 
-# --bot-seat: за одним компьютером выбрать бота в списке красного места; в bot-комнате — «забил» и «готов».
+# --bot-seat: за одним компьютером выбрать бота в списке красного места (та же комната); с ботом — «забил» и «готов».
 func _bot_seat(room: Dictionary) -> void:
 	var s = app.session
 	if s.hotseat:
-		s.switch_to_bot_game()
+		app.send({"type": "room_setup", "seat": "red", "who": "bot"})
 		return
 	var side := "blue" if str(s.seat).begins_with("blue") else "red"
 	var info = room.get("pick", {}).get("sides", {}).get(side, {})

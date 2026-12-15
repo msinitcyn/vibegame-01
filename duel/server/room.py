@@ -70,7 +70,7 @@ class Seat:
         self.in_menu = False          # игрок открыл меню (игра у него идёт; сопернику видно «в меню»)
         self.last_chat = -1e9         # когда писал в чат (не чаще CHAT_GAP)
         self.stats = {}               # статистика связи, присланная игроком (пинг, снимков/с, …)
-        self.bot = False              # 2×2: на этом месте играет бот (его поставили игроки комнаты)
+        self.bot = False              # на этом месте играет бот (поставили игроки комнаты; 1×1 — и сервер с --bot)
 
     @property
     def free(self):
@@ -97,7 +97,11 @@ class Room(RunnerMixin):
         self.recorder = None          # запись идущей партии (duel/replay.py)
         self.seats = self.fresh_seats()
         self.spectators = []          # соединения зрителей: получают снимки, ничего не меняют
-        self.bot = bot
+        self.open = False             # своя комната: свободные места открыты людям из лобби (видна в списке партий)
+        self.bot_fill = bool(bot)     # сервер с --bot: в 1×1 свободное место сразу занимает бот (уступит человеку)
+        if self.bot_fill and self.mode == "1v1":
+            for x in self.seats.values():
+                x.bot = True
         self.test_mode = False       # чекбокс «Тестовый режим»: команды консоли и против людей
         self.rng = random.Random()
         self.bot_level = bot_level if isinstance(bot_level, str) else "normal"
@@ -147,25 +151,18 @@ class Room(RunnerMixin):
         return {pid: Seat() for pid in self.pids}
 
     def open_seat(self):
-        """Можно войти игроком: есть место без человека (бот его уступит; в 2×2 — место без бота)."""
-        return any(s.free and not s.bot for s in self.seats.values())
+        """Можно войти игроком: есть место без человека и без бота; в 1×1 бот уступает место человеку."""
+        return any(s.free and (not s.bot or self.mode == "1v1") for s in self.seats.values())
 
     def bot_seats(self):
-        """Места, где сейчас играет бот: 1×1 — свободные, если бот разрешён; 2×2 — где его поставили.
-        Пока в комнате никого — ботов нет."""
+        """Места, где сейчас играет бот: свободные места с ботом (Seat.bot). Пока в комнате никого — ботов нет."""
         if not self.conns:
             return []
-        if self.mode == "2v2":
-            return [pid for pid, s in self.seats.items() if s.free and s.bot]
-        if not self.bot:
-            return []
-        return [pid for pid, s in self.seats.items() if s.free]
+        return [pid for pid, s in self.seats.items() if s.free and s.bot]
 
     def full(self):
         """Все места заняты (людьми, отошедшими или ботами)."""
-        if self.mode == "2v2":
-            return all(not s.free or s.bot for s in self.seats.values())
-        return all(not s.free for s in self.seats.values()) or bool(self.bot_seats())
+        return all(not s.free or s.bot for s in self.seats.values())
 
     def update_captains(self):
         """2×2: капитан команды — случайный из людей команды; ушёл — новый."""
@@ -183,23 +180,123 @@ class Room(RunnerMixin):
             return
         self.bot_level = level
         self.rebuild_bots()
-        for s in self.seats.values():
-            s.ready = False
-        for side in self.pick.sides:
-            self.pick.reset(side)
+        for side, x in self.pick.sides.items():    # другой бот выбирает заново; выбор людей остаётся
+            if x.bot:
+                self.pick.reset(side)
         self.log(f"бот: {level}")
 
     def set_seat_bot(self, pid, on):
-        """2×2: бот на свободное место (или убрать его) — до начала партии; все снова подтверждают."""
+        """Бот на свободное место (или убрать его) — до начала партии, в 1×1 и 2×2. Выбор героев остаётся:
+        заново выбирает только сторона, у которой сменился игрок (sync_pick → pick.set_roles)."""
         s = self.seats.get(pid) if isinstance(pid, str) else None
-        if self.mode != "2v2" or self.phase != "lobby" or s is None or not s.free or s.bot == bool(on):
+        if self.phase != "lobby" or s is None or not s.free or s.bot == bool(on):
             return
         s.bot = bool(on)
-        for x in self.seats.values():
-            x.ready = False
-        for side in self.pick.sides:
-            self.pick.reset(side)
+        self.update_captains()
+        self.sync_pick()
         self.log(f"{pid}: {'бот' if on else 'место открыто'}")
+
+    # ------------------------------------------------------------------ своя комната: режим и места
+
+    def seats_of(self, conn):
+        """Места соединения (за одним компьютером их может быть несколько)."""
+        return [pid for pid, s in self.seats.items() if s.conn is conn]
+
+    def send_seats(self, conn):
+        """Соединению — все его места (сообщение seats); первое — ещё и старым «seat» (клиенты до seats)."""
+        mine = self.seats_of(conn)
+        if mine:
+            conn.send(protocol.seat(self.id, mine[0], self.seats[mine[0]].token))
+            conn.send(protocol.seats(self.id, mine, {p: self.seats[p].token for p in mine}))
+
+    def set_mode(self, mode):
+        """Сменить режим комнаты (1×1 ↔ 2×2) до отсчёта. Места blue/red остаются с людьми, ботами и ключами;
+        места напарников добавляются свободными или убираются (с ботами). Человек с места напарника садится на
+        главное место своей команды, если там нет человека, иначе — зритель (или просто теряет лишнее место,
+        если у его соединения есть другое). Выбор героев сторон не трогаем — стороны те же."""
+        if self.phase != "lobby" or mode not in MODES or mode == self.mode:
+            return
+        pids = TEAM_PIDS if mode == "2v2" else PIDS
+        seats = {pid: self.seats.get(pid) or Seat() for pid in pids}
+        touched = set()
+        for pid, s in self.seats.items():
+            if pid in seats or s.free:
+                continue
+            main = team_of(pid)
+            conn = s.conn
+            if seats[main].free:
+                seats[main] = s                       # тот же ключ: переподключение найдёт новое место
+            elif conn is not None and not any(x.conn is conn for x in seats.values()):
+                self.spectators.append(conn)
+                conn.send(protocol.watch(self.id))
+            if conn is not None:
+                touched.add(conn)
+        self.mode, self.pids, self.seats = mode, pids, seats
+        self.captain = {"blue": None, "red": None}
+        self.rebuild_bots()
+        self.new_match()                              # поле и игроки другого режима; static уйдёт заново
+        self.update_captains()
+        self.sync_pick()
+        for conn in touched | set(self.conns.values()):
+            self.send_seats(conn)
+        self.log(f"режим: {mode}")
+
+    def add_local_seat(self, conn, pid):
+        """Место pid — тому же соединению (второй игрок за этим компьютером); бот с места уходит."""
+        s = self.seats.get(pid) if isinstance(pid, str) else None
+        if self.phase != "lobby" or s is None or not s.free:
+            return
+        mine = self.seats_of(conn)
+        if not mine:
+            return
+        s.conn, s.away_until, s.last_seen = conn, None, self.clock() if self.clock else 0.0
+        s.token = secrets.token_hex(8)
+        s.ready = False
+        s.bot = False
+        s.name = self.seats[mine[0]].name
+        self.pending[pid] = Command()
+        self.update_captains()
+        self.sync_pick()
+        self.send_seats(conn)
+        self.log(f"{pid}: второй игрок за компьютером {mine[0]}")
+
+    def drop_local_seat(self, conn, pid):
+        """Освободить лишнее место соединения (у него остаётся хотя бы одно)."""
+        if self.phase != "lobby" or pid not in self.seats or self.seats[pid].conn is not conn \
+                or len(self.seats_of(conn)) < 2:
+            return
+        self.seats[pid] = Seat()
+        self.pending[pid] = Command()
+        self.update_captains()
+        self.sync_pick()
+        self.send_seats(conn)
+        self.log(f"{pid}: место освобождено")
+
+    def room_setup(self, conn, msg):
+        """Настройка своей комнаты до отсчёта (любой человек комнаты): mode; seat + who (bot / local / free);
+        open. Неверное — молча мимо."""
+        if self.phase != "lobby" or not isinstance(msg, dict):
+            return
+        if msg.get("mode") in MODES:
+            self.set_mode(msg["mode"])
+        pid, who = msg.get("seat"), msg.get("who")
+        if isinstance(pid, str) and pid in self.seats:
+            s = self.seats[pid]
+            if who == "bot":
+                if s.conn is conn:
+                    self.drop_local_seat(conn, pid)
+                self.set_seat_bot(pid, True)
+            elif who == "local":
+                if s.bot:
+                    self.set_seat_bot(pid, False)
+                self.add_local_seat(conn, pid)
+            elif who == "free":
+                if s.conn is conn:
+                    self.drop_local_seat(conn, pid)
+                elif s.bot:
+                    self.set_seat_bot(pid, False)
+        if isinstance(msg.get("open"), bool):
+            self.open = msg["open"]
 
     def switch_seat(self, pid, to):
         """2×2: пересесть на место без человека (свободное или с ботом — бот садится на прежнее место) до начала
@@ -319,6 +416,7 @@ class Room(RunnerMixin):
             self.save_replay(self.recorder, self.match, "повтор оборванной партии")   # тоже повтор (разбирать)
             self.recorder = None
         self.seats[pid] = Seat()
+        self.seats[pid].bot = self.bot_fill and self.mode == "1v1"     # сервер с --bot: место снова у бота
         self.update_captains()
         self.log(f"{pid} {why}")
         if self.duel and (self.conns or self.spectators or any(x.away_until for x in self.seats.values())):
@@ -363,7 +461,8 @@ class Room(RunnerMixin):
         if isinstance(wanted, list) and wanted:   # несколько мест одному соединению (хотсит, протокол v2)
             ok = False
             for w in wanted[:len(self.seats)]:
-                if isinstance(w, str) and w in self.seats and self.seats[w].free and not self.seats[w].bot:
+                if isinstance(w, str) and w in self.seats and self.seats[w].free \
+                        and (not self.seats[w].bot or self.mode == "1v1"):
                     ok = self.seat(conn, dict(join, seats=None, seat=w), now) or ok
             if not ok:
                 conn.send(protocol.full())
@@ -381,6 +480,8 @@ class Room(RunnerMixin):
             pid = want                        # 2×2: место выбрали в лобби
         if pid is None:
             pid = next((p for p, s in self.seats.items() if s.free and not s.bot), None)
+        if pid is None and self.mode == "1v1":    # 1×1: бот уступает место человеку
+            pid = next((p for p, s in self.seats.items() if s.free), None)
         if pid is None:
             conn.send(protocol.full())
             return False
@@ -421,7 +522,7 @@ class Room(RunnerMixin):
                     s.conn.close()
             if gone is not None:
                 left.append(gone)
-            if self.seats[pid] is not s or s.conn is None:
+            if self.seats.get(pid) is not s or s.conn is None:
                 continue              # место освободили выше
             if s.conn.violation:
                 self.log(f"{pid}: нарушение протокола — {s.conn.violation}")
@@ -495,7 +596,14 @@ class Room(RunnerMixin):
                     self.pick_ready(pid, s.ready)
             elif kind == "draft":             # выбор героев: действие за сторону (duel/pick)
                 self.pick_action(pid, msg)
-            elif kind == "seat_bot":          # 2×2: бот на свободное место (или убрать)
+            elif kind == "play":              # «Играть», а соединение уже в своей комнате: напомнить места
+                self.send_seats(s.conn)
+            elif kind == "room_setup":        # своя комната: режим, кто на месте, открыта ли лобби
+                conn = s.conn
+                self.room_setup(conn, msg)
+                if self.seats.get(pid) is not s:
+                    return None               # места поменялись — остальное — в следующем такте
+            elif kind == "seat_bot":          # бот на свободное место (или убрать) — 1×1 и 2×2
                 self.set_seat_bot(msg.get("seat"), msg.get("on", True))
             elif kind == "switch":            # 2×2: пересесть на свободное место
                 if self.switch_seat(pid, msg.get("seat")) != pid:
@@ -508,8 +616,10 @@ class Room(RunnerMixin):
                 if self.phase == "play" and isinstance(msg.get("hero"), str):
                     self.pending[pid].pick = msg.get("hero")[:32]
             elif kind == "bot":               # бот на свободное место — сразу и «готов» за себя
-                if self.phase == "lobby" and not self.bot and self.mode == "1v1":
-                    self.bot = True
+                if self.phase == "lobby" and self.mode == "1v1" and not self.bot_seats():
+                    for x in self.seats.values():
+                        if x.free:
+                            x.bot = True
                     s.ready = True
                     self.pick_ready(pid, True)
                     self.log(f"{pid} позвал бота")
@@ -600,6 +710,14 @@ class Room(RunnerMixin):
                         "away_left": max(0, round(s.away_until - now)) if who == "away" else 0,
                         "level": self.bot_level if who == "bot" else None}
         return out
+
+    def listed(self):
+        """Видна ли комната в списке партий лобби: идёт партия, выбирают люди с разных компьютеров (смотреть) или
+        открыта людям из лобби и есть место для человека (open_seat). Только хозяин, его боты и второй игрок за
+        его компьютером на выборе героев — не видна."""
+        if self.phase != "lobby" or len(set(map(id, self.conns.values()))) > 1:
+            return True                       # партия или выбор людей с разных компьютеров — смотреть
+        return self.open and self.open_seat()
 
     def game_info(self):
         """Строка списка партий в лобби: кто против кого, какими героями, сколько идёт, зрители."""

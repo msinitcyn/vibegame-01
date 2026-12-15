@@ -132,7 +132,7 @@ def test_bot_game(server):
     papa.send({"type": "bot_game"})
     assert papa.got("seat")["you"] == "blue"
     room = server.room
-    assert room.bot and room.phase == "lobby"
+    assert room.bot_seats() == ["red"] and room.phase == "lobby"
     papa.send({"type": "ready", "ready": True})
     wait(server, lambda: room.phase in ("countdown", "play"), clients=())
     wait(server, lambda: room.phase == "play", clients=())
@@ -260,7 +260,7 @@ def test_messages_after_leave_reach_the_lobby(server):
     for msg in ({"type": "leave"}, {"type": "lobby", "name": "Папа"}, {"type": "bot_game"}):
         papa.send(msg)
     assert papa.got("seat")["you"] == "blue"
-    wait(server, lambda: server.room is not first and server.room is not None and server.room.bot, clients=())
+    wait(server, lambda: server.room is not first and server.room is not None and server.room.bot_seats() == ["red"], clients=())
 
 
 def test_private_server_quits_when_last_client_leaves(server):

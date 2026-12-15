@@ -31,7 +31,10 @@ var units
 var read_only := false                # ролик: только показ — без меню устройства, кнопок и клавиш
 # Каркас строится один раз (_build); show_room меняет в нём только то, что изменилось: кнопка под мышью
 # не пропадает между нажатием и отпусканием, щелчки не теряются.
-var _halves := {}                     # сторона -> {bg, device, grid, tiles, card, actions, *_sig}
+var _halves := {}                     # сторона -> {bg, device, device2, grid, tiles, card, actions, *_sig}
+var mode_btn: Button                  # своя комната: режим 1×1 / 2×2 (room_setup.mode), посередине сверху
+var open_btn: Button                  # сервер в сети: открыть свободные места людям из лобби (room_setup.open)
+const MODE_GAP := 56.0                # место под кнопку режима между половинами
 var _focus := {"blue": "", "red": ""} # открытый на карточке каст ("" — показан маг)
 var _sig := ""
 
@@ -65,7 +68,7 @@ func _place_halves() -> void:
 		for node in [h["half"], h["bg"]]:
 			node.position = rect.position
 			node.size = rect.size
-		h["device"].size = Vector2(half_w - 2.0 * MARGIN, 34)
+		_place_devices(side, half_w)
 		h["card"].size.x = half_w - 2.0 * MARGIN
 		h["actions"].size = Vector2(half_w, ACTION_H)
 		h["pool_sig"] = ""
@@ -73,6 +76,23 @@ func _place_halves() -> void:
 	if not room.is_empty():
 		for side in _halves:
 			_update_half(side)
+
+
+# Кнопки «кто играет» половины: главное место стороны и (2×2) место напарника рядом; у середины — место под
+# кнопку режима.
+func _place_devices(side: String, half_w: float) -> void:
+	var h: Dictionary = _halves[side]
+	var a := MARGIN + (MODE_GAP if side == "red" else 0.0)
+	var b := half_w - MARGIN - (MODE_GAP if side == "blue" else 0.0)
+	var two := str(room.get("mode", "1v1")) == "2v2"
+	var w := (b - a - 8.0) / 2.0 if two else b - a
+	h["device"].clip_text = true
+	h["device2"].clip_text = true
+	h["device"].position = Vector2(a, 6)
+	h["device"].size = Vector2(w, 34)
+	h["device2"].position = Vector2(a + w + 8.0, 6)
+	h["device2"].size = Vector2(w, 34)
+	h["device2"].visible = two
 
 
 func setup(a) -> void:
@@ -211,10 +231,18 @@ func _faction(hero: String) -> String:
 func _interactive(side: String) -> bool:
 	if app.session.seat == null:
 		return false
-	if app.session.hotseat:                       # за одним компьютером обе половины — свои
-		return true
+	return _acting_seat(side) != ""
+
+
+# Каким своим местом действовать за сторону выбора (за одним компьютером своих мест несколько); "" — ничьим.
+func _acting_seat(side: String) -> String:
 	var owners = _side_info(side).get("owners", [])
-	return owners is Array and owners.has(str(app.session.seat))
+	if not owners is Array:
+		return ""
+	for s in app.session.my_seats:
+		if owners.has(str(s)):
+			return str(s)
+	return ""
 
 
 func _actions(side: String) -> Array:
@@ -236,6 +264,10 @@ func _actions(side: String) -> Array:
 	if stage > 0:
 		out.append(["back", "pick.undo." + str(stages[stage - 1])])
 	return out
+
+
+func phase_lobby() -> bool:
+	return str(room.get("phase", "")) == "lobby"
 
 
 func _status_text(side: String) -> String:
@@ -307,6 +339,16 @@ func _build() -> void:
 		pop.about_to_popup.connect(func(): _fill_device_menu(side, pop))
 		pop.id_pressed.connect(func(id): _on_device_menu(side, id))
 		half.add_child(device)
+		var device2 := MenuButton.new()       # 2×2: место напарника (blue2 / red2)
+		device2.focus_mode = Control.FOCUS_NONE
+		device2.disabled = read_only
+		device2.visible = false
+		if read_only:
+			device2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var pop2 := device2.get_popup()
+		pop2.about_to_popup.connect(func(): _fill_device_menu(side + "2", pop2))
+		pop2.id_pressed.connect(func(id): _on_device_menu(side + "2", id))
+		half.add_child(device2)
 
 		var grid := Control.new()
 		grid.position = Vector2(0, GRID_Y)
@@ -328,8 +370,23 @@ func _build() -> void:
 		actions.position = Vector2(0, actions_y)
 		actions.size = Vector2(half_w, ACTION_H)
 		half.add_child(actions)
-		_halves[side] = {"half": half, "bg": bg, "device": device, "grid": grid, "tiles": [], "card": card,
+		_halves[side] = {"half": half, "bg": bg, "device": device, "device2": device2, "grid": grid, "tiles": [], "card": card,
 			"actions": actions, "pool_sig": "", "card_sig": "", "act_sig": ""}
+	mode_btn = Button.new()
+	mode_btn.focus_mode = Control.FOCUS_NONE
+	mode_btn.position = Vector2(W / 2.0 - MODE_GAP + 6.0, 6)
+	mode_btn.size = Vector2(2.0 * MODE_GAP - 12.0, 34)
+	mode_btn.visible = false
+	mode_btn.pressed.connect(func():
+		app.send({"type": "room_setup", "mode": "1v1" if str(room.get("mode", "1v1")) == "2v2" else "2v2"}))
+	add_child(mode_btn)
+	open_btn = Button.new()
+	open_btn.focus_mode = Control.FOCUS_NONE
+	open_btn.position = Vector2(W / 2.0 - MODE_GAP + 6.0, 46)
+	open_btn.size = Vector2(2.0 * MODE_GAP - 12.0, 30)
+	open_btn.visible = false
+	open_btn.pressed.connect(func(): app.send({"type": "room_setup", "open": room.get("open") != true}))
+	add_child(open_btn)
 	_place_halves()
 
 
@@ -344,7 +401,17 @@ func _update_half(side: String) -> void:
 		bg.tex = tex
 		bg.tint = tint
 		bg.queue_redraw()
+	var two := str(room.get("mode", "1v1")) == "2v2"
 	h["device"].text = _device_text(side)
+	h["device2"].text = _device_text(side + "2")
+	if h["device2"].visible != two:
+		_place_devices(side, _half_w())
+	if side == "blue" and mode_btn != null:  # режим меняют люди комнаты до отсчёта (сервер с room_setup)
+		mode_btn.text = "2 vs 2" if two else "1 vs 1"
+		mode_btn.visible = not read_only and app.session.seat != null and phase_lobby() \
+			and app.session.server_features.has("room_setup")
+		open_btn.visible = mode_btn.visible and not app.session.local
+		open_btn.text = app.assets.text("room.open" if room.get("open") == true else "room.private")
 	_update_grid(side)
 	var card: Control = h["card"]
 	card.position.y = GRID_Y + h["grid"].size.y + CARD_GAP
@@ -356,40 +423,50 @@ func _update_half(side: String) -> void:
 	_update_actions(side)
 
 
-func _fill_device_menu(side: String, pop: PopupMenu) -> void:
+# Меню «кто играет» места pid: своё место или свободное — раскладки и геймпады (второй игрок за этим компьютером);
+# бот; «Free» — убрать бота или своё лишнее место. Чужой человек на месте — меню пустое.
+func _fill_device_menu(pid: String, pop: PopupMenu) -> void:
 	pop.clear()
-	pop.add_item("Keyboard left + mouse", 0)
-	pop.add_item("Keyboard right", 1)
+	var info: Dictionary = _seats().get(pid, {}) if _seats().get(pid) is Dictionary else {}
+	var mine: bool = app.session.my_seats.has(pid)
+	var who = info.get("who")
+	if not mine and who == "human":
+		return
+	var t = app.assets
+	pop.add_item(t.text("seats.kb_left"), 0)
+	pop.add_item(t.text("seats.kb_right"), 1)
 	var pads := Input.get_connected_joypads()
 	for i in pads.size():
-		pop.add_item("Gamepad %d" % (i + 1), 100 + int(pads[i]))
-	if room.get("mode") == "1v1" and side == "red" and app.session.hotseat:
-		pop.add_item("Bot (normal)", 2)
-	elif room.get("mode") == "2v2":
-		pop.add_item("Bot (normal)", 2)
-		var info = _seats().get(side)
-		if info is Dictionary and info.get("who") == "bot":
-			pop.add_item("Remove bot", 3)
+		pop.add_item(t.text_args("seats.pad", {"n": i + 1}), 100 + int(pads[i]))
+	if not app.session.server_features.has("room_setup"):
+		return                                # старый сервер: только устройство своего места
+	if who != "bot":
+		pop.add_item(t.text("seats.to_bot"), 2)
+	if who == "bot" or (mine and app.session.my_seats.size() > 1):
+		pop.add_item(t.text("seats.to_free"), 3)
 
 
-func _on_device_menu(side: String, id: int) -> void:
-	if id <= 1:
-		app.session.set_device(side, "g_" if id == 0 else "g2_")
-	elif id >= 100:
-		app.session.set_device(side, "pad:%d" % (id - 100))
-	elif id == 2 and room.get("mode") == "1v1":
-		app.session.switch_to_bot_game()
-		return
-	elif id == 2 or id == 3:
-		app.send({"type": "seat_bot", "seat": side, "on": id == 2})
-		return
+func _on_device_menu(pid: String, id: int) -> void:
+	var mine: bool = app.session.my_seats.has(pid)
+	if id <= 1 or id >= 100:
+		var dev := ("g_" if id == 0 else "g2_") if id <= 1 else "pad:%d" % (id - 100)
+		app.session.set_device(pid, dev)
+		if not mine:                          # место — второму игроку за этим компьютером (бот уходит)
+			app.send({"type": "room_setup", "seat": pid, "who": "local"})
+	elif id == 2:
+		app.send({"type": "room_setup", "seat": pid, "who": "bot"})
+	elif id == 3:
+		app.send({"type": "room_setup", "seat": pid, "who": "free"})
 	for s in _halves:                         # устройство сменилось у одного или обоих мест — подписи
 		_halves[s]["device"].text = _device_text(s)
+		_halves[s]["device2"].text = _device_text(s + "2")
 
 
 func _device_text(side: String) -> String:
 	var seats: Dictionary = _seats()
 	var info: Dictionary = seats.get(side, {}) if seats.get(side) is Dictionary else {}
+	var team := "blue" if side.begins_with("blue") else "red"     # side — место (blue, blue2, red, red2)
+	var short := str(room.get("mode", "1v1")) == "2v2"
 	var who := ""
 	var t = app.assets
 	match info.get("who"):
@@ -397,18 +474,23 @@ func _device_text(side: String) -> String:
 		"bot": who = "bot"
 		"away": who = "away"
 		_: who = "free"
-	var dev: String = t.text("seats.kb_left") if str(app.session.devices.get(side, "g_")) == "g_" else t.text("seats.kb_right")
+	var d := str(app.session.devices.get(side, "g_"))
+	var dev: String = t.text("seats.kb_left") if d == "g_" else t.text("seats.kb_right")
+	if d.begins_with("pad:"):
+		dev = t.text_args("seats.pad", {"n": int(d.substr(4)) + 1})
+	if not app.session.my_seats.has(side):    # не своё место: раскладки нет — только кто там
+		dev = ""
 	if who == "bot":                              # бот — «Bot — normal», без раскладки и имени
 		var level := str(info.get("level", preload("res://scripts/settings.gd").get_value("bot", "level", "normal")))
-		return t.text_args("seats.bot_level", {"level": t.text("bot_level." + level)}) + "  ·  " + _status_text(side)
+		var bot: String = t.text_args("seats.bot_level", {"level": t.text("bot_level." + level)})
+		return bot if short else bot + "  ·  " + _status_text(team)
 	var caps: Dictionary = room.get("captains", {}) if room.get("captains") is Dictionary else {}
-	var team := "blue" if side.begins_with("blue") else "red"
 	if str(caps.get(team, "")) == side:
 		dev = "★ " + dev
 	var extra := who
-	if who != "free":
-		extra += " · " + _status_text(side)
-	return dev + "  ·  " + extra
+	if who != "free" and not short:          # 2×2: две кнопки на половину — без статуса выбора (он на карточке)
+		extra += " · " + _status_text(team)
+	return extra if dev == "" else dev + "  ·  " + extra
 
 
 # ------------------------------------------------------------------ сетка героев
@@ -480,8 +562,8 @@ func _send_draft(side: String, action: String, hero := "") -> void:
 	var msg := {"type": "draft", "side": side, "action": action}
 	if hero != "":
 		msg["hero"] = hero
-	if app.session.hotseat:                   # одно соединение на два места: сервер раздаёт по полю seat
-		msg["seat"] = side
+	if app.session.hotseat:                   # одно соединение на несколько мест: сервер раздаёт по полю seat
+		msg["seat"] = _acting_seat(side)
 	app.send(msg)
 
 

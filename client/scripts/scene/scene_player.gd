@@ -138,6 +138,7 @@ func _ready() -> void:
 	frame_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(frame_box)
 	field = FieldView.new()
+	field.scene = true
 	field.assets = app.assets
 	frame_box.add_child(field)
 	title = TitleMask.new()

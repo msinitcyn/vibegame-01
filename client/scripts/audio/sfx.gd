@@ -1,7 +1,8 @@
 # Звуки партии по событиям снимка (задача 2.5) — как duel/audio.py и duel/game.py (event_sounds, loop_keys).
-# Таблицы — из content.json (config: ITEM_SOUNDS, LOOP_SOUNDS, HIT_SOUND, DEATH_SOUND, SHOOT_VOLUME, SFX_VOLUME),
+# Таблицы — из content.json (config: ITEM_SOUNDS, LOOP_SOUNDS, HIT_SOUND, DEATH_SOUND, BUY_SOUND, ROCKET_BLAST_SOUND,
+# SHOOT_VOLUME, SFX_VOLUME),
 # правки звуков — sounds/edits.json пакета: start/end — что играть, gain — громче, cuts+every — шаги кусочками.
-# Плавные нарастания/затухания (fade_in/fade_out) пока не повторяем.
+# Затухание в конце куска (fade_out) — есть; плавное нарастание (fade_in) пока не повторяем.
 #
 #   sfx.setup(assets)
 #   sfx.events(snap["events"])      # на каждый snap
@@ -17,6 +18,7 @@ var cfg := {}
 var players: Array = []
 var looping := {}                 # ключ (кто/звук) -> {player, sound, next}
 var _stop_at := {}                # голос -> когда остановить (кусок звука: правка end, шаг из cuts), с
+var _fade := {}                   # голос -> [громкость в дБ, сколько секунд затухать до _stop_at] (правка fade_out)
 
 
 static func now() -> float:
@@ -32,11 +34,20 @@ func _process(_dt: float) -> void:
 		if t >= _stop_at[p]:
 			p.stop()
 			_stop_at.erase(p)
+			_fade.erase(p)
+		elif _fade.has(p):                     # последние fade_out секунд — громкость к нулю
+			var left: float = _stop_at[p] - t
+			var f: Array = _fade[p]
+			if left < f[1]:
+				p.volume_db = f[0] + linear_to_db(maxf(0.0001, left / f[1]))
 
 
-func _play(p: AudioStreamPlayer, stream: AudioStream, from: float, length := -1.0) -> void:
+func _play(p: AudioStreamPlayer, stream: AudioStream, from: float, length := -1.0, fade_out := 0.0) -> void:
 	p.stream = stream
 	p.play(from)
+	_fade.erase(p)
+	if length >= 0 and fade_out > 0.0:
+		_fade[p] = [p.volume_db, minf(fade_out, length)]
 	if length >= 0:
 		_stop_at[p] = now() + length
 	else:
@@ -85,7 +96,7 @@ func play_file(file: String, base: float) -> void:
 	var spec: Dictionary = edits.get(name, {})
 	p.volume_db = linear_to_db(maxf(0.0001, _volume(base, name)))
 	var start: float = float(spec.get("start", 0.0))
-	_play(p, stream, start, float(spec["end"]) - start if spec.has("end") else -1.0)
+	_play(p, stream, start, float(spec["end"]) - start if spec.has("end") else -1.0, float(spec.get("fade_out", 0.0)))
 
 
 func events(evs: Array) -> void:
@@ -103,10 +114,18 @@ func events(evs: Array) -> void:
 			"dead":
 				var d: Array = cfg.get("DEATH_SOUND", ["dying.mp3", 0.8])
 				play_file(d[0], d[1])
-			"used", "buy":
+			"used":
 				var s = cfg.get("ITEM_SOUNDS", {}).get(ev[2] if ev.size() > 2 else "")
 				if s is Array:
 					play_file(s[0], s[1])
+			"buy":                              # покупка — монетка (BUY_SOUND), не звук самого артефакта
+				var b = cfg.get("BUY_SOUND")
+				if b is Array:
+					play_file(b[0], b[1])
+			"rocket_blast":
+				var r = cfg.get("ROCKET_BLAST_SOUND")
+				if r is Array:
+					play_file(r[0], r[1])
 
 
 # Звуки-циклы этого кадра: кто идёт — шаги, кто горит на чужой земле, на ком «Ледяная тропа».

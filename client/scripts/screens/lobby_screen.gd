@@ -32,7 +32,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			KEY_F:
 				_toggle_seek()
 			KEY_B:
-				app.send({"type": "bot_game", "level": str(Settings.get_value("bot", "level", "normal"))})
+				_play()
 			KEY_G:
 				app.send({"type": "recent"})
 			KEY_C:
@@ -48,8 +48,7 @@ func setup(a) -> void:
 	seek_btn = UI.button(t.text("lobby.seek"), _toggle_seek)
 	var buttons := UI.hbox([
 		seek_btn,
-		UI.button(t.text("lobby.bot"), func(): app.send({"type": "bot_game", "level": str(Settings.get_value("bot", "level", "normal"))})),
-		UI.button(t.text("menu.team"), func(): app.send({"type": "team_game"})),
+		UI.button(t.text("lobby.play"), _play),
 		UI.button(t.text("replays.title"), func(): app.send({"type": "recent"})),
 		UI.button(t.text("lobby.tutorial"), func(): app.send({"type": "scenario_open", "name": "shooting"})),
 		UI.button(t.text("menu.disconnect"), func(): app.disconnect_to_menu())])
@@ -81,6 +80,15 @@ func _scroll(inner: Control, size: Vector2) -> Control:
 	inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	s.add_child(inner)
 	return UI.panel(s)
+
+
+# «Играть»: своя комната на сервере — выбор героев, там режим и кто на местах (бот, второй игрок за компьютером,
+# открыть людям из лобби). Старый сервер без room_setup — как раньше, партия с ботом.
+func _play() -> void:
+	if app.session.server_features.has("room_setup"):
+		app.send({"type": "play"})
+	else:
+		app.send({"type": "bot_game", "level": str(Settings.get_value("bot", "level", "normal"))})
 
 
 func _toggle_seek() -> void:
@@ -176,7 +184,7 @@ func _game_row(g: Dictionary) -> Control:
 		if phase == "play" else t.text("lobby.g." + ("pick" if phase == "lobby" else phase))
 	var row := UI.hbox([UI.label("%s — %s" % [" / ".join(sides), st], 15)])
 	var room = g.get("room")
-	if g.get("mode") == "2v2" and int(g.get("open", 0)) > 0 and phase == "lobby":
+	if int(g.get("open", 0)) > 0 and phase == "lobby":     # открытая комната со свободным местом — войти
 		row.add_child(UI.button(t.text("lobby.join_team"), func():
 			app.send({"type": "join", "room": room, "role": "player", "name": app.player_name()})))
 	row.add_child(UI.button(t.text("lobby.watch"), func():

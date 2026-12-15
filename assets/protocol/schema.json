@@ -1,6 +1,6 @@
 {
  "$schema": "https://json-schema.org/draft/2020-12/schema",
- "title": "Spellgunners protocol v2 (PROTO2=1)",
+ "title": "Spellgunners protocol v2 (PROTO2=2)",
  "$defs": {
   "c2s_hello": {
    "description": "Первое сообщение клиента v2: просит протокол v2.",
@@ -189,6 +189,10 @@
     },
     "test_mode": {
      "type": "boolean"
+    },
+    "open": {
+     "type": "boolean",
+     "description": "своя комната открыта людям из лобби (видна в списке партий)"
     },
     "pick": {
      "type": [
@@ -679,6 +683,32 @@
     "room",
     "you",
     "token"
+   ]
+  },
+  "s2c_seats": {
+   "description": "Все места соединения в комнате (за одним компьютером — несколько); после «seat» и при каждой смене мест (room_setup, смена режима).",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "seats"
+    },
+    "room": {
+     "type": "integer"
+    },
+    "you": {
+     "type": "array",
+     "description": "места, первое — главное"
+    },
+    "tokens": {
+     "type": "object",
+     "description": "место → ключ переподключения"
+    }
+   },
+   "required": [
+    "type",
+    "room",
+    "you",
+    "tokens"
    ]
   },
   "s2c_watch": {
@@ -1179,7 +1209,7 @@
    ]
   },
   "c2s_bot_game": {
-   "description": "Партия с ботом.",
+   "description": "Партия с ботом (старое; новое — play и room_setup).",
    "type": "object",
    "properties": {
     "type": {
@@ -1187,6 +1217,44 @@
     },
     "level": {
      "type": "string"
+    }
+   },
+   "required": [
+    "type"
+   ]
+  },
+  "c2s_play": {
+   "description": "«Играть»: своя комната игрока (создаётся при первом play: 1×1, игрок на синем; ответ — seat и seats). Уже в комнате — повторно её места.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "play"
+    }
+   },
+   "required": [
+    "type"
+   ]
+  },
+  "c2s_room_setup": {
+   "description": "Своя комната до отсчёта (любой человек комнаты): режим; кто на месте — bot (бот), local (второй игрок за этим компьютером, то же соединение), free (убрать бота или своё лишнее место); открыта ли людям из лобби.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "room_setup"
+    },
+    "mode": {
+     "type": "string",
+     "description": "1v1, 2v2"
+    },
+    "seat": {
+     "type": "string"
+    },
+    "who": {
+     "type": "string",
+     "description": "bot, local, free (вместе с seat)"
+    },
+    "open": {
+     "type": "boolean"
     }
    },
    "required": [
@@ -1416,7 +1484,7 @@
    ]
   },
   "c2s_seat_bot": {
-   "description": "Бот на место (2×2).",
+   "description": "Бот на место (1×1 и 2×2).",
    "type": "object",
    "properties": {
     "type": {
@@ -1639,6 +1707,9 @@
     "$ref": "#/$defs/s2c_seat"
    },
    {
+    "$ref": "#/$defs/s2c_seats"
+   },
+   {
     "$ref": "#/$defs/s2c_watch"
    },
    {
@@ -1752,6 +1823,12 @@
    },
    {
     "$ref": "#/$defs/c2s_bot_game"
+   },
+   {
+    "$ref": "#/$defs/c2s_play"
+   },
+   {
+    "$ref": "#/$defs/c2s_room_setup"
    },
    {
     "$ref": "#/$defs/c2s_wait"

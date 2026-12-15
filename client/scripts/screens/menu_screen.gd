@@ -141,10 +141,10 @@ func _unhandled_input(e: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 
-# Пункт меню. Пока идёт подключение (своя партия запускает сервер и, бывает, качает пакет — несколько секунд)
-# новые нажатия не принимаются: каждое запускало бы сервер заново, убивая поднимающийся.
+# Пункт меню. Пока идёт подключение к серверу в сети — новые нажатия не принимаются. Свой сервер (поднят при
+# запуске, session.local) не мешает: повторное «1 vs 1» — та же комната, сервер не перезапускается.
 func _activate(act: Callable) -> void:
-	if app.session.is_open():
+	if app.session.is_open() and not app.session.local:
 		show_note("Starting… please wait")
 		return
 	act.call()

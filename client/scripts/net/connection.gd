@@ -10,7 +10,7 @@
 extends RefCounted
 
 const PROTO := 2
-const PROTO2 := 1                       # основная версия v2 — как duel/protocol2/schema.py: PROTO2
+const PROTO2 := 2                       # основная версия v2 — как duel/protocol2/schema.py: PROTO2
 
 var ws := WebSocketPeer.new()
 var use_compression := true

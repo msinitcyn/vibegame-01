@@ -73,7 +73,7 @@ def test_frost_and_light_demos():
 
 
 @pytest.mark.arena_map
-def test_demos_on_neutral_strip_except_foe_land():
+def test_demos_not_on_foe_land():
     from duel import field
     from duel.entities import zone_at
     with field.use(field.scene_field()):                 # сценки — на своём поле (duel/scene.py)
@@ -89,7 +89,8 @@ def _demos_on_neutral(zone_at):
         for side in ("blue", "red"):
             s = data["setup"][side]
             if (s["x"], s["y"]) != (900, 600) and not (far and side == "red"):   # «сосед где-то далеко» — не на виду
-                assert zone_at(s["x"], s["y"]) == "neutral", (f.name, side)
+                # нейтральная полоса или своя земля (сценки с одним магом — на его земле): чужая не жжёт посреди сценки
+                assert zone_at(s["x"], s["y"]) in ("neutral", side), (f.name, side)
 
 
 def test_shield_demo_keeps_hp_until_shield_breaks():

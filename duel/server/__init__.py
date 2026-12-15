@@ -158,7 +158,7 @@ class Server(LobbyMixin, TransportMixin):
         return list(dict.fromkeys(out))       # без повторов (новичок мог уже попасть в лобби)
 
     def rooms_info(self):
-        return [r.info() for r in sorted(self.rooms.values(), key=lambda r: r.id)]
+        return [r.info() for r in sorted(self.rooms.values(), key=lambda r: r.id) if r.listed()]
 
     # ------------------------------------------------------------------ боты сервера
 

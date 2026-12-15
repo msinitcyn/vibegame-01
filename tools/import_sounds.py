@@ -23,7 +23,7 @@ HEAD = ("# Источники звуков\n\nВсе звуки — с [Pixabay]
 def parse(name):
     """«author-title-123.purpose.mp3» -> (purpose, original, number)."""
     stem, purpose, _ = name.rsplit(".", 2)
-    m = re.search(r"-(\d+)$", stem)
+    m = re.search(r"-(\d{4,})$", stem)          # номер Pixabay — длинный; «take-1» — свой звук
     return purpose, stem + ".mp3", m.group(1) if m else ""
 
 
@@ -48,6 +48,8 @@ def main():
         shutil.copyfile(f, OUT / target)
         rows[target] = [target, original, number]
         print(f"{f.name} -> assets/sounds/{target}")
+        if not number:                        # без номера Pixabay — свой звук (сгенерирован автором игры)
+            rows[target] = [target, "свой (сгенерирован автором игры)", "—"]
     rows = {k: r for k, r in rows.items() if (OUT / k).exists()}    # файл удалили — и строку
     SOURCES.write_text(HEAD + "".join(f"| {' | '.join(r)} |\n" for _, r in sorted(rows.items())), encoding="utf-8")
     print("источники:", SOURCES.relative_to(ROOT))

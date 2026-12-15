@@ -58,7 +58,7 @@ class LobbyMixin:
     def lobby_info(self, conn):
         players = [{"id": c.member, "name": self.player_name(c, getattr(c, "wanted_name", "")) or "?",
                     "status": self.status(c), "account": bool(c.user)} for c in self.member_conns()]
-        games = [r.game_info() for r in sorted(self.rooms.values(), key=lambda r: r.id) if r.conns]
+        games = [r.game_info() for r in sorted(self.rooms.values(), key=lambda r: r.id) if r.conns and r.listed()]
         return protocol.lobby(self.name, getattr(conn, "member", None), players, games,
                               self.bots_info(), self.bot_levels(), self.is_admin_conn(conn))
 
@@ -171,14 +171,32 @@ class LobbyMixin:
         self.log(f"«{self.member_name(conn)}» открыл партию 2×2 (комната {room.id})")
         self.push_lobby()
 
+    def play_room(self, conn, now, mode="1v1"):
+        """Своя комната игрока (openspec one-room-per-player): создать (1×1, игрок на синем) и посадить.
+        Комната — внутреннее понятие: режим и места дальше меняет room_setup. None — комнат нет (full)."""
+        room = self.create_room(self.member_name(conn), mode=mode)
+        if room is None:
+            conn.send(protocol.full("rooms"))
+            return None
+        room.open = False                     # своя: в списке партий — только идущая партия
+        self.leave_lobby(conn)
+        room.seat(conn, {"role": "player", "name": self.member_name(conn)}, now)
+        room.send_seats(conn)
+        self.push_lobby()
+        return room
+
     def bot_game(self, conn, now, level=None):
         room = self.create_room(self.member_name(conn), bot_level=self.normalize_bot_level(level))
         if room is None:
             conn.send(protocol.full("rooms"))
             return
-        room.duel, room.bot = True, True
+        room.duel = True
+        room.open = False                     # своя игра с ботом: чужие не входят
         self.leave_lobby(conn)
         room.seat(conn, {"role": "player", "name": self.member_name(conn)}, now)
+        for x in room.seats.values():         # соперник — бот на свободном месте
+            if x.free:
+                x.bot = True
         self.push_lobby()
 
     def leave_lobby(self, conn):
@@ -199,7 +217,8 @@ class LobbyMixin:
                     record=self.record_match if self.records else None, replays=self.dump_dir, mode=mode,
                     bot_level=self.normalize_bot_level(bot_level), bot_levels=self.bot_levels,      # список — живой: новые сети видны и в уже открытых комнатах
                     bots_dir=self.bots_dir)
-        self.rooms[room.id] = room
+        room.open = True                      # старые пути (join, create, вызов) — открытая, как раньше;
+        self.rooms[room.id] = room            # своя комната (play) и игра с ботом закрывают её сами
         self.next_room += 1
         self.log(f"комната {room.id} создана")
         return room
@@ -210,18 +229,25 @@ class LobbyMixin:
         rooms = sorted(self.rooms.values(), key=lambda r: r.id)
         if role == "spectator":
             return next(iter(rooms), None)
-        free = [r for r in rooms if r.open_seat()]
+        free = [r for r in rooms if r.open_seat() and r.listed()]     # чужая своя комната — только открытая
         # сначала — комнаты в лобби (там ждут), потом — где можно сменить бота
         return next((r for r in free if r.phase == "lobby"), None) or next(iter(free), None) \
             or self.create_room()
 
     # ------------------------------------------------------------------ запросы вне комнат
 
+    def to_room(self, conn, msgs, i):
+        """Соединение ушло в комнату на сообщении i: остальное из той же пачки (например, room_setup сразу за
+        play) читает уже комната."""
+        conn.unread(msgs[i + 1:])
+        return "room"
+
     def handle(self, conn, now):
         """Запросы соединения вне комнат. Возвращает: "room" — ушло в комнату, "lobby" — в лобби
         (смотрит список), None — ещё ничего не решено."""
         where = None
-        for msg in conn.recv():
+        msgs = conn.recv()
+        for i, msg in enumerate(msgs):
             kind = protocol.kind(msg)
             if kind == "hello":                   # клиент просит протокол v2 (тонкий клиент)
                 if msg.get("proto") == 2:
@@ -230,11 +256,11 @@ class LobbyMixin:
                                               self.content_url, self.content_port))
             elif kind == "replay_open":           # протокол v2: смотреть повтор комнатой повтора
                 if self.open_replay(conn, msg):
-                    return "room"
+                    return self.to_room(conn, msgs, i)
                 where = where or "lobby"
             elif kind == "scenario_open":         # протокол v2: обучение комнатой-сценарием
                 if self.open_scenario(conn, msg):
-                    return "room"
+                    return self.to_room(conn, msgs, i)
                 where = where or "lobby"
             elif kind == "rooms":
                 where = "lobby"
@@ -290,23 +316,27 @@ class LobbyMixin:
                 if conn in self.lobby:
                     self.answer(conn, msg.get("from"), bool(msg.get("accept")), now)
                     if getattr(conn, "in_room", False):
-                        return "room"
+                        return self.to_room(conn, msgs, i)
             elif kind in ("seek", "unseek") and getattr(conn, "member", None) is not None:
                 where = where or "lobby"
                 if conn in self.lobby:
                     self.seek(conn, now, kind == "seek")
                     if getattr(conn, "in_room", False):
-                        return "room"
+                        return self.to_room(conn, msgs, i)
             elif kind == "team_game" and getattr(conn, "member", None) is not None:
                 where = where or "lobby"
                 if conn in self.lobby:
                     self.team_game(conn, now)
-                    return "room"
+                    return self.to_room(conn, msgs, i)
+            elif kind == "play" and getattr(conn, "member", None) is not None:
+                where = where or "lobby"          # «Играть»: своя комната (1×1, игрок на синем), см. play_room
+                if conn in self.lobby and self.play_room(conn, now) is not None:
+                    return self.to_room(conn, msgs, i)
             elif kind == "bot_game" and getattr(conn, "member", None) is not None:
                 where = where or "lobby"
                 if conn in self.lobby:
                     self.bot_game(conn, now, msg.get("level"))
-                    return "room"
+                    return self.to_room(conn, msgs, i)
             elif kind == "wait":              # «Как войти?»: человек выбирает — не закрывать по JOIN_WAIT
                 where = where or "lobby"
             elif kind in ("register", "login", "resume", "logout"):
@@ -322,7 +352,7 @@ class LobbyMixin:
                     continue
                 room.seat(conn, {"role": "player", "name": msg.get("name"), "seats": msg.get("seats")}, now)
                 self.leave_lobby(conn)
-                return "room"
+                return self.to_room(conn, msgs, i)
             elif kind == "join":
                 self.ensure_member(conn, msg.get("name") if isinstance(msg.get("name"), str) and msg.get("name") else None)
                 msg["name"] = self.player_name(conn, msg.get("name") or getattr(conn, "wanted_name", ""))
@@ -341,9 +371,13 @@ class LobbyMixin:
                     conn.send(protocol.noroom() if rid is not None else protocol.full())
                     where = "lobby"
                     continue
+                if role == "player" and room is not mine and not room.open:
+                    conn.send(protocol.full())    # чужая своя комната закрыта: только зрителем (в партии)
+                    where = "lobby"
+                    continue
                 if room.seat(conn, msg, now):
                     self.leave_lobby(conn)
-                    return "room"
+                    return self.to_room(conn, msgs, i)
                 where = "lobby"       # мест нет — остаётся в лобби, может войти зрителем
             elif kind == "leave":
                 conn.close()

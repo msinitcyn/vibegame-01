@@ -120,8 +120,8 @@ def fields_data():
     смешанный круг; client/scripts/render/field_bg.gd). Координаты — поля (y от верха окна, поле — с top)."""
     from . import field
     out = {}
-    for mode in ("1v1", "2v2"):
-        f = field.for_mode(mode)
+    for mode in ("1v1", "2v2", "scene"):              # scene — поле сценок «Обучения» и роликов (1000×640)
+        f = field.scene_field() if mode == "scene" else field.for_mode(mode)
         out[mode] = {
             "left": f.left, "right": f.right, "top": f.top, "bottom": f.bottom,
             "arena": list(f.arena), "neutral_half": f.neutral_half, "neutral_oval": f.neutral_oval,

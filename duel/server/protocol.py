@@ -17,7 +17,7 @@
 """
 SERVER_TO_CLIENT = frozenset({
     "hello", "rooms", "lobby", "lobby_chat_log", "lobby_chat", "challenged", "challenge_over",
-    "declined", "seat", "watch", "full", "noroom", "state", "room_closed", "bots", "bot_error",
+    "declined", "seat", "seats", "watch", "full", "noroom", "state", "room_closed", "bots", "bot_error",
     "bot_uploaded", "bot_deleted", "auth", "recent", "recent_part", "pong", "chat", "bye", "z",
     "replay_error", "scenario_error", "hint", "goal_done",
 })
@@ -27,7 +27,7 @@ CLIENT_TO_SERVER = frozenset({
     "bot_game", "wait", "register", "login", "resume", "logout", "create", "join", "leave",
     "cmd", "buy", "ready", "name", "hero", "draft", "seat_bot", "switch", "pick", "bot", "bot_level",
     "net_report", "ping", "chat", "test_mode", "test", "menu", "pause", "resume",
-    "replay_open", "replay_ctl", "scenario_open",
+    "replay_open", "replay_ctl", "scenario_open", "play", "room_setup",
 })
 
 
@@ -81,6 +81,12 @@ def seat(room, you, token):
     return {"type": "seat", "room": room, "you": you, "token": token}
 
 
+def seats(room, you, tokens):
+    """Все места соединения в комнате (своя комната: второй игрок за этим компьютером — второе место):
+    you — список мест, tokens — {место: ключ переподключения}."""
+    return {"type": "seats", "room": room, "you": list(you), "tokens": dict(tokens)}
+
+
 def watch(room):
     return message("watch", room=room)
 
@@ -101,7 +107,7 @@ def hello2(server, version, features, content=None, content_url=None, content_po
 
 
 def state(room, tick, game, phase, waiting, paused, countdown, hold, menus, pauses, can_hold,
-          stats, seats, spectators, mode, captains, bot_level, bots, test_mode, snap, events, pick=None):
+          stats, seats, spectators, mode, captains, bot_level, bots, test_mode, snap, events, pick=None, open=False):
     """Снимок комнаты. Поля — как в duel/net.py; None-поля не выкидываются: клиент ждёт их явно.
     pick — выбор героев (PickSession.to_dict) в лобби комнаты, иначе None."""
     return {"type": "state", "room": room, "tick": tick, "game": game, "phase": phase,
@@ -109,7 +115,7 @@ def state(room, tick, game, phase, waiting, paused, countdown, hold, menus, paus
             "menus": menus, "pauses": pauses, "can_hold": can_hold, "stats": stats,
             "seats": seats, "spectators": spectators, "mode": mode, "captains": captains,
             "bot_level": bot_level, "bots": bots, "test_mode": test_mode, "snap": snap,
-            "events": events, "pick": pick}
+            "events": events, "pick": pick, "open": open}
 
 
 def room_closed(why):
