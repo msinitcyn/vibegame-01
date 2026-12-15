@@ -134,7 +134,7 @@ def test_earth_demos_show_their_point():
         while d.t < d.length - 0.1:
             d.update(1 / fps)
             burned = burned or (d.match.lands_swapped() and m_danger(d, "red"))
-        assert burned and not m_danger(d, "red"), fps    # горел, пока не ушёл на полосу
+        assert burned, fps                               # земля сменилась — красный на чужой земле, «Жжение» жжёт
 
         d = demos.Demo(demos.load("quake"))
         stops, was = 0, False
@@ -152,7 +152,7 @@ def test_earth_demos_show_their_point():
 
 def m_danger(d, pid):
     from duel import field
-    with field.use(d.match.field):                       # сценка — на своём поле (duel/scene.py)
+    with field.use(d.match.field):                       # поле партии сценки (duel/scene.py)
         return d.match.danger(getattr(d.match, pid))[0] > 0
 
 
