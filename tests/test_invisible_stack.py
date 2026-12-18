@@ -68,7 +68,7 @@ def test_mob_chases_the_clone_that_hit_it():
     m = Match(seed=3, heroes={"blue": "dark", "red": "fire"})
     m.apply_item(m.blue, "clones")
     c = m.clones[0]
-    mob = Mob(500, 300, 5)
+    mob = Mob(500, 300, 50)                                      # пуля не добьёт — моб живёт
     m.mobs = [mob]
     b = Bullet(mob.x, mob.y, 0, 0, m.blue)
     b.shooter = c

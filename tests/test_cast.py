@@ -8,6 +8,13 @@ from tests.conftest import DT, new_match
 pytestmark = pytest.mark.consumables      # время каста и сбивание — на механике расходников
 
 
+@pytest.fixture(autouse=True)
+def break_at_first_hit(monkeypatch):
+    """Здесь каст сбивается с первого попадания (порог CAST_BREAK_DAMAGE — в test_cast_breaks_after_enough_damage)."""
+    import duel.rules.items as rules_items
+    monkeypatch.setattr(rules_items, "CAST_BREAK_DAMAGE", 0)
+
+
 @pytest.fixture
 def cast(monkeypatch):
     """Задать каст вида: cast(kind, time, release=None, cd=0, interrupt=("damage",), bound=False)."""
@@ -143,3 +150,18 @@ def test_wind_cast_and_release_draw(kind):
         render.draw_field(surf, snapshot(m), font)
         m.step(DT, {b.id: Command(move=(1, 0))})
     assert b.fire_fx is None or b.fire_fx["kind"] == kind
+
+
+def test_cast_breaks_after_enough_damage(cast, monkeypatch):
+    """Каст сбивается, только когда за время каста набралось CAST_BREAK_DAMAGE урона."""
+    import duel.rules.items as rules_items
+    monkeypatch.setattr(rules_items, "CAST_BREAK_DAMAGE", 5)
+    cast("shield", 1.0, interrupt=("damage",))
+    m = new_match()
+    b = m.blue
+    b.items[0] = "shield"
+    m.step(DT, {b.id: Command(use_slot=0)})
+    m.hurt_player(b, 3, hit=True)
+    assert b.busy                                  # 3 из 5 — каст идёт
+    m.hurt_player(b, 2, hit=True)
+    assert not b.busy                              # набралось 5 — сбит

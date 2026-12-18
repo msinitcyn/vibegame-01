@@ -36,7 +36,7 @@ from collections import Counter
 
 from . import field
 from .commands import Command
-from .config import COIN_POPUP_TIME, ITEM_PRICES, MONEY_COLOR, REVEAL_TIME, SHOP_PAD, SHOP_ROW_H, SHOP_WIDTH, TOP
+from .config import COIN_POPUP_TIME, HP_UNIT, ITEM_PRICES, MONEY_COLOR, REVEAL_TIME, SHOP_PAD, SHOP_ROW_H, SHOP_WIDTH, TOP
 from .entities import Artifact, Mob
 from .match import STEP, Match
 from .snapshot import snapshot
@@ -114,7 +114,7 @@ class Scene:
     def reset(self):
         d = self.data
         self.rate = max(0.05, float(d.get("speed", 1.0) or 1.0))
-        # сценки и ролики — на карте партии (поле 1×1 со «звездой»): расставлены по ней
+        # сценки и ролики — на карте партии (поле 1×1): расставлены по ней
         m = Match(seed=int(d.get("seed", 1)), heroes=d.get("heroes") or {})
         m.level_gate = False                  # сценки и ролики покупают что угодно
         m.ammo_timer = {p: 1e9 for p in m.players}
@@ -138,8 +138,9 @@ class Scene:
         for p in m.players:
             spot = setup.get(p.id) or {}
             p.x, p.y = float(spot.get("x", p.x)), float(spot.get("y", p.y))
-            p.hp = p.max_hp = int(spot.get("hp", p.max_hp))
-            p.hp -= int(spot.get("hp_lost", 0))            # ранен с начала (сценка лечения)
+            # жизни в сценах записаны в прежних единицах (HP_UNIT = 1): умножаем — сцены не переписывать
+            p.hp = p.max_hp = round(spot["hp"] * HP_UNIT) if "hp" in spot else p.max_hp
+            p.hp -= round(spot.get("hp_lost", 0) * HP_UNIT)            # ранен с начала (сценка лечения)
             p.ammo = int(spot.get("ammo", 999))
             p.money = int(spot.get("money", p.money))
             if "mana" in spot:
@@ -260,7 +261,7 @@ class Scene:
 
     def mob(self, x, y, hp=3, ranged=False, angry=False, target=None, time=None):
         """Поставить моба: спокойный (не нападает) или злой (target — на кого идёт). Без "mortal_mobs" — бессмертный."""
-        unit = Mob(float(x), float(y), int(hp), ranged=bool(ranged))
+        unit = Mob(float(x), float(y), round(hp * HP_UNIT), ranged=bool(ranged))   # hp — в прежних единицах
         unit.immortal = not self.mortal
         self.match.mobs.append(unit)
         if not angry:

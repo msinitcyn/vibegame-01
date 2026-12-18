@@ -8,7 +8,8 @@ from ..config import (
     CALM_DELAY, CALM_REGEN, FOUNTAIN_POS, FOUNTAIN_R, FOUNTAIN_REGEN,
     MANA_REGEN, FOUNTAIN_MANA_REGEN, INCOME, HEAL_FX, DEFLECT_FX, ICE_STEP, ARENA_DPS, ARENA_SLOW, FOE_LAND_SLOW, FOE_LAND_DPS, TOP, LAND_IMMUNE_LEVEL,
                       WATER_DPS, ACID_TICK, LAND_BURN_TIME, LAND_BURN_COOLDOWN, LAND_DAMAGE,
-                      MOB_BURN_HIT_AGGRO, LAND_BURN_REGEN)
+                      MOB_BURN_HIT_AGGRO, LAND_BURN_REGEN, ROCKET_FIRE_DPS,
+)
 from .. import scaling
 from ..entities import Blast, IceTrail, in_arena, zone_at
 
@@ -49,11 +50,15 @@ class TerrainRules:
                 return 1.0                    # своя лужа — своя земля
             if not (firm or "icewalk" in p.effects or self.on_trail(p, p)):
                 return self.land_slow(p)          # лужа Воды — чужая земля: замедляет
-        zone = zone_at(p.x, p.y)
+        zone = self.zone_of(p.x, p.y)
         if zone == self.foe_zone_of(p):
             return 1.0 if (firm or "icewalk" in p.effects or self.on_trail(p, p)) else self.land_slow(p)
         ice = "icewalk" in p.effects or self.on_trail(p, p)         # тропа — земля Холода: и в арене как дома
         return ARENA_SLOW if zone == "arena" and not (firm or ice) else 1.0
+
+    def zone_of(self, x, y):
+        """Зона в точке с учётом земли мобов ("mobs" — ничья: ману не копит, «Жжение» хозяина её не касается)."""
+        return "mobs" if self.on_mob_land(x, y) else zone_at(x, y)
 
     def land_owner(self, zone):
         """Чья команда хозяйка земли zone ("blue"/"red"; арена и нейтральная — ничья). «Смена земель» меняет хозяев."""
@@ -126,7 +131,7 @@ class TerrainRules:
                 rate = FOUNTAIN_REGEN
             if p.calm_t >= CALM_DELAY:
                 rate = max(rate, CALM_REGEN)
-            if burn > 0 and p.team in self.land_owners(zone_at(p.x, p.y)) and self.land_burning(p.team):
+            if burn > 0 and p.team in self.land_owners(self.zone_of(p.x, p.y)) and self.land_burning(p.team):
                 rate = max(rate, burn)
             if rate <= 0 or p.hp >= p.max_hp:
                 p.land_regen_t = 0.0
@@ -150,7 +155,7 @@ class TerrainRules:
             if not m.alive or m.zombie_of is None:
                 continue
             team = m.zombie_of.team
-            if team not in self.land_owners(zone_at(m.x, m.y)) or not self.land_burning(team) or m.hp >= m.max_hp:
+            if team not in self.land_owners(self.zone_of(m.x, m.y)) or not self.land_burning(team) or m.hp >= m.max_hp:
                 m.land_regen_t = 0.0
                 continue
             m.land_regen_t = getattr(m, "land_regen_t", 0.0) + dt
@@ -170,7 +175,7 @@ class TerrainRules:
                     p.money += 1
             if p.dead_at is not None or getattr(p, "out", False) or p.mana >= p.max_mana:
                 continue
-            if p.team in self.land_owners(zone_at(p.x, p.y)) and "drained" not in p.effects:
+            if p.team in self.land_owners(self.zone_of(p.x, p.y)) and "drained" not in p.effects:
                 rate = max(MANA_REGEN, FOUNTAIN_MANA_REGEN) if self.in_fountain(p) else MANA_REGEN
                 p.mana = min(p.max_mana, p.mana + rate * dt)      # свой фонтан восстанавливает и ману
 
@@ -178,12 +183,11 @@ class TerrainRules:
         """Жгущая земля жжёт и мобов (кроме прирученных хозяевами земли). Удар землёй не злит моба: он уходит
         домой; если его недавно били (MOB_BURN_HIT_AGGRO) — гонится за обидчиком дальше."""
         for m in self.mobs:
-            owners = [t for t in self.land_owners(zone_at(m.x, m.y)) if self.land_burning(t)
+            owners = [t for t in self.land_owners(self.zone_of(m.x, m.y)) if self.land_burning(t)
                       and not (m.zombie_of is not None and m.zombie_of.team == t)]
             owner = owners[0] if owners else None
             tame = False
-            camp = getattr(m, "ring", None) == "camp"          # лагерь стоит на земле мага — «Жжение» его не трогает
-            m.burning = owner is not None and not tame and not camp and self.land_burning(owner) and m.alive
+            m.burning = owner is not None and not tame and self.land_burning(owner) and m.alive
             if not m.burning:
                 m.land_t = 0.0
                 continue
@@ -213,7 +217,10 @@ class TerrainRules:
         return 1.0 - (1.0 - FOE_LAND_SLOW) * self.land_factor(p)
 
     def danger(self, p):
-        """С поправкой на уровень (land_factor): прокачанный маг чужую землю почти не замечает."""
+        """С поправкой на уровень (land_factor): прокачанный маг чужую землю почти не замечает. Земля мобов —
+        без поправки (её урон — burn_on_mob_land, здесь число для ботов и снимка)."""
+        if self.on_mob_land(p.x, p.y):
+            return self.mob_land_rate() * p.max_hp / LAND_DAMAGE, "arena"
         dps, owner = self.raw_danger(p)
         if not dps:
             return dps, owner
@@ -243,7 +250,7 @@ class TerrainRules:
                 return (FOE_LAND_DPS if water.earth else WATER_DPS), ("earth" if water.earth else "water")
         if on_road(p.x, p.y):                 # брусчатка не жжёт — ни чужая земля под ней, ни арена
             return 0, None
-        zone = zone_at(p.x, p.y)
+        zone = self.zone_of(p.x, p.y)
         if zone == "mixed":                   # центр — земля обоих: жжёт, пока соперник включил «Жжение»
             foe_team = next((t for t in self.land_owners(zone) if t != p.team and self.land_burning(t)), None)
             if foe_team is not None:
@@ -333,7 +340,7 @@ class TerrainRules:
                 m.hurt(rain.owner, scaling.of("ACID_DAMAGE", rain.owner))
 
     def rocket_blast(self, rk):
-        """Ракета упала: урон всем врагам в круге (магам, двойникам, мобам), огонь — анимация."""
+        """Ракета упала: урон всем врагам в круге (магам, двойникам, мобам); дальше там горит огонь (burn_blasts)."""
         team = rk.owner.team
         x, y, r = rk.tx, rk.ty, rk.r
         for q in list(self.players) + list(self.clones):
@@ -351,6 +358,28 @@ class TerrainRules:
                 m.hurt(rk.owner, scaling.of("ROCKET_DAMAGE", rk.owner))
         self.blasts.append(Blast(rk.owner, x, y, r))
         self.emit("rocket_blast", rk.owner.id)
+
+    def burn_blasts(self, dt):
+        """Пока горит огонь ракеты (Blast, ROCKET_FIRE_TIME), он жжёт врагов хозяина в круге: магов, двойников, мобов —
+        ROCKET_FIRE_DPS жизней в секунду, целыми (остаток копится у каждого огня); щит гасит."""
+        for b in self.blasts:
+            team = b.owner.team
+            b.acc += ROCKET_FIRE_DPS * dt
+            if b.acc < 1:
+                continue
+            dmg = int(b.acc)
+            b.acc -= dmg
+            for q in list(self.players) + list(self.clones):
+                if getattr(q, "dead_at", None) is not None or getattr(q, "out", False):
+                    continue
+                if getattr(q, "team", None) == team or getattr(getattr(q, "owner", None), "team", None) == team:
+                    continue
+                if math.hypot(q.x - b.x, q.y - b.y) <= b.r + q.radius and not q.shield_absorb(dmg):
+                    self.hurt_unit(q, dmg)
+            for m in self.mobs:
+                if m.alive and not (m.zombie_of is not None and m.zombie_of.team == team) \
+                        and math.hypot(m.x - b.x, m.y - b.y) <= b.r + m.radius:
+                    m.hurt(b.owner, dmg)
 
     def age_terrain(self, dt):
         """Лёд тает, огненные круги догорают (стена деревьев — препятствие, age_obstacles)."""
@@ -383,6 +412,7 @@ class TerrainRules:
         self.update_hands(dt)
         for b in self.blasts:
             b.life -= dt
+        self.burn_blasts(dt)
         self.blasts = [b for b in self.blasts if b.life > 0]
         for a in self.acid:
             a.life -= dt

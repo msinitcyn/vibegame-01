@@ -11,7 +11,7 @@ import math
 
 from . import field
 from .config import SENTRY_EVERY
-from .config import FOUNTAIN_R, MIRAGE_FADE, MIRAGE_REVEAL, ROCKET_ARC, ROCKET_BLAST, SMOKE_TIME
+from .config import FOUNTAIN_R, MIRAGE_FADE, MIRAGE_REVEAL, ROCKET_ARC, SMOKE_TIME
 from .items import cast_spec, is_cast, mana_cost
 from .heroes import level_for, stat_of
 from .config import XP_LEVELS
@@ -115,6 +115,7 @@ def _snapshot(match):
         "time": _t(m.match_time),
         "wave": m.mob_wave,
         "next_wave": _t(m.next_wave),
+        "mobland": m.mob_land_data(),
         "winner": _pid(m.winner),
         "mode": m.mode, "team_lives": dict(m.team_lives) if m.team_lives else None,
         "field": list(m.field.size()),
@@ -250,7 +251,7 @@ def _snapshot(match):
         "smokes": [{"id": sm.id, "owner": sm.owner.id, "x": _xy(sm.x), "y": _xy(sm.y), "r": _xy(sm.r),
                     "life": _t(sm.life), "total": SMOKE_TIME} for sm in m.smokes],
         "blasts": [{"id": b.id, "x": _xy(b.x), "y": _xy(b.y), "r": _xy(b.r), "life": _t(b.life),
-                    "total": ROCKET_BLAST} for b in m.blasts],
+                    "total": _t(b.total)} for b in m.blasts],
         "acid": [{"id": a.id, "owner": a.owner.id, "x": _xy(a.x), "y": _xy(a.y), "r": _xy(a.r),
                   "life": _t(a.life)} for a in m.acid],
         "obstacles": [_obstacle(o) for o in m.obstacles],

@@ -120,9 +120,26 @@ func _draw_background() -> bool:
 			heroes[p["id"]] = p.get("hero")
 	bg.set_grounds(_ground(heroes.get("blue")), _ground(heroes.get("red")))
 	bg.swap = _landswap_alpha()
+	var ml = state.get("mobland")
+	bg.set_mob_land(ml.get("blobs", []) if ml is Dictionary else [])
 	bg.margin = margin
 	bg.visible = true
 	return true
+
+
+# Клетки, на которых сейчас появятся мобы (снимок: mobland.next — [клетка, когда]): мигает круг, как под пачками
+# оружия и маны, только больше.
+func _draw_next_mob_land(now: float) -> void:
+	var ml = state.get("mobland")
+	if bg == null or not ml is Dictionary:
+		return
+	var g: Dictionary = bg.geom
+	var cols := int(g.get("cols", 7))
+	var cell := Vector2((float(g["right"]) - float(g["left"])) / cols, (float(g["bottom"]) - float(g["top"])) / float(g.get("rows", 5)))
+	for it in ml.get("next", []):
+		var n := int(it[0]) - 1
+		var c := Vector2(g["left"], g["top"]) + cell * (Vector2(n % cols, n / cols) + Vector2(0.5, 0.5))
+		fx.mob_cell_soon(self, c, minf(cell.x, cell.y) / 2 - 6, now, bg.MOB_RIM)
 
 
 # «Смена земель»: земли наоборот; перетекают в начале и в конце (duel/ui/play.py blit_field,
@@ -195,7 +212,11 @@ func _draw_all() -> void:
 	var made: bool = bg != null and bg.visible
 	if made and _stamped.update(state, heroes):
 		bg.restamp()
-	ground.visible = not (made and bg.ready_made())
+	# пятна земли мобов лежат поверх готовой картинки фона — камни, магазины и фонтаны тогда рисуются ещё раз поверх них
+	var ml = state.get("mobland")
+	var blobs: bool = ml is Dictionary and not ml.get("blobs", []).is_empty()
+	ground.visible = blobs or not (made and bg.ready_made())
+	_draw_next_mob_land(now)
 	for f in state.get("fountains", []):   # вода фонтанов мерцает — поверх колец, каждый кадр
 		fx.fountain_water(self, f, now)
 	for rk in state.get("rockets", []):    # куда упадёт ракета — метка на земле
@@ -434,13 +455,13 @@ func _draw_ranges() -> void:
 	if p == null:
 		return
 	var pos := Vector2(p["x"], p["y"])
-	if bool(Settings.get_value("view", "cast_range", false)) and assets != null:
+	if bool(Settings.get_value("view", "cast_range", true)) and assets != null:
 		var items: Dictionary = assets.content.get("items", {})
 		for kind in p.get("items", []):
 			var r = items.get(kind, {}).get("range") if items.get(kind) is Dictionary else null
 			if r is float or r is int:
 				_ring(pos, float(r), Color8(150, 200, 255), true)
-	if bool(Settings.get_value("view", "attack_range", false)):
+	if bool(Settings.get_value("view", "attack_range", true)):
 		var cfg: Dictionary = assets.content.get("config", {}) if assets != null else {}
 		_ring(pos, float(p.get("r", 18)) + float(cfg.get("MELEE_RANGE", 22)), Color8(235, 235, 235), false)
 	if armed_kind != null and assets != null:

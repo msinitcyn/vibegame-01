@@ -16,7 +16,7 @@ from ..config import (
     MOB_SHOT_R,
     PULL_TIME,
     ROCKET_ARC,
-    ROCKET_BLAST,
+    ROCKET_FIRE_TIME,
     ROCKET_FLIGHT,
     ROCKET_R,
     SMOKE_R,
@@ -301,13 +301,14 @@ class Smoke:
 
 
 class Blast:
-    """Взрыв ракеты: огонь по кругу (только анимация; урон — в момент взрыва)."""
+    """Взрыв ракеты: огонь по кругу; горит ROCKET_FIRE_TIME и всё это время жжёт врагов хозяина (burn_blasts)."""
 
     def __init__(self, owner, x, y, r):
         self.id = None
         self.owner = owner
         self.x, self.y, self.r = x, y, r
-        self.life = ROCKET_BLAST
+        self.life = self.total = ROCKET_FIRE_TIME
+        self.acc = 0.0                   # накопленный урон огня (отнимается целыми)
 
 
 def tree_line(owner):

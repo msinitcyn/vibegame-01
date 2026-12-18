@@ -1,6 +1,6 @@
 """Поле: арена жжёт (раз в секунду по LAND_DAMAGE жизней), выпадение по месту — арена: снаряжение, полоса: общие, земля: стихия героя."""
 from duel.commands import Command
-from duel.config import ARENA, BASE_SPEED, FIELD_LEFT, FIELD_RIGHT, MAX_HP, MONEY_DROP
+from duel.config import ARENA, BASE_SPEED, FIELD_LEFT, FIELD_RIGHT, HP_UNIT, MAX_HP, MONEY_DROP
 from duel.match import Match
 
 
@@ -49,7 +49,7 @@ def test_icewalk_is_frost_land():
 
 
 def test_start_hp():
-    assert MAX_HP == 30 and Match(seed=1).blue.hp == 30
+    assert MAX_HP == 30 * HP_UNIT and Match(seed=1).blue.hp == MAX_HP
 
 
 def test_players_and_projectiles_stay_between_shop_strips():

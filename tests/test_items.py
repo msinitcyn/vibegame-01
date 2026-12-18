@@ -237,7 +237,7 @@ def test_cleanse_removes_all_debuffs_even_under_noitems(match):
 def test_shield_blocks_five_bullets(match):
     b, r = match.blue, match.red
     match.give(b, "shield")
-    match.bullets = [bullet_at(b, r, 200 + i * 40) for i in range(SHIELD_HP // BULLET_DAMAGE + 2)]
+    match.bullets = [bullet_at(b, r, 150 + i * 30) for i in range(-(-SHIELD_HP // BULLET_DAMAGE) + 2)]   # щит гасит пулю целиком, даже если почти пробит
     step(match, 1.0)
     assert b.hp == MAX_HP - 2 * BULLET_DAMAGE
     assert "shield" not in b.effects
@@ -356,7 +356,7 @@ def still_clone(match, y):
 def test_clone_survives_one_bullet(match):
     from duel.config import BULLET_SPEED, CLONE_HP
     c = still_clone(match, 300)
-    assert c.hp == CLONE_HP == 4
+    assert c.hp == CLONE_HP and BULLET_DAMAGE < CLONE_HP <= 2 * BULLET_DAMAGE   # держит одну пулю
     match.bullets = [Bullet(400, 300, -BULLET_SPEED, 0, match.red)]
     step(match, 1.0)
     assert c.alive and c.hp == CLONE_HP - BULLET_DAMAGE and match.blue.hp == MAX_HP
@@ -558,5 +558,5 @@ def test_frozen_bullets_vanish_without_damage(match):
 
 
 def test_freeze_and_shield_count_damage():
-    from duel.config import DURATION, FREEZE_BREAK_DAMAGE, SHIELD_HP
-    assert DURATION["freeze"] == 3.0 and FREEZE_BREAK_DAMAGE == 8 and SHIELD_HP == 10
+    from duel.config import DURATION, FREEZE_BREAK_DAMAGE, HP_UNIT, SHIELD_HP
+    assert DURATION["freeze"] == 3.0 and FREEZE_BREAK_DAMAGE == 8 * HP_UNIT and SHIELD_HP == 10 * HP_UNIT

@@ -10,6 +10,7 @@ from ..config import (
     ROCKET_RANGE,
     AMMO_PACK,
     CAST_BREAK_COOLDOWN,
+    CAST_BREAK_DAMAGE,
     CAST_COOLDOWN,
     DURATION,
     MANA_FLASK,
@@ -189,12 +190,18 @@ class ItemsRules:
                 p.casting = None
                 self.emit("cast_end", p.id, c["kind"])
 
-    def interrupt_cast(self, p, cause):
+    def interrupt_cast(self, p, cause, damage=None):
         """Сбить каст причиной cause ("damage" — попадание, "burn" — горение земли), если артефакт ею сбивается.
-        Артефакт уже потрачен; начавшееся действие обрывается, только если оно связано с кастом (bound)."""
+        damage — сколько урона пришло: каст сбивается, когда за время каста набралось CAST_BREAK_DAMAGE
+        (None — сбить сразу). Артефакт уже потрачен; начавшееся действие обрывается, только если оно связано
+        с кастом (bound)."""
         c = p.casting
         if c is None or cause not in c["interrupt"]:
             return
+        if damage is not None:
+            c["taken"] = c.get("taken", 0) + damage
+            if c["taken"] < CAST_BREAK_DAMAGE:
+                return
         p.casting = None
         if not c["fired"] and is_cast(c["kind"]):  # сбили до срабатывания: мана пропала, но каст — снова скоро
             p.inventory.set_cooldown(c["kind"], CAST_BREAK_COOLDOWN)
@@ -739,7 +746,7 @@ class ItemsRules:
             m.swing_hit = dist <= reach + MOB_REACH_EXTRA
             if m.swing_hit:
                 if isinstance(target, Mob):
-                    target.hurt(owner)
+                    target.hurt(owner, m.damage)
                     self.vamp(m, m.damage)
                 elif not target.shield_absorb(m.damage):
                     self.hurt_unit(target, m.damage)

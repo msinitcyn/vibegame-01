@@ -1,5 +1,5 @@
 """Пилотные артефакты новых героев: данные, шаги, магазин и бот."""
-from duel.config import HEX_TAKEN, NAPALM_DAMAGE
+from duel.config import BULLET_DAMAGE, HEX_TAKEN, NAPALM_DAMAGE
 from duel.entities import Bullet, Mob
 from duel.field import F
 from duel.items import shop_items
@@ -21,7 +21,7 @@ def test_hex_increases_taken_damage():
     hp = r.hp
     m.bullets = [Bullet(r.x, r.y, 0, 0, b)]
     m.update_bullets(0.016)
-    assert r.hp == hp - 2 * HEX_TAKEN
+    assert r.hp == hp - BULLET_DAMAGE * HEX_TAKEN
 
 
 def test_ratesteal_and_shadowstep():

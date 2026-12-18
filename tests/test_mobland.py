@@ -1,0 +1,47 @@
+"""Земля мобов на карте из клеток (duel/rules/mobland.py): темп волн, выбор клеток, пятна."""
+from duel.config import MOB_BLOB_R, MOB_CELL_WEIGHT, MOB_EVERY
+from duel.rules.mobland import twin
+from tests.conftest import DT
+
+
+def test_wave_interval_follows_pace_table(match):
+    """Интервал между волнами — из таблицы натиска MOB_PACE по времени партии (сначала редко, потом чаще)."""
+    match.next_wave = 0
+    times, wave = [], 0
+    for _ in range(int(420 / DT)):
+        match.blue.hp = match.red.hp = 10
+        match.mobs = []                               # мобы не мешают считать время
+        match.step(DT)
+        if match.mob_wave != wave:
+            wave = match.mob_wave
+            times.append(match.match_time)
+    gaps = [(a, round(b - a)) for a, b in zip(times, times[1:])]
+    assert len(gaps) >= 12
+    assert all(g == round(match.mob_pace(a)[0]) for a, g in gaps)
+    assert gaps[0][1] == MOB_EVERY and gaps[-1][1] < MOB_EVERY      # к седьмой минуте — чаще
+
+
+def test_cells_come_in_mirrored_pairs(match):
+    """Клетки кемпов — из MOB_CELL_WEIGHT (клетки синего) и парами: у синего и зеркально у красного."""
+    for _ in range(5):
+        match.mob_next = []
+        cells = match.pick_mob_cells()
+        assert cells and all(c in MOB_CELL_WEIGHT or twin(c) in MOB_CELL_WEIGHT for c in cells)
+        assert {twin(c) for c in cells} == set(cells)
+
+
+def test_blob_grows_while_camp_lives_and_shrinks_after(match):
+    """Пятно растёт, пока кемп жив; кемп перебит — пятно сходит и пропадает."""
+    cell = next(iter(MOB_CELL_WEIGHT))
+    match.grow_mob_blob(cell)
+    match.spawn_cell_mobs(cell, "weak", {"hp": 9, "damage": 1, "money_mult": 0.5})
+    x, y = match.field.cell_point(cell)
+    assert match.on_mob_land(x, y)
+    for _ in range(int(5 / DT)):
+        match.update_mob_land(DT)
+    blob = match.mob_blobs[cell]
+    assert blob.r > MOB_BLOB_R
+    match.mobs = []                                   # кемп перебит
+    for _ in range(int(400 / DT)):
+        match.update_mob_land(DT)
+    assert cell not in match.mob_blobs and not match.on_mob_land(x, y)

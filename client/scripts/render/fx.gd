@@ -489,6 +489,13 @@ func supply(ci: CanvasItem, s: Dictionary, now: float) -> void:
 		_ring(ci, c, r, with_a(Color.WHITE, 90), 2)
 
 
+# Здесь сейчас появятся мобы: мигающий круг во всю клетку, цвет — кромки земли мобов.
+func mob_cell_soon(ci: CanvasItem, c: Vector2, r: float, now: float, color: Color) -> void:
+	var pulse := 0.5 + 0.5 * sin(now * 10)
+	ci.draw_circle(c, r * (0.85 + 0.15 * pulse), with_a(color, 40 + 60 * pulse))
+	_ring(ci, c, r, with_a(color, 150 + 100 * pulse), 4)
+
+
 # Фонтан команды: светлая вода, кольцо в цвет героя, белый крест лечения (render.draw_fountain).
 func fountain(ci: CanvasItem, f: Dictionary) -> void:
 	var r := int(f["r"])
@@ -858,7 +865,8 @@ func rocket(ci: CanvasItem, rk: Dictionary) -> void:
 	ci.draw_set_transform(Vector2.ZERO)
 
 
-# Взрыв ракеты: вспышка, языки огня по кругу опадают, дым кверху (draw_blast).
+# Взрыв ракеты: вспышка, языки огня по кругу горят, пока горит огонь (жжёт), в последние ROCKET_BLAST с опадают;
+# дым кверху (draw_blast).
 func blast(ci: CanvasItem, b: Dictionary, time: float) -> void:
 	var c := Vector2(b["x"], b["y"])
 	var r := float(b["r"])
@@ -866,9 +874,9 @@ func blast(ci: CanvasItem, b: Dictionary, time: float) -> void:
 	var k := age / maxf(0.01, float(b["total"]))
 	if age < 0.15:
 		ci.draw_circle(c, int(r * (0.4 + 0.6 * age / 0.15)), Color8(255, 240, 190, int(200 * (1 - age / 0.15))))
-	ci.draw_circle(c, r, Color8(255, 80, 20, int(90 * (1 - k))))
-	_ring(ci, c, r, Color8(60, 20, 10, int(120 * (1 - k))), 3)
-	var fade := 1 - k
+	var fade := clampf(float(b["life"]) / float(cfg("ROCKET_BLAST", 0.9)), 0.0, 1.0)
+	ci.draw_circle(c, r, Color8(255, 80, 20, int(90 * fade)))
+	_ring(ci, c, r, Color8(60, 20, 10, int(120 * fade)), 3)
 	var ink := Color8(20, 10, 8)
 	for i in 40:
 		var r1 := rnd(i, 12.9898, 43758.5453)

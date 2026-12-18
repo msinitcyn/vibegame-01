@@ -5,18 +5,18 @@ from duel.match import Match
 
 def test_linear_percent_every_and_cap(monkeypatch):
     monkeypatch.setattr(config, "CAST_GROWTH", {
-        "ROCKET_DAMAGE": {"add": 0.5, "max": 10},
+        "ROCKET_DAMAGE": {"add": 0.5, "max": 30},
         "BEAM_DAMAGE": {"pct": 10},
         "ACID_DAMAGE": {"add": 1, "every": 5},
     })
     assert scaling.scaled("ROCKET_DAMAGE", 1) == config.ROCKET_DAMAGE
     assert scaling.scaled("ROCKET_DAMAGE", 3) == config.ROCKET_DAMAGE + 1
-    assert scaling.scaled("ROCKET_DAMAGE", 25) == 10                       # плато
+    assert scaling.scaled("ROCKET_DAMAGE", 25) == 30                       # плато
     assert scaling.scaled("BEAM_DAMAGE", 3) == round(config.BEAM_DAMAGE * 1.1 ** 2, 2)
     assert scaling.scaled("ACID_DAMAGE", 5) == config.ACID_DAMAGE         # ещё не 5 уровней прироста
     assert scaling.scaled("ACID_DAMAGE", 6) == config.ACID_DAMAGE + 1
     assert scaling.scaled("HOLY_R", 25) == config.HOLY_R                  # не в таблице — не растёт
-    assert scaling.growth_text("ROCKET_DAMAGE") == "+0.5/lvl, max 10"
+    assert scaling.growth_text("ROCKET_DAMAGE") == "+0.5/lvl, max 30"
     assert scaling.growth_text("BEAM_DAMAGE") == "+10%/lvl"
     assert scaling.growth_text("ACID_DAMAGE") == "+1 / 5 lvl"
     assert scaling.growth_text("HOLY_R") == ""

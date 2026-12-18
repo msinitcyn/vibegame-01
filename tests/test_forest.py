@@ -40,7 +40,9 @@ def test_layout_is_fixed_and_symmetric():
 
 def test_obstacles_keep_off_mages_shops_and_mob_places():
     m = Match(seed=1)
-    slots = [pt for pair in range(len(config.CAMP_SPOTS)) for pt, _ in m.camp_points(pair)]   # места мобов лагерей
+    for cell in config.MOB_CELL_WEIGHT:                # кемпы встают на любой из этих клеток
+        m.spawn_cell_mobs(cell, "weak", dict(config.MOB_TIERS["weak"]))
+    slots = [m_.home for m_ in m.mobs]                 # места мобов кемпов
     for o in m.obstacles:
         for p in m.players:
             assert math.hypot(o.x - p.x, o.y - p.y) > 60

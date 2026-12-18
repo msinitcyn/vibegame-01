@@ -3,6 +3,7 @@ import pytest
 import json
 
 from duel import demos
+from duel.config import HP_UNIT
 from duel.config import HELP_BASICS, HERO_ONLY_ITEMS
 from duel.items import ITEMS
 
@@ -156,7 +157,7 @@ def test_demos_show_their_point_even_at_low_fps():
         assert "red" in land["zones"]["blue"] and "blue" in land["zones"]["red"], fps    # дошли до чужой земли
         assert "fire" in land["burn"]["blue"] and "frost" in land["burn"]["red"], fps    # чужая земля жжёт
         assert land["burn"]["blue"] <= {"fire", "arena"}, fps                           # по пути — дорожка мобов
-        assert run_demo("bear", fps)["mob_min"] < 12, fps                                 # медведь добежал
+        assert run_demo("bear", fps)["mob_min"] < 12 * HP_UNIT, fps                                 # медведь добежал
         ice = run_demo("icewalk", fps)
         assert "red" in ice["zones"]["blue"] and "blue" not in ice["burn"], fps           # Холод по земле Огня — не горит
         assert ice["burn"].get("red") == {"frost"}, fps                                   # Огонь на тропе — горит морозом

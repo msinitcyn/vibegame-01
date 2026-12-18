@@ -361,10 +361,9 @@ func open_movie(name: String, back := Callable()) -> void:
 	if assets == null:
 		status.text = "No content pack yet — connect to a server once"
 		return
-	music.hush("movie", true)
 	var player := ScenePlayer.new()
+	music.hush_while(player)                  # ролик ушёл с экрана — как угодно — музыка снова играет
 	player.setup(self, name, func():
-		music.hush("movie", false)
 		if back.is_valid():
 			back.call()
 		else:

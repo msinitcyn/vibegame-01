@@ -5,6 +5,7 @@ import math
 from .. import scaling
 from ..config import (
     MANA_START,
+    REGEN_EFFECT,
     PHYSICAL,
     ARENA_SLOW,
     BASE_RADIUS,
@@ -163,7 +164,7 @@ class Unit:
                     self.hp = min(self.max_hp, self.hp + getattr(self, "redemption_damage", 0))
                     self.redemption_damage = 0
         if "regen" in self.effects:
-            self.hp = min(self.max_hp, self.hp + 6 * dt)
+            self.hp = min(self.max_hp, self.hp + REGEN_EFFECT * dt)
         if "shield" not in self.effects:
             self.shield_hits = 0
 

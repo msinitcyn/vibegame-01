@@ -33,6 +33,7 @@ from .config import (
     CHARGE_FX,
     START_MONEY,
     LAND_DAMAGE,
+    HEAL_MOBS_REGEN,
     TEAM_LIVES,
     AMMO_SPAWN,
     FIREWINGS_DIST,
@@ -41,8 +42,7 @@ from .config import (
     LASSO_SPEED,
     BLUE,
     DEFAULT_HERO,
-    SHOP_RADIUS,
-    SHOP_X,
+    SHOP_POS,
     MOB_DELAY,
     MOB_EVERY,
     RED,
@@ -62,6 +62,7 @@ from .rules.mobs import MobsRules
 from .rules.nav import NavMixin
 from .rules.obstacles import ObstaclesRules
 from .rules.forest import ForestRules
+from .rules.mobland import MobLandRules
 from .rules.terrain import TerrainRules
 from .rules.vision import VisionRules
 
@@ -69,7 +70,7 @@ from .rules.vision import VisionRules
 STEP, NO_AMMO_EVERY, ALLY_PICK = common.STEP, common.NO_AMMO_EVERY, common.ALLY_PICK   # duel.match.STEP — как раньше
 
 
-class Match(CombatRules, ItemsRules, TerrainRules, VisionRules, EconomyRules, MobsRules, ObstaclesRules, ForestRules, NavMixin):
+class Match(CombatRules, ItemsRules, TerrainRules, MobLandRules, VisionRules, EconomyRules, MobsRules, ObstaclesRules, ForestRules, NavMixin):
     """Партия: состояние и шаг. Правила по системам — в примесях duel/rules/ (бой, артефакты, земля,
     экономика, мобы); здесь — создание партии, игроки и команды, шаг и его порядок, возрождения, итог."""
     def __init__(self, hp=None, seed=None, heroes=None, mode="1v1", lives=1, hero_pool=None,
@@ -110,12 +111,11 @@ class Match(CombatRules, ItemsRules, TerrainRules, VisionRules, EconomyRules, Mo
             self.players = (self.blue, self.red)
             self.team_lives = None
         self.by_id = {p.id: p for p in self.players}
-        # три магазина: два героев — в дальних углах своих земель (синих — левый нижний, красных — правый
-        # верхний; к ним — тропы, на которых чужой горит) и один в центре арены мобов; на нейтральных землях —
+        # три магазина: два героев — в самых углах, за своим фонтаном (SHOP_POS) и один в центре арены мобов; на нейтральных землях —
         # не магазины, а точки снабжения (supply_points)
         self.shops = [
-            Shop("blue", SHOP_X, F().bottom - SHOP_RADIUS),          # впритык в угол
-            Shop("red", F().width - SHOP_X, TOP + SHOP_RADIUS),       # (картинка не залезает под панель — render)
+            Shop("blue", F().left + SHOP_POS[0], TOP + SHOP_POS[1]),
+            Shop("red", F().right - SHOP_POS[0], F().bottom - SHOP_POS[1]),
             Shop("arena", F().arena[0], F().arena[1]),
         ]
         self.set_heroes(heroes)
@@ -165,6 +165,7 @@ class Match(CombatRules, ItemsRules, TerrainRules, VisionRules, EconomyRules, Mo
         self.trail_last = {}          # маг под «Ледяной тропой» -> где положен последний кусок следа
         self.match_time = 0.0         # секунд с начала партии
         self.mob_wave = 0             # сколько волн мобов уже пришло
+        self.reset_mob_land()
         self.next_wave = MOB_DELAY    # когда придёт следующая (секунды партии)
         self.start_at = MOB_DELAY     # старт: первая волна и заряды посоха (до него — только деньги)
         self.started = False
@@ -308,7 +309,7 @@ class Match(CombatRules, ItemsRules, TerrainRules, VisionRules, EconomyRules, Mo
         if has_flag(p, "invuln"):
             return
         if n > 0:
-            self.interrupt_cast(p, "damage" if hit else "burn")    # попадание или горение земли сбивает каст
+            self.interrupt_cast(p, "damage" if hit else "burn", n)    # попадания или горение земли сбивают каст
             if "mirage" in p.effects and hit:
                 p.mirage_reveal = self.match_time     # «Мираж»: попали в настоящего — на миг проявился
         taken = mult(p, "taken")
@@ -434,7 +435,8 @@ class Match(CombatRules, ItemsRules, TerrainRules, VisionRules, EconomyRules, Mo
             self.move_mirage(p, p.x - x0, p.y - y0)
         self.update_ice(p)
         # на опасной земле отнимаются жизни: столько-то в секунду; щит гасит каждый такой удар зарядом
-        dps = self.danger(p)[0]
+        self.burn_on_mob_land(p, dt)
+        dps = 0 if self.on_mob_land(p.x, p.y) else self.danger(p)[0]
         if dps:
             p.foe_land_t += dt
             while p.foe_land_t >= 1 / dps:
@@ -517,5 +519,5 @@ class Match(CombatRules, ItemsRules, TerrainRules, VisionRules, EconomyRules, Mo
             if "heal_mobs" in p.effects:
                 for m in self.mobs:
                     if m.alive and m.target is self.other(p) and math.hypot(m.x - p.x, m.y - p.y) < 260:
-                        m.hp = min(m.max_hp, m.hp + 5 * dt)
+                        m.hp = min(m.max_hp, m.hp + HEAL_MOBS_REGEN * dt)
 

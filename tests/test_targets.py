@@ -2,7 +2,7 @@
 import pytest
 
 from duel import items
-from duel.config import CARRY_MAX, GEAR_SWORD_FROM, MELEE_DAMAGE, TARGET_RADIUS
+from duel.config import CARRY_MAX, GEAR_SWORD_DAMAGE, GEAR_SWORD_FROM, MELEE_DAMAGE, TARGET_RADIUS
 from duel.entities import Artifact, Mob
 from duel.match import Match
 from tests.conftest import step
@@ -42,9 +42,9 @@ def test_sword_from_third_stack_adds_damage():
     b = m.blue
     mob = Mob(b.x + b.radius + 15, b.y, 50)
     m.mobs = [mob]
-    b.gear = ["sword"] * (GEAR_SWORD_FROM + 1)               # 4 меча — +2 к урону
+    b.gear = ["sword"] * (GEAR_SWORD_FROM + 1)               # на стак больше порога — два раза по GEAR_SWORD_DAMAGE
     m.melee(b)
-    assert mob.hp == 50 - MELEE_DAMAGE - 2
+    assert mob.hp == 50 - MELEE_DAMAGE - 2 * GEAR_SWORD_DAMAGE
 
 
 @pytest.fixture

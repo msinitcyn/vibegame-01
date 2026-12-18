@@ -212,7 +212,7 @@ def test_zombie_goes_for_foe_and_expires_without_drop():
 # ------------------------------------------------------------------ медведь
 
 def test_bear_is_big_fast_melee_and_returns_old_hp_and_spot():
-    from duel.config import BASE_RADIUS, BEAR_HP, BEAR_SIZE, BEAR_SPEED, DURATION
+    from duel.config import BASE_RADIUS, BEAR_HP, BEAR_SIZE, BEAR_SPEED, DURATION, HP_UNIT
     m = new_match()
     b = m.blue
     b.hp = 6
@@ -221,7 +221,7 @@ def test_bear_is_big_fast_melee_and_returns_old_hp_and_spot():
     m.apply_item(b, "bear")
     assert b.hp == BEAR_HP and b.radius == BASE_RADIUS * BEAR_SIZE
     assert b.speed == pytest.approx(speed0 * BEAR_SPEED) and BEAR_SPEED > 1 and not b.can_fire   # быстрее мага
-    assert BEAR_HP == 30
+    assert BEAR_HP == 30 * HP_UNIT
     m.hurt_player(b, 10)
     assert b.hp == BEAR_HP - 10
     for _ in range(round(2 / DT)):                       # медведь ушёл

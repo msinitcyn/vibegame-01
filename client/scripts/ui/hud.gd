@@ -140,8 +140,8 @@ func _tooltip() -> void:
 		var cd := float(p.get("land_burn_cd", 0) if p.get("land_burn_cd") != null else 0)
 		var st: String = assets.text("burn.on").format({"s": "%d" % ceili(on)}) if on > 0 else \
 			assets.text("burn.cd").format({"s": "%d" % ceili(cd)}) if cd > 0 else assets.text("burn.ready")
-		var help: String = assets.text("burn.help").format({"time": "%g" % float(cfg("LAND_BURN_TIME", 8.0)),
-			"cd": "%g" % float(cfg("LAND_BURN_COOLDOWN", 30.0))})
+		var help: String = assets.text("burn.help").format({"time": String.num(float(cfg("LAND_BURN_TIME", 8.0))),
+			"cd": String.num(float(cfg("LAND_BURN_COOLDOWN", 30.0)))})
 		_card(hit[0], assets.text("keys.burn"), Color8(255, 140, 50), st + " " + help)
 	else:                                              # значок эффекта или снаряжения
 		var kind := str(what)

@@ -12,6 +12,8 @@ from duel.snapshot import snapshot as build_snap  # noqa: E402
 from tests.conftest import step  # noqa: E402
 from tests.test_mob_aggro import calm, park  # noqa: E402
 
+pytestmark = pytest.mark.arena_map          # мобы волны в арене — как в tests/test_mob_aggro.py
+
 pygame.init()
 
 

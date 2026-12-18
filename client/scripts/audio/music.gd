@@ -3,6 +3,7 @@
 #
 #   music.play_menu(assets, files_dir)    # завести (уже играет — ничего)
 #   music.hush("demo", true)              # замолчать по причине; hush("demo", false) — снова играть
+#   music.hush_while(node)                 # молчать, пока node на экране (в дереве): ролик, сценка
 #   music.apply_volume()                  # после смены настроек
 extends Node
 
@@ -47,6 +48,16 @@ func hush(reason: String, on: bool) -> void:
 	else:
 		_hushed.erase(reason)
 	_sync()
+
+
+# Молчать, пока node в дереве: ушёл с экрана любым путём (закрыли, сменился экран, освобождён) — музыка снова
+# играет; вернулся — опять молчит. Причина — своя у каждого узла: старая сценка, уходя, не включит музыку новой.
+func hush_while(node: Node) -> void:
+	var reason := "node%d" % node.get_instance_id()
+	node.tree_entered.connect(func(): hush(reason, true))
+	node.tree_exited.connect(func(): hush(reason, false))
+	if node.is_inside_tree():
+		hush(reason, true)
 
 
 func apply_volume() -> void:

@@ -1,13 +1,11 @@
 # Фон поля — рисует сам клиент по геометрии поля из пакета (content.json "fields", duel/content_pack.py:
 # fields_data) и тайлам земель (sprites/tile_<земля>.png). Повторяет вид старого клиента (duel/ui/play.py:
 # field_background_draw, draw_land_patches; duel/sprites.py: tiled_image, noir):
-#   левая половина — земля синих, правая — красных (тайл повтором, приглушённый «нуаром»);
-#   нейтральная полоса посередине — брусчатка, края тают на FEATHER пикс;
-#   куски земель (выпуклые многоугольники) — земля хозяина, края тают;
-#   смешанный круг в центре — косые полосы обеих земель;
+#   поле — клетки cols×rows, у каждой хозяин: синие, красные (тайл повтором, приглушённый «нуаром»),
+#   нейтральная (брусчатка) или общая (косые полосы обеих земель); края соседних земель тают на FEATHER пикс;
 #   «Смена земель» — поверх те же слои с землями наоборот (swap 0..1).
 # Всё считает шейдер на каждый пиксель: картинок фона в пакете нет.
-# Шейдер дорогой (каждый пиксель перебирает куски земель): на слабой видеокарте он один ронял партию до 30 кадров.
+# Шейдер дорогой (каждый пиксель смешивает соседние клетки): на слабой видеокарте он один ронял партию до 30 кадров.
 # Поэтому он рисует фон один раз в текстуру (_bake: SubViewport, разрешение — как на экране) и дальше на экран
 # идёт готовая картинка; заново — когда сменились земли, поля окна или масштаб. Живьём шейдер работает только
 # пока идёт «Смена земель» (swap между 0 и 1).
@@ -17,9 +15,12 @@
 #   bg.setup(assets, geom)           # geom — content["fields"][режим]
 #   bg.set_grounds("lava", "ice")    # земли синих и красных (HERO_LAND героев без «bg_»)
 #   bg.swap = 0.0..1.0
+#   bg.set_mob_land(blobs)           # пятна земли мобов из снимка (mobland.blobs) — рисует mob_land.gd поверх
 #   bg.add_ground(узел)              # что впечатать; изменился — bg.restamp()
 #   bg.ready_made()                  # на экране готовая картинка (с впечатанным)
 extends Node2D
+
+const MobLand := preload("res://scripts/render/mob_land.gd")
 
 const FEATHER := 16.0                 # мягкий переход земель, пикс
 const MIXED_STRIPE := 14.0            # смешанный круг: ширина косой полосы
@@ -31,9 +32,10 @@ const GROUND_TONE := {                # своя гамма отдельных �
 	"air": [1.5, 1.1, Vector3(0.9, 1.0, 1.12)],
 	"ash": [0.9, 1.1, Vector3(0.95, 0.85, 1.2)],
 }
+const MOB_RIM := Color8(214, 160, 255)   # кромка земли мобов
 const BG := Color8(26, 29, 40)
-const MAX_PATCHES := 8
-const MAX_PTS := 64
+const MAX_CELLS := 64
+const OWNERS := {"blue": 0.0, "red": 1.0, "neutral": 2.0, "mixed": 3.0}
 
 const SHADER := """
 shader_type canvas_item;
@@ -47,30 +49,12 @@ uniform vec2 size;
 uniform float from_x;          // левый край рисуемого (меньше 0 — поле продолжается влево)
 uniform float draw_w;
 uniform float half_x;
-uniform float strip_x0;
-uniform float strip_w;
-uniform float strip_origin;
-uniform float neutral_oval;
-uniform float neutral_half;
 uniform float feather;
-uniform int patch_count;
-uniform vec2 pts[64];
-uniform float patch_start[8];
-uniform float patch_len[8];
-uniform float patch_owner[8];
-uniform vec2 patch_origin[8];
-uniform vec2 hole_c;
-uniform float hole_r;
-uniform vec2 hole_origin;
-uniform float hole_d;
+uniform vec2 grid = vec2(7.0, 5.0);      // клеток в ряд и рядов
+uniform float lands[64];                 // хозяин клетки: 0 синие, 1 красные, 2 нейтральная, 3 общая
 uniform float stripe;
 uniform float swap;
 uniform vec4 bg_color : source_color;
-
-float ramp(float d) {
-	if (feather <= 0.0) { return d >= 0.0 ? 1.0 : 0.0; }
-	return clamp(d / feather + 0.5, 0.0, 1.0);
-}
 
 vec3 ground(float owner, bool swapped, vec2 p, vec2 origin) {
 	bool red = (owner > 0.5) != swapped;
@@ -78,52 +62,31 @@ vec3 ground(float owner, bool swapped, vec2 p, vec2 origin) {
 	return texture(tile_blue, (p - origin) / blue_px).rgb;
 }
 
+int cell_index(vec2 c) {                 // за краем поля — ближайшая клетка
+	c = clamp(c, vec2(0.0), grid - 1.0);
+	return int(c.y) * int(grid.x) + int(c.x);
+}
+
+vec3 cell_color(vec2 c, bool sw, vec2 p) {
+	float owner = lands[cell_index(c)];
+	if (owner > 2.5) {                   // общая: косые полосы обеих земель
+		vec2 l = floor(p);
+		owner = mod(l.x - l.y, 2.0 * stripe) < stripe ? 1.0 : 0.0;
+	} else if (owner > 1.5) {
+		return texture(cobble, p / cobble_px).rgb;
+	}
+	return ground(owner, sw, p, owner > 0.5 ? vec2(half_x, 0.0) : vec2(0.0));
+}
+
 vec3 compose(vec2 p, bool sw) {
-	vec3 col = bg_color.rgb;
-	col = p.x < half_x ? ground(0.0, sw, p, vec2(0.0)) : ground(1.0, sw, p, vec2(half_x, 0.0));
-	// нейтральная полоса: края огибают верх и низ поля полуовалами (fillet_at старого клиента)
-	float fil = 0.0;
-	if (neutral_oval > 0.0) {
-		float e = min(p.y, size.y - p.y) / neutral_oval;
-		fil = e >= 1.0 ? neutral_half : neutral_half * (1.0 - sqrt(max(0.0, 1.0 - e * e)));
-	}
-	float xl = strip_x0 + fil;
-	float xr = strip_x0 + strip_w - fil;
-	float a = ramp(min(p.x - xl, xr - p.x));
-	col = mix(col, texture(cobble, (p - vec2(strip_origin, 0.0)) / cobble_px).rgb, a);
-	// куски земель: расстояние внутрь до ближайшей стороны выпуклого многоугольника
-	for (int i = 0; i < 8; i++) {
-		if (i >= patch_count) { break; }
-		int s = int(patch_start[i]);
-		int n = int(patch_len[i]);
-		vec2 cen = vec2(0.0);
-		for (int j = 0; j < 16; j++) { if (j >= n) { break; } cen += pts[s + j]; }
-		cen /= float(n);
-		float d = 1e9;
-		for (int j = 0; j < 16; j++) {
-			if (j >= n) { break; }
-			vec2 a0 = pts[s + j];
-			vec2 a1 = pts[s + (j + 1) % n];
-			vec2 nrm = vec2(a1.y - a0.y, a0.x - a1.x);
-			float len = length(nrm);
-			if (len < 1e-6) { continue; }
-			nrm /= len;
-			float c = dot(nrm, a0);
-			if (dot(nrm, cen) > c) { nrm = -nrm; c = -c; }
-			d = min(d, c - dot(nrm, p));
-		}
-		col = mix(col, ground(patch_owner[i], sw, p, patch_origin[i]), ramp(d));
-	}
-	// смешанный круг: косые полосы обеих земель
-	if (hole_r > 0.0) {
-		float dd = max(0.001, length(p - hole_c));
-		float d = (hole_r * hole_r - dd * dd) / (2.0 * dd);
-		vec2 l = floor(p - hole_origin);
-		bool red = mod(l.x - l.y + hole_d, 2.0 * stripe) < stripe;
-		vec3 mixed = ground(red ? 1.0 : 0.0, sw, p, hole_origin);
-		col = mix(col, mixed, ramp(d));
-	}
-	return col;
+	// четыре ближайшие клетки; вдали от края вес целиком у своей
+	vec2 cs = size / grid;
+	vec2 g = p / cs - 0.5;
+	vec2 c = floor(g);
+	vec2 t = clamp((g - c - 0.5) * cs / feather + 0.5, 0.0, 1.0);
+	return mix(
+		mix(cell_color(c, sw, p), cell_color(c + vec2(1.0, 0.0), sw, p), t.x),
+		mix(cell_color(c + vec2(0.0, 1.0), sw, p), cell_color(c + vec2(1.0), sw, p), t.x), t.y);
 }
 
 void fragment() {
@@ -162,6 +125,7 @@ var _ground: Node2D            # впечатанное (ground_layer.gd)
 var _stamp_left := 0           # сколько кадров ещё обновлять _stamp
 var _painter: Quad             # прямоугольник с шейдером внутри _vp
 var _live: Quad                # тот же шейдер прямо на экран — только во время «Смены земель»
+var _mobs                      # земля мобов поверх фона (mob_land.gd)
 var _dirty := true             # запечь заново
 var _wait := 0                 # кадров до готовности запечённого (до тех пор — живьём)
 var _baked_scale := 0.0
@@ -193,60 +157,19 @@ func setup(a, g: Dictionary) -> void:
 	var h := float(g.get("bottom", 724)) - top
 	_rect = Rect2(left, top, w, h)
 	var half := floorf(w / 2)
-	var arena: Array = g.get("arena", [w / 2, top + h / 2])
-	var nh := float(g.get("neutral_half", 150))
-	var nx0 := floorf(float(arena[0]) - nh)
-	var pad := FEATHER + 4                 # RAGGED_AMP + FEATHER + 4: начало брусчатки — как в старом клиенте
 	_mat.set_shader_parameter("size", Vector2(w, h))
 	_mat.set_shader_parameter("half_x", half)
-	_mat.set_shader_parameter("strip_x0", nx0)
-	_mat.set_shader_parameter("strip_w", floorf(2 * nh))
-	_mat.set_shader_parameter("strip_origin", nx0 - pad)
-	_mat.set_shader_parameter("neutral_oval", float(g.get("neutral_oval", 0)))
-	_mat.set_shader_parameter("neutral_half", nh)
 	_mat.set_shader_parameter("feather", FEATHER)
 	_mat.set_shader_parameter("bg_color", BG)
 	var cob := _cobble_tile()
 	_mat.set_shader_parameter("cobble", cob)
 	_mat.set_shader_parameter("cobble_px", float(cob.get_width()))
-	# куски земель: точки подряд, у каждого — начало, число точек, хозяин, начало раскладки тайла
-	var pts := PackedVector2Array()
-	var starts := PackedFloat32Array()
-	var lens := PackedFloat32Array()
-	var owners := PackedFloat32Array()
-	var origins := PackedVector2Array()
-	var patches: Array = g.get("patches", [])
-	for pt in patches.slice(0, MAX_PATCHES):
-		var ps: Array = pt.get("pts", [])
-		if pts.size() + ps.size() > MAX_PTS:
-			break
-		starts.append(pts.size())
-		lens.append(ps.size())
-		for q in ps:
-			pts.append(Vector2(float(q[0]) - left, float(q[1]) - top))
-		owners.append(1.0 if str(pt.get("owner")) == "red" else 0.0)
-		var box: Array = pt.get("box", [0, 0, 0, 0])
-		origins.append(Vector2(int(box[0]) - FEATHER, int(float(box[1]) - top) - FEATHER))
-	while pts.size() < MAX_PTS:
-		pts.append(Vector2.ZERO)
-	while starts.size() < MAX_PATCHES:
-		starts.append(0)
-		lens.append(0)
-		owners.append(0)
-		origins.append(Vector2.ZERO)
-	_mat.set_shader_parameter("patch_count", mini(patches.size(), MAX_PATCHES))
-	_mat.set_shader_parameter("pts", pts)
-	_mat.set_shader_parameter("patch_start", starts)
-	_mat.set_shader_parameter("patch_len", lens)
-	_mat.set_shader_parameter("patch_owner", owners)
-	_mat.set_shader_parameter("patch_origin", origins)
-	var r := floorf(float(g.get("hole", 0)))
-	var c := Vector2(floorf(float(arena[0]) - left), floorf(float(arena[1]) - top))
-	var d := 2 * (r + FEATHER) + 4
-	_mat.set_shader_parameter("hole_r", r)
-	_mat.set_shader_parameter("hole_c", c)
-	_mat.set_shader_parameter("hole_d", d)
-	_mat.set_shader_parameter("hole_origin", Vector2(c.x - floorf(d / 2), c.y - floorf(d / 2)))
+	var lands := PackedFloat32Array()
+	for owner in g.get("lands", []):
+		lands.append(OWNERS.get(str(owner), 2.0))
+	lands.resize(MAX_CELLS)
+	_mat.set_shader_parameter("grid", Vector2(float(g.get("cols", 7)), float(g.get("rows", 5))))
+	_mat.set_shader_parameter("lands", lands)
 	_mat.set_shader_parameter("stripe", MIXED_STRIPE)
 	_mat.set_shader_parameter("swap", swap)
 	_vp = SubViewport.new()
@@ -271,6 +194,10 @@ func setup(a, g: Dictionary) -> void:
 	_live.material = _mat
 	_live.show_behind_parent = true
 	add_child(_live)
+	_mobs = MobLand.new()
+	var tm: Array = _tile("arena")
+	_mobs.setup(tm[0], tm[1], MOB_RIM)
+	add_child(_mobs)
 	_apply_margin()
 
 
@@ -299,6 +226,11 @@ func set_grounds(blue: String, red: String) -> void:
 	_mat.set_shader_parameter("tile_red", tr[0])
 	_mat.set_shader_parameter("red_px", tr[1])
 	_dirty = true
+
+
+func set_mob_land(blobs: Array) -> void:
+	if _mobs != null:
+		_mobs.set_blobs(blobs, _area())
 
 
 func _apply_margin() -> void:

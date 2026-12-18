@@ -52,7 +52,7 @@ func rows() -> Array:
 
 const TOGGLES := {                 # строки «да/нет»: раздел и ключ настроек, по умолчанию
 	"quick_items": ["game", "quick_items", true], "save_replays": ["game", "save_replays", true],
-	"cast_range": ["view", "cast_range", false], "attack_range": ["view", "attack_range", false],
+	"cast_range": ["view", "cast_range", true], "attack_range": ["view", "attack_range", true],
 	"aggro_range": ["view", "aggro_range", false], "fullscreen": ["video", "fullscreen", false]}
 const TOGGLE_TEXT := {"quick_items": "settings.quick_items", "save_replays": "settings.save_replays",
 	"cast_range": "settings.show_cast_range", "attack_range": "settings.show_attack_range",

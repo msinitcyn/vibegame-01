@@ -101,8 +101,8 @@ def test_harder_bot_reacts_faster_and_aims_better():
 
 @pytest.mark.slow
 def test_hard_bot_beats_easy_bot():
-    wins = sum(botmatch.play(seed, "hard", "easy", None, 240)[0] == "blue" for seed in range(1, 11))
-    assert wins >= 5          # на поле 1200 с картой-звездой — 5 из 10 (было 6+): боты под новую карту не настраивались
+    wins = sum(botmatch.play(seed, "hard", "easy", None, 480)[0] == "blue" for seed in range(1, 11))
+    assert wins >= 5          # жизни ×3 (HP_UNIT): партии дольше — лимит 480 с; карта из клеток — 7 из 10
 
 
 def test_bot_level_setting_cycles_and_saves(game, tmp_path, monkeypatch):
@@ -209,8 +209,8 @@ def test_bot_collects_money_and_buys_in_own_shop():
     m.next_wave = 1e9
     m.ammo_packs.clear()
     m.supply.clear()
-    shop = next(s for s in m.shops if s.kind == "blue")       # магазин синих — в дальнем углу: начинаем рядом
-    m.blue.x, m.blue.y = shop.x + 70, shop.y - 90
+    shop = next(s for s in m.shops if s.kind == "blue")       # магазин синих — в левом верхнем углу: начинаем рядом
+    m.blue.x, m.blue.y = shop.x + 70, shop.y + 90
     m.money = [Money(m.blue.x, m.blue.y, 30)]
     m.red.x, m.red.y = 900, 650
     bot = SmartBot(m, "blue", "hard", 1)

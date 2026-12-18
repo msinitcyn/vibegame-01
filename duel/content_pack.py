@@ -120,18 +120,17 @@ def texts_data():
 
 
 def fields_data():
-    """Геометрия поля по режимам — из неё клиент сам рисует фон (полосы земель, нейтральная полоса, куски земель,
-    смешанный круг; client/scripts/render/field_bg.gd). Координаты — поля (y от верха окна, поле — с top)."""
+    """Геометрия поля по режимам — из неё клиент сам рисует фон (чья каждая клетка;
+    client/scripts/render/field_bg.gd). Координаты — поля (y от верха окна, поле — с top)."""
     from . import field
+    from .config import CELL_COLS, CELL_ROWS
     out = {}
     for mode in ("1v1", "2v2"):
         f = field.for_mode(mode)
         out[mode] = {
             "left": f.left, "right": f.right, "top": f.top, "bottom": f.bottom,
-            "arena": list(f.arena), "neutral_half": f.neutral_half, "neutral_oval": f.neutral_oval,
-            "hole": f.hole,
-            "patches": [{"owner": owner, "pts": [list(p) for p in pts], "box": list(box)}
-                        for owner, pts, box in f.patches],
+            "arena": list(f.arena),
+            "cols": CELL_COLS, "rows": CELL_ROWS, "lands": list(f.lands),      # чья каждая клетка, по номерам
         }
     return out
 

@@ -2,7 +2,7 @@
 import pygame
 import pytest
 
-from duel.config import SHIELD_HP, MAX_HP, MELEE_COOLDOWN, MELEE_DAMAGE, MELEE_RANGE
+from duel.config import GEAR_SWORD_DAMAGE, SHIELD_HP, MAX_HP, MELEE_COOLDOWN, MELEE_DAMAGE, MELEE_RANGE
 from duel.entities import Mob
 from tests.conftest import DT, FakePad, step
 
@@ -37,15 +37,16 @@ def test_melee_misses_far_mob(match):
 def test_melee_cooldown(match):
     b = match.blue
     b.x = 200
-    m = mob_near(match, b, 5, hp=10)
+    hp = 3 * MELEE_DAMAGE
+    m = mob_near(match, b, 5, hp=hp)
     match.melee(b)
     step(match, 0.3)
     match.melee(b)                                          # рано — не сработает
-    assert m.hp == 10 - MELEE_DAMAGE
+    assert m.hp == hp - MELEE_DAMAGE
     step(match, MELEE_COOLDOWN)
     m.x, m.y = b.x + b.radius + 16 + 5, b.y               # моб подошёл — вернём на место
     match.melee(b)
-    assert m.hp == 10 - 2 * MELEE_DAMAGE
+    assert m.hp == hp - 2 * MELEE_DAMAGE
 
 
 @pytest.mark.parametrize("debuff", [None, "nofire", "noitems"])
@@ -150,11 +151,11 @@ def test_melee_sound_loaded(game):
 
 
 def test_sword_adds_damage_from_first_stack(match):
-    """Меч — +1 к урону удара с первого стака (и дальше — за каждый)."""
+    """Меч — +GEAR_SWORD_DAMAGE к урону удара с первого стака (и дальше — за каждый)."""
     from duel.entities import Mob
     b = match.blue
     mob = Mob(b.x + b.radius + 15, b.y, 50)
     match.mobs = [mob]
     b.gear = ["sword"]
     match.melee(b)
-    assert mob.hp == 50 - MELEE_DAMAGE - 1
+    assert mob.hp == 50 - MELEE_DAMAGE - GEAR_SWORD_DAMAGE

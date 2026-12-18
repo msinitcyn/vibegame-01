@@ -1,6 +1,6 @@
-"""Лес (примесь Match): деревья и камни по фиксированному раскладу LAYOUT — одинаково каждую партию.
+"""Лес (примесь Match): деревья и камни по фиксированному раскладу — одинаково каждую партию.
 
-LAYOUT — левая половина поля в координатах базового поля 1000×640 (от верха игровой части); правая — её поворот
+Камни — ROCKS, по клеткам карты. LAYOUT (деревья) — левая половина поля в координатах базового поля 1000×640 (от верха игровой части); правая — её поворот
 на 180° вокруг центра арены; на поле точки ставит Field.place (нейтральная полоса раздвинута) (как дороги, duel/roads.py): расклад честный. Препятствия стоят на изгибах дорог
 (с внутренней стороны — вдоль дороги поле не простреливается), на бездорожье (их больше) и в арене мобов.
 Вид: "tree2" — кривое дерево (RD Core), "tree" — простое, "rock" — камень. Земля дерева — по месту.
@@ -18,13 +18,14 @@ LAYOUT = (
     (40, 478, "tree2"), (207, 311, "tree2"), (575, 70, "tree2"),
     (232, 500, "tree2"), (402, 297, "tree2"), (295, 412, "tree2"),
     (200, 340, "tree2"), (330, 170, "tree2"),
-    (105, 322, "tree2"), (84, 92, "tree2"), (143, 62, "rock"), (60, 190, "tree"),
-    (125, 560, "tree2"), (175, 615, "rock"), (262, 508, "tree2"),
+    (105, 322, "tree2"), (84, 92, "tree2"), (60, 190, "tree"),
+    (125, 560, "tree2"), (262, 508, "tree2"),
     (250, 40, "tree2"),
-    (185, 118, "rock"), (285, 318, "rock"), (222, 520, "rock"),     # земля мага: ближе к центру поля
-    (140, 225, "rock"), (240, 382, "rock"),                         # …и ещё два — не у боковой стены
-    (440, 250, "rock"), (500, 245, "rock"), (440, 390, "rock"),     # ограда магазина в центре: по 3 сверху и снизу
 )
+# Камни — по клеткам карты (клетка, подклетка; config/field.py: LAND_MAP); у красных — поворот
+ROCKS = ((2, 5), (9, 4), (16, 5), (23, 2), (30, 1), (30, 5))
+BETWEEN = (((2, 5), (9, 4)),)         # камни посередине между двумя местами (у фонтана — не на проходе к нему)
+CENTER_CELL = 18                      # ещё четыре камня — на углах общей клетки вокруг магазина
 
 
 def forest_spots():
@@ -32,13 +33,18 @@ def forest_spots():
     f = F()
     cx, cy = f.arena
     out = []
-    for u, v, sort in LAYOUT:
-        if sort != "rock" and not TREES_ON:
-            continue
-        x, y = f.place(u, v)
+    x0, y0, _, y1 = f.cell_box(CENTER_CELL)
+    spots = [(*f.cell_point(n, sub), "rock") for n, sub in ROCKS] + [(x0, y0, "rock"), (x0, y1, "rock")]
+    for a, b in BETWEEN:
+        (ax, ay), (bx, by) = f.cell_point(*a), f.cell_point(*b)
+        spots.append(((ax + bx) / 2, (ay + by) / 2, "rock"))
+    if TREES_ON:
+        spots += [(*f.place(u, v), sort) for u, v, sort in LAYOUT]
+    for x, y, sort in spots:
         for px, py in ((x, y), (2 * cx - x, 2 * cy - y)):
             zone = f.zone_at(px, py)
-            look = zone if zone in ("blue", "red") else "neutral"
+            corner = f.cell_at(x, y) != f.cell_at(x - 1, y - 1)      # на углу клеток — ничей
+            look = zone if zone in ("blue", "red") and not corner else "neutral"
             kind = "rock" if sort == "rock" else "tree"
             out.append((round(px), round(py), look + ("/2" if sort == "tree2" else ""), kind))
     return out

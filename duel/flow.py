@@ -141,6 +141,7 @@ class MatchFlow:
         """Возрождение (1×1 — новая жизнь, 2×2 — после паузы): на своей земле, с полными жизнями,
         без эффектов и лассо."""
         p.x, p.y = p.start_x, p.start_y if p.start_y is not None else (TOP + F().bottom) / 2
+        p.x, p.y = self.match.off_mob_land(p.x, p.y)      # своё место съела земля мобов — ближайшее свободное
         p.hp = p.max_hp
         p.dead_at = p.respawn_at = None
         p.bear_saved = p.bear_at = None

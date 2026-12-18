@@ -2,7 +2,7 @@
 
 Примесь к Match (duel/match.py): методы работают с состоянием партии self."""
 import math
-from ..field import F
+from ..field import BASE_H, F
 from ..config import (
     CARRY_MAX,
     CAST_SELL_SHARE,
@@ -74,7 +74,7 @@ class EconomyRules:
         f = F()
         cx, cy = f.arena
         top = TOP + (cy - f.arena_r - TOP) * _cfg.SUPPLY_Y
-        dx = f.neutral_half * _cfg.SUPPLY_X
+        dx = _cfg.SUPPLY_X * f.height / BASE_H
         pts = []
         for kind, x, y in (("ammo", cx - dx, top), ("mana", cx + dx, top)):
             amount = _cfg.SUPPLY_AMMO if kind == "ammo" else _cfg.SUPPLY_MANA

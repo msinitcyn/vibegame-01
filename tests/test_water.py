@@ -1,7 +1,7 @@
 """Водяной герой: лужи, кислотный дождь, промахи и замедление."""
 import pytest
 from duel.commands import Command
-from duel.config import ACID_TICK, FOE_LAND_SLOW, MONEY_DROP, TOP, WATER_DPS, WATER_SLOW
+from duel.config import ACID_DAMAGE, ACID_TICK, HP_UNIT, FOE_LAND_SLOW, MONEY_DROP, TOP, WATER_DPS, WATER_SLOW
 from duel.entities import Bullet, Mob, WaterPuddle
 from tests.conftest import DT, new_match
 
@@ -63,15 +63,15 @@ def test_acid_rain_damages_heroes_and_mobs():
     b.add_item("acidrain")
     b.aim, b.reach = 0.0, 200
     r.x, r.y = b.x + 200, b.y
-    mob = Mob(b.x + 210, b.y + 10, hp=20)
+    mob = Mob(b.x + 210, b.y + 10, hp=20 * HP_UNIT)
     m.mobs = [mob]
     hp = (r.hp, mob.hp)
     m.apply_item(b, "acidrain")
     assert m.acid
     m.age_terrain(ACID_TICK)                    # дождь капает, а не бьёт один раз
-    assert r.hp == hp[0] - 2 and mob.hp == hp[1] - 2
+    assert r.hp == hp[0] - ACID_DAMAGE and mob.hp == hp[1] - ACID_DAMAGE
     m.age_terrain(ACID_TICK)
-    assert r.hp == hp[0] - 4 and mob.hp == hp[1] - 4
+    assert r.hp == hp[0] - 2 * ACID_DAMAGE and mob.hp == hp[1] - 2 * ACID_DAMAGE
 
 
 def test_evasion_blocks_a_ranged_hit(monkeypatch):

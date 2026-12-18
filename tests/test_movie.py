@@ -3,7 +3,7 @@ import pygame
 import pytest
 
 from duel import movie
-from duel.config import HEROES, REVEAL_TIME, TOP
+from duel.config import HEROES, HP_UNIT, REVEAL_TIME, TOP
 from duel.items import ITEMS
 from duel.movie import ASPECT, FRAME, Movie, load_subs, parse_srt
 from duel.scene import API, FIELD, Scene, fit_view
@@ -223,7 +223,7 @@ def test_sword_demo_mob_dies_and_drops_money():
             hp = d.match.mobs[0].hp
             if not seen or seen[-1] != hp:
                 seen.append(hp)
-    assert seen[:3] == [12, 8, 4] and d.match.blue.money > money and len(d.match.mobs) < 2   # добил — деньги сразу
+    assert seen[:3] == [12 * HP_UNIT, 8 * HP_UNIT, 4 * HP_UNIT] and d.match.blue.money > money and len(d.match.mobs) < 2   # добил — деньги сразу
 
 
 def test_scene_mage_can_die_and_spirit_flies():

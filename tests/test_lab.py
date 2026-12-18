@@ -32,7 +32,7 @@ def test_knobs_list_numbers():
 
 @pytest.mark.slow
 def test_lab_game_result_and_report(capsys):
-    jobs = lab.jobs_for(4, ("hard", "hero"), ("easy", "rush"), {}, 120, 3)
+    jobs = lab.jobs_for(4, ("hard", "hero"), ("easy", "rush"), {}, 360, 3)   # жизни ×3 (HP_UNIT) — партии дольше
     rs = [lab.play(j) for j in jobs]
     for r in rs:
         assert r["winner"] in ("blue", "red", "draw", "timeout") and r["length"] > 0
@@ -114,7 +114,7 @@ def test_lab_run_saves_every_game_replay_with_index(tmp_path, capsys, monkeypatc
 @pytest.mark.slow
 def test_lab_main_says_progress_and_stops():
     lines, prog = [], []
-    rs = lab.main(["report", "--games", "6", "--workers", "1", "--limit", "120"], say=lines.append,
+    rs = lab.main(["report", "--games", "6", "--workers", "1", "--limit", "360"], say=lines.append,
                   progress=lambda i, n, t: prog.append((i, n)))
     assert len(rs) == 6 and any("герои" in str(x) for x in lines) and prog[-1] == (6, 6)
     with pytest.raises(lab.Stopped):

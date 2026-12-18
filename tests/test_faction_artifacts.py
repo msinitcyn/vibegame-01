@@ -1,5 +1,5 @@
 """Полный набор артефактов фракций: данные, магазин, применение и тексты."""
-from duel.config import GEAR_ITEMS, HERO_CASTS, HERO_SHOP_SIZE, ITEM_PRICES, WALL_PACK_COUNT
+from duel.config import GEAR_ITEMS, HERO_CASTS, HERO_SHOP_SIZE, ITEM_PRICES, WALL_PACK_COUNT, WALL_PACK_HP
 from duel.heroes import HERO_FACTION, HERO_TIMING
 from duel.entities import Mob
 from duel.field import F
@@ -43,9 +43,9 @@ def test_mine_explodes_and_wall_pack_blocks():
     m.obstacles = []
     m.apply_item(b, "walls")
     wall = m.obstacles[0]
-    assert wall.kind == "wall_block" and wall.hp == 24 and wall.shape == "capsule"
+    assert wall.kind == "wall_block" and wall.hp == WALL_PACK_HP and wall.shape == "capsule"
     m.hurt_obstacle(wall, 10, "bullet")
-    assert wall.hp == 14
+    assert wall.hp == WALL_PACK_HP - 10
 
 
 def test_bot_readies_every_new_artifact():

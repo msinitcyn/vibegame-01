@@ -110,10 +110,10 @@ def test_full_field_wave_changes_nobody(match):
 
 @pytest.mark.slow
 def test_wave_interval_stays_fifteen_seconds(match):
-    """После третьей минуты волны не ускоряются — интервал всегда MOB_EVERY."""
+    """На прежней карте с ареной волны не ускоряются — интервал всегда MOB_EVERY."""
     match.next_wave = 0
     times, wave = [], 0
-    for _ in range(int(95 / DT)):
+    for _ in range(int(130 / DT)):
         match.blue.hp = match.red.hp = 10
         match.step(DT)
         if match.mob_wave != wave:
@@ -479,7 +479,7 @@ def test_mob_winds_up_then_hits(match):
     events = []
     for _ in range(int(MOB_WINDUP * 60) + 2):
         events += match.step(DT)
-    assert b.hp == MAX_HP - 1 and m.swing > 0 and m.swing_hit
+    assert b.hp == MAX_HP - m.damage and m.swing > 0 and m.swing_hit
     assert any(e[0] == "mob_swing" and e[3] for e in events)
 
 

@@ -500,7 +500,7 @@ func _toggle_replay_pause() -> void:
 
 func _cycle_speed() -> void:
 	replay_speed = SPEEDS[(SPEEDS.find(replay_speed) + 1) % SPEEDS.size()]
-	replay_speed_btn.text = "%g×" % replay_speed
+	replay_speed_btn.text = String.num(replay_speed) + "×"
 	send({"type": "replay_ctl", "speed": replay_speed})
 
 

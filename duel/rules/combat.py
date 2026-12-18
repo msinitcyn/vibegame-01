@@ -10,6 +10,7 @@ from ..effects import has_flag, mult
 from ..heroes import stat_of
 from ..config import (
     TARGET_RADIUS,
+    GEAR_SWORD_DAMAGE,
     GEAR_SWORD_FROM,
     WALL_MIN,
     WALL_RANGE,
@@ -120,7 +121,7 @@ class CombatRules:
         self.emit("melee", p.id)
         bear = "bear" in p.effects            # медведь бьёт дальше и сильнее
         reach = stat_of(p, "melee_range") + (BEAR_REACH if bear else 0) + GEAR_REACH * p.inventory.gear.count("sword")
-        swords = max(0, p.inventory.gear.count("sword") - GEAR_SWORD_FROM + 1)   # меч с 3-го стака: +1 урона за стак
+        swords = max(0, p.inventory.gear.count("sword") - GEAR_SWORD_FROM + 1) * GEAR_SWORD_DAMAGE   # меч: урон за стак
         damage = BEAR_MELEE_DAMAGE if bear else stat_of(p, "melee_damage") + swords
         if "backstab" in p.effects:
             damage *= BACKSTAB_FACTOR

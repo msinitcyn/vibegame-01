@@ -6,12 +6,13 @@
 виден и лаборатории, и статическим проверкам.
 """
 from . import balance as _balance
+from . import bots as _bots
 from . import field as _field
 from . import net as _net
 from . import paths as _paths
 from . import visual as _visual
 
-_EXPORTS = (_field, _balance, _visual, _net, _paths)
+_EXPORTS = (_field, _balance, _bots, _visual, _net, _paths)
 __all__ = [name for module in _EXPORTS for name in getattr(module, "__all__", ())]
 for _module in _EXPORTS:
     for _name in getattr(_module, "__all__", ()):

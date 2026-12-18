@@ -233,10 +233,10 @@ func _sync_demo() -> void:
 		demo = null
 	demo_kind = k
 	demo_rect = rect
-	app.music.hush("demo", k != "")          # идёт сценка — музыки нет, слышны её звуки
 	if k == "":
 		return
 	demo = ScenePlayer.new()
+	app.music.hush_while(demo)               # идёт сценка — музыки нет, слышны её звуки
 	demo.setup_demo(app, k, rect.size)
 	demo.position = rect.position
 	add_child(demo)
@@ -610,7 +610,6 @@ func _drop_demo() -> void:
 		demo.queue_free()
 		demo = null
 		demo_kind = ""
-	app.music.hush("demo", false)
 
 
 func _escape() -> void:

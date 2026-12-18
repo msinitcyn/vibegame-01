@@ -2,7 +2,7 @@
 import pygame
 
 from duel import i18n
-from duel.config import HERO_COLOR, HEROES, MAX_HP, TEST_HP, WIDTH
+from duel.config import HERO_COLOR, HEROES, HP_UNIT, MAX_HP, TEST_HP, WIDTH
 from duel.match import Match
 from duel.snapshot import snapshot
 from tests.conftest import FakePad
@@ -172,8 +172,8 @@ def test_full_roster_24_factions_and_tables():
         assert sum(1 for h in HEROES if HERO_FACTION[h] == faction) == 4
     for table in (HERO_COLOR, HERO_EDGE, HERO_LAND, HERO_SPRITE, HERO_STATS, HERO_GROWTH):
         assert set(table) == set(HEROES)
-    assert HERO_STATS["phoenix"]["hp"] == 24 and HERO_STATS["tide"]["hp"] == 36
-    assert HERO_GROWTH["phoenix"]["hp"] == 5
+    assert HERO_STATS["phoenix"]["hp"] == 24 * HP_UNIT and HERO_STATS["tide"]["hp"] == 36 * HP_UNIT
+    assert HERO_GROWTH["phoenix"]["hp"] == 5 * HP_UNIT
 
 
 def test_new_hero_shop_uses_faction_founder_or_common():
