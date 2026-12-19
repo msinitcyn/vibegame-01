@@ -28,11 +28,9 @@ class RunnerMixin:
         if level.startswith("ai:") and self.bots_dir is not None:
             name = level[3:]
             try:
-                from ..ai_env import AiBot, obs_size
+                from ..ai_env import AiBot
                 from ..ai_policy import load_shared
                 policy = load_shared(self.bots_dir / f"{name}.json", seed=self.rng.randint(1, 10 ** 6))
-                if policy.obs_size > obs_size():
-                    raise ValueError("другая раскладка наблюдения")
                 return AiBot(None, pid, "normal", self.rng.randint(1, 10 ** 6), policy=policy)
             except (OSError, ValueError, KeyError, TypeError, IndexError) as e:
                 self.log(f"бот {name} не загрузился ({e}) — играет бот на правилах")
@@ -77,7 +75,7 @@ class RunnerMixin:
             self.new_pick()
             self.log("реванш — выбор героя")
         paused = any(s.away_until is not None for s in self.seats.values())
-        if self.phase != "play":
+        if self.phase not in ("play", "countdown"):   # пауза — и на отсчёте перед боем: отсчёт стоит
             self.hold, self.resume = None, 0.0
         if self.hold is None and self.resume > 0 and not paused:     # отсчёт после паузы
             self.resume = max(0.0, self.resume - STEP)
@@ -89,7 +87,7 @@ class RunnerMixin:
             self.pending = {pid: Command(move=(0, 0)) for pid in self.pids}
         elif self.phase == "play" and not paused:
             self.pause_cool = max(0.0, self.pause_cool - STEP)
-        if self.phase == "countdown" and not paused:
+        if self.phase == "countdown" and not paused and not held:
             self.countdown -= STEP
             if self.countdown <= 1e-9:
                 self.countdown = 0.0

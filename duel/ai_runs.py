@@ -193,7 +193,7 @@ def play_eval(job):
     """Проверочная партия: ИИ (сеть из job["net"], без случайности) против бота на правилах job["level"].
     Итог — статистика за ИИ и за бота; повтор — в job["save_dir"]. Всё, что знаем о партии, — из событий матча."""
     from . import tuning
-    from .ai_env import AiBot, MAX_TIME
+    from .ai_env import AiBot, MAX_TIME, outcome
     from .ai_policy import load
     from .brain import SmartBot
     from .commands import Command
@@ -207,7 +207,11 @@ def play_eval(job):
         other = "red" if side == "blue" else "blue"
         m = Match(seed=job["seed"], heroes={side: hero, other: foe_hero})
         ai = AiBot(m, side, "normal", job["seed"] * 7 + 1, policy=fast_policy(job["net"], load))
-        bot = SmartBot(m, other, job.get("level", "hard"), job["seed"] * 7 + 2)
+        level = str(job.get("level", "hard"))
+        if level.startswith("net:"):              # против другой сети (лучшей прошлой) — для Elo
+            bot = AiBot(m, other, "normal", job["seed"] * 7 + 2, policy=fast_policy(level[4:], load))
+        else:
+            bot = SmartBot(m, other, level, job["seed"] * 7 + 2)
         bots = {side: ai, other: bot}
         rec = Recorder(m, "lab", players={side: f"AI {job['run']}", other: f"bot {job.get('level', 'hard')}"},
                        tuning=list(job.get("set") or []))
@@ -218,8 +222,7 @@ def play_eval(job):
             tr.step(m.step(STEP, commands))
             if m.winner:
                 break
-        w = getattr(m.winner, "id", m.winner)
-        result = "win" if w == side else "loss" if w == other else "draw"
+        result = outcome(m, side)                 # ничьих нет (duel/ai_env.py outcome)
         saved = None
         if job.get("save_dir"):
             path = rec.save(job["save_dir"], m, sub="", keep=0)
@@ -241,32 +244,9 @@ _policies = {}
 
 
 def fast_policy(path, load):
-    """Сеть для проверки: на numpy (в разы быстрее чистого Python), без numpy — обычная из ai_policy."""
-    if path in _policies:
-        return _policies[path]
-    try:
-        import numpy as np
-    except ImportError:
+    """Сеть для проверки (формат 3 сам считает на numpy) — одна на процесс."""
+    if path not in _policies:
         _policies[path] = load(path)
-        return _policies[path]
-    data = read_json(path)
-
-    class NumpyPolicy:
-        layers = [(np.array(layer["w"]), np.array(layer["b"])) for layer in data["layers"]]
-        g = (np.array(data["goal_head"]["w"]), np.array(data["goal_head"]["b"]))
-        i = (np.array(data["item_head"]["w"]), np.array(data["item_head"]["b"]))
-
-        def act(self, obs, goal_mask, item_mask, temperature=0.0):
-            x = np.asarray(obs[:self.layers[0][0].shape[1]], dtype=float)   # новые входы — в хвосте: старой сети не нужны
-            for w, b in self.layers:
-                x = np.tanh(w @ x + b)
-            g = self.g[0] @ x + self.g[1]
-            it = self.i[0] @ x + self.i[1]
-            g[~np.asarray(goal_mask)] = -1e9
-            it[~np.asarray(item_mask)] = -1e9
-            return int(g.argmax()), int(it.argmax())
-
-    _policies[path] = NumpyPolicy()
     return _policies[path]
 
 
@@ -333,7 +313,7 @@ def report(name):
         by_update[e["update"]].append(e)
     foes = sorted({e["foe"] for e in evals})
     lines += ["", "ДИНАМИКА — побед ИИ над сильным ботом, % (проверка = после стольких обновлений);"
-                  " всего — победы/ничьи/поражения",
+                  " всего — победы/поражения",
               "обновл.  " + "".join(f"{f[:7]:>8}" for f in foes) + "         всего  длит."]
     for u in sorted(by_update):
         es = by_update[u]
@@ -341,7 +321,7 @@ def report(name):
         for f in foes:
             fe = [e for e in es if e["foe"] == f]
             row += f"{_pct(fe):>8}" if fe else f"{'—':>8}"
-        wdl = "/".join(str(sum(e["result"] == k for e in es)) for k in ("win", "draw", "loss"))
+        wdl = "/".join(str(sum(e["result"] == k for e in es)) for k in ("win", "loss"))
         row += f"{wdl:>14}  {sum(e['length'] for e in es) / len(es):4.0f}с"
         lines.append(row)
     last = by_update[max(by_update)]
@@ -410,6 +390,7 @@ def human_games(net=None, since=None, last=None):
     отметки «кто за кого» — тоже: красный считается ботом); last — только последние столько."""
     import gzip
     from .replay import Player, folder
+    from .ai_env import outcome
     files = sorted(folder().glob("*.json.gz"))
     if since:
         stamp = since if "-" in since else time.strftime("%Y%m%d-") + since.replace(":", "")
@@ -441,7 +422,7 @@ def human_games(net=None, since=None, last=None):
         w = getattr(m.winner, "id", m.winner)
         rec = data.get("result") or {}
         want = rec.get("winner")
-        out.append({"file": f.name, "net": level, "result": "win" if w == "red" else "loss" if w == "blue" else "draw",
+        out.append({"file": f.name, "net": level, "result": outcome(m, "red"),
                     "length": round(m.match_time, 1), "same": w == want and abs(m.match_time - rec.get("time", m.match_time)) < 1,
                     "ai": tr.result("red"), "bot": tr.result("blue")})
     return out[-last:] if last else out
@@ -451,11 +432,11 @@ def human_report(games):
     """Текст: каждая партия строкой и сводка ИИ / человек."""
     if not games:
         return ["партий против ИИ не нашёл"]
-    lines = [f"ПАРТИИ ЧЕЛОВЕКА ПРОТИВ ИИ: {len(games)}  (ИИ: побед/ничьих/поражений "
-             + "/".join(str(sum(g["result"] == k for g in games)) for k in ("win", "draw", "loss")) + ")", ""]
+    lines = [f"ПАРТИИ ЧЕЛОВЕКА ПРОТИВ ИИ: {len(games)}  (ИИ: побед/поражений "
+             + "/".join(str(sum(g["result"] == k for g in games)) for k in ("win", "loss")) + ")", ""]
     for g in games:
         a, h = g["ai"], g["bot"]
-        res = {"win": "ИИ выиграл", "loss": "ты выиграл", "draw": "ничья"}[g["result"]]
+        res = {"win": "ИИ выиграл", "loss": "ты выиграл"}[g["result"]]
         warn = "" if g["same"] else "  (!) пересчёт разошёлся с записью"
         lines.append(f"{g['file'][:15]}  ты {h['hero']:<6} против ИИ {a['hero']:<6} ({g['net']}): {res}, "
                      f"{g['length']:.0f} с{warn}")

@@ -320,7 +320,9 @@ func hp_bar(ci: CanvasItem, cx: float, top: float, hp: float, max_hp: float, shi
 	max_hp = maxf(1, int(max_hp))
 	var width := int(P.get("width", 40))
 	var h := int(P.get("height", 10))
-	var sw := int(P.get("shield_w", 5)) * maxi(0, shield)
+	var sw := 0                                    # щит: по доле от наибольших жизней, в пределах shield_min_w..shield_max_w
+	if shield > 0:
+		sw = clampi(ceili(width * shield / max_hp), int(P.get("shield_min_w", 3)), int(P.get("shield_max_w", 10)))
 	var total := width + (sw + 1 if sw else 0)
 	var x0 := int(cx - total / 2.0)
 	ci.draw_rect(Rect2(x0 - 2, top - 2, total + 4, h + 4), INK)

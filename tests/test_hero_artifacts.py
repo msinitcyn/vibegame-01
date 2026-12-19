@@ -8,7 +8,7 @@ from duel.commands import Command
 from duel.config import (FIELD_RIGHT, FOE_LAND_DPS, HERO_FADE, MAX_HP, TOP, TREE_LENGTH,
                          TREE_TIME, TREE_W)
 from duel.entities import Bullet, Mob
-from tests.conftest import DT, new_match, step
+from tests.conftest import DT, new_match, step, cast_on
 
 
 
@@ -368,12 +368,12 @@ def test_own_trees_block_their_mage_too():
 def test_bark_blocks_foe_artifacts_and_cleanses():
     m = new_match()
     b, r = m.blue, m.red
-    m.apply_item(r, "foe_freeze")
+    cast_on(m, r, "foe_freeze")
     assert "freeze" in b.effects
     m.apply_item(b, "immune")
     assert "freeze" not in b.effects and "immune" in b.effects        # кора сняла заморозку
     for kind in ("foe_freeze", "foe_grow", "foe_nofire", "foe_invert", "foe_noitems", "lasso"):
-        m.apply_item(r, kind)
+        cast_on(m, r, kind)
     m.apply_item(r, "firering")
     assert not {"freeze", "grow2", "nofire", "invert", "noitems", "lassoed"} & set(b.effects)
     assert m.rings == []
@@ -388,7 +388,7 @@ def test_bark_ends():
     b, r = m.blue, m.red
     m.apply_item(b, "immune")
     step(m, DURATION["immune"] + 0.1)
-    m.apply_item(r, "foe_freeze")
+    cast_on(m, r, "foe_freeze")
     assert "freeze" in b.effects
 
 

@@ -79,6 +79,19 @@ def new_match(hp=None, seed=0):
     return quiet(Match(hp, seed=seed) if hp else Match(seed=seed))
 
 
+def cast_on(m, p, kind, u=None, near=200):
+    """Применить kind магом p, наведя курсор на цель u (по умолчанию — соперник); если цель дальше near — маг
+    подходит к ней на near (целевые касты вроде «Заморозки» бьют только под курсором и на дальность)."""
+    import math
+    u = u or m.target_enemy(p)
+    d = math.hypot(p.x - u.x, p.y - u.y)
+    if d > near:
+        p.x, p.y = u.x + (p.x - u.x) / d * near, u.y + (p.y - u.y) / d * near
+    p.aim = math.atan2(u.y - p.y, u.x - p.x)
+    p.reach = math.hypot(u.x - p.x, u.y - p.y)
+    m.apply_item(p, kind)
+
+
 @pytest.fixture
 def match():
     """Матч двух игроков без окна, с фиксированным зерном."""

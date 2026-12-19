@@ -16,9 +16,12 @@ BULLET_SHARE = 5 / 6
 MONEY_DROP = 15                  # немного больше: на чужой земле мобы денег не роняют
 MONEY_RADIUS = unit(12)
 MONEY_LIFETIME = 20.0
-SHOP_RADIUS = unit(18)        # радиус постройки: герой «встал на магазин», когда коснулся её
+SHOP_RADIUS = unit(18)        # радиус постройки
+SHOP_REACH = 45               # магазин доступен, пока между краем мага и краем постройки не больше этого, пикс
 # Экспериментальный баланс магазина: обычный предмет — после двух первых мобов.
 ITEM_PRICES = { 'mana': 15,                 # банка маны (MANA_FLASK) — в нейтральных магазинах
+ 'heal_potion': 25,          # банка лечения (POTIONS) — в магазине базы, стопкой в ячейке
+ 'mana_potion': 20,          # банка маны (POTIONS) — там же
  'charges': 15,              # заряды посоха (AMMO_PACK) — в нейтральном магазине, после старта
  'triple': 20,
  'shrink': 20,
@@ -185,7 +188,7 @@ ZOMBIE_LEASH = 280               # радиус зомби вокруг хозя
 BEAR_HP = 30 * HP_UNIT           # жизни медведя (после — прежние жизни мага)
 BEAR_SIZE = 1.6                  # во сколько раз больше мага
 BEAR_SPEED = 1.35                # во сколько раз быстрее мага
-FREEZE_MOB_R = 300               # «Заморозка» морозит и мобов, что гонятся за колдующим, ближе этого, пикс
+FREEZE_RANGE = 380               # «Заморозка»: одна цель под курсором (маг, двойник или моб) — не дальше этого от мага, пикс
 FREEZE_BREAK_DAMAGE = 8 * HP_UNIT # заморозка спадает, когда замороженный получил столько урона от попаданий
 LIVES = 1                        # 1×1: жизней у игрока; после гибели — пауза и выбор нового героя (1 — до первой гибели)
 SELL_SHARE = 0.6                 # гибель с запасом жизней: артефакты и снаряжение продаются за такую долю цены
@@ -300,8 +303,10 @@ NAPALM_DAMAGE = 8 * HP_UNIT
 DASH_DISTANCE = 180
 TELEPORT_DIST = 360              # «Телепорт»: перенос по прицелу на столько, пикс
 
-# Артефакты с зарядами: один предмет — несколько применений, как у водяного залпа.
+# Касты с зарядами: применяются подряд без пауз, пока есть заряды; каждый потраченный заряд возвращается
+# сам через CHARGE_COOLDOWN секунд (у каждого — свой отсчёт). Зарядов нет — каст ждёт ближайший.
 CHARGE_ITEMS = {"watertrio": WATER_SHOTS, "sentries": SENTRY_COUNT, "walls": WALL_PACK_COUNT}
+CHARGE_COOLDOWN = {"watertrio": 6.0, "sentries": 15.0, "walls": 10.0}
 # Уровни артефактов 1..4: чем выше, тем реже и только из толстых мобов
 ITEM_LEVEL = {
     "bear": 4, "firering": 4,
@@ -736,7 +741,8 @@ ITEM_COOLDOWN = {                # вид -> кулдаун у мага, с (с 
     "wavy": 2, "clearfoe": 3, "cleanse": 3, "mobpeace": 4, "invisible": 4, "mobswap": 4, "icewalk": 3,
     "firmground": 3, "overclock": 3, "walls": 0.5,
     "spellsteal": 6, "hawk": 14, "haze": 4, "anchor": 8,
-    "bear": 30, "vampirism": 12, "blackhole": 16, "bone_cage": 12, "rewind": 18, "manadrain": 10,
+    "bear": 30, "vampirism": 12, "blackhole": 16, "bone_cage": 12, "rewind": 18, "manadrain": 25,
+    "heal_potion": 1.5, "mana_potion": 1.5,       # банки: короткая пауза между глотками
 }
 CAST_INTERRUPT = {}              # вид -> чем сбивается: набор из "damage" (попадания), "burn" (горение земли)
 CAST_INTERRUPT_DEFAULT = ()          # пока касты не сбиваются ничем; вернуть — ("damage",)
@@ -771,7 +777,8 @@ HANDS_REACH = 24                # …рука хватает мага ближе
 HANDS_HOLD = 0.9                # …держит столько секунд, потом отпускает (эта рука его больше не хватает)
 HANDS_TIME = 6.0                # …сколько торчат
 REWIND_BACK = 2.5               # «Откат»: маг возвращается туда, где был столько секунд назад, с теми жизнями
-DRAIN_MANA = 40                 # «Высасывание маны»: столько маны соперника — себе
+DRAIN_MANA = 20                 # «Высасывание маны»: столько маны соперника — себе
+DRAIN_RANGE = 350               # …цель — маг под курсором, не дальше этого от колдующего, пикс
 STEAL_TIME = 20                 # «Воровство»: украденный каст держится столько секунд, потом пропадает
 TETHER_RANGE = 350               # «Воздушная петля»: точка-якорь — у курсора, не дальше этого
 TETHER_R = 220                   # …соперник в этом радиусе от точки — пойман; поводок не даёт уйти дальше
@@ -892,7 +899,7 @@ CAST_STATS = {
     "vampirism": (("vamp", "VAMP_SHARE"), ("time", "DURATION.vampire")),
     "blackhole": (("radius", "HOLE_R"), ("range", "HOLE_RANGE"), ("dps", "HOLE_DPS"), ("time", "HOLE_TIME")),
     "rewind": (("time", "REWIND_BACK"),),
-    "manadrain": (("drain", "DRAIN_MANA"), ("time", "DURATION.drained")),
+    "manadrain": (("drain", "DRAIN_MANA"), ("range", "DRAIN_RANGE")),
     "invisible": (("time", "DURATION.invisible"),),
     # земля
     "trees": (("length", "TREE_LENGTH"), ("time", "TREE_TIME")),
@@ -923,6 +930,12 @@ MANA_MAX = 130                   # запас маны на 1-м уровне (�
 MANA_START = None                # в начале партии; None — полный запас
 MANA_REGEN = 2.0                 # маны в секунду на своей земле
 MANA_FLASK = 50                  # банка маны
+# Банки — расходники: покупаются в магазине базы, лежат стопкой в ячейке (до POTION_STACK штук), глоток —
+# одна штука; ячейка с банками показана другим фоном (предмет, а не каст). Пауза между глотками — ITEM_COOLDOWN.
+POTIONS = ("heal_potion", "mana_potion")
+POTION_STACK = 5                 # банок одного вида в ячейке не больше
+POTION_HEAL = 6 * HP_UNIT        # банка лечения: жизней
+POTION_MANA = 50                 # банка маны: маны
 MANA_COST = {"manadrain": 0}    # каст -> маны; нет — цена (ITEM_PRICES) × MANA_COST_MULT
 MANA_COST_MULT = 1.5             # 20–45 монет → 30–68 маны
 FOUNTAIN_POS = (90, 80)          # фонтан синего: от левого верхнего угла поля, пикс; красного — поворот на 180°
@@ -931,6 +944,18 @@ FOUNTAIN_REGEN = 4.0 * HP_UNIT   # жизней в секунду в своём 
 CALM_DELAY = 5.0                 # сколько секунд без урона, чтобы пошло медленное восстановление
 CALM_REGEN = 0.5 * HP_UNIT       # жизней в секунду вне боя (везде)
 INCOME = 1.0                     # пассивный доход: монет в секунду каждому живому магу (после старта)
+
+# Прицел кастов (клиент рисует, если включено «показывать дальность»): каст -> (дальность от мага, радиус
+# области в точке падения или None). Дальность — пунктирный круг вокруг мага; пока каст взведён (быстрое
+# применение выключено) — ещё и круг области там, куда он упадёт (у курсора, не дальше дальности).
+CAST_AIM = {
+    "firering": (FIRE_RING_RANGE, FIRE_RING_R), "lasso": (LASSO_RANGE, LASSO_R), "acidrain": (ACID_RANGE, ACID_R),
+    "smoke": (SMOKE_RANGE, SMOKE_R), "rocket": (ROCKET_RANGE, ROCKET_R), "sentries": (SENTRY_PLACE_RANGE, SENTRY_R),
+    "wall": (WALL_RANGE, None), "watertrio": (WATER_RANGE, None), "firewings": (FIREWINGS_DIST, None),
+    "teleport": (TELEPORT_DIST, None), "whirlpool": (WHIRL_RANGE, PULL_RADIUS), "trial": (TRIAL_RANGE, None),
+    "anchor": (TETHER_RANGE, TETHER_R), "bone_cage": (HANDS_RANGE, HANDS_R), "blackhole": (HOLE_RANGE, HOLE_R),
+    "hawk": (HAWK_RANGE, HAWK_R),
+}
 
 
 __all__ = [n for n in list(globals()) if n.isupper()]

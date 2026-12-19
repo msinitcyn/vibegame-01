@@ -54,6 +54,9 @@ const HUD_H := 84
 var state = null
 var me = null
 var armed_kind = null
+var hover_kind = null                 # артефакт под мышью в полосе сверху (hud.gd)
+var shop_key := ""                    # клавиша магазина для подписи на постройке ("" — без подписи)
+var shop_open := false
 var aim_pos := Vector2.ZERO
 var font: Font = ThemeDB.fallback_font
 var assets                        # ресурсы пакета (null — только простые фигуры)
@@ -159,11 +162,23 @@ func _landswap_alpha() -> float:
 var draw_us := 0                  # сколько заняла последняя отрисовка, мкс (замер --fps)
 
 
+var _lap_t := 0                    # замер разделов поля (Perf.FIELD_PARTS): когда кончился прошлый раздел
+
+
+# Раздел отрисовки поля кончился: его время — в Perf под именем part.
+func _lap(part: String) -> void:
+	var now := Time.get_ticks_usec()
+	Perf.add(part, now - _lap_t)
+	_lap_t = now
+
+
 func _draw() -> void:
 	if state == null:
 		return
 	var t0 := Time.get_ticks_usec()
+	_lap_t = t0
 	_draw_all()
+	_lap("f.top")                           # всё после магов: лучи, двойники, надписи, подсказки
 	draw_us = Time.get_ticks_usec() - t0
 	Perf.add("field", draw_us)
 
@@ -217,6 +232,7 @@ func _draw_all() -> void:
 	var blobs: bool = ml is Dictionary and not ml.get("blobs", []).is_empty()
 	ground.visible = blobs or not (made and bg.ready_made())
 	_draw_next_mob_land(now)
+	_lap("f.ground")
 	for f in state.get("fountains", []):   # вода фонтанов мерцает — поверх колец, каждый кадр
 		fx.fountain_water(self, f, now)
 	for rk in state.get("rockets", []):    # куда упадёт ракета — метка на земле
@@ -262,8 +278,10 @@ func _draw_all() -> void:
 		dark.hole(self, h, now)
 	for f in state.get("hands", []):       # «Костяные руки»: поле рук из земли
 		dark.hands(self, f, now)
+	_lap("f.items")
 	for m in state.get("mobs", []):
 		_draw_mob(m, t, now)
+	_lap("f.mobs")
 	var shot_r := float(fx.cfg("MOB_SHOT_R", 4))
 	for sh in state.get("mob_shots", []):
 		var c := Vector2(sh["x"], sh["y"])
@@ -279,6 +297,7 @@ func _draw_all() -> void:
 			fx.bullet(self, glow.rec, bl["x"], bl["y"], ang, by_id.get(str(bl.get("owner"))), now, int(bl.get("id") if bl.get("id") != null else 0), br)
 	for ring in state.get("rings", []):
 		fx.fire_ring(self, ring, now)
+	_lap("f.shots")
 	var players: Array = state.get("players", [])
 	for st in state.get("sentries", []):   # трент-часовой Земли
 		earth.sentry(self, st, _owner_color(st.get("owner")), now)
@@ -311,6 +330,7 @@ func _draw_all() -> void:
 		if p.get("wings") != null and p.get("dead") == null:           # «Огненные крылья»: крылья за магом
 			fx.wings_flight(self, Vector2(p["x"], p["y"]), pr, float(p["wings"]), now)
 		_draw_player(p, players, t, now)
+	_lap("f.units")
 	for b in state.get("beams", []):       # лучи — поверх магов
 		props.beam(self, b, _owner_color(b.get("owner")), now)
 	for c in state.get("clones", []):      # двойники — как маги, с полоской хозяина
@@ -327,8 +347,8 @@ func _draw_all() -> void:
 				earth.steal_stream(self, Vector2(src["x"], src["y"]), Vector2(p["x"], p["y"]),
 					fx.since_start("quickstep", float(qs)) / 0.8,
 					Fx.rgb(fx.params("earth").get("steal"), Color8(130, 220, 120)))
-	for p in players:                      # «Откат»: куда маг вернётся
-		if p.get("ghost") is Array:
+	for p in players:                      # «Откат»: куда маг вернётся — только свой и пока мышь на ячейке «Отката»
+		if p.get("ghost") is Array and me != null and str(p["id"]) == str(me) and hover_kind == "rewind":
 			dark.ghost(self, p, _hero_color(p), now)
 	for f in state.get("hands", []):       # схватившие руки — пальцы поверх мага
 		dark.grips(self, f, now)
@@ -408,6 +428,7 @@ func _draw_all() -> void:
 	for c in coins:                        # монета за добивание: взлетает с моба и тает ([x, y, сколько, осталось])
 		_draw_coin_popup(c)
 	_draw_ranges()
+	_draw_shop_hint()
 
 
 # Монеты за добивание. Партия (play_screen.gd) и ролики (scene_player.gd) отдают сюда события снимков —
@@ -425,6 +446,23 @@ func tick(dt: float) -> void:
 	for c in coins:
 		c[3] -= dt
 	coins = coins.filter(func(c): return c[3] > 0)
+
+
+# Подпись под магазином, рядом с которым стоит свой маг: «E: shop» — как его открыть (открыт — не нужна).
+func _draw_shop_hint() -> void:
+	var p = _player(me)
+	if shop_key == "" or shop_open or p == null or not p.get("in_shop") or assets == null:
+		return
+	for s in state.get("shops", []):
+		if str(s.get("kind")) != str(p.get("shop")):
+			continue
+		var txt: String = assets.text_args("shop.open_hint", {"key": shop_key})
+		var fs := 15
+		var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var at := Vector2(float(s["x"]) - tw / 2, float(s["y"]) + float(s.get("r", 18)) + 18)
+		draw_string_outline(font, at, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 3, Fx.INK)
+		draw_string(font, at, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color8(255, 222, 140))
+		return
 
 
 # Монета «+15» над добитым мобом (duel/ui/play.py): поднимается на 26 пикс, последние 0.5 с тает.
@@ -464,14 +502,52 @@ func _draw_ranges() -> void:
 	if bool(Settings.get_value("view", "attack_range", true)):
 		var cfg: Dictionary = assets.content.get("config", {}) if assets != null else {}
 		_ring(pos, float(p.get("r", 18)) + float(cfg.get("MELEE_RANGE", 22)), Color8(235, 235, 235), false)
-	if armed_kind != null and assets != null:
+	if armed_kind != null and assets != null:          # каст взведён: дальность вокруг мага и куда он упадёт
 		var info = assets.content.get("items", {}).get(str(armed_kind), {})
 		var rr = info.get("range") if info is Dictionary else null
+		var area = info.get("area") if info is Dictionary else null
+		var aim_color := Color8(255, 220, 120)
+		var at := aim_pos
 		if rr is float or rr is int:
-			draw_arc(aim_pos, float(rr), 0, TAU, 96, Color8(255, 220, 120), 2.0)
+			draw_arc(pos, float(rr), 0, TAU, 96, aim_color, 2.0)
+			if pos.distance_to(at) > float(rr):           # дальше дальности каст не уходит — как на сервере
+				at = pos + (at - pos).normalized() * float(rr)
+		var tgt = _cast_target(info, at, p)
+		if tgt != null:                            # целевой каст («Заморозка», «Испытание»): кольцо на том, в кого уйдёт
+			draw_arc(Vector2(tgt["x"], tgt["y"]), float(tgt.get("r", 16)) + 6.0, 0, TAU, 48, aim_color, 3.0)
+		if area is float or area is int:
+			draw_circle(at, float(area), Fx.with_a(aim_color, 40))
+			draw_arc(at, float(area), 0, TAU, 64, aim_color, 2.0)
+		elif rr is float or rr is int:
+			draw_circle(at, 5.0, aim_color)
 	if bool(Settings.get_value("view", "aggro_range", false)):
 		for m in state.get("mobs", []):
 			_ring(Vector2(m["x"], m["y"]), float(m.get("sight", 180)), Color8(255, 210, 90), true)
+
+
+# Цель целевого каста у точки at — как на сервере (find_target): ближайший к точке враг или моб (по флагам
+# targets) в круге TARGET_RADIUS; null — цели нет, каст уйдёт впустую.
+func _cast_target(info, at: Vector2, me_p: Dictionary):
+	var flags = info.get("targets", []) if info is Dictionary else []
+	if not flags is Array or flags.is_empty():
+		return null
+	var cfg: Dictionary = assets.content.get("config", {})
+	var radius := float(cfg.get("TARGET_RADIUS", 70))
+	var units := []
+	if "foe" in flags:
+		for q in state.get("players", []):
+			if str(q.get("team", q.get("id"))) != str(me_p.get("team", me_p.get("id"))) and q.get("dead") == null:
+				units.append(q)
+	if "mob" in flags:
+		units += state.get("mobs", [])
+	var best = null
+	var best_d := INF
+	for u in units:
+		var d := at.distance_to(Vector2(u["x"], u["y"]))
+		if d <= radius + float(u.get("r", 16)) and d < best_d:
+			best = u
+			best_d = d
+	return best
 
 
 func _ring(c: Vector2, r: float, color: Color, dotted: bool) -> void:

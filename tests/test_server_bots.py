@@ -3,7 +3,7 @@ import base64
 import json
 import socket
 
-from duel.ai_env import GOALS, AiBot, obs_size
+from duel.ai_env import AiBot, input_names
 from duel.ai_policy import random_weights
 from duel.net import Conn
 from duel.server import BOT_CHUNK, ADMIN_NAME
@@ -36,7 +36,7 @@ def upload(srv, conn, name, raw):
 
 
 def network(name="test-net"):
-    data = random_weights(obs_size(), len(GOALS), hidden=(8, 8))
+    data = random_weights(*input_names(), hidden=(8,), option_hidden=(4,), joint=(4,))
     data["name"] = name
     return json.dumps(data).encode()
 

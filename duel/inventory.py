@@ -11,7 +11,7 @@
 from collections.abc import Iterator, MutableMapping
 from dataclasses import dataclass
 
-from .config import CHARGE_ITEMS, INVENTORY_SIZE
+from .config import CHARGE_COOLDOWN, CHARGE_ITEMS, INVENTORY_SIZE
 
 
 @dataclass
@@ -30,6 +30,7 @@ class Inventory:
         self.queue = []               # собранные артефакты, ждущие свободной ячейки
         self.gear = []                # снаряжение (GEAR_ITEMS) — до конца партии, не ячейка
         self.cooldowns = {}           # вид артефакта -> секунд кулдауна осталось
+        self.recharge = {}            # вид с зарядами -> [секунд до возврата каждого потраченного заряда]
 
     def __len__(self):
         return len(self.slots)
@@ -128,6 +129,26 @@ class Inventory:
         self.clear()
         return kinds
 
+    def spend_charge(self, slot):
+        """Потратить заряд каста (CHARGE_ITEMS): заряд вернётся через CHARGE_COOLDOWN. False — зарядов нет."""
+        kind = self.slots[slot].kind
+        left = self.charge(slot)
+        if left <= 0:
+            return False
+        self.slots[slot].charges = left - 1
+        self.recharge.setdefault(kind, []).append(float(CHARGE_COOLDOWN.get(kind, 0.0)))
+        self._charge_cooldown(kind)
+        return True
+
+    def _charge_cooldown(self, kind):
+        """Кулдаун вида с зарядами: пока есть заряд — нет; кончились — до возврата ближайшего."""
+        slot = next((s for s in self.slots if s.kind == kind), None)
+        timers = self.recharge.get(kind) or []
+        if slot is not None and self.charge(self.slots.index(slot)) <= 0 and timers:
+            self.cooldowns[kind] = min(timers)
+        else:
+            self.cooldowns.pop(kind, None)
+
     # ------------------------------------------------------------------ кулдауны
 
     def cooldown(self, kind):
@@ -140,13 +161,35 @@ class Inventory:
 
     def clear_cooldowns(self):
         self.cooldowns.clear()
+        for kind in list(self.recharge):          # заряды — сразу полные
+            for i, s in enumerate(self.slots):
+                if s.kind == kind:
+                    s.charges = None
+        self.recharge.clear()
 
     def tick_cooldowns(self, dt):
-        """Шаг кулдаунов: уменьшить и убрать истёкшие (порядок как в старом update_casts)."""
+        """Шаг кулдаунов: уменьшить и убрать истёкшие (порядок как в старом update_casts); вернуть заряды."""
         for kind in list(self.cooldowns):
             self.cooldowns[kind] -= dt
             if self.cooldowns[kind] <= 0:
                 del self.cooldowns[kind]
+        for kind in list(self.recharge):
+            timers = [t - dt for t in self.recharge[kind]]
+            back = sum(1 for t in timers if t <= 0)
+            timers = [t for t in timers if t > 0]
+            idx = next((i for i, s in enumerate(self.slots) if s.kind == kind), None)
+            if idx is None:                       # каст ушёл из ячеек — отсчёт не нужен
+                del self.recharge[kind]
+                continue
+            if back:
+                full = CHARGE_ITEMS.get(kind, 0)
+                left = min(full, self.charge(idx) + back)
+                self.slots[idx].charges = None if left >= full else left
+            if timers:
+                self.recharge[kind] = timers
+            else:
+                del self.recharge[kind]
+            self._charge_cooldown(kind)
 
     # ------------------------------------------------------------------ снимок
 

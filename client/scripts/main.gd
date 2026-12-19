@@ -415,6 +415,10 @@ func apply_settings() -> void:
 		var now_full := now in [DisplayServer.WINDOW_MODE_FULLSCREEN, DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN]
 		if now_full != full:
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if full else DisplayServer.WINDOW_MODE_WINDOWED)
+	# Чёткая картинка — рисовать в полном разрешении окна; иначе — в базовом (1000×724, по сторонам — сколько
+	# влезает) и растягивать: видеокарте в разы меньше работы (слабые видеокарты, браузер), картинка чуть мягче.
+	get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS if Settings.sharp() \
+		else Window.CONTENT_SCALE_MODE_VIEWPORT
 	if assets != null:
 		assets.lang = str(Settings.get_value("lang", "code", "en"))
 	if play_screen != null:
@@ -504,6 +508,14 @@ func player_name() -> String:
 
 
 func _on_pack_ready() -> void:
+	var same := assets != null and _assets_version == pack.version and lobby_screen != null \
+		and is_instance_valid(lobby_screen)
+	if same:                                  # тот же пакет, экраны уже есть — не пересоздавать (иначе лобби пустеет)
+		if _booting:
+			_boot_done()
+		elif session.is_open():
+			session.pack_ready()
+		return
 	if assets == null or _assets_version != pack.version:     # тот же пакет — оставить: спрайты уже построены
 		_use_assets(Assets.new(pack.files_dir(), pack.content))
 		_assets_version = pack.version
@@ -514,6 +526,8 @@ func _on_pack_ready() -> void:
 			sc.free()
 	entry_screen = _keep(EntryScreen.new())
 	lobby_screen = _keep(LobbyScreen.new())
+	for msg in _lobby_seen:                   # новый экран лобби — сразу с последним известным состоянием
+		lobby_screen.on_message(msg)
 	room_screen = _keep(RoomScreen.new())
 	play_screen = _keep(PlayScreen.new())
 	recent_screen = _keep(RecentScreen.new())
@@ -561,7 +575,25 @@ func _on_left_room(notice: String) -> void:
 	show_screen(lobby_screen)
 
 
+var _lobby_seen: Array = []            # последнее состояние лобби и чат с последнего журнала — для нового экрана
+
+
+func _remember_lobby(msg: Dictionary) -> void:
+	match str(msg.get("type", "")):
+		"lobby":
+			_lobby_seen = _lobby_seen.filter(func(m): return m["type"] != "lobby")
+			_lobby_seen.push_front(msg)
+		"lobby_chat_log":
+			_lobby_seen = _lobby_seen.filter(func(m): return m["type"] == "lobby")
+			_lobby_seen.append(msg)
+		"lobby_chat":
+			_lobby_seen.append(msg)
+			if _lobby_seen.size() > 200:
+				_lobby_seen.remove_at(1)
+
+
 func _on_session_closed(note: String) -> void:
+	_lobby_seen = []
 	if play_screen != null:
 		play_screen.reset()
 	open_menu()
@@ -575,6 +607,7 @@ func _on_message(msg: Dictionary) -> void:
 			if console != null:
 				console.on_message(msg)
 		"lobby", "lobby_chat", "lobby_chat_log", "challenged", "challenge_over", "declined", "full":
+			_remember_lobby(msg)
 			if lobby_screen != null:
 				lobby_screen.on_message(msg)
 		"recent":

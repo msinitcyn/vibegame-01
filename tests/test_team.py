@@ -61,7 +61,7 @@ def test_bots_finish_a_2v2_game():
         m.step(STEP, {pid: Command(*b.act()) for pid, b in bots.items()})
         if m.winner:
             break
-    assert m.winner in ("blue", "red", "draw") and config.WIDTH == 1000
+    assert m.winner in ("blue", "red") and config.WIDTH == 1000
 
 
 def test_game_draws_2v2_scaled(game, tmp_path):

@@ -597,6 +597,17 @@
       "hash": "e432da0ade2ad75e600b4167b02f3d4759214c8cd4ceb68585027411ca7830fc"
     },
     {
+      "id": "heal_potion",
+      "file": "assets/icons/heal_potion.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/manual/heal.png",
+      "variant": "manual",
+      "hash": "32c150615a15719a19467d86c29f293a707a7fec4dd47dca59d88c3f3d340123"
+    },
+    {
       "id": "heat",
       "file": "assets/icons/heat.png",
       "size": [
@@ -720,6 +731,17 @@
     {
       "id": "mana",
       "file": "assets/icons/mana.png",
+      "size": [
+        32,
+        32
+      ],
+      "source": "art/generated/icons/mana_new0.png",
+      "variant": "new0",
+      "hash": "34649a1d1a28aec0eb0e6ffda0b0e5be7dcb4a46ce4fb52286618f7de5aa9282"
+    },
+    {
+      "id": "mana_potion",
+      "file": "assets/icons/mana_potion.png",
       "size": [
         32,
         32

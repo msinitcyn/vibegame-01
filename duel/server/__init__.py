@@ -57,7 +57,7 @@ CRASH_REPORTS = 3                 # отчётов о падениях с одн
 CRASH_MAX = 20_000                # и длина каждого
 CRASH_FILES_MAX = 500             # файлов отчётов в папке — больше не пишем (только строка в лог)
 MAX_BOTS = 32                     # загруженных сетей на сервере
-BOT_MAX = 4 * 1024 * 1024         # сама сеть — не больше, байт
+BOT_MAX = 64 * 1024 * 1024        # сама сеть — не больше, байт (оценщик 512×512 по ~2000 входам — десятки МБ)
 BOT_CHUNK = 48 * 1024             # кусок base64 в сообщении (лимит строки — 64 КБ)
 BOT_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,31}$")
 # для сервера в интернете (python -m duel.server): лимиты включены; у сервера в игре и в тестах — нет
@@ -224,22 +224,20 @@ class Server(LobbyMixin, TransportMixin):
         self.log(f"админ: загрузка бота не удалась ({why})")
 
     def validate_bot(self, raw):
-        """Проверить JSON сети до записи: формат, наблюдение и рабочие слои."""
-        from ..ai_env import GOALS, N_ITEMS, obs_size
-        from ..ai_policy import Policy
+        """Проверить JSON сети до записи: формат 3 (оценщик вариантов), имена входов и рабочие слои."""
+        from ..ai_env import input_names
+        from ..ai_policy import FORMAT, Policy
         if len(raw) > BOT_MAX:
             raise ValueError("size")
         data = json.loads(raw.decode("utf-8"))
-        if not isinstance(data, dict) or data.get("format") != 1:
+        if not isinstance(data, dict) or data.get("format") != FORMAT:
             raise ValueError("format")
-        if not isinstance(data.get("obs"), int) or not 0 < data["obs"] <= obs_size():
-            raise ValueError("obs")
-        goals = data.get("goals")
-        if goals is not None and (not isinstance(goals, list) or len(goals) != len(GOALS)):
-            raise ValueError("goals")
-        policy = Policy(data)
-        policy.check_shapes(len(GOALS), N_ITEMS)      # слои сходятся, головы — нужной ширины
-        policy.logits([0.0] * policy.obs_size)
+        for key in ("inputs", "option_inputs"):
+            if not isinstance(data.get(key), list) or not data[key] or not all(isinstance(n, str) for n in data[key]):
+                raise ValueError("obs")
+        policy = Policy(data)                         # слои сходятся (Policy.check_shapes), иначе ValueError
+        names = input_names()
+        policy.act([0.0] * len(names[0]), [[0.0] * len(names[1])], [True] + [False] * 4, names=names)
         return data
 
     def store_bot(self, conn, name, raw):

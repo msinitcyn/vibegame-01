@@ -3,6 +3,7 @@
 Примесь к Match (duel/match.py): методы работают с состоянием партии self."""
 import math
 from ..field import BASE_H, F
+from ..config import POTION_STACK, POTIONS
 from ..config import (
     CARRY_MAX,
     CAST_SELL_SHARE,
@@ -22,14 +23,14 @@ from ..items import INSTANT_ITEMS, is_cast, item_price, native_cast, need_level,
 
 class EconomyRules:
     def shop_for(self, p):
-        """Ближайший магазин, на котором стоит маг p (касание постройки), или None.
+        """Ближайший магазин рядом с магом p (край мага не дальше SHOP_REACH от края постройки) или None.
         Магазин может быть любым, в том числе чужим или нейтральным."""
         if getattr(p, "dead_at", None) is not None:
             return None
         found, best = None, None
         for shop in self.shops:
             d = math.hypot(p.x - shop.x, p.y - shop.y)
-            if d <= p.radius + shop.radius and (best is None or d < best):
+            if d <= p.radius + shop.radius + _cfg.SHOP_REACH and (best is None or d < best):
                 found, best = shop, d
         return found
 
@@ -123,6 +124,10 @@ class EconomyRules:
         if kind in INSTANT_ITEMS or kind in GEAR_ITEMS:
             return True
         inv = p.inventory
+        if kind in POTIONS:                   # банки — стопкой: в свою ячейку до POTION_STACK, иначе нужна свободная
+            have = next((s for s in inv.slots if s.kind == kind), None)
+            if have is not None:
+                return have.count < POTION_STACK
         return sum(1 for slot in inv.slots if slot.kind is not None) + len(inv.queue) < CARRY_MAX
 
     def receive_item(self, p, kind):

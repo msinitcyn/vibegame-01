@@ -1,5 +1,5 @@
 """Полный набор артефактов фракций: данные, магазин, применение и тексты."""
-from duel.config import GEAR_ITEMS, HERO_CASTS, HERO_SHOP_SIZE, ITEM_PRICES, WALL_PACK_COUNT, WALL_PACK_HP
+from duel.config import GEAR_ITEMS, HERO_CASTS, HERO_SHOP_SIZE, ITEM_PRICES, POTIONS, WALL_PACK_COUNT, WALL_PACK_HP
 from duel.heroes import HERO_FACTION, HERO_TIMING
 from duel.entities import Mob
 from duel.field import F
@@ -11,8 +11,8 @@ def test_every_hero_has_full_shop_and_every_artifact_is_priced():
     for hero in HERO_FACTION:
         own = [k for k, h in HERO_ONLY_ITEMS.items() if h == hero]
         assert len(own) >= HERO_SHOP_SIZE, (hero, own)       # у Огня ещё и «Дым» (касты героя — HERO_CASTS)
-        want = HERO_CASTS[hero] if hero in HERO_CASTS else own    # основные 6 — свои 8 кастов
-        assert set(shop_items(hero)["land"]) == set(want), hero
+        want = set(HERO_CASTS[hero]) | set(POTIONS) if hero in HERO_CASTS else set(own)   # основные — касты и банки
+        assert set(shop_items(hero)["land"]) == want, hero
     assert set(ITEM_PRICES) == set(ITEMS)
     assert ITEMS["walls"][0] == "self" and ARTIFACTS["walls"].charges == WALL_PACK_COUNT
 

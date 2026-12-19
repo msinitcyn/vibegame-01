@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from duel.config import (TOP, ARENA, FIELD_WIDTH, BOTTOM, CONSUMABLES, GEAR_ITEMS, HERO_CASTS, GEAR_STACK, ITEM_PRICES, MONEY_DROP,
+from duel.config import (TOP, ARENA, FIELD_WIDTH, BOTTOM, CONSUMABLES, GEAR_ITEMS, POTIONS, HERO_CASTS, GEAR_STACK, ITEM_PRICES, MONEY_DROP,
                          SHOP_SPRITE_SIZE, SHOP_POS)
 from duel.entities import Mob, Money
 from duel.items import HERO_ONLY_ITEMS, ITEMS, RETIRED_ITEMS, shop_items
@@ -61,7 +61,7 @@ def test_shop_catalog_is_deterministic_and_priced():
         assert not (set(catalog["neutral"]) & set(HERO_ONLY_ITEMS))
         if hero in HERO_CASTS:                                          # основные герои — касты навсегда
             assert set(catalog["neutral"]) == set(CONSUMABLES)          # нейтральные — расходники
-            assert catalog["land"] == tuple(HERO_CASTS[hero])           # свой — 8 кастов героя
+            assert catalog["land"] == tuple(HERO_CASTS[hero]) + POTIONS  # свой — касты героя и банки
         assert all(k in ITEM_PRICES for kinds in catalog.values() for k in kinds)
     all_shop = set(shop_items("frost")["mob"] + shop_items("frost")["neutral"] + shop_items("frost")["land"])
     assert all_shop <= set(ITEMS) and not (all_shop & set(RETIRED_ITEMS))

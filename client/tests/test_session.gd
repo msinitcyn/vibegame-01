@@ -108,17 +108,6 @@ func test_reconnect_gives_up() -> void:
 	s.free()
 
 
-func test_hotseat_devices_never_clash() -> void:
-	var s := Session.new()
-	s.my_seats = ["blue", "red"]
-	s.set_device("red", "g_")
-	eq(s.devices, {"blue": "g2_", "red": "g_"}, "левая раскладка ушла красному — синему его прежняя")
-	s.set_device("blue", "pad:0")
-	s.set_device("red", "pad:0")
-	eq(s.devices, {"blue": "g_", "red": "pad:0"}, "тот же геймпад — другому месту прежнее устройство красного")
-	s.free()
-
-
 func _sent_types(c) -> Array:
 	var out := []
 	for m in c.sent:
@@ -136,16 +125,11 @@ func test_own_room_presets() -> void:
 	var s = rig.session
 	s.open("ws://local/")
 	rig.conns[0].up()
-	s.open_own_room("hotseat")
-	eq(_sent_types(rig.conns[0]), ["play", "room_setup:1v1", "room_setup:redlocal"], "вдвоём: второй игрок на красном")
-	rig.conns[0].sent.clear()
 	s.open_own_room("1v1")
 	eq(_sent_types(rig.conns[0]), ["play", "room_setup:1v1", "room_setup:redbot"], "1×1: бот на красном")
-	rig.conns[0].inbox = [{"type": "seat", "you": "blue", "room": 3, "token": "k"},
-		{"type": "seats", "room": 3, "you": ["blue", "red"], "tokens": {"blue": "k", "red": "k2"}}]
+	rig.conns[0].inbox = [{"type": "seat", "you": "blue", "room": 3, "token": "k"}]
 	_step(rig)
-	check(s.entered and s.hotseat, "вошли, два своих места")
-	check(s.devices["blue"] != s.devices["red"], "у мест разные устройства: %s" % str(s.devices))
+	check(s.entered, "вошли")
 	rig.conns[0].sent.clear()
 	var shown := [0]
 	s.in_room.connect(func(): shown[0] += 1)

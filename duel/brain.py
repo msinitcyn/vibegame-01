@@ -38,7 +38,10 @@ from .config import (LAND_BURN_TIME, MOB_HIT_COOLDOWN, MOB_SPEED, MOB_AGGRO_R, M
     WALL_RANGE,
     ZOMBIE_RADIUS,
 )
-from . import field
+from . import config, field
+from .config import BOT_ROUTE_AHEAD, BOT_ROUTE_KEEP, FREEZE_RANGE
+from .items import ITEM_RANGE
+from .rules.items import RANGED_FOE
 from .entities import in_arena, zone_at
 from .heroes import stat_of
 from .items import ARTIFACTS, BAD_EFFECTS, ITEMS, cast_spec, is_cast, item_price, mana_cost, need_level
@@ -739,6 +742,8 @@ class SmartBot:
         достижимую клетку, что ближе всех к цели (оттуда и стрелять); стоим в ней — прямо к цели."""
         if self.clear_line(me, me.x, me.y, *point):
             return point
+        if config.BOT_TILE_ROUTES:
+            return self.tile_route(me, point)
         f = F()
         start, goal = f.cell_at(me.x, me.y), f.cell_at(*point)
         cols = CELL_COLS
@@ -763,6 +768,24 @@ class SmartBot:
         if step == goal and self.clear_line(me, me.x, me.y, *point):
             return point
         return self.cell_door(start, step)
+
+    def tile_route(self, me, point):
+        """Обход жгучей земли по маршруту тайлов (duel/routes.py): из найденных — самый безопасный (худший урон,
+        потом время); маршрут к той же цели живёт BOT_ROUTE_KEEP секунд. Куда идти — первая точка маршрута
+        дальше BOT_ROUTE_AHEAD пикс."""
+        from . import routes
+        now = self.match.match_time
+        keep = self.__dict__.get("_tile_route")
+        if keep is None or now - keep[0] > BOT_ROUTE_KEEP or math.dist(keep[1], point) > 40:
+            found = routes.find(self.match, routes.Walker.of_player(self.match, me), (me.x, me.y), point, n=4)
+            if not found:
+                return point
+            best = min(found, key=lambda r: (round(r.dmg_worst + r.dmg_now), r.time))
+            keep = self._tile_route = (now, point, best.points)
+        for p in keep[2]:
+            if math.hypot(p[0] - me.x, p[1] - me.y) > BOT_ROUTE_AHEAD:
+                return p
+        return point
 
     @staticmethod
     def cell_door(a, b):
@@ -1032,8 +1055,10 @@ class SmartBot:
                 foe_p = self.foe()
                 mobs_on_foe = any(x.alive and x.target is foe_p and math.hypot(x.x - foe[0], x.y - foe[1]) < cfg["mobs_near"]
                                   for x in self.match.mobs) if foe else False
-                ok = foe is not None and ((fd < cfg["near"] and me.ammo >= cfg["ammo"]) or fd < cfg["close"] or
-                                          (fd < cfg["mobs"] and mobs_on_foe) or ("bear" in foe_p.effects and fd < cfg["bear"]))
+                ok = foe is not None and fd <= FREEZE_RANGE and \
+                    ((fd < cfg["near"] and me.ammo >= cfg["ammo"]) or fd < cfg["close"] or
+                     (fd < cfg["mobs"] and mobs_on_foe) or ("bear" in foe_p.effects and fd < cfg["bear"]))
+                reach = fd                        # цель — под курсором: курсор на сопернике
             elif kind == "rocket":                # ракета — под соперника (летит к точке, не дальше ROCKET_RANGE)
                 ok = foe is not None and fd < ROCKET_RANGE
                 reach = fd
@@ -1088,6 +1113,8 @@ class SmartBot:
                 if spot is not None:
                     ok, reach = True, math.hypot(spot[0] - me.x, spot[1] - me.y)
                     self.cast_at[i] = spot
+            if ok and kind in RANGED_FOE:          # целевые по врагу: курсор на сопернике и только на дальность
+                ok, reach = fd <= ITEM_RANGE[kind], fd
             if ok:
                 ready.append((i, reach))
         if "nullified" in me.effects and ready:   # «Обнуление» на нас: сбросить самый дешёвый каст
@@ -1097,9 +1124,10 @@ class SmartBot:
 
     def mob_cast_spot(self, me, kind, angry):
         """Куда колдовать по мобам, что гонятся: круг и кислота — в середину пачки, ракета и ястреб —
-        в ближайшего, заморозка — на себя (морозит погоню вокруг). None — некуда."""
-        if kind == "foe_freeze":
-            return (me.x, me.y) if self.match.freeze_targets(me) else None
+        в ближайшего, заморозка — в ближайшего из погони. None — некуда."""
+        if kind == "foe_freeze":                  # заморозка — в ближайшего из погони, если достаёт
+            near = [x for x in angry if math.hypot(x.x - me.x, x.y - me.y) < FREEZE_RANGE]
+            return (lambda x: (x.x, x.y))(min(near, key=lambda x: math.hypot(x.x - me.x, x.y - me.y))) if near else None
         if kind == "hawk" and any(s.alive and s.owner is me and s.kind == "hawk" for s in self.match.summons):
             return None
         limit = {"firering": FIRE_RING_RANGE, "acidrain": ACID_RANGE, "rocket": ROCKET_RANGE, "hawk": HAWK_RANGE}[kind]

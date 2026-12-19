@@ -13,16 +13,11 @@ const MOUSE := {"left": MOUSE_BUTTON_LEFT, "right": MOUSE_BUTTON_RIGHT, "middle"
 # действие -> клавиши (физические) и кнопки мыши
 const DEFAULTS := {
 	"up": [KEY_W], "down": [KEY_S], "left": [KEY_A], "right": [KEY_D],
-	"fire": [KEY_SPACE, "left"], "melee": [KEY_E, "right"], "burn": [KEY_Q],
+	"fire": [KEY_SPACE, "left"], "melee": [KEY_F, "right"], "burn": [KEY_Q], "shop": [KEY_E],
 	"item1": [KEY_1], "item2": [KEY_2], "item3": [KEY_3], "item4": [KEY_4],
 }
 
 # Правая раскладка за одним компьютером: стрелки, Enter, RShift, RCtrl, 9/0/-/= — без мыши.
-const RED_DEFAULTS := {
-	"up": [KEY_UP], "down": [KEY_DOWN], "left": [KEY_LEFT], "right": [KEY_RIGHT],
-	"fire": [KEY_ENTER], "melee": [KEY_SHIFT], "burn": [KEY_CTRL],
-	"item1": [KEY_9], "item2": [KEY_0], "item3": [KEY_MINUS], "item4": [KEY_EQUAL],
-}
 
 var items_info := {}          # content.json items: kind -> {charges, ...}
 var armed = null              # [ячейка, артефакт] — выбран зарядный артефакт
@@ -30,9 +25,10 @@ var _fire := false
 var _melee := false
 var _burn := false
 var _slot = null
+var shop_toggle := false     # нажата клавиша магазина (открыть/закрыть) — забирает play_screen.gd
 var _aim_reset := false        # R2: прицел на соперника
 var _last_move := Vector2.ZERO
-var prefix := "g_"            # действия InputMap: g_ — левая раскладка с мышью, g2_ — правая (хотсит)
+var prefix := "g_"            # действия InputMap: g_ — раскладка с мышью (хотсит)
 var pad := -1                 # >=0: место слушает только этот геймпад, без InputMap
 var move_aim := false         # прицел по движению (раскладка без мыши, геймпад)
 
@@ -115,21 +111,27 @@ func handle(event: InputEvent, me: Dictionary) -> void:
 				JOY_BUTTON_Y: press_slot(1, me)
 				JOY_BUTTON_B: press_slot(2, me)
 				JOY_BUTTON_A: press_slot(3, me)
+				JOY_BUTTON_BACK: shop_toggle = true
 		elif event is InputEventJoypadMotion and event.device == pad:
 			if event.axis == JOY_AXIS_TRIGGER_LEFT and event.axis_value > 0.5: _melee = true
 			elif event.axis == JOY_AXIS_TRIGGER_RIGHT and event.axis_value > 0.5: _aim_reset = true
 		return
 	if event.is_action_pressed(prefix + "fire"):
 		var a = _armed_slot(me)
-		var quick := bool(Settings.get_value("game", "quick_items", true))
-		if a != null and quick:
-			_slot = a                     # зарядный артефакт выбран — выстрел тратит его заряд
+		if a != null:                     # выбранный каст применяется по кнопке атаки — и выбор снимается:
+			_slot = a                     # дальше та же кнопка снова стреляет (пока каст выбран — не стреляем)
+			armed = null
 		else:
 			_fire = true
 	elif event.is_action_pressed(prefix + "melee"):
-		_melee = true
+		if _armed_slot(me) != null:
+			armed = null                  # выбран каст — ближний бой (правая кнопка) отменяет выбор, удара нет
+		else:
+			_melee = true
 	elif event.is_action_pressed(prefix + "burn"):
 		_burn = true
+	elif event.is_action_pressed(prefix + "shop"):
+		shop_toggle = true
 	elif event.is_action_pressed(prefix + "aim_reset"):
 		_aim_reset = true
 	else:
@@ -139,20 +141,30 @@ func handle(event: InputEvent, me: Dictionary) -> void:
 
 
 func press_slot(k: int, me: Dictionary) -> void:
+	# Быстрое применение включено — каст срабатывает сразу, к курсору. Выключено — нажатие выбирает (поле рисует
+	# дальность и куда упадёт), кнопка атаки или второе нажатие той же ячейки — применяет; после этого выбор
+	# снят, атака снова стреляет. ПКМ / F / Esc — отменить выбор. Касты с зарядами — так же (заряд на применение).
 	var items: Array = me.get("items", [])
 	var kind = items[k] if k < items.size() else null
 	if kind == null:
 		armed = null
 		return
-	if int(items_info.get(kind, {}).get("charges", 0)) > 0:
-		if armed != null and armed[0] == k and not bool(Settings.get_value("game", "quick_items", true)):
-			_slot = k                     # быстрый выбор выключен: второе нажатие применяет заряд
-			armed = null
-		else:
-			armed = [k, kind]
+	var quick := bool(Settings.get_value("game", "quick_items", true))
+	var info = items_info.get(str(kind), {})
+	var instant: bool = info is Dictionary and info.get("cast", true) == false     # банка — пьётся сразу, без выбора
+	if quick or instant or (armed != null and armed[0] == k):
+		_slot = k
+		armed = null
 		return
-	_slot = k
+	armed = [k, kind]
+
+
+func cancel_armed() -> bool:
+	# Esc: снять выбранный каст (раньше паузы). true — было что снимать.
+	if armed == null:
+		return false
 	armed = null
+	return true
 
 
 func _armed_slot(me: Dictionary):

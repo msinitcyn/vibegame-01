@@ -48,9 +48,11 @@ from ..config import (
     MOB_SWING_TIME,
     TOP,
 )
-from ..entities import AcidRain, Beam, Rocket, Smoke, Clone, FireRing, Mob, BlackHole, BoneHands, PullZone, Sentry, Summon, Surge, Wall, Wind, in_arena, zone_at
+from ..entities import AcidRain, Beam, Rocket, Smoke, Clone, FireRing, Mob, Player, BlackHole, BoneHands, PullZone, Sentry, Summon, Surge, Wall, Wind, in_arena, zone_at
 from ..entities.zones import tree_line
-from ..items import ARTIFACTS, BAD_EFFECTS, cast_spec, is_cast, mana_cost
+from ..items import ARTIFACTS, BAD_EFFECTS, ITEM_RANGE, cast_spec, is_cast, mana_cost
+
+RANGED_FOE = ("foe_freeze", "manadrain")      # целевые касты по врагу: цель под курсором и на дальность
 
 FIRE_FX_TIME = 0.8                # сколько живёт метка срабатывания артефакта (анимация)
 
@@ -75,6 +77,9 @@ class ItemsRules:
         if kind == "anchor" and not self.tether_targets(p):
             self.emit("no_target", p.id, kind)    # «Воздушная петля»: у точки никого — каст не тратится
             return
+        if (kind == "heal_potion" and p.hp >= p.max_hp) or (kind == "mana_potion" and p.mana >= p.max_mana):
+            self.emit("full", p.id, kind)         # банка впустую не пьётся: и так полон — остаётся в ячейке
+            return
         if kind == "spellsteal" and self.steal_kind(p) is None:
             self.emit("no_target", p.id, kind)    # «Воровство»: соперник ещё ничего не колдовал
             return
@@ -82,6 +87,9 @@ class ItemsRules:
             cost = mana_cost(kind)
             if p.mana < cost:
                 self.emit("no_mana", p.id, kind)
+                return
+            charged = kind in CHARGE_ITEMS        # каст с зарядами: подряд без пауз, заряд возвращается сам
+            if charged and (inv.charge(slot) <= 0 or (kind == "watertrio" and p.cooldown > 0)):
                 return
             p.mana -= cost
             if kind != "mirage":
@@ -91,8 +99,13 @@ class ItemsRules:
                 return
             if kind == "spellsteal":
                 p.steal_slot = slot               # украденное ляжет в эту же ячейку
-            self.begin_cast(p, kind)
-            inv.set_cooldown(kind, max(inv.cooldown(kind), CAST_COOLDOWN + DURATION.get(kind, 0.0)))
+            if charged:
+                inv.spend_charge(slot)
+                self.begin_cast(p, kind)
+                inv._charge_cooldown(kind)        # без общей паузы каста: кулдаун только когда зарядов нет
+            else:
+                self.begin_cast(p, kind)
+                inv.set_cooldown(kind, max(inv.cooldown(kind), CAST_COOLDOWN + DURATION.get(kind, 0.0)))
             if kind != "spellsteal":
                 p.last_cast = kind                # «Воровство» соперника берёт последний каст
             used = self.stats[p.id]["used"]
@@ -245,7 +258,11 @@ class ItemsRules:
             return
         art = ARTIFACTS[kind]
         foe = self.target_enemy(p)            # 1×1 — соперник; 2×2 — враг ближе к курсору (прицелу)
-        if art.target == "foe" and "immune" in foe.effects:
+        if kind in RANGED_FOE:                # целевая по врагу: кора — у той цели, что под курсором
+            u = self.ranged_target(p, kind)
+            if isinstance(u, Player):
+                foe = u
+        if art.target == "foe" and "immune" in foe.effects and (not art.targets or kind in RANGED_FOE):
             self.emit("immune", foe.id, kind)     # «Дубовая кора»: на Природу не действует
             self.deflects.append([kind, p.x, p.y, foe, 0.0, self.next_id()])   # заклинание летит и отскакивает от коры
             return
@@ -423,6 +440,13 @@ class ItemsRules:
 
     def use_wall(self, p, foe):           # зеркало — под курсор, лицом от мага
         self.walls.append(Wall(p, self.wall_spot(p)))
+
+    def use_heal_potion(self, p, foe):    # банка лечения из ячейки — себе
+        p.hp = min(p.max_hp, p.hp + _config.POTION_HEAL)
+        p.heal_fx = HEAL_FX
+
+    def use_mana_potion(self, p, foe):    # банка маны из ячейки
+        p.mana = min(p.max_mana, p.mana + _config.POTION_MANA)
 
     def use_mana(self, p, foe):           # банка маны из магазина
         p.mana = min(p.max_mana, p.mana + MANA_FLASK)
@@ -934,12 +958,13 @@ class ItemsRules:
 
     # --- Земля: «Высасывание маны» ---
     def use_manadrain(self, p, foe):
-        if foe is None or foe.dead_at is not None:
+        """«Высасывание маны»: маг под курсором (не дальше DRAIN_RANGE) отдаёт DRAIN_MANA маны колдующему."""
+        u = self.ranged_target(p, "manadrain")
+        if not isinstance(u, Player) or u.dead_at is not None:
             return
-        n = min(foe.mana, _config.DRAIN_MANA)
-        foe.mana -= n
+        n = min(u.mana, _config.DRAIN_MANA)
+        u.mana -= n
         p.mana = min(p.max_mana, p.mana + n)
-        self.give(foe, "drained")
 
     def use_whirlpool(self, p, foe):
         """«Водоворот»: воронка в точке у курсора тянет к центру врагов и мобов вокруг."""
@@ -1040,17 +1065,27 @@ class ItemsRules:
             q.y = y + (q.y - y) / d * r
             self.constrain(q)
 
-    def freeze_targets(self, p):
-        """Мобы, которых морозит «Заморозка» мага p: гонятся за ним (или его двойником) и ближе FREEZE_MOB_R."""
-        return [m for m in self.mobs if m.alive and m.zombie_of is None
-                and getattr(m.target, "owner", m.target) is p
-                and math.hypot(m.x - p.x, m.y - p.y) <= _config.FREEZE_MOB_R]
+    def ranged_target(self, p, kind):
+        """Цель целевого каста kind под курсором (ITEM_TARGETS), не дальше его ITEM_RANGE; нет — None."""
+        u = self.find_target(p, kind)
+        if u is None or isinstance(u, tuple) or math.hypot(u.x - p.x, u.y - p.y) > ITEM_RANGE[kind] + u.radius:
+            return None
+        return u
 
-    def use_freeze_mobs(self, p, foe):
-        """«Заморозка» и на мобов: погоня за колдующим встаёт во льду на время заморозки."""
-        for m in self.freeze_targets(p):
-            m.frozen = max(m.frozen, _config.DURATION["freeze"])
-            m.windup = 0.0
+    def freeze_target(self, p):
+        """«Заморозка»: маг, двойник или моб под курсором, не дальше FREEZE_RANGE; нет — None."""
+        return self.ranged_target(p, "foe_freeze")
+
+    def use_freeze(self, p, foe):
+        """«Заморозка»: одна цель стоит во льду DURATION["freeze"] секунд (моб — не бьёт и не ходит)."""
+        u = self.freeze_target(p)
+        if u is None:
+            return
+        if isinstance(u, Mob):
+            u.frozen = max(u.frozen, _config.DURATION["freeze"])
+            u.windup = 0.0
+        else:                                    # кору («Дубовая кора») проверил apply_item
+            u.apply("freeze")
 
     def use_hawk(self, p, foe):
         """«Ястреб»: встаёт в точку у курсора (свой прежний улетает); бьёт молнией врагов под собой."""

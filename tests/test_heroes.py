@@ -179,7 +179,8 @@ def test_full_roster_24_factions_and_tables():
 def test_new_hero_shop_uses_faction_founder_or_common():
     from duel.items import shop_items
     assert set(shop_items("phoenix")["land"]) == {"bloodrage", "ash", "firewings", "heat"}
-    wind = shop_items("wind")["land"]                     # основной герой — 8 своих кастов
+    from duel.config import POTIONS
+    wind = [k for k in shop_items("wind")["land"] if k not in POTIONS]    # основной герой — 8 своих кастов (и банки)
     assert len(wind) == 8 and {"teleport", "spellsteal", "gust"} <= set(wind)
 
 

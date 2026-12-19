@@ -424,6 +424,16 @@ class CombatRules:
         near = [u for u in units if math.hypot(u.x - cx, u.y - cy) <= TARGET_RADIUS + u.radius]
         if near:
             return min(near, key=lambda u: math.hypot(u.x - cx, u.y - cy))
+        if self.cursor_point(p) is None and units:    # курсора нет (стик, бот, демо): ближайшая цель на луче прицела
+            rng = ITEM_RANGE.get(kind) or TARGET_RADIUS * 3
+            ax, ay = math.cos(p.aim), math.sin(p.aim)
+            on_ray = []
+            for u in units:
+                along = (u.x - p.x) * ax + (u.y - p.y) * ay
+                if 0 < along <= rng + u.radius and abs((u.x - p.x) * ay - (u.y - p.y) * ax) <= TARGET_RADIUS + u.radius:
+                    on_ray.append((along, u))
+            if on_ray:
+                return min(on_ray, key=lambda t: t[0])[1]
         return (cx, cy) if LAND in flags else None
 
     def ally_at_cursor(self, p):

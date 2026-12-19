@@ -10,7 +10,7 @@
 import math
 
 from . import field
-from .config import SENTRY_EVERY
+from .config import CHARGE_COOLDOWN, SENTRY_EVERY
 from .config import FOUNTAIN_R, MIRAGE_FADE, MIRAGE_REVEAL, ROCKET_ARC, SMOKE_TIME
 from .items import cast_spec, is_cast, mana_cost
 from .heroes import level_for, stat_of
@@ -23,7 +23,7 @@ def _cd_share(inv, kind):
     left = inv.cooldown(kind)
     if left <= 0:
         return 0
-    full = cast_spec(kind)[2]
+    full = CHARGE_COOLDOWN.get(kind) or cast_spec(kind)[2]     # у кастов с зарядами — время возврата заряда
     return _t(min(1.0, left / full)) if full > 0 else 0
 
 def _xy(v):

@@ -39,6 +39,12 @@ static func music_db(gain := 1.0) -> float:
 	return -80.0 if level <= 0 or gain <= 0 else linear_to_db(level / 10.0 * gain) - 6.0
 
 
+# Чёткая картинка (рисовать в полном разрешении окна). По умолчанию — на компьютере да, в браузере нет:
+# там слабые видеокарты и холст на весь экран тормозят (main.gd apply_settings).
+static func sharp() -> bool:
+	return bool(get_value("video", "sharp", OS.get_name() != "Web"))
+
+
 # Громкость звуков из настроек, 0–10.
 static func sfx_level() -> float:
 	return float(get_value("audio", "sfx", 5))

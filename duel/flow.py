@@ -104,7 +104,16 @@ class MatchFlow:
                 m.end_at = m.match_time + DEATH_TIME
             if m.match_time >= m.end_at - 1e-9:      # анимация кончилась — итог
                 alive = [p for p in m.players if p.lives > 0]
-                m.winner = alive[0] if len(alive) == 1 else "draw"   # погибли оба последними жизнями — ничья
+                m.winner = alive[0] if len(alive) == 1 else self.last_standing(m.players)
+
+    def last_standing(self, players):
+        """Ничьих нет: погибли все — побеждает тот, кто погиб позже; в один такт — у кого больше опыта
+        (уровень, затем очки); совсем поровну — по жребию партии (зерно — повторы те же)."""
+        m = self.match
+        key = lambda p: (p.dead_at if p.dead_at is not None else float("inf"), p.level, p.xp)
+        best = max(key(p) for p in players)
+        top = [p for p in players if key(p) == best]
+        return top[0] if len(top) == 1 else m.rng.choice(top)
 
     # ------------------------------------------------------------------ новая жизнь
 
@@ -180,4 +189,7 @@ class MatchFlow:
             if m.end_at is None:
                 m.end_at = m.match_time + DEATH_TIME
             if m.match_time >= m.end_at - 1e-9:
-                m.winner = "draw" if len(gone) == 2 else ("red" if gone[0] == "blue" else "blue")
+                if len(gone) == 2:                # выбыли обе команды — выиграла та, чей маг продержался дольше
+                    m.winner = self.last_standing(m.players).team
+                else:
+                    m.winner = "red" if gone[0] == "blue" else "blue"

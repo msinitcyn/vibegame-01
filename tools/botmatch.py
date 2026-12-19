@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from duel.bot import Bot  # noqa: E402
 from duel.brain import LEVELS, SmartBot  # noqa: E402
 from duel.commands import Command  # noqa: E402
-from duel.config import HEROES  # noqa: E402
+from duel.config import AI_MAX_TIME, HEROES  # noqa: E402
 from duel.match import STEP, Match  # noqa: E402
 
 
@@ -50,7 +50,7 @@ def main(argv=None):
     ap.add_argument("--blue", default="normal", choices=[*LEVELS, "random"])
     ap.add_argument("--red", default="normal", choices=[*LEVELS, "random"])
     ap.add_argument("--heroes", help="синий,красный (по умолчанию — случайные)")
-    ap.add_argument("--limit", type=float, default=300.0, help="самая долгая партия, с")
+    ap.add_argument("--limit", type=float, default=AI_MAX_TIME, help="страховка от зависшей партии, с")
     ap.add_argument("--seed", type=int, default=1)
     a = ap.parse_args(argv)
     heroes = a.heroes.split(",") if a.heroes else None

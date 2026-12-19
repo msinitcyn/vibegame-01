@@ -94,13 +94,15 @@ def test_ash_prevents_death_and_keeps_lives():
     assert b.mana >= b.max_mana * config.ASH_MANA_SHARE - 1e-6     # встал с маной: есть чем отбиваться
 
 
-def test_draw_when_both_die_last_lives():
+def test_no_draw_when_both_die_last_lives():
+    """Погибли оба в один такт — ничьих нет: побеждает тот, у кого больше опыта."""
     m = Match(seed=3)
+    m.red.xp = 5
     m.blue.hp = m.red.hp = 0
     m.step(DT)
     assert m.blue.dead_at is not None and m.red.dead_at is not None
     step(m, config.DEATH_TIME + 0.2)
-    assert m.winner == "draw"
+    assert m.winner is m.red
 
 
 def test_2v2_uses_flow_respawns_and_team_winner():

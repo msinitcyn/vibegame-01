@@ -41,6 +41,7 @@ var view: Node2D                          # полоса, поле и магаз
 var field: FieldView
 var hud: Hud
 var sfx: Sfx
+var shop_open := false                     # своя панель магазина открыта клавишей (E); отошёл — закрывается
 var controls := {}                        # место -> Controls: своё управление (за одним компьютером — у каждого)
 
 # кнопки и надписи поверх поля
@@ -53,6 +54,7 @@ var hint_label: Label
 var scenario_back: Button
 var shop: Shop
 var pause_box: Control
+var pause_title: Label            # «Pause» — только когда сервер правда поставил паузу; иначе — что игра идёт
 var keys_hint: Label
 var death_box: Control                    # выбор героя после гибели
 var remote_pause: Label                   # партию поставил на паузу другой игрок
@@ -74,7 +76,6 @@ func setup(a) -> void:
 	size = Vector2(1000, 724)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE      # щелчки по полю — в _unhandled_input (стрельба)
 	Controls.setup("g_", Controls.load_bindings())
-	Controls.setup("g2_", Controls.RED_DEFAULTS)
 	view = Node2D.new()
 	add_child(view)
 	field = FieldView.new()
@@ -115,10 +116,11 @@ func _build_widgets() -> void:
 	scenario_back = _put(UI.button(t.text("replays.leave"), func(): app.open_lobby(), 18), Vector2(20, 660))
 	remote_pause = _put(UI.label("Paused", 22, UI.ACCENT), Vector2(430, 120))
 	death_box = _put(UI.hbox([], 8), Vector2(300, 560))
-	keys_hint = _put(UI.label("WASD — move · Space — shoot · E — melee · Q — burn · Esc — pause", 14, UI.DIM),
+	keys_hint = _put(UI.label("WASD — move · Space — shoot · F — melee · Q — burn · E — shop · Esc — pause", 14, UI.DIM),
 		Vector2(16, 690))
+	pause_title = UI.label("Pause", 30, UI.ACCENT)
 	pause_box = _put(UI.panel(UI.vbox([
-		UI.label("Pause", 30, UI.ACCENT),
+		pause_title,
 		UI.button("Resume", _toggle_menu_pause, 20),
 		UI.button("Settings", func(): app.open_settings(app.show_play), 20),
 		UI.button("Leave", func(): app.leave_room(), 20)], 10)), Vector2(390, 230))
@@ -223,6 +225,7 @@ func _process(dt: float) -> void:
 	field.me = seat()
 	var my_ctl = controls.get(str(seat()))
 	field.armed_kind = my_ctl.armed[1] if my_ctl != null and my_ctl.armed != null else null
+	field.hover_kind = hud.hover_kind
 	field.aim_pos = field.get_local_mouse_position()
 	if view_state != null:
 		var fs: Array = view_state.get("field", [1200, 640])
@@ -237,7 +240,6 @@ func _process(dt: float) -> void:
 	hud.me = seat()
 	hud.armed = my_ctl.armed if my_ctl != null else null
 	hud.names = app.session.seat_names
-	hud.hotseat = app.session.hotseat
 	hud.banner = _banner()
 	hud.visible = phase() != "replay"
 	_hud_left -= dt
@@ -267,9 +269,21 @@ func _sync_widgets() -> void:
 	remote_pause.visible = playing and room.get("paused") == true and not paused_by_menu
 	hint_panel.visible = hint_left > 0
 	pause_box.visible = paused_by_menu
+	if paused_by_menu:                       # сервер мог паузу не принять (кончились, сразу после прошлой) — не врать
+		var held: bool = room.get("hold") != null or ph not in ["play", "countdown"]
+		pause_title.text = "Pause" if held else "Game is running"
 	_sync_death_pick()
 	if ph in ["play", "countdown"]:
-		shop.refresh(view_state, me(), ph)    # сама прячется, когда маг не на магазине
+		var c = controls.get(str(seat()))
+		if c != null and c.shop_toggle:
+			c.shop_toggle = false
+			shop_open = not shop_open and bool(me().get("in_shop"))
+		if not me().get("in_shop"):
+			shop_open = false
+		shop.refresh(view_state, me(), ph, shop_open)    # закрыт или маг отошёл — панели нет
+		field.shop_key = _shop_key()
+		field.shop_open = shop_open
+		hud.selling = shop_open and me().get("shop") == me().get("team")
 	else:
 		shop.visible = false
 
@@ -315,24 +329,21 @@ func _sync_death_pick() -> void:
 
 # ------------------------------------------------------------------ управление
 
-# Чем управляется место: своё — левая раскладка с мышью; за одним компьютером — устройство места (сессия).
+# Управление своего места: раскладка с мышью.
 func _controls_for(side: String) -> Controls:
-	var dev := str(app.session.devices.get(side, "g_")) if app.session.hotseat else "g_"
 	var c: Controls = controls.get(side)
 	if c == null:
 		c = Controls.new()
 		c.items_info = app.assets.content.get("items", {})
 		controls[side] = c
-	c.prefix = "g2_" if dev == "g2_" else "g_"
-	c.pad = int(dev.substr(4)) if dev.begins_with("pad:") else -1
-	c.move_aim = dev != "g_"                   # без мыши — прицел по движению
+	c.prefix = "g_"
 	return c
 
 
 func _my_sides() -> Array:
 	if seat() == null:
 		return []
-	return app.session.my_seats.duplicate() if app.session.hotseat else [str(seat())]
+	return [str(seat())]
 
 
 func _can_act() -> bool:
@@ -345,11 +356,17 @@ func _physics_process(_dt: float) -> void:
 		return
 	for side in _my_sides():
 		var who := player_by(side)
-		if who.is_empty() and app.session.hotseat:
-			continue
 		var cmd: Dictionary = _controls_for(side).command(who, field.get_local_mouse_position(), _nearest_foe(who))
 		cmd["seat"] = side
 		send(cmd)
+
+
+func _cancel_armed() -> bool:
+	var any := false
+	for side in controls:
+		if controls[side] != null and controls[side].cancel_armed():
+			any = true
+	return any
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -357,6 +374,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT)):
 		_sel = ""                                # отмена выбора призванных — раньше паузы
 		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE \
+			and _cancel_armed():
+		get_viewport().set_input_as_handled()      # Esc сначала снимает выбранный каст, пауза — следующим Esc
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
 		_toggle_menu_pause()
@@ -445,14 +466,26 @@ func _draw_selection() -> void:
 	sel_marks.draw_line(Vector2(float(units[0].get("x", 0)), float(units[0].get("y", 0))), m, Color(1, 1, 1, 0.35), 1.5)
 
 
-# Щелчок по своей ячейке в панели: на своём магазине — продать, иначе — как клавиша ячейки.
+# Клавиша магазина для подписи на постройке (своя раскладка; геймпад — Back).
+func _shop_key() -> String:
+	var c = controls.get(str(seat()))
+	if c != null and c.pad >= 0:
+		return "Back"
+	var ev := InputMap.action_get_events((c.prefix if c != null else "g_") + "shop")
+	for e in ev:
+		if e is InputEventKey:
+			return OS.get_keycode_string(e.physical_keycode if e.physical_keycode else e.keycode)
+	return "E"
+
+
+# Щелчок по своей ячейке в панели: на открытом своём магазине — продать, иначе — как клавиша ячейки.
 func _click_cell() -> bool:
 	var slot: int = hud.cell_at(hud.get_local_mouse_position(), seat())
 	if slot < 0:
 		return false
 	var p := me()
 	var sells: Array = p.get("item_sell", [])
-	if p.get("in_shop") and p.get("shop") == p.get("team") and slot < sells.size() and sells[slot] != null:
+	if shop_open and p.get("in_shop") and p.get("shop") == p.get("team") and slot < sells.size() and sells[slot] != null:
 		send({"type": "buy", "kind": "sell:%d" % slot})
 	else:
 		_controls_for(str(seat())).press_slot(slot, p)

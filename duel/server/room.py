@@ -684,8 +684,9 @@ class Room(RunnerMixin):
         return len({id(c) for c in self.conns.values()}) <= 1 and not self.spectators
 
     def can_hold(self, pid):
-        """Можно ли игроку pid поставить общую паузу: идёт бой, паузы нет, остались паузы, не сразу после."""
-        if not (self.phase == "play" and not self.match.winner and self.hold is None):
+        """Можно ли игроку pid поставить общую паузу: идёт бой или отсчёт перед ним, паузы нет, остались паузы,
+        не сразу после."""
+        if not (self.phase in ("play", "countdown") and not self.match.winner and self.hold is None):
             return False
         return self.alone() or (self.resume <= 0 and self.pause_cool <= 0 and self.pauses.get(pid, 0) > 0)
 

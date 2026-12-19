@@ -20,6 +20,8 @@ const CHIP_GAP := 10
 const BG := Color8(30, 33, 45)
 const CELL := Color8(22, 24, 34)
 const GREY := Color8(120, 120, 130)
+const POTION_CELL := Color8(86, 64, 40)     # ячейка с расходником (банки, POTIONS): «кожаный» светлее и теплее каста
+const POTION_EDGE := Color8(205, 170, 110)  # …и двойная светлая рамка: видно и без различения цветов
 const WHITE := Color(1, 1, 1)
 const GOLD_TEXT := Color8(255, 235, 140)
 const TEAM := {"blue": Color(0.51, 0.78, 1.0), "red": Color(1.0, 0.31, 0.31)}
@@ -32,11 +34,11 @@ var armed = null
 var keys := ["1", "2", "3", "4"]
 var banner := ""                 # крупная надпись посреди поля: отсчёт, «вы смотрите»
 var extend := 0.0                # окно шире сцены: фон полосы тянется на столько влево и вправо
-var hotseat := false             # за одним компьютером подписи клавиш — у обоих
 var burn_key := "Q"
-var burn_key_red := "Ctrl"
 var _tips := []                  # [Rect2, что под ним] — собирается каждой отрисовкой: ячейки, «Жжение», значки
 var _hover := {"key": null, "since": 0}
+var selling := false                          # открыт свой магазин: на своих ячейках — монета и цена продажи
+var hover_kind = null                         # артефакт в ячейке под мышью (сразу, без задержки) — поле рисует его подсказку
 const TIP_DELAY := 420           # мс: подсказка к ячейке — когда мышь задержалась (как в старом клиенте)
 
 
@@ -122,10 +124,13 @@ func _tooltip() -> void:
 		if t[0].has_point(pos):
 			hit = t
 			break
+	hover_kind = null
 	if hit == null:
 		_hover = {"key": null, "since": 0}
 		return
 	var what = hit[1]
+	if what is Array:
+		hover_kind = what[2]
 	var now := Time.get_ticks_msec()
 	if what is Array:                                  # ячейка: [место, номер, артефакт] — с задержкой
 		var key := str(what)
@@ -248,6 +253,11 @@ func burn_at(pos: Vector2):
 
 # ------------------------------------------------------------------ ячейки
 
+# Расходник (банка): в пакете содержимого не каст и не снаряжение — тратится по штуке.
+func _is_potion(kind: String) -> bool:
+	var pots = assets.content.get("config", {}).get("POTIONS", []) if assets else []
+	return pots is Array and kind in pots
+
 func _cells(p: Dictionary, cells: Array, size: int) -> void:
 	var color := side_color(p)
 	var mine: bool = p["id"] == me
@@ -259,8 +269,11 @@ func _cells(p: Dictionary, cells: Array, size: int) -> void:
 	for i in cells.size():
 		var rect: Rect2 = cells[i]
 		var kind = items[i] if i < items.size() else null
-		draw_rect(rect, CELL)
+		var potion := kind != null and _is_potion(str(kind))
+		draw_rect(rect, POTION_CELL if potion else CELL)
 		draw_rect(rect, color if kind else GREY, false, 1)
+		if potion:
+			draw_rect(rect.grow(-3), POTION_EDGE, false, 1)
 		if mine and armed != null and armed[0] == i:
 			var k := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 120.0)
 			draw_rect(rect.grow(2), Color8(255, int(200 + 40 * k), 80), false, 3)
@@ -269,7 +282,7 @@ func _cells(p: Dictionary, cells: Array, size: int) -> void:
 			_icon(kind, rect.get_center(), size / 2.0 - 4)
 			if i < charges.size() and charges[i]:
 				_text(n(charges[i]), rect.position + Vector2(2, 11), 11, GOLD_TEXT, true)
-			if i < counts.size() and counts[i] > 1:
+			if i < counts.size() and (counts[i] > 1 or potion):     # у банок число — всегда: расходуются
 				_text_r("×" + n(counts[i]), Vector2(rect.end.x - 2, rect.position.y + 11), 11, GOLD_TEXT, true)
 			if i < cds.size() and cds[i]:                       # кулдаун — тёмная шторка снизу на оставшуюся долю
 				var h := roundf(rect.size.y * minf(1.0, cds[i]))
@@ -277,6 +290,13 @@ func _cells(p: Dictionary, cells: Array, size: int) -> void:
 			if i < costs.size() and costs[i] and p.get("mana", 0) < costs[i]:     # не хватает маны
 				draw_rect(rect, Color8(10, 20, 60, 150))
 				_text_c(n(costs[i]), rect.get_center() + Vector2(0, 4), 11, Color8(140, 180, 255), true)
+			var sells: Array = p.get("item_sell", [])
+			if mine and selling and i < sells.size() and sells[i] != null:     # щелчок по ячейке продаст
+				draw_rect(rect, Color(0, 0, 0, 0.45))
+				var cc := rect.position + Vector2(8, 8)
+				draw_circle(cc, 6, Color8(120, 82, 20))
+				draw_arc(cc, 6, 0, TAU, 20, GOLD_TEXT, 2)
+				_text_c(n(sells[i]), rect.get_center() + Vector2(0, 5), 12, GOLD_TEXT, true)
 			if p.get("effects", {}).has("noitems") and kind != "cleanse":
 				draw_line(Vector2(rect.position.x, rect.end.y), Vector2(rect.end.x, rect.position.y), Color8(200, 90, 200), 2)
 		if mine:
@@ -322,9 +342,8 @@ func _burn_cell(p: Dictionary, r: Rect2) -> void:
 		var h := roundf(r.size.y * share)
 		draw_rect(Rect2(r.position.x, r.end.y - h, r.size.x, h), Color(0, 0, 0, 0.59))
 		_text_c(str(ceili(cd)), r.get_center() + Vector2(0, 5), 13, WHITE, true)
-	if p["id"] == me or hotseat:         # клавиша — у своих (за одним компьютером у красного своя раскладка)
-		var key := burn_key if not (hotseat and str(p.get("team", p["id"])) == "red") else burn_key_red
-		_text_r(key, Vector2(r.end.x - 3, r.end.y - 2), 10, WHITE, true)
+	if p["id"] == me:                    # клавиша — только у своего
+		_text_r(burn_key, Vector2(r.end.x - 3, r.end.y - 2), 10, WHITE, true)
 
 
 # Имя (с жизнями команды), снаряжение и значки: деньги, патроны, эффекты с таймерами — в одну строку;

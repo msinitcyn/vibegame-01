@@ -1,5 +1,5 @@
 # Панель магазина — одна для партии и для роликов (duel/ui/play.py: draw_shops, draw_shop_tooltip;
-# duel/ui/layout.py: shop_panels). Пока маг стоит на магазине: у его верхнего угла столбик товаров — значок
+# duel/ui/layout.py: shop_panels). Маг рядом с магазином и открыл его клавишей (по умолчанию E): у его верхнего угла столбик товаров — значок
 # и цена (слабому герою — нужный уровень и притушенный значок); купленное (и напарником, для кастов) не
 # предлагаем, касты продаёт только свой магазин. Наведение — строка подсвечена, рядом подсказка: имя,
 # описание, цена. Продажа — щелчком по ячейке инвентаря в HUD (play_screen.gd), не здесь.
@@ -64,10 +64,10 @@ static func stock_for(state, p: Dictionary, items: Dictionary) -> Array:
 	return out
 
 
-func refresh(state, p: Dictionary, room_phase: String) -> void:
+func refresh(state, p: Dictionary, room_phase: String, open := true) -> void:
 	var items: Dictionary = assets.content.get("items", {}) if assets != null else {}
 	var playing: bool = state != null and state.get("winner") == null and room_phase in ["play", "scene"]
-	stock = stock_for(state, p, items) if playing else []
+	stock = stock_for(state, p, items) if playing and open else []
 	me = p
 	visible = not stock.is_empty()
 	if not visible:
@@ -136,9 +136,17 @@ func _draw() -> void:
 			txt = "Lv%d" % need
 			col = Color8(120, 120, 130)
 		else:
-			fx.icon(self, kind, Vector2(26, cy), 18)
-			txt = str(price(kind, me))
+			var cost := price(kind, me)
+			txt = str(cost)
 			col = Color8(235, 235, 235) if on else money
+			if int(me.get("money", 0)) < cost:     # не хватает денег: значок притушен, цена серая и зачёркнута
+				draw_circle(Vector2(26, cy), 20, Color8(8, 9, 15))
+				fx.icon(self, kind, Vector2(26, cy), 14)
+				col = Color8(120, 120, 130)
+				var w := _font().get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+				draw_line(Vector2(46, cy), Vector2(50 + w, cy), col, 2)
+			else:
+				fx.icon(self, kind, Vector2(26, cy), 18)
 		draw_string(_font(), Vector2(48, cy + 5), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, col)
 	if hover != "":
 		var cursor := get_local_mouse_position() if not scripted else Vector2(WIDTH - 10, hover_y)

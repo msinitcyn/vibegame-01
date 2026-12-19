@@ -57,13 +57,13 @@ def config_values():
 
 def items_data():
     from . import items
-    from .config import ICON_ALIAS, ICON_ART_DIR
+    from .config import CAST_AIM, ICON_ALIAS, ICON_ART_DIR
     out = {}
     for kind, a in items.ARTIFACTS.items():
         out[kind] = {
             "target": a.target, "color": list(a.color), "level": a.level, "hero": a.hero,
             "charges": a.charges, "targets": sorted(a.targets) if a.targets else [],
-            "range": a.range, "price": items.item_price(kind), "cast": items.is_cast(kind),
+            "range": CAST_AIM.get(kind, (a.range, None))[0], "area": CAST_AIM.get(kind, (None, None))[1], "price": items.item_price(kind), "cast": items.is_cast(kind),
             "mana": items.mana_cost(kind) if items.is_cast(kind) else 0, "need_level": items.need_level(kind),
             "ring": list(items.ring_color(kind)), "icon": _icon(kind, ICON_ALIAS, ICON_ART_DIR),
             # табличка каста на экране выбора: [что (stat.<что>), значение с единицей, рост с уровнем]

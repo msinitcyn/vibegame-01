@@ -135,6 +135,8 @@ ARTIFACTS = {
     "heal": _art("self", (255, 90, 120), steps=(_custom("heal"),), bot="escape"),
     "charges": _art("self", (170, 150, 255), steps=(_custom("charges"),), bot="any"),     # заряды посоха
     "mana": _art("self", (90, 150, 255), steps=(_custom("mana"),), bot="any"),           # банка маны
+    "heal_potion": _art("self", (255, 90, 120), steps=(_custom("heal_potion"),), bot="escape"),   # банка лечения
+    "mana_potion": _art("self", (90, 150, 255), steps=(_custom("mana_potion"),), bot="any"),      # банка маны (ячейка)
     "clones": _art("self", (200, 200, 210), 3, "dark", steps=(_custom("clones"),), bot="fight"),
     "wavy": _art("self", (255, 140, 255), steps=(_give("self", "wavy"),)),
     "clearfoe": _art("self", (150, 255, 200), 1, "light", steps=(_custom("clearfoe"),), bot="fight"),
@@ -156,7 +158,8 @@ ARTIFACTS = {
     "speedsteal": _art("foe", (120, 205, 110), 2, "earth", steps=(_custom("speedsteal"),), bot="fight"),
     "quake": _art("foe", (214, 150, 70), 3, "earth", steps=(_give("foe", "quake"),), bot="fight"),
     "foe_grow": _art("foe", (190, 120, 255), steps=(_give("foe", "grow2"),), bot="fight"),
-    "foe_freeze": _art("foe", (170, 220, 255), 2, "frost", steps=(_give("foe", "freeze"), _custom("freeze_mobs")), bot="fight"),
+    "foe_freeze": Art("foe", (170, 220, 255), 2, "frost", steps=(_custom("freeze"),), bot="fight",    # цель — кликом
+                      targets=frozenset({"foe", "mob"}), range=_config.FREEZE_RANGE),
     "foe_nofire": _art("foe", (255, 110, 90), steps=(_give("foe", "nofire"),), bot="fight"),
     "foe_invert": _art("foe", (255, 200, 90), steps=(_give("foe", "invert"),), bot="fight"),
     "foe_noitems": _art("foe", (255, 130, 170), steps=(_give("foe", "nullified"),), bot="fight"),   # «Обнуление»
@@ -242,7 +245,8 @@ ARTIFACTS = {
     "blackhole": Art("foe", (90, 40, 140), 4, "dark", steps=(_custom("blackhole"),), bot="fight",
                      range=_config.HOLE_RANGE),
     "rewind": _art("self", (120, 200, 230), 3, "frost", steps=(_custom("rewind"),), bot="escape"),
-    "manadrain": _art("foe", (90, 130, 230), 2, "earth", steps=(_custom("manadrain"),), bot="fight"),
+    "manadrain": Art("foe", (90, 130, 230), 2, "earth", steps=(_custom("manadrain"),), bot="fight",   # цель — кликом
+                     targets=frozenset({"foe"}), range=_config.DRAIN_RANGE),
     "raise_mob": _art("self", (120, 160, 100), 3, "necro", steps=(("summon", "zombie", "chase"),), bot="farm"),
     "harvest": _art("self", (100, 150, 90), 4, "necro",
                      steps=(_give("self", "harvest"),), bot="fight"),
@@ -331,7 +335,7 @@ def is_cast(kind):
     """Каст навсегда (не расходник и не снаряжение) — при наборах кастов."""
     from . import config
     return (config.CASTS_PERMANENT and kind is not None and kind not in config.GEAR_ITEMS
-            and kind not in INSTANT_ITEMS)
+            and kind not in INSTANT_ITEMS and kind not in config.POTIONS)
 
 
 def item_price(kind, gear=None):
@@ -372,7 +376,8 @@ def shop_items(hero):
     if casts:                         # касты навсегда: свой магазин — набор героя, нейтральные — расходники
         from . import config
         return {"mob": tuple(kind for kind in GEAR_ITEMS if kind in available),
-                "neutral": tuple(config.CONSUMABLES), "land": casts[1:] if config.NATIVE_CASTS else casts}
+                "neutral": tuple(config.CONSUMABLES),
+                "land": (casts[1:] if config.NATIVE_CASTS else casts) + tuple(config.POTIONS)}   # и банки
     return {
         "mob": tuple(kind for kind in GEAR_ITEMS if kind in available),
         "neutral": neutral,
@@ -414,7 +419,8 @@ def item_help(kind, tail=True):
         gear_reach=GEAR_REACH, gear_stack=GEAR_STACK,
         hexed=f"{HEX_TAKEN:g}".replace(".", t("decimal")), hex_time=f"{d['hexed']:g}",
         pull_r=PULL_RADIUS, pull_force=PULL_FORCE,
-        pack=_config.AMMO_PACK, flask=_config.MANA_FLASK,
+        pack=_config.AMMO_PACK, flask=_config.MANA_FLASK, potion_heal=_config.POTION_HEAL,
+        potion_mana=_config.POTION_MANA, potion_stack=_config.POTION_STACK,
         napalm_r=NAPALM_RADIUS, napalm_dmg=NAPALM_DAMAGE,
         wolf_time=f"{SUMMONS['wolf']['time']:g}", wolf_dmg=SUMMONS['wolf']['damage'],
         cloud_time=f"{SUMMONS['cloud']['time']:g}", cloud_range=SUMMONS['cloud']['range'],

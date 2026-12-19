@@ -166,9 +166,9 @@ def test_death_animation_first_then_winner_or_draw():
     step(m2, DEATH_TIME / 2)
     m2.blue.hp = 0                                                      # второй погиб в те же полсекунды
     step(m2, DEATH_TIME)
-    assert m2.winner == "draw"
+    assert m2.winner is m2.blue                                         # ничьих нет: погиб позже — выиграл
     from duel.snapshot import snapshot
-    assert snapshot(m2)["winner"] == "draw"
+    assert snapshot(m2)["winner"] == "blue"
 
 
 def test_slowfoe_blocks_new_enemy_shots():

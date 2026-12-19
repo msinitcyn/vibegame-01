@@ -6,7 +6,7 @@
 #   session.close()                   # уйти с сервера (и остановить свой сервер партии, если он наш)
 #   session.send({...})
 #   session.leave_room()              # выйти из комнаты (своя партия: в меню, комната на сервере остаётся)
-#   session.open_local("hotseat"|"2v2")   # своя партия: сервер на этом компьютере (один на всю игру) и своя комната
+#   session.open_local("1v1"|"2v2")   # своя партия: сервер на этом компьютере (один на всю игру) и своя комната
 #
 # Порядок: открыто → hello (v1: имя и номер сервера; v2: версия пакета) → need_pack → приложение качает пакет →
 # pack_ready() → вход (ключ аккаунта / гость / экран «Как войти?») → лобби → комната → партия.
@@ -49,18 +49,13 @@ var seat_names := {}              # место -> имя («bot» — бот)
 var entered := false              # в комнате
 
 var my_seats: Array = []          # все места этого соединения (сообщение seats): за одним компьютером — несколько
-var hotseat: bool:                # за одним компьютером: у соединения больше одного места
-	get:
-		return my_seats.size() > 1
 
 # Своя партия на этом компьютере (сервер на этом компьютере, local_server.gd): запускается один раз и живёт до
 # выхода из игры или подключения к другому серверу; комната на нём — своя комната игрока (room_setup).
 var local := false
 var quiet := false               # свой сервер поднят при запуске (warm_local): ни надписей, ни «не удалось подключиться»
-var local_mode := ""              # "1v1" | "2v2" | "hotseat" — заготовка своей комнаты, когда войдём в лобби
+var local_mode := ""              # "1v1" | "2v2" — заготовка своей комнаты, когда войдём в лобби
 var away := false                 # своя партия: игрок ушёл в меню, а комната на сервере осталась
-var devices := {"blue": "g_", "red": "g2_"}   # чем играет каждое своё место — g_ (левая раскладка + мышь),
-                                              # g2_ (правая раскладка), pad:N (геймпад N)
 var _wait_until := 0.0            # сервер ещё поднимается — до этого времени пробуем подключиться снова
 var _heard_at := 0.0
 var _ping_at := 0.0
@@ -129,18 +124,17 @@ func warm_local() -> void:
 	open(u, LOCAL_WAIT)
 
 
-# Своя комната на сервере (play) с заготовкой: "hotseat" — 1×1, второй игрок за этим компьютером на красном;
-# "1v1" — 1×1, бот на красном;
+# Своя комната на сервере (play) с заготовкой: "1v1" — 1×1, бот на красном;
 # "2v2" — 2×2, на свободных местах боты; "" — как есть. Заготовка мест — только для новой комнаты: в старой
 # остаётся, как игрок её настроил (бот так и стоит на красном). Режим меняется и в старой.
 func open_own_room(mode: String) -> void:
 	away = false
 	var fresh := not entered
 	send({"type": "play"})
-	if mode == "hotseat" or mode == "1v1":
+	if mode == "1v1":
 		send({"type": "room_setup", "mode": "1v1"})
-		if fresh:                              # 1v1 — бот на красном, hotseat — второй игрок за компьютером
-			send({"type": "room_setup", "seat": "red", "who": "bot" if mode == "1v1" else "local"})
+		if fresh:                              # бот на красном
+			send({"type": "room_setup", "seat": "red", "who": "bot"})
 	elif mode == "2v2":
 		send({"type": "room_setup", "mode": "2v2"})
 		for s in ["blue2", "red", "red2"]:      # seat_bot ставит бота только на свободное место
@@ -284,7 +278,7 @@ func _on_message(msg: Dictionary) -> void:
 				my_seats = [seat]
 			if not entered:
 				_enter_room()
-		"seats":                               # все свои места (своя комната: второй игрок за компьютером)
+		"seats":                               # свои места (сервер шлёт списком; у игрока — одно)
 			var you = msg.get("you")
 			if you is Array and not you.is_empty():
 				my_seats = you.duplicate()
@@ -293,9 +287,6 @@ func _on_message(msg: Dictionary) -> void:
 				var tokens = msg.get("tokens")
 				if tokens is Dictionary:
 					seat_token = str(tokens.get(seat, seat_token))
-				for s in my_seats:              # новое своё место — свободной раскладкой
-					if not devices.has(s) or (s != seat and str(devices[s]) == str(devices.get(seat, ""))):
-						devices[s] = free_device()
 				if not entered and not away:
 					_enter_room()
 		"watch":
@@ -393,27 +384,6 @@ func enter_lobby() -> void:
 
 func bot_game() -> void:
 	send({"type": "bot_game", "level": str(Settings.get_value("bot", "level", "normal"))})
-
-
-# Своё место side играет устройством dev ("g_", "g2_", "pad:N"); у двух своих мест не бывает одного устройства —
-# место, у которого оно было, получает прежнее устройство side.
-func set_device(side: String, dev: String) -> void:
-	var old := str(devices.get(side, "g_"))
-	for other in my_seats:
-		if other != side and str(devices.get(other, "")) == dev:
-			devices[other] = old
-	devices[side] = dev
-
-
-# Свободное устройство для нового своего места: раскладка, которой ещё не играет ни одно своё место.
-func free_device() -> String:
-	var used := []
-	for s in my_seats:
-		used.append(str(devices.get(s, "")))
-	for d in ["g2_", "g_"]:
-		if not used.has(d):
-			return d
-	return "g2_"
 
 
 func leave_room() -> void:

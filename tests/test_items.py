@@ -15,7 +15,7 @@ from duel.config import (
 )
 from duel.entities import AmmoPack, Artifact, Bullet
 from duel.items import BAD_EFFECTS, HELP_SECTIONS, ITEMS, item_help, ring_color, shop_items
-from tests.conftest import DT, new_match, step
+from tests.conftest import DT, new_match, step, cast_on
 
 
 def bullet_at(target, shooter, dx=200):
@@ -45,12 +45,12 @@ def test_every_item_has_help_and_ring(kind):
 
 
 def test_shop_catalog_has_mob_neutral_and_hero_artifacts():
-    from duel.config import CONSUMABLES, GEAR_ITEMS, HERO_CASTS
+    from duel.config import CONSUMABLES, GEAR_ITEMS, HERO_CASTS, POTIONS
     frost, fire = shop_items("frost"), shop_items("fire")
     assert frost["mob"] == GEAR_ITEMS
     assert set(frost["neutral"]) == set(CONSUMABLES)               # касты навсегда: в нейтральном — расходники
-    assert set(frost["land"]) == set(HERO_CASTS["frost"])          # в своём — 8 кастов героя
-    assert set(fire["land"]) == set(HERO_CASTS["fire"])
+    assert set(frost["land"]) == set(HERO_CASTS["frost"]) | set(POTIONS)   # в своём — касты героя и банки
+    assert set(fire["land"]) == set(HERO_CASTS["fire"]) | set(POTIONS)
 
 
 def test_ring_colors_follow_groups():
@@ -148,7 +148,7 @@ def test_heal_in_test_mode_not_capped_to_10():
     ("foe_invert", "invert"), ("foe_noitems", "nullified"),
 ])
 def test_foe_items_hit_opponent(match, kind, effect):
-    match.apply_item(match.blue, kind)
+    cast_on(match, match.blue, kind)
     assert effect in match.red.effects and effect not in match.blue.effects
 
 
@@ -334,7 +334,7 @@ def test_clones_copy_and_receive_effects(match):
         match.give(b, e)
     match.apply_item(b, "triple")
     match.apply_item(match.red, "foe_nofire")
-    match.apply_item(match.red, "foe_freeze")
+    cast_on(match, match.red, "foe_freeze")
     assert {"wavy", "grow2", "speed", "nofire"} <= set(c.effects)
     assert "freeze" not in c.effects          # заморозка на двойников не переходит
     assert "triple" in c.effects
@@ -560,3 +560,48 @@ def test_frozen_bullets_vanish_without_damage(match):
 def test_freeze_and_shield_count_damage():
     from duel.config import DURATION, FREEZE_BREAK_DAMAGE, HP_UNIT, SHIELD_HP
     assert DURATION["freeze"] == 3.0 and FREEZE_BREAK_DAMAGE == 8 * HP_UNIT and SHIELD_HP == 10 * HP_UNIT
+
+
+def test_manadrain_needs_target_in_range_and_leaves_regen():
+    """«Высасывание маны»: маг под курсором и на дальности DRAIN_RANGE; восстановление маны не отключает."""
+    from duel.config import DRAIN_MANA, DRAIN_RANGE
+    m = new_match()
+    b, r = m.blue, m.red
+    b.mana, r.mana = 0, 100
+    b.x, b.y, r.x, r.y = 300, 300, 300 + DRAIN_RANGE + 100, 300
+    b.aim, b.reach = 0.0, DRAIN_RANGE + 100
+    m.apply_item(b, "manadrain")
+    assert r.mana == 100                                  # далеко — мимо
+    cast_on(m, b, "manadrain")
+    assert r.mana == 100 - DRAIN_MANA and b.mana == DRAIN_MANA and "drained" not in r.effects
+
+
+def test_potions_stack_in_slot_and_sip_one_by_one():
+    """Банки из магазина базы: стопкой в одной ячейке до POTION_STACK, глоток — одна штука, пауза между глотками."""
+    from duel.config import ITEM_COOLDOWN, POTION_HEAL, POTION_STACK
+    from duel.items import is_cast, shop_items
+    m = new_match()
+    p = m.blue
+    assert "heal_potion" in shop_items(p.hero)["land"] and not is_cast("heal_potion")
+    for _ in range(POTION_STACK):
+        assert m.can_carry(p, "heal_potion")
+        p.inventory.add("heal_potion")
+    assert not m.can_carry(p, "heal_potion")              # стопка полная
+    i = p.inventory.kinds().index("heal_potion")
+    p.hp = 1
+    m.use_item(p, i)
+    assert p.hp == 1 + POTION_HEAL and p.inventory.slots[i].count == POTION_STACK - 1
+    m.use_item(p, i)                                      # пауза — второй глоток не проходит
+    assert p.inventory.slots[i].count == POTION_STACK - 1
+    m.step(ITEM_COOLDOWN["heal_potion"] + 0.05, {})
+    m.use_item(p, i)
+    assert p.inventory.slots[i].count == POTION_STACK - 2
+
+
+def test_potion_is_not_wasted_when_full():
+    m = new_match()
+    p = m.blue
+    p.inventory.add("mana_potion")
+    p.mana = p.max_mana
+    m.use_item(p, p.inventory.kinds().index("mana_potion"))
+    assert "mana_potion" in p.inventory.kinds()          # полная мана — банка осталась

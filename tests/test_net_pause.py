@@ -205,3 +205,19 @@ def test_own_game_pause_unlimited_and_instant(monkeypatch):
             wait(srv, lambda: room.match.match_time > t0, clients=())
     finally:
         srv.close()
+
+
+def test_pause_during_countdown_stops_it():
+    """Пауза, нажатая до конца отсчёта перед боем, принимается: отсчёт стоит, бой не начинается."""
+    from duel.server.room import Room
+    room = Room(1, clock=lambda: 0.0)
+    room.phase, room.countdown = "countdown", 2.0
+    assert room.can_hold("blue")
+    room.set_hold("blue")
+    for _ in range(300):
+        room.tick()
+    assert room.phase == "countdown" and room.countdown == 2.0
+    room.release_hold("blue")
+    for _ in range(300):
+        room.tick()
+    assert room.phase == "play"

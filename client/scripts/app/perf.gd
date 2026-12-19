@@ -15,6 +15,8 @@ extends RefCounted
 const KEEP := 120                     # секунд в сводке
 const HITCH := 0.034                  # кадр дольше — рывок (пропущено обновление экрана 60 Гц)
 const AWAY := 1000000                  # мкс: «кадр» дольше секунды — вкладка скрыта, окно свёрнуто или загрузка
+# Разделы отрисовки поля (field_view.gd _lap): где внутри «field» уходит время.
+const FIELD_PARTS := ["f.ground", "f.items", "f.mobs", "f.shots", "f.units", "f.top"]
 const PARTS := ["net", "snap", "mix", "field", "hud"]   # разбор сообщений, сборка снимка, сглаживание, поле, полоса
 
 static var last := {}
@@ -108,7 +110,7 @@ static func _close() -> void:
 		if ms > HITCH * 1000.0:
 			hitches += 1
 	var parts := {}
-	for k in PARTS:
+	for k in PARTS + FIELD_PARTS:
 		parts[k] = float(_sec["parts"].get(k, 0.0)) / n
 	var t: float = _sec["t"]
 	last = {"fps": n / t, "worst": _sec["worst"], "worst_of": _sec["worst_of"], "hitches": hitches,
@@ -119,7 +121,11 @@ static func _close() -> void:
 		"calls": int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
 		"prims": int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),
 		"vram": Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0,
-		"nodes": int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))}
+		"nodes": int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)),
+		# утечки: память движка, все объекты и узлы вне дерева — растут от отчёта к отчёту, значит что-то копится
+		"mem": Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0,
+		"objects": int(Performance.get_monitor(Performance.OBJECT_COUNT)),
+		"orphans": int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))}
 	if _sec["snaps"] > 0:                        # в сводку — только секунды партии, без меню и лобби
 		history.append(last)
 	if history.size() > KEEP:
@@ -202,6 +208,14 @@ static func _max(key: String) -> float:
 	return out
 
 
+# Строка разделов поля: «ground 0.4, items 0.2, …».
+static func field_split(of: Dictionary) -> String:
+	var inner := PackedStringArray()
+	for k in FIELD_PARTS:
+		inner.append("%s %.1f" % [k.substr(2), float(of.get(k, 0.0))])
+	return ", ".join(inner)
+
+
 static func split(of: Dictionary) -> String:
 	var parts := PackedStringArray()
 	for k in ["code", "render", "rest"]:
@@ -244,11 +258,14 @@ static func report(version := "") -> PackedStringArray:
 		frames[-1], hitches])
 	out.append("average frame, ms: " + split(mean))
 	out.append("worst frame, ms: " + split(worst["worst_of"]))
+	out.append("field, ms: average " + field_split(mean) + "  |  worst frame " + field_split(worst["worst_of"]))
 	out.append("network: ping %.0f ms, %.1f snapshots/s, jitter %.1f ms, longest gap %.0f ms, up to %d snapshots in one frame, %.1f KB/s" % [
 		maxf(0.0, ping), _avg("rate"), _avg("jitter"), _max("gap"), int(_max("burst")), _avg("kbps")])
 	out.append("smoothing: picture %.0f ms behind, no fresh snapshot in %.1f%% of frames" % [_avg("ahead"), _avg("starved") * 100.0])
 	out.append("scene: %.0f draw calls (max %.0f), %.0f primitives, %.0f MB video memory, %.0f nodes" % [
 		_avg("calls"), _max("calls"), _avg("prims"), _max("vram"), _avg("nodes")])
+	out.append("memory: %.0f MB, %.0f objects, %.0f orphan nodes (at the end of the window; growing between reports = leak)" % [
+		float(history[-1].get("mem", 0.0)), float(history[-1].get("objects", 0)), float(history[-1].get("orphans", 0))])
 	return out
 
 

@@ -1,18 +1,15 @@
-# Раскладки управления: обе раскладки хотсита собираются в InputMap, геймпад висит на левой.
+# Раскладка управления собирается в InputMap, геймпад висит на ней.
 extends "res://tests/test_case.gd"
 
 const Controls = preload("res://scripts/input/controls.gd")
 const Delta = preload("res://scripts/state/delta.gd")
 
 
-func test_two_layouts() -> void:
+func test_layout() -> void:
 	Controls.setup("g_", Controls.DEFAULTS)
-	Controls.setup("g2_", Controls.RED_DEFAULTS)
 	for action in ["up", "fire", "melee", "burn", "item1", "item4"]:
-		check(InputMap.has_action("g_" + action), "нет t1_" + action)
-		check(InputMap.has_action("g2_" + action), "нет t2_" + action)
-	check(InputMap.has_action("g_aim_reset"), "нет t1_aim_reset")
-	check(InputMap.has_action("g2_aim_reset"), "нет t2_aim_reset")
+		check(InputMap.has_action("g_" + action), "нет g_" + action)
+	check(InputMap.has_action("g_aim_reset"), "нет g_aim_reset")
 	var fire := InputMap.action_get_events("g_fire")
 	var has_pad := false
 	for e in fire:

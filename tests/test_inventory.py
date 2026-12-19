@@ -285,3 +285,21 @@ def test_inventory_survives_match_step_with_swap_command():
     m.step(DT, {"blue": Command(swap=(0, 1))})
     assert p.items[:2] == ["shield", "triple"]
     assert p.item_charges == {0: 2}
+
+
+def test_charge_cast_recharges_each_charge_on_its_own():
+    """Касты с зарядами: подряд без пауз; заряды кончились — кулдаун до ближайшего; каждый возвращается сам."""
+    from duel.config import CHARGE_COOLDOWN, CHARGE_ITEMS
+    from duel.inventory import Inventory
+    inv = Inventory()
+    inv.add("sentries")
+    full, back = CHARGE_ITEMS["sentries"], CHARGE_COOLDOWN["sentries"]
+    for k in range(full):
+        assert inv.cooldown("sentries") == 0 and inv.spend_charge(0)
+        inv.tick_cooldowns(1.0)
+    assert inv.charge(0) == 0 and not inv.spend_charge(0)
+    assert inv.cooldown("sentries") == pytest.approx(back - full)     # до возврата первого
+    inv.tick_cooldowns(back - full + 0.01)
+    assert inv.charge(0) == 1 and inv.cooldown("sentries") == 0
+    inv.tick_cooldowns(back)
+    assert inv.charge(0) == full and not inv.recharge

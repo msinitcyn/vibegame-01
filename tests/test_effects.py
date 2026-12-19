@@ -3,7 +3,7 @@ import pytest
 
 from duel import config, effects
 from duel.entities import Bullet
-from tests.conftest import DT, new_match
+from tests.conftest import DT, new_match, cast_on
 
 
 def test_two_slows_multiply():
@@ -35,11 +35,11 @@ def test_effect_flags_and_derived_tables():
 def test_give_step_artifact_and_immune_reflect():
     m = new_match()
     b, r = m.blue, m.red
-    m.apply_item(b, "foe_freeze")
+    cast_on(m, b, "foe_freeze")
     assert "freeze" in r.effects
     r.effects.pop("freeze")
     r.apply("immune")
-    m.apply_item(b, "foe_freeze")
+    cast_on(m, b, "foe_freeze")
     assert "freeze" not in r.effects
     assert m.events[-1][0] == "immune"
 

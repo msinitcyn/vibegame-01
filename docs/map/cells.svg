@@ -1,0 +1,557 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1260" height="740" viewBox="-30 54 1260 740" font-family="DejaVu Sans, sans-serif">
+<rect x="-30" y="54" width="1260" height="740" fill="#1b1d24"/>
+<g id="lands" opacity="0.55">
+<rect x="0.0" y="84.0" width="171.4" height="128.0" fill="#3d6fb6"/>
+<rect x="171.4" y="84.0" width="171.4" height="128.0" fill="#3d6fb6"/>
+<rect x="342.9" y="84.0" width="171.4" height="128.0" fill="#7a7a7a"/>
+<rect x="514.3" y="84.0" width="171.4" height="128.0" fill="#7a7a7a"/>
+<rect x="685.7" y="84.0" width="171.4" height="128.0" fill="#7a7a7a"/>
+<rect x="857.1" y="84.0" width="171.4" height="128.0" fill="#c9782e"/>
+<rect x="1028.6" y="84.0" width="171.4" height="128.0" fill="#c9782e"/>
+<rect x="0.0" y="212.0" width="171.4" height="128.0" fill="#3d6fb6"/>
+<rect x="171.4" y="212.0" width="171.4" height="128.0" fill="#3d6fb6"/>
+<rect x="342.9" y="212.0" width="171.4" height="128.0" fill="#c9782e"/>
+<rect x="514.3" y="212.0" width="171.4" height="128.0" fill="#c9782e"/>
+<rect x="685.7" y="212.0" width="171.4" height="128.0" fill="#c9782e"/>
+<rect x="857.1" y="212.0" width="171.4" height="128.0" fill="#c9782e"/>
+<rect x="1028.6" y="212.0" width="171.4" height="128.0" fill="#c9782e"/>
+<rect x="0.0" y="340.0" width="171.4" height="128.0" fill="#3d6fb6"/>
+<rect x="171.4" y="340.0" width="171.4" height="128.0" fill="#3d6fb6"/>
+<rect x="342.9" y="340.0" width="171.4" height="128.0" fill="#c9782e"/>
+<rect x="514.3" y="340.0" width="171.4" height="128.0" fill="#8a5fb0"/>
+<rect x="685.7" y="340.0" width="171.4" height="128.0" fill="#3d6fb6"/>
+<rect x="857.1" y="340.0" width="171.4" height="128.0" fill="#c9782e"/>
+<rect x="1028.6" y="340.0" width="171.4" height="128.0" fill="#c9782e"/>
+<rect x="0.0" y="468.0" width="171.4" height="128.0" fill="#3d6fb6"/>
+<rect x="171.4" y="468.0" width="171.4" height="128.0" fill="#3d6fb6"/>
+<rect x="342.9" y="468.0" width="171.4" height="128.0" fill="#3d6fb6"/>
+<rect x="514.3" y="468.0" width="171.4" height="128.0" fill="#3d6fb6"/>
+<rect x="685.7" y="468.0" width="171.4" height="128.0" fill="#3d6fb6"/>
+<rect x="857.1" y="468.0" width="171.4" height="128.0" fill="#c9782e"/>
+<rect x="1028.6" y="468.0" width="171.4" height="128.0" fill="#c9782e"/>
+<rect x="0.0" y="596.0" width="171.4" height="128.0" fill="#3d6fb6"/>
+<rect x="171.4" y="596.0" width="171.4" height="128.0" fill="#3d6fb6"/>
+<rect x="342.9" y="596.0" width="171.4" height="128.0" fill="#7a7a7a"/>
+<rect x="514.3" y="596.0" width="171.4" height="128.0" fill="#7a7a7a"/>
+<rect x="685.7" y="596.0" width="171.4" height="128.0" fill="#7a7a7a"/>
+<rect x="857.1" y="596.0" width="171.4" height="128.0" fill="#c9782e"/>
+<rect x="1028.6" y="596.0" width="171.4" height="128.0" fill="#c9782e"/>
+</g>
+<g id="subcells" stroke="#ffffff" stroke-opacity="0.25" stroke-width="1">
+<line x1="0.0" y1="84" x2="0.0" y2="724"/>
+<line x1="57.1" y1="84" x2="57.1" y2="724"/>
+<line x1="114.3" y1="84" x2="114.3" y2="724"/>
+<line x1="171.4" y1="84" x2="171.4" y2="724"/>
+<line x1="228.6" y1="84" x2="228.6" y2="724"/>
+<line x1="285.7" y1="84" x2="285.7" y2="724"/>
+<line x1="342.9" y1="84" x2="342.9" y2="724"/>
+<line x1="400.0" y1="84" x2="400.0" y2="724"/>
+<line x1="457.1" y1="84" x2="457.1" y2="724"/>
+<line x1="514.3" y1="84" x2="514.3" y2="724"/>
+<line x1="571.4" y1="84" x2="571.4" y2="724"/>
+<line x1="628.6" y1="84" x2="628.6" y2="724"/>
+<line x1="685.7" y1="84" x2="685.7" y2="724"/>
+<line x1="742.9" y1="84" x2="742.9" y2="724"/>
+<line x1="800.0" y1="84" x2="800.0" y2="724"/>
+<line x1="857.1" y1="84" x2="857.1" y2="724"/>
+<line x1="914.3" y1="84" x2="914.3" y2="724"/>
+<line x1="971.4" y1="84" x2="971.4" y2="724"/>
+<line x1="1028.6" y1="84" x2="1028.6" y2="724"/>
+<line x1="1085.7" y1="84" x2="1085.7" y2="724"/>
+<line x1="1142.9" y1="84" x2="1142.9" y2="724"/>
+<line x1="1200.0" y1="84" x2="1200.0" y2="724"/>
+<line x1="0" y1="84.0" x2="1200" y2="84.0"/>
+<line x1="0" y1="126.7" x2="1200" y2="126.7"/>
+<line x1="0" y1="169.3" x2="1200" y2="169.3"/>
+<line x1="0" y1="212.0" x2="1200" y2="212.0"/>
+<line x1="0" y1="254.7" x2="1200" y2="254.7"/>
+<line x1="0" y1="297.3" x2="1200" y2="297.3"/>
+<line x1="0" y1="340.0" x2="1200" y2="340.0"/>
+<line x1="0" y1="382.7" x2="1200" y2="382.7"/>
+<line x1="0" y1="425.3" x2="1200" y2="425.3"/>
+<line x1="0" y1="468.0" x2="1200" y2="468.0"/>
+<line x1="0" y1="510.7" x2="1200" y2="510.7"/>
+<line x1="0" y1="553.3" x2="1200" y2="553.3"/>
+<line x1="0" y1="596.0" x2="1200" y2="596.0"/>
+<line x1="0" y1="638.7" x2="1200" y2="638.7"/>
+<line x1="0" y1="681.3" x2="1200" y2="681.3"/>
+<line x1="0" y1="724.0" x2="1200" y2="724.0"/>
+</g>
+<g id="subcell-numbers" fill="#ffffff" fill-opacity="0.45" font-size="9">
+<text x="3.0" y="94.0">1</text>
+<text x="60.1" y="94.0">2</text>
+<text x="117.3" y="94.0">3</text>
+<text x="3.0" y="136.7">4</text>
+<text x="60.1" y="136.7">5</text>
+<text x="117.3" y="136.7">6</text>
+<text x="3.0" y="179.3">7</text>
+<text x="60.1" y="179.3">8</text>
+<text x="117.3" y="179.3">9</text>
+<text x="174.4" y="94.0">1</text>
+<text x="231.6" y="94.0">2</text>
+<text x="288.7" y="94.0">3</text>
+<text x="174.4" y="136.7">4</text>
+<text x="231.6" y="136.7">5</text>
+<text x="288.7" y="136.7">6</text>
+<text x="174.4" y="179.3">7</text>
+<text x="231.6" y="179.3">8</text>
+<text x="288.7" y="179.3">9</text>
+<text x="345.9" y="94.0">1</text>
+<text x="403.0" y="94.0">2</text>
+<text x="460.1" y="94.0">3</text>
+<text x="345.9" y="136.7">4</text>
+<text x="403.0" y="136.7">5</text>
+<text x="460.1" y="136.7">6</text>
+<text x="345.9" y="179.3">7</text>
+<text x="403.0" y="179.3">8</text>
+<text x="460.1" y="179.3">9</text>
+<text x="517.3" y="94.0">1</text>
+<text x="574.4" y="94.0">2</text>
+<text x="631.6" y="94.0">3</text>
+<text x="517.3" y="136.7">4</text>
+<text x="574.4" y="136.7">5</text>
+<text x="631.6" y="136.7">6</text>
+<text x="517.3" y="179.3">7</text>
+<text x="574.4" y="179.3">8</text>
+<text x="631.6" y="179.3">9</text>
+<text x="688.7" y="94.0">1</text>
+<text x="745.9" y="94.0">2</text>
+<text x="803.0" y="94.0">3</text>
+<text x="688.7" y="136.7">4</text>
+<text x="745.9" y="136.7">5</text>
+<text x="803.0" y="136.7">6</text>
+<text x="688.7" y="179.3">7</text>
+<text x="745.9" y="179.3">8</text>
+<text x="803.0" y="179.3">9</text>
+<text x="860.1" y="94.0">1</text>
+<text x="917.3" y="94.0">2</text>
+<text x="974.4" y="94.0">3</text>
+<text x="860.1" y="136.7">4</text>
+<text x="917.3" y="136.7">5</text>
+<text x="974.4" y="136.7">6</text>
+<text x="860.1" y="179.3">7</text>
+<text x="917.3" y="179.3">8</text>
+<text x="974.4" y="179.3">9</text>
+<text x="1031.6" y="94.0">1</text>
+<text x="1088.7" y="94.0">2</text>
+<text x="1145.9" y="94.0">3</text>
+<text x="1031.6" y="136.7">4</text>
+<text x="1088.7" y="136.7">5</text>
+<text x="1145.9" y="136.7">6</text>
+<text x="1031.6" y="179.3">7</text>
+<text x="1088.7" y="179.3">8</text>
+<text x="1145.9" y="179.3">9</text>
+<text x="3.0" y="222.0">1</text>
+<text x="60.1" y="222.0">2</text>
+<text x="117.3" y="222.0">3</text>
+<text x="3.0" y="264.7">4</text>
+<text x="60.1" y="264.7">5</text>
+<text x="117.3" y="264.7">6</text>
+<text x="3.0" y="307.3">7</text>
+<text x="60.1" y="307.3">8</text>
+<text x="117.3" y="307.3">9</text>
+<text x="174.4" y="222.0">1</text>
+<text x="231.6" y="222.0">2</text>
+<text x="288.7" y="222.0">3</text>
+<text x="174.4" y="264.7">4</text>
+<text x="231.6" y="264.7">5</text>
+<text x="288.7" y="264.7">6</text>
+<text x="174.4" y="307.3">7</text>
+<text x="231.6" y="307.3">8</text>
+<text x="288.7" y="307.3">9</text>
+<text x="345.9" y="222.0">1</text>
+<text x="403.0" y="222.0">2</text>
+<text x="460.1" y="222.0">3</text>
+<text x="345.9" y="264.7">4</text>
+<text x="403.0" y="264.7">5</text>
+<text x="460.1" y="264.7">6</text>
+<text x="345.9" y="307.3">7</text>
+<text x="403.0" y="307.3">8</text>
+<text x="460.1" y="307.3">9</text>
+<text x="517.3" y="222.0">1</text>
+<text x="574.4" y="222.0">2</text>
+<text x="631.6" y="222.0">3</text>
+<text x="517.3" y="264.7">4</text>
+<text x="574.4" y="264.7">5</text>
+<text x="631.6" y="264.7">6</text>
+<text x="517.3" y="307.3">7</text>
+<text x="574.4" y="307.3">8</text>
+<text x="631.6" y="307.3">9</text>
+<text x="688.7" y="222.0">1</text>
+<text x="745.9" y="222.0">2</text>
+<text x="803.0" y="222.0">3</text>
+<text x="688.7" y="264.7">4</text>
+<text x="745.9" y="264.7">5</text>
+<text x="803.0" y="264.7">6</text>
+<text x="688.7" y="307.3">7</text>
+<text x="745.9" y="307.3">8</text>
+<text x="803.0" y="307.3">9</text>
+<text x="860.1" y="222.0">1</text>
+<text x="917.3" y="222.0">2</text>
+<text x="974.4" y="222.0">3</text>
+<text x="860.1" y="264.7">4</text>
+<text x="917.3" y="264.7">5</text>
+<text x="974.4" y="264.7">6</text>
+<text x="860.1" y="307.3">7</text>
+<text x="917.3" y="307.3">8</text>
+<text x="974.4" y="307.3">9</text>
+<text x="1031.6" y="222.0">1</text>
+<text x="1088.7" y="222.0">2</text>
+<text x="1145.9" y="222.0">3</text>
+<text x="1031.6" y="264.7">4</text>
+<text x="1088.7" y="264.7">5</text>
+<text x="1145.9" y="264.7">6</text>
+<text x="1031.6" y="307.3">7</text>
+<text x="1088.7" y="307.3">8</text>
+<text x="1145.9" y="307.3">9</text>
+<text x="3.0" y="350.0">1</text>
+<text x="60.1" y="350.0">2</text>
+<text x="117.3" y="350.0">3</text>
+<text x="3.0" y="392.7">4</text>
+<text x="60.1" y="392.7">5</text>
+<text x="117.3" y="392.7">6</text>
+<text x="3.0" y="435.3">7</text>
+<text x="60.1" y="435.3">8</text>
+<text x="117.3" y="435.3">9</text>
+<text x="174.4" y="350.0">1</text>
+<text x="231.6" y="350.0">2</text>
+<text x="288.7" y="350.0">3</text>
+<text x="174.4" y="392.7">4</text>
+<text x="231.6" y="392.7">5</text>
+<text x="288.7" y="392.7">6</text>
+<text x="174.4" y="435.3">7</text>
+<text x="231.6" y="435.3">8</text>
+<text x="288.7" y="435.3">9</text>
+<text x="345.9" y="350.0">1</text>
+<text x="403.0" y="350.0">2</text>
+<text x="460.1" y="350.0">3</text>
+<text x="345.9" y="392.7">4</text>
+<text x="403.0" y="392.7">5</text>
+<text x="460.1" y="392.7">6</text>
+<text x="345.9" y="435.3">7</text>
+<text x="403.0" y="435.3">8</text>
+<text x="460.1" y="435.3">9</text>
+<text x="517.3" y="350.0">1</text>
+<text x="574.4" y="350.0">2</text>
+<text x="631.6" y="350.0">3</text>
+<text x="517.3" y="392.7">4</text>
+<text x="574.4" y="392.7">5</text>
+<text x="631.6" y="392.7">6</text>
+<text x="517.3" y="435.3">7</text>
+<text x="574.4" y="435.3">8</text>
+<text x="631.6" y="435.3">9</text>
+<text x="688.7" y="350.0">1</text>
+<text x="745.9" y="350.0">2</text>
+<text x="803.0" y="350.0">3</text>
+<text x="688.7" y="392.7">4</text>
+<text x="745.9" y="392.7">5</text>
+<text x="803.0" y="392.7">6</text>
+<text x="688.7" y="435.3">7</text>
+<text x="745.9" y="435.3">8</text>
+<text x="803.0" y="435.3">9</text>
+<text x="860.1" y="350.0">1</text>
+<text x="917.3" y="350.0">2</text>
+<text x="974.4" y="350.0">3</text>
+<text x="860.1" y="392.7">4</text>
+<text x="917.3" y="392.7">5</text>
+<text x="974.4" y="392.7">6</text>
+<text x="860.1" y="435.3">7</text>
+<text x="917.3" y="435.3">8</text>
+<text x="974.4" y="435.3">9</text>
+<text x="1031.6" y="350.0">1</text>
+<text x="1088.7" y="350.0">2</text>
+<text x="1145.9" y="350.0">3</text>
+<text x="1031.6" y="392.7">4</text>
+<text x="1088.7" y="392.7">5</text>
+<text x="1145.9" y="392.7">6</text>
+<text x="1031.6" y="435.3">7</text>
+<text x="1088.7" y="435.3">8</text>
+<text x="1145.9" y="435.3">9</text>
+<text x="3.0" y="478.0">1</text>
+<text x="60.1" y="478.0">2</text>
+<text x="117.3" y="478.0">3</text>
+<text x="3.0" y="520.7">4</text>
+<text x="60.1" y="520.7">5</text>
+<text x="117.3" y="520.7">6</text>
+<text x="3.0" y="563.3">7</text>
+<text x="60.1" y="563.3">8</text>
+<text x="117.3" y="563.3">9</text>
+<text x="174.4" y="478.0">1</text>
+<text x="231.6" y="478.0">2</text>
+<text x="288.7" y="478.0">3</text>
+<text x="174.4" y="520.7">4</text>
+<text x="231.6" y="520.7">5</text>
+<text x="288.7" y="520.7">6</text>
+<text x="174.4" y="563.3">7</text>
+<text x="231.6" y="563.3">8</text>
+<text x="288.7" y="563.3">9</text>
+<text x="345.9" y="478.0">1</text>
+<text x="403.0" y="478.0">2</text>
+<text x="460.1" y="478.0">3</text>
+<text x="345.9" y="520.7">4</text>
+<text x="403.0" y="520.7">5</text>
+<text x="460.1" y="520.7">6</text>
+<text x="345.9" y="563.3">7</text>
+<text x="403.0" y="563.3">8</text>
+<text x="460.1" y="563.3">9</text>
+<text x="517.3" y="478.0">1</text>
+<text x="574.4" y="478.0">2</text>
+<text x="631.6" y="478.0">3</text>
+<text x="517.3" y="520.7">4</text>
+<text x="574.4" y="520.7">5</text>
+<text x="631.6" y="520.7">6</text>
+<text x="517.3" y="563.3">7</text>
+<text x="574.4" y="563.3">8</text>
+<text x="631.6" y="563.3">9</text>
+<text x="688.7" y="478.0">1</text>
+<text x="745.9" y="478.0">2</text>
+<text x="803.0" y="478.0">3</text>
+<text x="688.7" y="520.7">4</text>
+<text x="745.9" y="520.7">5</text>
+<text x="803.0" y="520.7">6</text>
+<text x="688.7" y="563.3">7</text>
+<text x="745.9" y="563.3">8</text>
+<text x="803.0" y="563.3">9</text>
+<text x="860.1" y="478.0">1</text>
+<text x="917.3" y="478.0">2</text>
+<text x="974.4" y="478.0">3</text>
+<text x="860.1" y="520.7">4</text>
+<text x="917.3" y="520.7">5</text>
+<text x="974.4" y="520.7">6</text>
+<text x="860.1" y="563.3">7</text>
+<text x="917.3" y="563.3">8</text>
+<text x="974.4" y="563.3">9</text>
+<text x="1031.6" y="478.0">1</text>
+<text x="1088.7" y="478.0">2</text>
+<text x="1145.9" y="478.0">3</text>
+<text x="1031.6" y="520.7">4</text>
+<text x="1088.7" y="520.7">5</text>
+<text x="1145.9" y="520.7">6</text>
+<text x="1031.6" y="563.3">7</text>
+<text x="1088.7" y="563.3">8</text>
+<text x="1145.9" y="563.3">9</text>
+<text x="3.0" y="606.0">1</text>
+<text x="60.1" y="606.0">2</text>
+<text x="117.3" y="606.0">3</text>
+<text x="3.0" y="648.7">4</text>
+<text x="60.1" y="648.7">5</text>
+<text x="117.3" y="648.7">6</text>
+<text x="3.0" y="691.3">7</text>
+<text x="60.1" y="691.3">8</text>
+<text x="117.3" y="691.3">9</text>
+<text x="174.4" y="606.0">1</text>
+<text x="231.6" y="606.0">2</text>
+<text x="288.7" y="606.0">3</text>
+<text x="174.4" y="648.7">4</text>
+<text x="231.6" y="648.7">5</text>
+<text x="288.7" y="648.7">6</text>
+<text x="174.4" y="691.3">7</text>
+<text x="231.6" y="691.3">8</text>
+<text x="288.7" y="691.3">9</text>
+<text x="345.9" y="606.0">1</text>
+<text x="403.0" y="606.0">2</text>
+<text x="460.1" y="606.0">3</text>
+<text x="345.9" y="648.7">4</text>
+<text x="403.0" y="648.7">5</text>
+<text x="460.1" y="648.7">6</text>
+<text x="345.9" y="691.3">7</text>
+<text x="403.0" y="691.3">8</text>
+<text x="460.1" y="691.3">9</text>
+<text x="517.3" y="606.0">1</text>
+<text x="574.4" y="606.0">2</text>
+<text x="631.6" y="606.0">3</text>
+<text x="517.3" y="648.7">4</text>
+<text x="574.4" y="648.7">5</text>
+<text x="631.6" y="648.7">6</text>
+<text x="517.3" y="691.3">7</text>
+<text x="574.4" y="691.3">8</text>
+<text x="631.6" y="691.3">9</text>
+<text x="688.7" y="606.0">1</text>
+<text x="745.9" y="606.0">2</text>
+<text x="803.0" y="606.0">3</text>
+<text x="688.7" y="648.7">4</text>
+<text x="745.9" y="648.7">5</text>
+<text x="803.0" y="648.7">6</text>
+<text x="688.7" y="691.3">7</text>
+<text x="745.9" y="691.3">8</text>
+<text x="803.0" y="691.3">9</text>
+<text x="860.1" y="606.0">1</text>
+<text x="917.3" y="606.0">2</text>
+<text x="974.4" y="606.0">3</text>
+<text x="860.1" y="648.7">4</text>
+<text x="917.3" y="648.7">5</text>
+<text x="974.4" y="648.7">6</text>
+<text x="860.1" y="691.3">7</text>
+<text x="917.3" y="691.3">8</text>
+<text x="974.4" y="691.3">9</text>
+<text x="1031.6" y="606.0">1</text>
+<text x="1088.7" y="606.0">2</text>
+<text x="1145.9" y="606.0">3</text>
+<text x="1031.6" y="648.7">4</text>
+<text x="1088.7" y="648.7">5</text>
+<text x="1145.9" y="648.7">6</text>
+<text x="1031.6" y="691.3">7</text>
+<text x="1088.7" y="691.3">8</text>
+<text x="1145.9" y="691.3">9</text>
+</g>
+<g id="cells" stroke="#ffffff" stroke-width="2.5" fill="none">
+<line x1="0.0" y1="84" x2="0.0" y2="724"/>
+<line x1="171.4" y1="84" x2="171.4" y2="724"/>
+<line x1="342.9" y1="84" x2="342.9" y2="724"/>
+<line x1="514.3" y1="84" x2="514.3" y2="724"/>
+<line x1="685.7" y1="84" x2="685.7" y2="724"/>
+<line x1="857.1" y1="84" x2="857.1" y2="724"/>
+<line x1="1028.6" y1="84" x2="1028.6" y2="724"/>
+<line x1="1200.0" y1="84" x2="1200.0" y2="724"/>
+<line x1="0" y1="84.0" x2="1200" y2="84.0"/>
+<line x1="0" y1="212.0" x2="1200" y2="212.0"/>
+<line x1="0" y1="340.0" x2="1200" y2="340.0"/>
+<line x1="0" y1="468.0" x2="1200" y2="468.0"/>
+<line x1="0" y1="596.0" x2="1200" y2="596.0"/>
+<line x1="0" y1="724.0" x2="1200" y2="724.0"/>
+</g>
+<g id="obstacles" fill="#2a2a2a" stroke="#d8d8d8" stroke-width="1.5">
+<circle cx="257.0" cy="148.0" r="17.0"/>
+<circle cx="943.0" cy="660.0" r="17.0"/>
+<circle cx="200.0" cy="276.0" r="17.0"/>
+<circle cx="1000.0" cy="532.0" r="17.0"/>
+<circle cx="257.0" cy="404.0" r="17.0"/>
+<circle cx="943.0" cy="404.0" r="17.0"/>
+<circle cx="257.0" cy="489.0" r="17.0"/>
+<circle cx="943.0" cy="319.0" r="17.0"/>
+<circle cx="200.0" cy="617.0" r="17.0"/>
+<circle cx="1000.0" cy="191.0" r="17.0"/>
+<circle cx="257.0" cy="660.0" r="17.0"/>
+<circle cx="943.0" cy="148.0" r="17.0"/>
+<circle cx="514.0" cy="340.0" r="17.0"/>
+<circle cx="686.0" cy="468.0" r="17.0"/>
+<circle cx="514.0" cy="468.0" r="17.0"/>
+<circle cx="686.0" cy="340.0" r="17.0"/>
+<circle cx="229.0" cy="212.0" r="17.0"/>
+<circle cx="971.0" cy="596.0" r="17.0"/>
+</g>
+<g id="fountains">
+<circle cx="90.0" cy="164.0" r="72" fill="none" stroke="#7fd0ff" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="90.0" y="169.0" fill="#7fd0ff" font-size="14" text-anchor="middle">F</text>
+<circle cx="1110.0" cy="644.0" r="72" fill="none" stroke="#7fd0ff" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="1110.0" y="649.0" fill="#7fd0ff" font-size="14" text-anchor="middle">F</text>
+</g><g id="shops">
+<circle cx="22.0" cy="108.0" r="59.0" fill="none" stroke="#ffd45a" stroke-dasharray="3 3"/>
+<circle cx="22.0" cy="108.0" r="14.0" fill="#ffd45a"/>
+<text x="22.0" y="113.0" fill="#1b1d24" font-size="13" font-weight="bold" text-anchor="middle">S</text>
+<circle cx="1178.0" cy="700.0" r="59.0" fill="none" stroke="#ffd45a" stroke-dasharray="3 3"/>
+<circle cx="1178.0" cy="700.0" r="14.0" fill="#ffd45a"/>
+<text x="1178.0" y="705.0" fill="#1b1d24" font-size="13" font-weight="bold" text-anchor="middle">S</text>
+<circle cx="600.0" cy="404.0" r="59.0" fill="none" stroke="#ffd45a" stroke-dasharray="3 3"/>
+<circle cx="600.0" cy="404.0" r="14.0" fill="#ffd45a"/>
+<text x="600.0" y="409.0" fill="#1b1d24" font-size="13" font-weight="bold" text-anchor="middle">S</text>
+</g>
+<g id="cell-labels" font-weight="bold">
+<text x="85.7" y="116.0" font-size="22" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">01</text>
+<text x="165.4" y="102.0" font-size="16" fill="#ffffff" text-anchor="end">B</text>
+<text x="85.7" y="204.0" font-size="13" fill="#9cff8a" text-anchor="middle">w1</text>
+<text x="257.1" y="116.0" font-size="22" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">02</text>
+<text x="336.9" y="102.0" font-size="16" fill="#ffffff" text-anchor="end">B</text>
+<text x="257.1" y="204.0" font-size="13" fill="#9cff8a" text-anchor="middle">w2</text>
+<text x="428.6" y="116.0" font-size="22" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">03</text>
+<text x="508.3" y="102.0" font-size="16" fill="#ffffff" text-anchor="end">·</text>
+<text x="428.6" y="204.0" font-size="13" fill="#9cff8a" text-anchor="middle">w2</text>
+<text x="600.0" y="116.0" font-size="22" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">04</text>
+<text x="679.7" y="102.0" font-size="16" fill="#ffffff" text-anchor="end">·</text>
+<text x="600.0" y="204.0" font-size="13" fill="#9cff8a" text-anchor="middle">w6</text>
+<text x="771.4" y="116.0" font-size="22" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">05</text>
+<text x="851.1" y="102.0" font-size="16" fill="#ffffff" text-anchor="end">·</text>
+<text x="771.4" y="204.0" font-size="13" fill="#9cff8a" text-anchor="middle">w6</text>
+<text x="942.9" y="116.0" font-size="22" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">06</text>
+<text x="1022.6" y="102.0" font-size="16" fill="#ffffff" text-anchor="end">R</text>
+<text x="942.9" y="204.0" font-size="13" fill="#9cff8a" text-anchor="middle">w6</text>
+<text x="1114.3" y="116.0" font-size="22" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">07</text>
+<text x="1194.0" y="102.0" font-size="16" fill="#ffffff" text-anchor="end">R</text>
+<text x="1114.3" y="204.0" font-size="13" fill="#9cff8a" text-anchor="middle">w6</text>
+<text x="85.7" y="244.0" font-size="22" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">08</text>
+<text x="165.4" y="230.0" font-size="16" fill="#ffffff" text-anchor="end">B</text>
+<text x="85.7" y="332.0" font-size="13" fill="#9cff8a" text-anchor="middle">w6</text>
+<text x="257.1" y="244.0" font-size="22" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">09</text>
+<text x="336.9" y="230.0" font-size="16" fill="#ffffff" text-anchor="end">B</text>
+<text x="257.1" y="332.0" font-size="13" fill="#9cff8a" text-anchor="middle">w2</text>
+<text x="428.6" y="244.0" font-size="22" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">10</text>
+<text x="508.3" y="230.0" font-size="16" fill="#ffffff" text-anchor="end">R</text>
+<text x="428.6" y="332.0" font-size="13" fill="#9cff8a" text-anchor="middle">w2</text>
+<text x="600.0" y="244.0" font-size="22" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">11</text>
+<text x="679.7" y="230.0" font-size="16" fill="#ffffff" text-anchor="end">R</text>
+<text x="600.0" y="332.0" font-size="13" fill="#9cff8a" text-anchor="middle">w1</text>
+<text x="771.4" y="244.0" font-size="22" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">12</text>
+<text x="851.1" y="230.0" font-size="16" fill="#ffffff" text-anchor="end">R</text>
+<text x="771.4" y="332.0" font-size="13" fill="#9cff8a" text-anchor="middle">w1</text>
+<text x="942.9" y="244.0" font-size="22" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">13</text>
+<text x="1022.6" y="230.0" font-size="16" fill="#ffffff" text-anchor="end">R</text>
+<text x="942.9" y="332.0" font-size="13" fill="#9cff8a" text-anchor="middle">w6</text>
+<text x="1114.3" y="244.0" font-size="22" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">14</text>
+<text x="1194.0" y="230.0" font-size="16" fill="#ffffff" text-anchor="end">R</text>
+<text x="1114.3" y="332.0" font-size="13" fill="#9cff8a" text-anchor="middle">w6</text>
+<text x="85.7" y="372.0" font-size="22" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">15</text>
+<text x="165.4" y="358.0" font-size="16" fill="#ffffff" text-anchor="end">B</text>
+<text x="85.7" y="460.0" font-size="13" fill="#9cff8a" text-anchor="middle">w6</text>
+<text x="257.1" y="372.0" font-size="22" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">16</text>
+<text x="336.9" y="358.0" font-size="16" fill="#ffffff" text-anchor="end">B</text>
+<text x="257.1" y="460.0" font-size="13" fill="#9cff8a" text-anchor="middle">w2</text>
+<text x="428.6" y="372.0" font-size="22" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">17</text>
+<text x="508.3" y="358.0" font-size="16" fill="#ffffff" text-anchor="end">R</text>
+<text x="428.6" y="460.0" font-size="13" fill="#9cff8a" text-anchor="middle">w2</text>
+<text x="600.0" y="372.0" font-size="22" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">18</text>
+<text x="679.7" y="358.0" font-size="16" fill="#ffffff" text-anchor="end">X</text>
+<text x="600.0" y="460.0" font-size="13" fill="#9cff8a" text-anchor="middle">w1</text>
+<text x="771.4" y="372.0" font-size="22" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">19</text>
+<text x="851.1" y="358.0" font-size="16" fill="#ffffff" text-anchor="end">B</text>
+<text x="771.4" y="460.0" font-size="13" fill="#9cff8a" text-anchor="middle">w2</text>
+<text x="942.9" y="372.0" font-size="22" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">20</text>
+<text x="1022.6" y="358.0" font-size="16" fill="#ffffff" text-anchor="end">R</text>
+<text x="942.9" y="460.0" font-size="13" fill="#9cff8a" text-anchor="middle">w2</text>
+<text x="1114.3" y="372.0" font-size="22" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">21</text>
+<text x="1194.0" y="358.0" font-size="16" fill="#ffffff" text-anchor="end">R</text>
+<text x="1114.3" y="460.0" font-size="13" fill="#9cff8a" text-anchor="middle">w6</text>
+<text x="85.7" y="500.0" font-size="22" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">22</text>
+<text x="165.4" y="486.0" font-size="16" fill="#ffffff" text-anchor="end">B</text>
+<text x="85.7" y="588.0" font-size="13" fill="#9cff8a" text-anchor="middle">w6</text>
+<text x="257.1" y="500.0" font-size="22" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">23</text>
+<text x="336.9" y="486.0" font-size="16" fill="#ffffff" text-anchor="end">B</text>
+<text x="257.1" y="588.0" font-size="13" fill="#9cff8a" text-anchor="middle">w6</text>
+<text x="428.6" y="500.0" font-size="22" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">24</text>
+<text x="508.3" y="486.0" font-size="16" fill="#ffffff" text-anchor="end">B</text>
+<text x="428.6" y="588.0" font-size="13" fill="#9cff8a" text-anchor="middle">w1</text>
+<text x="600.0" y="500.0" font-size="22" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">25</text>
+<text x="679.7" y="486.0" font-size="16" fill="#ffffff" text-anchor="end">B</text>
+<text x="600.0" y="588.0" font-size="13" fill="#9cff8a" text-anchor="middle">w1</text>
+<text x="771.4" y="500.0" font-size="22" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">26</text>
+<text x="851.1" y="486.0" font-size="16" fill="#ffffff" text-anchor="end">B</text>
+<text x="771.4" y="588.0" font-size="13" fill="#9cff8a" text-anchor="middle">w2</text>
+<text x="942.9" y="500.0" font-size="22" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">27</text>
+<text x="1022.6" y="486.0" font-size="16" fill="#ffffff" text-anchor="end">R</text>
+<text x="942.9" y="588.0" font-size="13" fill="#9cff8a" text-anchor="middle">w2</text>
+<text x="1114.3" y="500.0" font-size="22" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">28</text>
+<text x="1194.0" y="486.0" font-size="16" fill="#ffffff" text-anchor="end">R</text>
+<text x="1114.3" y="588.0" font-size="13" fill="#9cff8a" text-anchor="middle">w6</text>
+<text x="85.7" y="628.0" font-size="22" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">29</text>
+<text x="165.4" y="614.0" font-size="16" fill="#ffffff" text-anchor="end">B</text>
+<text x="85.7" y="716.0" font-size="13" fill="#9cff8a" text-anchor="middle">w6</text>
+<text x="257.1" y="628.0" font-size="22" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">30</text>
+<text x="336.9" y="614.0" font-size="16" fill="#ffffff" text-anchor="end">B</text>
+<text x="257.1" y="716.0" font-size="13" fill="#9cff8a" text-anchor="middle">w6</text>
+<text x="428.6" y="628.0" font-size="22" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">31</text>
+<text x="508.3" y="614.0" font-size="16" fill="#ffffff" text-anchor="end">·</text>
+<text x="428.6" y="716.0" font-size="13" fill="#9cff8a" text-anchor="middle">w6</text>
+<text x="600.0" y="628.0" font-size="22" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">32</text>
+<text x="679.7" y="614.0" font-size="16" fill="#ffffff" text-anchor="end">·</text>
+<text x="600.0" y="716.0" font-size="13" fill="#9cff8a" text-anchor="middle">w6</text>
+<text x="771.4" y="628.0" font-size="22" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">33</text>
+<text x="851.1" y="614.0" font-size="16" fill="#ffffff" text-anchor="end">·</text>
+<text x="771.4" y="716.0" font-size="13" fill="#9cff8a" text-anchor="middle">w2</text>
+<text x="942.9" y="628.0" font-size="22" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">34</text>
+<text x="1022.6" y="614.0" font-size="16" fill="#ffffff" text-anchor="end">R</text>
+<text x="942.9" y="716.0" font-size="13" fill="#9cff8a" text-anchor="middle">w2</text>
+<text x="1114.3" y="628.0" font-size="22" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">35</text>
+<text x="1194.0" y="614.0" font-size="16" fill="#ffffff" text-anchor="end">R</text>
+<text x="1114.3" y="716.0" font-size="13" fill="#9cff8a" text-anchor="middle">w1</text>
+</g>
+<text x="0" y="752" font-size="12" fill="#dddddd">B — земля синих, R — красных, · — нейтральная, X — общая.  Клетка 01..35, подклетка 1..9 («18-5» — центр).  S — магазин (пунктир — где доступен), F — фонтан, w — вес места кемпа.</text>
+</svg>

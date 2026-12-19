@@ -89,8 +89,7 @@ func _on_room(room: Dictionary) -> void:
 		_picked = true
 		var pv := Dev.pair("--pick-preview")
 		if not pv.is_empty():
-			app.send({"type": "draft", "side": pv[0], "action": "preview", "hero": pv[1]}.merged(
-				{"seat": pv[0]} if s.hotseat else {}))
+			app.send({"type": "draft", "side": pv[0], "action": "preview", "hero": pv[1]})
 		var pf := Dev.pair("--pick-focus")
 		if not pf.is_empty():
 			app.room_screen.set_focus(pf[0], pf[1])
@@ -100,13 +99,6 @@ func _on_room(room: Dictionary) -> void:
 	# «готов» сам — только для прогона до конца (--quit-on-end); иначе остаёмся на выборе (как было раньше)
 	if Dev.auto_mode() == "" or Dev.has("--no-ready") or not Dev.has("--quit-on-end"):
 		return
-	if s.hotseat:
-		for side in s.my_seats:
-			if not _readied.has(side):        # по одному месту на состояние комнаты
-				_readied[side] = true
-				app.send({"type": "ready", "ready": true, "seat": side})
-				return
-		return
 	if not _readied.has("me"):
 		_readied["me"] = true
 		if Dev.has("--hero"):              # свой герой: просмотр и «забил» одним сообщением
@@ -115,12 +107,9 @@ func _on_room(room: Dictionary) -> void:
 		app.send({"type": "ready", "ready": true})
 
 
-# --bot-seat: за одним компьютером выбрать бота в списке красного места (та же комната); с ботом — «забил» и «готов».
+# --bot-seat: с ботом на месте соперника — «забил» и «готов».
 func _bot_seat(room: Dictionary) -> void:
 	var s = app.session
-	if s.hotseat:
-		app.send({"type": "room_setup", "seat": "red", "who": "bot"})
-		return
 	var side := "blue" if str(s.seat).begins_with("blue") else "red"
 	var info = room.get("pick", {}).get("sides", {}).get(side, {})
 	var stage := int(info.get("stage", 0)) if info is Dictionary else 0

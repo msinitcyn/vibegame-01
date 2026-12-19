@@ -288,4 +288,91 @@ FOE_TARGETED = {"foe_grow", "foe_nofire", "foe_invert", "foe_noitems", "lasso", 
                 "hex", "ratesteal", "whirlpool"}
 MOB_CASTS = ("firering", "acidrain", "rocket", "hawk", "foe_freeze")   # касты, которыми бот отбивается и от мобов
 
+# --- Маршруты по тайлам (duel/routes.py): клетки CELL_COLS×CELL_ROWS, каждая — 3×3 тайла ---
+BOT_TILE_ROUTES = 0               # 1 — бот на правилах обходит жгучую землю по маршрутам тайлов (duel/routes.py),
+                                  # 0 — по клеткам 7×5 (land_route/cell_door), как раньше
+BOT_ROUTE_KEEP = 0.5              # …маршрут к той же цели пересчитывается не чаще, с
+BOT_ROUTE_AHEAD = 30              # …идти к первой точке маршрута дальше стольких пикс
+ROUTE_COUNT = 10                 # сколько разных маршрутов искать до одной цели (по запросу)
+ROUTE_OVERLAP = 0.6              # маршрут «другой», если общих тайлов с найденными не больше этой доли
+ROUTE_BUDGET_MS = 8.0            # предел времени на поиск маршрутов за одно решение бота, мс
+ROUTE_WEIGHTS = (0.0, 0.05, 0.3, 2.0)    # секунд за жизнь: 0 — самый быстрый, 2 — самый безопасный (и между)
+ROUTE_PENALTY = 1.6              # тайлы уже найденных маршрутов дороже во столько раз (так находятся другие пути)
+ROUTE_RISK = 0.5                 # худший урон «Жжения» в цене шага — с таким весом (он может и не случиться)
+ROUTE_MOB_DAMAGE = 3.0           # сагренный по пути моб — как столько жизней урона (в цене шага)
+
+# --- Расчёт урона (duel/damage.py): бёрст — сколько урона маг может нанести за окно времени, вложив всё ---
+BURST_WINDOWS = (1.0, 2.0, 3.0, 5.0, 8.0)    # окна, с: кривая бёрста (короткие — «разом», длинные — «за размен»)
+TRADE_WINDOW = 5.0                # окно для размена (время на убийство своё и соперника)
+CONTROL_HIT_BONUS = 0.5           # секунда контроля (заморозка, лассо…) — столько секунд пуль «без промаха» сверху
+TTK_MAX = 99.0                    # время на убийство «никогда» — столько секунд
+# Как каст складывается в бёрст. Числа — имена констант (с ростом от уровня хозяина), "DURATION.эффект",
+# "SUMMONS.призыв.поле", число или ("inv", имя) — 1 / число.
+#   ("once", урон)                         — разом
+#   ("dps", урон в секунду, время)         — в секунду × min(время, окно)
+#   ("every", урон, пауза, время[, сколько]) — удар раз в паузу, пока действует (у стражей — каждый из сколько)
+#   ("count", урон, сколько)               — несколько ударов разом (волны)
+#   ("onhit", урон, сколько, время)        — сверху к каждой попавшей пуле, пока действует («Брызги»)
+#   ("weapon", множитель, время)           — пули сильнее/чаще во столько раз, пока действует
+#   ("control", секунды[, сколько раз[, доля]]) — цель не уйдёт (заморозка, лассо): см. CONTROL_HIT_BONUS
+#   ("amp", множитель, время)              — цель получает больше урона («Порча»)
+#   ("absorb", жизни)                      — щит: защитный, прибавляется к запасу жизней хозяина
+CAST_BURST = {
+    "rocket": ("once", "ROCKET_DAMAGE"),
+    "firering": ("dps", "FIRE_RING_DPS", "FIRE_RING_TIME"),
+    "beam": ("once", "BEAM_DAMAGE"),
+    "static": ("every", "STATIC_DAMAGE", "STATIC_STUN_EVERY", "STATIC_TIME"),
+    "holy_ground": ("dps", "HOLY_DPS", "HOLY_TIME"),
+    "judgement": ("dps", "JUDGEMENT_DPS", "DURATION.judgement"),
+    "trial": ("once", "TRIAL_DAMAGE"),
+    "chain": ("once", "CHAIN_DAMAGE"),
+    "tornado": ("every", "SUMMONS.tornado.damage", "SUMMONS.tornado.every", "SUMMONS.tornado.time"),
+    "cloud": ("every", "SUMMONS.cloud.damage", "SUMMONS.cloud.every", "SUMMONS.cloud.time"),
+    "hawk": ("every", "HAWK_DAMAGE", "HAWK_EVERY", "HAWK_TIME"),
+    "acidrain": ("every", "ACID_DAMAGE", "ACID_TICK", "ACID_TIME"),
+    "sentries": ("every", "SENTRY_DAMAGE", "SENTRY_EVERY", "SENTRY_TIME", "SENTRY_COUNT"),
+    "wave": ("count", "WAVE_DAMAGE", "WAVE_COUNT"),
+    "blackhole": ("dps", "HOLE_DPS", "HOLE_TIME"),
+    "splash": ("onhit", "SPLASH_DAMAGE", "SPLASH_DROPS", "DURATION.splash"),
+    "triple": ("weapon", 3.0, "DURATION.triple"),
+    "rapid": ("weapon", ("inv", "RAPID_FACTOR"), "DURATION.rapid"),
+    "lasso": ("control", "DURATION.lassoed"),
+    "foe_freeze": ("control", "DURATION.freeze"),
+    "quake": ("control", "QUAKE_STUN", "QUAKE_PULSES"),
+    "bone_cage": ("control", "HANDS_HOLD"),
+    "anchor": ("control", "TETHER_TIME", 1, 0.5),
+    "hex": ("amp", "HEX_TAKEN", "DURATION.hexed"),
+    "shield": ("absorb", "SHIELD_HP"),
+}
+
+# --- ИИ-бот: варианты действий и решения (duel/options.py, duel/ai_env.py) ---
+DECIDE_EVERY = 0.5                # сеть выбирает вариант раз в столько секунд (между — исполняет выбранный)
+OPTION_CAMPS = 4                  # фарм: столько ближайших кемпов
+OPTION_SPOTS = 2                  # …у каждого — столько точек выстрела
+OPTION_ROUTES = 2                 # …к каждой точке — столько маршрутов (самые разные из найденных)
+OPTION_MAX = 48                   # всего вариантов не больше (сеть оценивает каждый)
+CAMP_JOIN = 90                    # спокойные мобы ближе этого друг к другу — один кемп, пикс
+FARM_SPOT_TURN = (0.0, 0.75, -0.75)   # точки выстрела: от направления «кемп → я» с таким поворотом, рад
+FARM_SPOT_SHORT = 0.85            # …на такой доле дальности пули от кемпа (с запасом на промах)
+BAIT_MARGIN = 40                  # байт: встать на столько пикс дальше досягаемости соперника, на своей земле
+OPTION_ARRIVED = 18               # точка маршрута пройдена, если до неё ближе, пикс
+NEAR_MOBS_FEATS = 8               # во входах — столько ближайших мобов (каждый — свойствами)
+NEAR_CAMPS_FEATS = 4              # …и столько ближайших кемпов (суммой)
+
+# --- ИИ-бот: награда за перевес (tools/ai_train.py --reward-*) ---
+# Потенциал Φ = HP×(моя доля жизней − его) + XP×(мои уровни − его)/10 + WEALTH×(мои деньги и вещи − его)/WEALTH_NORM
+#   + LAND×(моя доля поля − его). Награда за шаг — изменение Φ: ранил и отлечился — в сумме ноль.
+REWARD_HP = 1.0
+REWARD_XP = 0.5
+REWARD_WEALTH = 0.5
+REWARD_LAND = 0.3
+WEALTH_NORM = 600                 # монет — «целая единица» богатства
+AI_MAX_TIME = 3600.0             # обучение и проверки ИИ: страховка от зависшей партии, с. Ничьих нет —
+                                 # партию кончает земля мобов (MOBLAND_GROW_AT); дошло сюда — итог по перевесу
+HORIZON_S = 240                   # взгляд вперёд, секунд партии: gamma = 1 − DECIDE_EVERY / HORIZON_S
+
+# --- ИИ-бот: когда обучение «закончилось» (tools/ai_train.py) ---
+PLATEAU_EVALS = 5                 # столько проверок подряд без улучшения лучшей — плато
+ELO_ANCHOR = 1500                 # рейтинг сложного бота на правилах (от него считается Elo сети)
+
 __all__ = [n for n in list(globals()) if n.isupper()]

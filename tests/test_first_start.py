@@ -6,7 +6,7 @@ import pygame
 from duel import settings
 from duel.config import HEAL_FX, ITEM_SOUNDS
 from duel.i18n import get_lang
-from tests.conftest import DT, new_match
+from tests.conftest import DT, new_match, cast_on
 
 
 def test_old_settings_count_as_language_chosen(monkeypatch, tmp_path):
@@ -86,7 +86,7 @@ def test_cleanse_shows_animation_and_has_sound(game):
     from duel.render import draw_field
     m = new_match()
     b = m.blue
-    m.apply_item(m.red, "foe_freeze")
+    cast_on(m, m.red, "foe_freeze")
     m.apply_item(b, "cleanse")
     assert "freeze" not in b.effects and b.cleanse_fx == CLEANSE_FX and ITEM_SOUNDS["cleanse"][0] == "cleanse.mp3"
     surf = pygame.Surface((1000, 724))

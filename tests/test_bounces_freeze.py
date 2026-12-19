@@ -2,7 +2,7 @@
 from duel.config import BOTTOM, BULLET_R, BULLET_RANGE, DURATION, FREEZE_BREAK_DAMAGE, TOP
 from duel.config import FIELD_WIDTH as WIDTH          # задняя стенка — край поля 1200
 from duel.entities import Bullet, Mob
-from tests.conftest import DT, new_match, step
+from tests.conftest import DT, new_match, step, cast_on
 
 
 def fly(b, seconds):
@@ -52,13 +52,13 @@ def test_mirror_bounce_is_not_counted():
 def test_freeze_thaws_after_enough_damage():
     m = new_match()
     b, r = m.blue, m.red
-    m.apply_item(b, "foe_freeze")
+    cast_on(m, b, "foe_freeze")
     assert r.frozen
     for i in range(FREEZE_BREAK_DAMAGE // 2):           # пули по 2 урона
         assert "freeze" in r.effects, i
         m.hurt_player(r, 2)
     assert "freeze" not in r.effects and not r.frozen
-    m.apply_item(b, "foe_freeze")                        # новая заморозка — счёт заново
+    cast_on(m, b, "foe_freeze")                          # новая заморозка — счёт заново
     m.hurt_player(r, 1)
     assert "freeze" in r.effects
 
@@ -66,7 +66,7 @@ def test_freeze_thaws_after_enough_damage():
 def test_land_burn_does_not_thaw_freeze():
     m = new_match()
     b, r = m.blue, m.red
-    m.apply_item(r, "foe_freeze")
+    cast_on(m, r, "foe_freeze")
     r.land_burn = 1e9                                    # «Жжение земли» красного включено
     b.x = 1000                                           # заморожен на чужой земле — горит, но не тает
     step(m, DURATION["freeze"] - 0.2)

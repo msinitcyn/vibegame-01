@@ -5,7 +5,7 @@
 #
 # Куда сразу попасть:
 #   --server URL            подключиться к серверу
-#   --bot | --mode 2v2|hotseat    своя партия на своём сервере (1×1 с ботом, 2×2, за одним компьютером)
+#   --bot | --mode 1v1|2v2        своя партия на своём сервере (1×1 с ботом, 2×2)
 #   --movie ИМЯ             ролик records/movies/ИМЯ.rec.gz        --intro  показать вступительный ролик
 #   --replay ИМЯ            сценка артефакта records/demos/ИМЯ.rec.gz во весь экран
 #   --help-screen           справка;  --help-tab mages|artifacts|rules, --help-land fire, --help-sel 2,

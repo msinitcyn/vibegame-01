@@ -22,15 +22,15 @@ ARGS = None
 def game(seed):
     a = ARGS
     env = Env(seed=seed * 101, hero=a.hero, opponent=(a.opponent, "hero"))
-    obs, gm, im = env.reset()
+    obs = env.reset()
     done = False
     if a.rules:
         while not done:
-            *_, done, res, _ = env.rule_step()
+            _, _, done, res, _ = env.rule_step()
     else:
         pol = load(a.name)
         while not done:
-            obs, gm, im, r, done, res = env.step(pol.act(obs, gm, im))
+            obs, r, done, res = env.step(pol.act(*obs))
     m = env.match
     return {"res": res, "foe": m.player(env.other).hero, "time": m.match_time,
             "used": dict(m.stats[env.side]["used"]), "hp": m.player(env.side).hp}
@@ -42,8 +42,7 @@ def init(args):
 
 
 def rate(rs):
-    d = [r for r in rs if r != "draw"]
-    return f"побед {100 * sum(r == 'win' for r in d) / max(1, len(d)):.0f}% (n={len(d)}, ничьих {rs.count('draw')})"
+    return f"побед {100 * sum(r == 'win' for r in rs) / max(1, len(rs)):.0f}% (n={len(rs)})"
 
 
 def details(games):

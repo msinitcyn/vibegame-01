@@ -702,7 +702,8 @@ def _main(argv):
     common.add_argument("--red", help="красный (правый): так же")
     common.add_argument("--team", choices=["1v1", "2v2"], default="1v1", help="режим: 1×1 или 2×2 (напарник — тот же бот)")
     common.add_argument("--set", action="append", default=[], metavar="ИМЯ=знач")
-    common.add_argument("--limit", type=float, default=300.0, help="самая долгая партия, с")
+    common.add_argument("--limit", type=float, default=config.AI_MAX_TIME,
+                        help="страховка от зависшей партии, с (партии кончаются сами: земля мобов)")
     common.add_argument("--seed", type=int, default=1)
     common.add_argument("--workers", type=int, default=os.cpu_count() or 2)
     common.add_argument("--lives", type=int, default=1, help="жизней в 1×1 (как в игре — 3): тройки героев")

@@ -3,7 +3,7 @@ import base64
 import json
 
 from duel import ai_policy
-from duel.ai_env import GOALS, obs_size
+from duel.ai_env import input_names
 from duel.ai_policy import random_weights
 
 
@@ -35,7 +35,7 @@ def test_admin_menu_only_for_admin(game):
 
 def test_admin_upload_sends_chunks_and_updates_list(game, tmp_path, monkeypatch):
     monkeypatch.setattr(ai_policy, "AI_DIR", tmp_path)
-    data = random_weights(obs_size(), len(GOALS), hidden=(8, 8))
+    data = random_weights(*input_names(), hidden=(8,), option_hidden=(4,), joint=(4,))
     raw = json.dumps(data).encode()
     (tmp_path / "net.json").write_bytes(raw)
     game.net_session.lobby_conn, game.account_admin = FakeConn(), True

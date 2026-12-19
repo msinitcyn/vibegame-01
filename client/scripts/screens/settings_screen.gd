@@ -42,7 +42,7 @@ func build() -> void:
 func rows() -> Array:
 	if page == "advanced":
 		return ["quick_items", "save_replays", "cast_range", "attack_range", "aggro_range", "replay_dir", "back"]
-	var out := ["lang", "name", "aim_mode", "aim_stick", "bot_level", "music", "sfx", "fullscreen", "keys", "advanced", "back"]
+	var out := ["lang", "name", "aim_mode", "aim_stick", "bot_level", "music", "sfx", "fullscreen", "sharp", "keys", "advanced", "back"]
 	if OS.get_name() == "Web":
 		out.erase("aim_mode")
 		out.erase("advanced")
@@ -83,6 +83,8 @@ func row_text(row: String, selected: bool) -> String:
 		"bot_level":
 			var lv := "bot_level." + str(Settings.get_value("bot", "level", "normal"))
 			txt = _t("settings.bot_level", "Bot: {v}").replace("{v}", _t(lv, lv))
+		"sharp":
+			txt = "%s: %s" % [_t("settings.sharp", "Sharp picture (slower)"), _yes(Settings.sharp())]
 		"fullscreen":
 			txt = "%s: %s" % [_t("settings.fullscreen", "Full screen"), _yes(bool(Settings.get_value("video", "fullscreen", false)))]
 		"replay_dir":
@@ -148,6 +150,9 @@ func change(row: String, step: int) -> void:
 			Settings.set_value("bot", "level", BOTS[posmod(i + dir, BOTS.size())])
 		"name", "replay_dir":
 			return
+		"sharp":
+			Settings.set_value("video", "sharp", not Settings.sharp())
+			app.apply_settings()
 		_:
 			if NUMBERS.has(row):
 				if step == 0:
@@ -302,7 +307,7 @@ class RowList extends Control:
 
 func _keys() -> void:
 	var rows := [UI.label(_t("keys.title", "Keys"), 30, UI.ACCENT)]
-	for action in ["up", "down", "left", "right", "fire", "melee", "burn", "item1", "item2", "item3", "item4"]:
+	for action in ["up", "down", "left", "right", "fire", "melee", "burn", "shop", "item1", "item2", "item3", "item4"]:
 		var label_key: String = "keys.move_" + action if action in ["left", "right"] else "keys." + action
 		var key = bindings[action][0]
 		var shown: String = key if key is String else OS.get_keycode_string(int(key))
