@@ -153,7 +153,7 @@ class MatchFlow:
         p.x, p.y = self.match.off_mob_land(p.x, p.y)      # своё место съела земля мобов — ближайшее свободное
         p.hp = p.max_hp
         p.dead_at = p.respawn_at = None
-        p.bear_saved = p.bear_at = None
+        p.bear_saved = None
         p.reset_effects()
         p.lasso_by = None
         p.casting = None

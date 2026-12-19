@@ -37,7 +37,7 @@ from ..status import Health, serve as serve_status
 from ..ws import WS_PORT
 from ..config.net import CONTENT_PORT
 from ..match import STEP
-from ..replay import load as replay_load
+from ..replay import load as replay_load, read_index as replay_index
 from . import protocol
 from . import lobby as _lobby_impl
 from . import transport as _transport_impl
@@ -50,6 +50,9 @@ RECENT_CHUNK = 48 * 1024          # повтор — кусками не дли�
 REPLAY_ID_FROM = 10000            # номера комнат повтора (не пересекаются с обычными)
 REPLAY_PARTS = 64                 # присланный повтор — не больше стольких кусков RECENT_CHUNK (~3 МБ)
 RECENT_NAME = re.compile(r"^\d{8}-\d{6}-net(-bot)?-\d+(-\d+)?\.json\.gz$")   # только сетевые; путь не подсунуть
+# Партии проверок обучения ИИ (свой сервер разработчика, --lab-replays ai_runs): «lab~прогон~проверка~файл» —
+# ai_runs/<прогон>/eval/<проверка>/<файл>; части без «/» и «..» — из папки не выйти
+LAB_NAME = re.compile(r"^lab~([A-Za-z0-9_][\w.-]*)~([A-Za-z0-9_][\w.-]*)~(\d{8}-\d{6}-lab-\d+\.json\.gz)$")
 
 JOIN_WAIT = 5.0                   # новичок без запроса столько секунд — закрываем
 LIST_EVERY = 30                   # список игроков и партий тем, кто в лобби, — два раза в секунду (тактов)
@@ -80,12 +83,14 @@ class Server(LobbyMixin, TransportMixin):
     def __init__(self, port=PORT, bot=False, host="0.0.0.0", proto=PROTO, log=print,
                  discovery_port=discovery.DISCOVERY_PORT, clock=time.monotonic, name=None, db=":memory:",
                  dump_dir=None, records=None, ws_port=None, max_per_ip=None, msg_rate=None,
-                 bots_dir=None, admin_password=None, content_dir=None, content_port=0, content_url=None):
+                 bots_dir=None, admin_password=None, content_dir=None, content_port=0, content_url=None,
+                 lab_replays=None):
         from ..logs import version
         self.version = version()      # версия игры сервера — клиентам в hello и в ответ на поиск
         self.health = Health(self.version)    # для страницы состояния (--status-port, duel/status.py)
         self.log = self.health.watch(log)     # ошибки и итоги партий — ещё и в счётчики здоровья
         self.dump_dir = dump_dir      # куда писать файлы ошибок комнат (None — не писать)
+        self.lab_replays = Path(lab_replays) if lab_replays else None   # ai_runs: партии проверок — в «Повторах»
         self.records = records        # matches.jsonl — итоги партий для баланса (None — не писать)
         self.max_per_ip = max_per_ip  # соединений с одного адреса (None — без лимита)
         self.msg_rate = msg_rate      # (запас, в секунду) сообщений от соединения (None — без лимита)
@@ -95,6 +100,8 @@ class Server(LobbyMixin, TransportMixin):
         self.listener, self.port, self.ws_listener, self.ws_port = create_listeners(host, port, ws_port)
         self.name = clean_name(name) or socket.gethostname()[:16]
         self.solo_rooms = {}        # комнаты повтора (протокол v2): номер -> ReplayRoom
+        self._bg_done = []          # готовые ответы фоновых потоков: (соединение, [сообщения]) — шлёт основной цикл
+        self._recent_lock = threading.Lock()   # список «Повторов» собирает один поток за раз (общий кеш)
         self.next_replay = REPLAY_ID_FROM
         self.content, self.content_port, self.content_url, self.content_httpd = None, None, content_url, None
         if content_dir is not None:           # пакет содержимого для клиентов v2: собрать и раздавать
@@ -331,30 +338,75 @@ class Server(LobbyMixin, TransportMixin):
     def recent_folder(self):
         return Path(self.dump_dir) / "replays" if self.dump_dir else None
 
-    def recent_games(self):
-        """Последние сетевые партии сервера (повторы в logs/replays, хранятся последние 50) — новые сверху.
-        Оглавление кешируется по имени и времени файла: список открывается без чтения всех повторов."""
+    def replay_path(self, name):
+        """Файл повтора по имени из списка «Повторов» (сетевой или партия проверки ИИ) или None — чужое имя."""
+        if not isinstance(name, str):
+            return None
         folder = self.recent_folder()
-        if folder is None:
+        if folder is not None and RECENT_NAME.match(name):
+            return folder / name
+        m = LAB_NAME.match(name)
+        if m and self.lab_replays is not None:
+            return self.lab_replays / m[1] / "eval" / m[2] / m[3]
+        return None
+
+    def _lab_files(self):
+        """Партии проверок обучения: (имя для списка, путь, подпись «прогон u0054», строка оглавления или None).
+        Строки — из оглавления папки (index.json, пишет обучение): повторы большие, читать их все — секунды,
+        а сервер всё это время молчит (клиент без ответа 3 с считает связь оборванной)."""
+        if self.lab_replays is None:
             return []
-        cache = self.__dict__.setdefault("recent_cache", {})
         out = []
         try:
-            files = sorted((p for p in folder.glob("*.json.gz") if RECENT_NAME.match(p.name)), reverse=True)
+            for d in self.lab_replays.glob("*/eval/*"):
+                if not d.is_dir():
+                    continue
+                index = replay_index(d)
+                for p in d.glob("*.json.gz"):
+                    name = f"lab~{d.parent.parent.name}~{d.name}~{p.name}"
+                    if LAB_NAME.match(name):
+                        row = index.get(p.name)
+                        out.append((name, p, d.name, row if isinstance(row, dict) else None))
         except OSError:
             return []
-        for p in files[:RECENT_KEEP]:
+        return out
+
+    def recent_games(self):
+        """Последние сетевые партии сервера (повторы в logs/replays, хранятся последние 50) — новые сверху.
+        Оглавление кешируется по имени и времени файла: список открывается без чтения всех повторов.
+        Зовётся и из фонового потока (in_background) — один поток за раз."""
+        with self._recent_lock:
+            return self._recent_games()
+
+    def _recent_games(self):
+        folder = self.recent_folder()
+        cache = self.__dict__.setdefault("recent_cache", {})
+        out = []
+        files = []                            # (имя, путь, подпись)
+        if folder is not None:
+            try:
+                files = [(p.name, p, None, None) for p in folder.glob("*.json.gz") if RECENT_NAME.match(p.name)]
+            except OSError:
+                files = []
+        files += self._lab_files()
+        files.sort(key=lambda f: f[1].name[:15], reverse=True)    # по времени партии (начало имени файла)
+        for name, p, label, row in files[:RECENT_KEEP]:
             try:
                 mtime = p.stat().st_mtime
-                hit = cache.get(p.name)
+                hit = cache.get(name)
+                if hit is None and row is not None:         # партия проверки: строка из оглавления, файл не читаем
+                    hit = cache[name] = (mtime, {
+                        "id": name, "when": p.name[:15], "mode": row.get("mode"),
+                        "players": row.get("players") or {}, "heroes": row.get("heroes") or {},
+                        "winner": row.get("winner"), "time": row.get("time", 0), "version": None, "lab": label})
                 if hit is None or hit[0] != mtime:
                     data = replay_load(p)
                     res = data.get("result") or {}
-                    hit = cache[p.name] = (mtime, {
-                        "id": p.name, "when": p.name[:15], "mode": data.get("mode"),
+                    hit = cache[name] = (mtime, {
+                        "id": name, "when": p.name[:15], "mode": data.get("mode"),
                         "players": data.get("players") or {}, "heroes": data.get("heroes") or {},
                         "winner": res.get("winner"), "time": res.get("time", data.get("length", 0) / 60),
-                        "version": data.get("version")})
+                        "version": data.get("version"), "lab": label})
                 out.append(hit[1])
             except (OSError, ValueError, EOFError):
                 continue
@@ -362,22 +414,44 @@ class Server(LobbyMixin, TransportMixin):
 
     def send_recent_game(self, conn, name):
         """Повтор партии — кусками (сообщение не длиннее MAX_LINE): recent_part i из n, байты — gzip в base64."""
-        folder = self.recent_folder()
-        if folder is None or not isinstance(name, str) or not RECENT_NAME.match(name):
-            conn.send(protocol.recent_part(name, error="noreplay"))
-            return
+        for m in self.recent_game_parts(name):
+            conn.send(m)
+
+    def recent_game_parts(self, name):
+        path = self.replay_path(name)
+        if path is None:
+            return [protocol.recent_part(name, error="noreplay")]
         try:
-            raw = (folder / name).read_bytes()
+            raw = path.read_bytes()
         except OSError:
-            conn.send(protocol.recent_part(name, error="noreplay"))
-            return
+            return [protocol.recent_part(name, error="noreplay")]
         b64 = base64.b64encode(raw).decode()
         parts = [b64[i:i + RECENT_CHUNK] for i in range(0, len(b64), RECENT_CHUNK)] or [""]
-        for i, part in enumerate(parts):
-            conn.send(protocol.recent_part(name, i=i, n=len(parts), data=part))
+        return [protocol.recent_part(name, i=i, n=len(parts), data=part) for i, part in enumerate(parts)]
+
+    def in_background(self, conn, make):
+        """Ответ, которому нужен диск (список «Повторов», файл повтора): make() -> [сообщения] — в отдельном потоке.
+        Сервер однопоточный: пока он читает файлы, он не отвечает никому (ни на пинг, ни ходы партий), а клиент
+        без ответа 3 с считает связь оборванной. Отправляет готовое основной цикл (send_background)."""
+        def run():
+            try:
+                msgs = make()
+            except Exception as e:            # noqa: BLE001 — сломанный файл не должен ронять сервер
+                self.log(f"фоновый ответ: ошибка — {e!r}")
+                msgs = []
+            self._bg_done.append((conn, msgs))       # list.append атомарен
+        threading.Thread(target=run, daemon=True).start()
+
+    def send_background(self):
+        while self._bg_done:
+            conn, msgs = self._bg_done.pop(0)
+            if not conn.closed:
+                for m in msgs:
+                    conn.send(m)
 
     def read_lobby(self):
         """Новички и соединения в лобби: rooms / create / join."""
+        self.send_background()                # готовое фоновыми потоками (список «Повторов» и т. п.)
         now = self.clock()
         keep_new = []
         for conn, since in self.newcomers:
@@ -527,13 +601,12 @@ class Server(LobbyMixin, TransportMixin):
                 conn.send(protocol.replay_error("bad"))
                 return False
         else:
-            name = msg.get("name")
-            folder = self.recent_folder()
-            if folder is None or not isinstance(name, str) or not RECENT_NAME.match(name):
+            path = self.replay_path(msg.get("name"))
+            if path is None:
                 conn.send(protocol.replay_error("noreplay"))
                 return False
             try:
-                data = replay_load(folder / name)
+                data = replay_load(path)
             except (OSError, ValueError, EOFError):
                 conn.send(protocol.replay_error("noreplay"))
                 return False
@@ -838,6 +911,8 @@ def main(argv=None):
     ap.add_argument("--admin-password", default=None,
                     help=f"пароль админа «{ADMIN_NAME}» при первом запуске (иначе SPELLGUNNERS_ADMIN_PASSWORD "
                          f"или случайный)")
+    ap.add_argument("--lab-replays", default=None,
+                    help="папка прогонов обучения ИИ (ai_runs): партии их проверок — в «Повторах» (свой сервер)")
     ap.add_argument("--private", action="store_true",
                     help="сервер одной партии: выйти, когда ушёл последний клиент (или никто не пришёл за минуту)")
     ap.add_argument("--status-port", type=int, default=0,
@@ -857,7 +932,8 @@ def main(argv=None):
                      bots_dir=Path(args.bots) if args.bots else folder / "bots",
                      admin_password=args.admin_password,
                      content_dir=folder / "content" if args.content_port or args.content_url else None,
-                     content_port=args.content_port, content_url=args.content_url)
+                     content_port=args.content_port, content_url=args.content_url,
+                     lab_replays=args.lab_replays)
     except OSError as e:
         raise SystemExit(f"не удалось запустить сервер на порту {args.port}: {e.strerror or e}.\n"
                          f"Порт занят — уже работает другой сервер или игра со своим сервером; "

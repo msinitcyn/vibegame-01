@@ -281,6 +281,7 @@ func _draw_all() -> void:
 	_lap("f.items")
 	for m in state.get("mobs", []):
 		_draw_mob(m, t, now)
+		fx.zap(self, glow.rec, m, now)    # «Статика»: моб выстрелил в мага — молния в моба
 	_lap("f.mobs")
 	var shot_r := float(fx.cfg("MOB_SHOT_R", 4))
 	for sh in state.get("mob_shots", []):

@@ -14,7 +14,9 @@
 Соперники: лёгкий, обычный и сложный боты вперемешку — чаще те, кому проигрывает (ничьи не в счёт); когда
 против сложного побед > --promote, половина партий — против своих прошлых версий (снимки).
 
-Проверки (раз в --eval-minutes): партии против --eval-level, доля очков с 95 % доверительным интервалом,
+--minutes — время самого обучения: время проверок к нему добавляется (проверки не съедают обучение).
+Проверки (раз в --eval-minutes, после конца прошлой; по умолчанию — по одной партии с каждым соперником):
+партии против --eval-level, доля очков с 95 % доверительным интервалом,
 Elo (сложный бот = ELO_ANCHOR), насколько изменились веса; лучшая по нижней границе интервала —
 assets/ai/<имя>-best.json. PLATEAU_EVALS проверок подряд без улучшения — плато (--stop-on-plateau — остановиться).
 Итог — assets/ai/<name>.json и ai_runs/<name>/ (log.csv, eval.jsonl, ckpt.pt для --resume).
@@ -339,7 +341,8 @@ def main(argv=None):
                     help="после сложного: mix — пополам бот и свои снимки, self — только снимки, bot — только бот")
     ap.add_argument("--set", action="append", default=[], help="подменить число на весь прогон: ИМЯ=знач")
     ap.add_argument("--eval-minutes", type=float, default=60, help="проверка раз в столько минут")
-    ap.add_argument("--eval-games", type=int, default=16, help="проверочных партий на каждую пару героев")
+    ap.add_argument("--eval-games", type=int, default=1,
+                    help="проверочных партий на каждую пару героев (основное — обучение: проверка короткая)")
     ap.add_argument("--eval-self", type=int, default=0, help="и столько партий против лучшей прошлой сети (Elo)")
     ap.add_argument("--save-games", type=int, default=4, help="сколько проверочных партий сохранять повторами")
     ap.add_argument("--save-every", type=float, default=60, help="повторы проверки — не чаще раза в столько минут")
@@ -440,7 +443,7 @@ def main(argv=None):
         imitate(net, opt, pool, a.imitate, n_opt, im_progress, lambda: ai_runs.stop_requested(a.name))
         pool.call("opponents", opponents())
         obs_list = pool.call("reset")
-    t_end = time.time() + a.minutes * 60
+    t_end = [time.time() + a.minutes * 60]    # --minutes — время обучения: проверки сдвигают срок (evaluate)
     t0 = time.time()
     last = {"win": 0.0}
     prev_params = [flat_params(net)]
@@ -450,11 +453,12 @@ def main(argv=None):
             "state": kind, "at": time.time(), "phase": text, "updates": state["updates"], "games": state["games"],
             "decisions": state["decisions"], "minutes": round((time.time() - t0) / 60 + state["seconds"] / 60, 1),
             "opponent": "mix" + ("+self" if state["selfplay"] else ""), "win": round(last["win"], 3),
-            "ends_at": t_end, "best_lb": state["best_lb"], "plateau": state["plateau"]})
+            "ends_at": t_end[0], "best_lb": state["best_lb"], "plateau": state["plateau"]})
 
     saved_at = [None]
 
     def evaluate(final=False):
+        started = time.time()
         try:
             return run_eval(final)
         except KeyboardInterrupt:
@@ -466,6 +470,9 @@ def main(argv=None):
                         f"{traceback.format_exc()}\n")
             print(f"  проверка упала (подробности — {run / 'errors.log'}), обучение продолжается", flush=True)
             return None
+        finally:
+            if not final:
+                t_end[0] += time.time() - started   # время проверки — не за счёт обучения
 
     def run_eval(final=False):
         """Проверка: сеть без случайности против бота; итоги — eval.jsonl, сводка — eval_summary.jsonl."""
@@ -489,7 +496,7 @@ def main(argv=None):
                 for g in range(a.eval_games):
                     k += 1
                     jobs.append({"run": a.name, "update": state["updates"], "net": str(net_copy), "hero": h, "foe": f,
-                                 "side": "blue" if g % 2 == 0 else "red", "seed": 900000 + k, "level": a.eval_level,
+                                 "side": "blue" if k % 2 == 0 else "red",     # стороны — по очереди (и при 1 партии) "seed": 900000 + k, "level": a.eval_level,
                                  "set": a.set, "save_dir": None, "max_time": a.max_time})
         if a.eval_self and best_path.exists():
             for g in range(a.eval_self):
@@ -555,10 +562,11 @@ def main(argv=None):
 
     if a.eval_minutes and not state["updates"] and not ai_runs.stop_requested(a.name):
         evaluate()                            # нулевая проверка: с чего начали (после подражания)
+        last_eval[0] = time.time()            # следующая — через eval_minutes после конца этой (проверка бывает долгой)
         status("running")
     plateau_stop = False
     try:
-        while time.time() < t_end and not ai_runs.stop_requested(a.name) and not plateau_stop:
+        while time.time() < t_end[0] and not ai_runs.stop_requested(a.name) and not plateau_stop:
             buf = {k: [] for k in ("common", "opts", "mask", "im", "a", "it", "logp", "val", "rew", "done")}
             ep_lengths = []
             for _ in range(a.rollout):
@@ -657,8 +665,8 @@ def main(argv=None):
                 state["selfplay"] = True
                 print("  → побед над сложным больше порога: дальше половина партий — против своих снимков", flush=True)
             if eval_due():
-                last_eval[0] = time.time()
                 evaluate()
+                last_eval[0] = time.time()        # отсчёт — от конца проверки: долгая проверка не тянет за собой следующую
                 if a.stop_on_plateau and state["plateau"] >= PLATEAU_EVALS:
                     print(f"  плато: {PLATEAU_EVALS} проверок без улучшения — останавливаюсь", flush=True)
                     plateau_stop = True

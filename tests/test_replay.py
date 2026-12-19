@@ -123,3 +123,12 @@ def test_local_game_records(game):
     finally:
         game.held = set()
         game.start()
+
+
+def test_config_overrides_ignore_set_order():
+    """Множество в записи — тот же набор в другом порядке (порядок в тексте зависит от запуска) — не подмена."""
+    from duel import config
+    from duel.replay import config_overrides
+    shuffled = "{" + ", ".join(repr(k) for k in sorted(config.SELF_COMBAT, reverse=True)) + "}"
+    assert config_overrides({"SELF_COMBAT": shuffled}) == {}
+    assert config_overrides({"SELF_COMBAT": "{'triple'}"}) == {"SELF_COMBAT": {"triple"}}

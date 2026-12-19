@@ -740,7 +740,7 @@ ITEM_COOLDOWN = {                # вид -> кулдаун у мага, с (с 
     "triple": 2, "shrink": 2, "speed": 2, "wall": 3, "rapid": 2, "slowfoe": 2, "splash": 10, "fastshots": 2, "shield": 3,
     "wavy": 2, "clearfoe": 3, "cleanse": 3, "mobpeace": 4, "invisible": 4, "mobswap": 4, "icewalk": 3,
     "firmground": 3, "overclock": 3, "walls": 0.5,
-    "spellsteal": 6, "hawk": 14, "haze": 4, "anchor": 8,
+    "spellsteal": 6, "hawk": 20, "haze": 4, "anchor": 8,
     "bear": 30, "vampirism": 12, "blackhole": 16, "bone_cage": 12, "rewind": 18, "manadrain": 25,
     "heal_potion": 1.5, "mana_potion": 1.5,       # банки: короткая пауза между глотками
 }
@@ -759,7 +759,7 @@ HAWK_RANGE = 500                 # «Ястреб»: встаёт в точку 
 HAWK_TIME = 12                   # …сколько висит
 HAWK_R = 140                     # …бьёт молнией врагов (магов, двойников, мобов) в этом радиусе под собой
 HAWK_EVERY = 1.5                 # …раз в столько секунд
-HAWK_DAMAGE = 3 * HP_UNIT        # …урон молнии (растёт с уровнем — CAST_GROWTH)
+HAWK_DAMAGE = 4.5 * HP_UNIT      # …урон молнии (растёт с уровнем — CAST_GROWTH)
 HAWK_SPEED = 280                 # …скорость перелёта в новую точку (щелчок по ястребу, потом — куда лететь)
 VAMP_SHARE = 0.4                # «Вампиризм»: такая доля нанесённого урона (пули, удары, зомби) — жизнями себе
 HOLE_RANGE = 450                # «Чёрная дыра»: в точке у курсора не дальше этого
@@ -790,9 +790,9 @@ MIRAGE_REVEAL = 0.3              # попали в настоящего мага
 ASH_HP_SHARE = 0.3
 ASH_MANA_SHARE = 1.0             # «Из пепла»: встал — с такой долей маны (защитный каст — чтобы было чем отбиваться)
 REDEMPTION_TIME = 4
-STATIC_DAMAGE = 1 * HP_UNIT      # «Статика»: каждый выстрел соперника бьёт его током — урон
+STATIC_DAMAGE = 1 * HP_UNIT      # «Статика»: попали издалека (пуля мага, снаряд моба) — молния в стрелка, урон
 STATIC_TIME = 4                  # сколько длится
-STATIC_STUN = 0.12               # микростан за выстрел (ни ходить, ни стрелять)
+STATIC_STUN = 0.12               # магу-стрелку — микростан (ни ходить, ни стрелять); мобу — только урон
 STATIC_STUN_EVERY = 0.4          # не чаще раза в столько секунд — иначе быстрая стрельба = станлок
 NULLIFY_TIME = 8                 # «Обнуление»: метка на сопернике; первый его каст за это время — впустую
 TRIAL_RANGE = 300                # «Испытание»: цель под курсором (маг, двойник, моб) — не дальше этого от мага
@@ -843,7 +843,7 @@ CAST_GROWTH = {
     "HOLY_DPS": {"pct": 5, "max": 6 * HP_UNIT},
     "JUDGEMENT_DPS": {"pct": 5, "max": 9 * HP_UNIT},
     "SHIELD_HP": {"add": 1 * HP_UNIT, "max": 30 * HP_UNIT},
-    "HAWK_DAMAGE": {"add": 0.25 * HP_UNIT, "max": 8 * HP_UNIT},
+    "HAWK_DAMAGE": {"add": 0.25 * HP_UNIT, "max": 12 * HP_UNIT},
 }
 CAST_STATS = {
     # огонь

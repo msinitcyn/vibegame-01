@@ -48,7 +48,9 @@ func files_dir() -> String:
 func start(base_url: String, ver: String) -> void:
 	# Новое подключение (своя партия запускается заново, другой сервер): тот же пакет уже загружен — сразу «готово»
 	# (отложенно: подписчик ждёт сигнал после этого вызова); иначе — заново, с чистого счёта.
-	if core_done and ver == version:
+	# Сервер без своего пакета (сайт: пакет лежит рядом, в /content/) версию не шлёт — в браузере годится уже
+	# загруженный с того же сайта (на компьютере пакет мог остаться от другого сервера — там качаем).
+	if core_done and (ver == version or (ver == "" and OS.has_feature("web"))):
 		base = base_url if base_url.ends_with("/") else base_url + "/"
 		core_ready.emit.call_deferred()
 		return

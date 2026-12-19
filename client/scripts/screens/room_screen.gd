@@ -467,7 +467,10 @@ func _seat_switch(btn: Button, pid: String) -> void:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.add_theme_font_size_override("font_size", 15)
 		var id := str(o[0])
-		b.pressed.connect(func(): _on_seat_option(pid, id))
+		var was := bool(o[2])
+		b.pressed.connect(func():
+			b.set_pressed_no_signal(was)       # подсветку двигает только ответ сервера (вдруг откажет)
+			_on_seat_option(pid, id))
 		row.add_child(b)
 	btn.add_child(row)
 
@@ -654,6 +657,8 @@ func _build_card(side: String) -> void:
 		header.add_child(part)
 	box.add_child(header)
 
+	if _focus[side] != "" and not _focus[side] in _casts(hero).map(func(k): return str(k)):
+		_focus[side] = ""                      # каст другого мага (прошлая партия, сменился маг) — показать мага
 	var focus: String = _focus[side]
 	var light := _light_land(hero)             # светлая земля (Свет, Ветер) — светлые подложки и тёмный текст
 	var plate_col := Color8(250, 246, 232, 175) if light else Color8(8, 8, 14, 165)
@@ -675,7 +680,7 @@ func _build_card(side: String) -> void:
 			holder.add_child(demo)
 		else:
 			var big := CastIcon.new()
-			big.tex = app.assets.texture("icons/%s.png" % focus)
+			big.tex = _icon_tex(str(focus))
 			big.r = 60
 			big.custom_minimum_size = holder.custom_minimum_size
 			holder.add_child(big)
@@ -818,7 +823,7 @@ func _casts_grid(hero: String, side: String) -> Control:
 	for kind in _casts(hero):
 		var k := str(kind)
 		var b := CastIcon.new()                  # значок в тёмном кружке с ободком, как в старом клиенте
-		b.tex = app.assets.texture("icons/%s.png" % k)
+		b.tex = _icon_tex(k)
 		b.selected = _focus[side] == k
 		b.tooltip_text = app.assets.item_name(k)
 		b.disabled = read_only
@@ -996,3 +1001,9 @@ class CastIcon extends Button:
 # Открыть каст на карточке стороны (проверки: --pick-focus, dev_driver.gd).
 func set_focus(side: String, kind: String) -> void:
 	_set_focus(side, kind)
+
+
+# Картинка вещи — как в бою: путь из пакета (там учтена подмена ICON_ALIAS — своей картинки у вещи может не быть).
+func _icon_tex(kind: String) -> Texture2D:
+	var path = app.assets.content.get("items", {}).get(kind, {}).get("icon")
+	return app.assets.texture(str(path) if path is String and path != "" else "icons/%s.png" % kind)

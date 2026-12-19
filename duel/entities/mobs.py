@@ -119,6 +119,7 @@ class Mob:
         self.frozen = 0.0             # «Заморозка»: сколько ещё стоит во льду (ни шагу, ни удара, ни выстрела)
         self.ring_t = 0.0             # у огненной стены: накопленное время до следующего ожога
         self.peace = 0.0              # «Мир с мобами» успокоил: сколько ещё виден белый флажок
+        self.zap_at, self.zap_from = -9.0, None   # «Статика»: когда и откуда ударила молния (видно 0,3 с)
         self.swap_dir = None          # куда теперь идёт (радианы) или None — успокоился
         self.immortal = False         # сцены «Обучения» и роликов: жизни кончились — снова полные (не гибнет)
         self.heal_fx = 0.0            # для анимации: зомби вылечили
@@ -145,6 +146,8 @@ class Mob:
         self.flash = 0.12
         self.hit_ago = 0.0
         hero = getattr(attacker, "owner", attacker)
+        if getattr(attacker, "zombie_of", None) is not None:   # бьёт зомби: моб злится на зомби, не на мага
+            hero = attacker.zombie_of
         self.last_attacker = hero
         prev = self.target
         if anger:
@@ -223,7 +226,7 @@ class Mob:
         else:
             # Встаёт прямо перед игроком, со стороны поля, а не на него: игрок стреляет вперёд,
             # и моб, «севший» сверху или снизу, был бы неуязвим.
-            spot_x = p.x + p.dir * (reach - 4)
+            spot_x = p.x + getattr(p, "dir", 1 if self.x >= p.x else -1) * (reach - 4)   # цель-зомби — со своей стороны
             wx, wy = self.via(spot_x, p.y)
             dx, dy = wx - self.x, wy - self.y
             dist = math.hypot(dx, dy)
@@ -301,7 +304,9 @@ class Mob:
         if math.hypot(p.x - self.x, p.y - self.y) > MOB_RANGE:
             return None
         self.shot_cd = MOB_SHOT_COOLDOWN
-        return MobShot(self.x, self.y, p, damage=self.damage)
+        shot = MobShot(self.x, self.y, p, damage=self.damage)
+        shot.shooter = self               # кто выстрелил («Статика» бьёт в ответ его)
+        return shot
 
 
 class MobShot:
@@ -315,6 +320,7 @@ class MobShot:
         self.x, self.y = x, y
         self.target = target
         self.owner = owner            # маг, чей это снаряд (страж Природы), — его не ранит
+        self.shooter = None           # моб, что выстрелил (у семени стража — нет)
         self.damage = damage          # урон снаряда моба (у сильных — больше)
         d = math.hypot(target.x - x, target.y - y) or 1.0
         self.dx, self.dy = (target.x - x) / d, (target.y - y) / d

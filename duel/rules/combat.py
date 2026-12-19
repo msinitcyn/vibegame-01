@@ -66,17 +66,6 @@ class CombatRules:
             return
         shots = p.shoot()
         if shots:
-            for q in self.enemies(p):         # «Статика» у врага: выстрел бьёт током — урон и микростан
-                if "static" not in q.effects:
-                    continue
-                dmg = scaling.of("STATIC_DAMAGE", q)
-                if not p.shield_absorb(dmg):
-                    self.hurt_player(p, dmg)
-                if self.match_time >= getattr(p, "static_next", 0.0):
-                    p.static_next = self.match_time + STATIC_STUN_EVERY
-                    p.apply("shocked")
-                p.zap_at, p.zap_from = self.match_time, (q.x, q.y)
-                self.emit("static_zap", p.id)
             self.stats[p.id]["shots"] += 1
             p.expose(EXPOSE_SHOT)             # невидимку выдаёт выстрел — ненадолго
             self.emit("shot", p.id)
@@ -363,6 +352,7 @@ class CombatRules:
             else:
                 b.owner.attack_target = target        # зомби без приказа — за магом (rules/items.py)
                 self.hurt_player(target, b.damage)
+                self.static_strike(target, b.owner)       # «Статика»: попал издалека — молния в ответ
                 self.vamp(b.owner, b.damage)
                 reflect = mult(target, "reflect")
                 if reflect != 1.0 and not b.owner.shield_absorb(b.damage * (reflect - 1.0)):
@@ -384,6 +374,24 @@ class CombatRules:
                 self.splash(b, c)
                 return True
         return False
+
+    def static_strike(self, victim, source):
+        """«Статика» у victim: его ранили издалека (пуля мага, снаряд моба) — молния в того, кто стрелял:
+        урон STATIC_DAMAGE; магу ещё микростан (не чаще STATIC_STUN_EVERY), мобу — без злости на victim."""
+        if "static" not in victim.effects or source is None or not getattr(source, "alive", True) \
+                or getattr(source, "dead_at", None) is not None:
+            return
+        dmg = scaling.of("STATIC_DAMAGE", victim)
+        if hasattr(source, "shield_absorb"):          # маг
+            if not source.shield_absorb(dmg):
+                self.hurt_player(source, dmg)
+            if self.match_time >= getattr(source, "static_next", 0.0):
+                source.static_next = self.match_time + STATIC_STUN_EVERY
+                source.apply("shocked")
+        else:                                          # моб
+            source.hurt(victim, dmg, anger=False)
+        source.zap_at, source.zap_from = self.match_time, (victim.x, victim.y)
+        self.emit("static_zap", source.id)
 
     def cursor_point(self, p):
         """Где курсор мага p (по прицелу и расстоянию до курсора); None — курсора нет (стик, бот)."""

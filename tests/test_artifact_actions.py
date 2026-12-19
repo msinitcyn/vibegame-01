@@ -149,7 +149,11 @@ def test_artifact_actions(kind):
         m.apply_item(b, "chain"); assert r.hp < hp and mob.hp < 20
     elif kind == "static":
         m.apply_item(b, "static"); hp = r.hp; r.aim = math.pi; r.ammo = 10
-        m.fire(r); assert r.hp < hp
+        m.fire(r); assert r.hp == hp                       # просто выстрел — молнии нет
+        m.bullets = [Bullet(b.x + 30, b.y, -400, 0, r)]
+        for _ in range(10):
+            m.update_bullets(DT)
+        assert r.hp < hp                                   # попал — молния в ответ
     elif kind == "tornado":
         m.apply_item(b, "tornado"); t = m.summons[0]; old = (t.x, t.y)
         m.update_summons(0.5); assert (t.x, t.y) != old

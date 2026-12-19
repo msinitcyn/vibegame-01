@@ -33,12 +33,14 @@ class SoloRoom:
         left, keep = [], []
         for conn in self.viewers:
             gone = False
-            for msg in conn.recv():
+            batch = conn.recv()
+            for i, msg in enumerate(batch):
                 kind = protocol.kind(msg)
                 if kind == "leave":
                     gone = True
-                else:
-                    self.handle(conn, msg, kind)
+                    conn.unread(batch[i + 1:])    # пришедшее следом — уже лобби (например, «Повторы»)
+                    break
+                self.handle(conn, msg, kind)
             if gone and not conn.closed:
                 left.append(conn)
             elif not conn.closed:

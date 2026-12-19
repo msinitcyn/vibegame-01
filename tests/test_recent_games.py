@@ -92,3 +92,29 @@ def test_server_sends_replay_in_chunks_and_rejects_bad_names(tmp_path, monkeypat
         assert [r["id"] for r in srv.recent_games()] == [path.name]
     finally:
         srv.close()
+
+
+def test_lab_replays_listed_and_paths_kept_inside(tmp_path):
+    """Свой сервер с --lab-replays: партии проверок обучения ИИ (ai_runs/<прогон>/eval/<проверка>/) — в списке
+    «Повторов» с подписью проверки и открываются по имени; имя с выходом из папки — не открывается."""
+    import shutil
+    from duel.server import Server
+    logs_dir, runs = tmp_path / "logs", tmp_path / "ai_runs"
+    logs_dir.mkdir()
+    src = write_net_replay(logs_dir, seed=1, ticks=60)            # пишет в logs/replays/
+    check = runs / "fire-v2" / "eval" / "fire-v2-u0054"
+    check.mkdir(parents=True)
+    lab = check / "20991231-235959-lab-900001.json.gz"      # позже сетевой — первой в списке
+    shutil.copy(src, lab)
+    srv = Server(0, host="127.0.0.1", log=lambda *a: None, discovery_port=None, dump_dir=logs_dir,
+                 lab_replays=runs)
+    try:
+        rows = srv.recent_games()
+        assert len(rows) == 2
+        assert rows[0]["id"] == "lab~fire-v2~fire-v2-u0054~" + lab.name and rows[0]["lab"] == "fire-v2-u0054"
+        assert srv.replay_path(rows[0]["id"]) == lab
+        for bad in ("lab~..~x~" + lab.name, "lab~fire-v2~../../x~" + lab.name, "../" + lab.name,
+                    "lab~fire-v2~fire-v2-u0054~/etc/passwd"):
+            assert srv.replay_path(bad) is None
+    finally:
+        srv.close()

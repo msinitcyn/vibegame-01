@@ -32,6 +32,8 @@ from ..config import (
     HARVEST_HEAL,
     SLOW_BULLET_FACTOR,
     MISS_CHANCE,
+    ZOMBIE_RISE,
+    ZOMBIE_TIME,
 )
 from ..entities import Bullet, Mob
 from ..entities.mobs import mob_behavior, mob_fight_range
@@ -58,7 +60,9 @@ class MobsRules:
 
     def chaser_speed(self, target):
         """Множитель скорости моба (и его снаряда), идущего на target: быстрее, если у соперника
-        target «быстрые пули»; вдвое медленнее, если у target «пули соперника замирают»."""
+        target «быстрые пули»; вдвое медленнее, если у target «пули соперника замирают». Цель-зомби — обычная."""
+        if isinstance(target, Mob):
+            return 1.0
         k = FAST_BULLET_FACTOR if "fastshots" in self.other(self.hero_of(target)).effects else 1.0
         if "slowfoe" in target.effects:
             k *= SLOW_BULLET_FACTOR
@@ -227,11 +231,11 @@ class MobsRules:
     def camp_pack_aggro(self):
         """Попал в моба лагеря — злится вся пачка (все мобы этого лагеря) на того же обидчика."""
         for m in self.mobs:
-            if m.ring != "camp" or not m.alive or m.target is None or m.hit_ago > 0.05:
-                continue
+            if m.ring != "camp" or not m.alive or m.target is None or m.hit_ago > 0.05 or m.zombie_of is not None:
+                continue                      # зомби (бывший моб лагеря) пачку не зовёт: он уже не её
             for mate in self.mobs:
                 if mate is not m and mate.alive and mate.ring == "camp" and mate.slot[0] == m.slot[0] \
-                        and mate.target is None:
+                        and mate.target is None and mate.zombie_of is None:
                     mate.target = m.target
                     mate.aggro_t = max(mate.aggro_t, m.aggro_t)
                     mate.returning = False
@@ -306,7 +310,9 @@ class MobsRules:
                 ring.keep(m)
             if m.swing == MOB_SWING_TIME:     # удар только что случился (попал или мимо) — звук
                 self.emit("mob_swing", m.x, m.y, m.swing_hit)
-            if p and not p.shield_absorb(m.damage):   # щит гасит и удар моба; сильные бьют больнее
+            if isinstance(p, Mob):            # моб бьёт зомби (злится на него — mob_aggro, Mob.hurt)
+                p.hurt(m, m.damage, anger=False)
+            elif p and not p.shield_absorb(m.damage):   # щит гасит и удар моба; сильные бьют больнее
                 self.hurt_unit(p, m.damage)
             shot = m.shoot(dt) if m.zombie_of is None else None
             if shot and m.blind:              # цель не видна — не стреляет (выстрел не потрачен)
@@ -425,7 +431,15 @@ class MobsRules:
                     dmg = scaling.of("SENTRY_DAMAGE", s.owner) if s.owner is not None else s.damage   # семя стража — заклинание, снаряд крипа — свой урон
                     if not p.shield_absorb(dmg):
                         self.hurt_unit(p, dmg)
+                        if p in self.players and s.owner is None:
+                            self.static_strike(p, getattr(s, "shooter", None))   # «Статика»: молния в стрелка
                     break
+            if s.alive and s.owner is None:       # снаряд моба — и в зомби (мобы на них злятся)
+                for z in self.mobs:
+                    if z.alive and z.zombie_of is not None and math.hypot(s.x - z.x, s.y - z.y) < z.radius + MOB_SHOT_R:
+                        s.alive = False
+                        z.hurt(s, s.damage, anger=False)
+                        break
             if s.alive and s.owner is not None:   # семя стража бьёт и мобов (кроме зомби команды хозяина)
                 for m in self.mobs:
                     if not m.alive or (m.zombie_of is not None and m.zombie_of.team == s.owner.team):
@@ -545,6 +559,8 @@ class MobsRules:
         if m.returning:                           # идёт домой — смотрит под ноги
             return
         near = [p for p in self.players if self.mob_sees(m, p)]
+        near += [z for z in self.mobs if z is not m and z.alive and z.zombie_of is not None
+                 and ZOMBIE_TIME - z.zombie_life >= ZOMBIE_RISE and self.mob_locates(m, z, notice=False)]
         if near:
             m.target = min(near, key=lambda p: math.hypot(p.x - m.x, p.y - m.y))
             patience = mob_behavior(m.behavior)["patience"]

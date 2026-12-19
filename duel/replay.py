@@ -80,9 +80,11 @@ def config_overrides(snapshot):
     for k, r in (snapshot or {}).items():
         if hasattr(config, k) and repr(getattr(config, k)) != r:
             try:
-                out[k] = ast.literal_eval(r)
+                v = ast.literal_eval(r)
             except (ValueError, SyntaxError):
-                pass
+                continue
+            if v != getattr(config, k):       # по значению: у множеств порядок в тексте меняется от запуска к запуску
+                out[k] = v
     return out
 
 

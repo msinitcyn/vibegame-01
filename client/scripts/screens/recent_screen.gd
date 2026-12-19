@@ -32,7 +32,11 @@ func build(rows: Array) -> void:
 	var title := UI.label(app.assets.text("replays.title"), 30, UI.ACCENT)
 	title.position = Vector2(60, 30)
 	add_child(title)
-	var back := UI.button(app.assets.text("replays.leave"), func(): app.open_lobby(), 18)
+	var back := UI.button(app.assets.text("replays.leave"), func():
+		if app.session.local:                # свой сервер (из меню) — назад в меню
+			app.open_menu()
+		else:
+			app.open_lobby(), 18)
 	back.position = Vector2(820, 30)
 	add_child(back)
 	if rows.is_empty():
@@ -50,7 +54,10 @@ func _row_text(row: Dictionary) -> String:
 		players.get("red", "?"), heroes.get("red", "?")]
 	var res := ""
 	if row.get("winner") != null:
-		res = "  —  " + app.assets.text("replays.won").replace("{side}", str(row["winner"]))
+		var w := str(row["winner"])                 # сторона победителя → его имя и герой: кто blue, кто red — не помнят
+		var who_won := "%s (%s)" % [players.get(w, w), heroes.get(w, "?")] if players.has(w) else w
+		res = "  —  " + app.assets.text("replays.won").replace("{side}", who_won)
 	else:
 		res = "  —  " + app.assets.text("replays.unfinished")
-	return "%s   %s   %s%s" % [row.get("when", ""), mode, who, res]
+	var lab := "   [%s]" % row["lab"] if row.get("lab") else ""      # партия проверки обучения ИИ: какая проверка
+	return "%s   %s   %s%s%s" % [row.get("when", ""), mode, who, res, lab]

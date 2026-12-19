@@ -48,6 +48,8 @@ func _open_first() -> void:
 		app.open_movie("intro")
 	elif Dev.has("--replay"):
 		app.open_demo(Dev.value("--replay"))
+	elif Dev.has("--local-replays"):          # «Повторы» из меню: свой сервер, его список и партии проверок ИИ
+		app.open_local_replays()
 	elif Dev.has("--server"):
 		app.open_menu()
 		app.connect_to(Dev.value("--server"))

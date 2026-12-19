@@ -512,7 +512,6 @@ class ItemsRules:
     def use_bear(self, p, foe):           # маг — медведь; жизни мага сохраняются
         if p.bear_saved is None:
             p.bear_saved = p.hp
-            p.bear_at = (p.x, p.y)            # маг вернётся сюда
         p.hp = p.max_hp                   # медведь — с полными жизнями мага (растут с уровнем)
         self.give(p, "bear")
 
@@ -580,12 +579,10 @@ class ItemsRules:
         return [m for m in self.mobs if m.alive and m.zombie_of is p]
 
     def end_bear(self, p):
-        """Конец превращения — по времени или медведя убили: маг там, где превратился, с жизнями, что были
+        """Конец превращения — по времени или медведя убили: маг там, где кончился медведь, с жизнями, что были
         до него (лишний урон по медведю магу не переходит)."""
         p.hp = p.bear_saved
-        if p.bear_at:
-            p.x, p.y = p.bear_at
-        p.bear_saved = p.bear_at = None
+        p.bear_saved = None
         p.effects.pop("bear", None)
         self.emit("bear_end", p.id)
 
@@ -714,7 +711,7 @@ class ItemsRules:
     def zombie_default_target(self, m, owner):
         """Цель зомби без приказа: кого бьёт хозяин (последний, по кому он попал, — маг или моб), если тот жив,
         виден и в радиусе ZOMBIE_LEASH от хозяина; иначе — защита: мобы, злые на хозяина (или его двойников),
-        потом соперник рядом. Посторонних мобов не трогает."""
+        и на его зомби, потом соперник рядом. Посторонних мобов не трогает."""
         near = lambda u: math.hypot(u.x - owner.x, u.y - owner.y) <= ZOMBIE_LEASH     # noqa: E731
         t = getattr(owner, "attack_target", None)
         if t is not None and t is not m and getattr(t, "alive", True) and getattr(t, "dead_at", None) is None \
@@ -722,7 +719,8 @@ class ItemsRules:
                 and not self.hidden(t) and near(t):
             return t
         mine = [owner] + self.clones_of(owner)
-        attackers = [x for x in self.mobs if x.alive and x.zombie_of is None and x.target in mine and near(x)]
+        attackers = [x for x in self.mobs if x.alive and x.zombie_of is None and near(x)
+                     and (x.target in mine or getattr(x.target, "zombie_of", None) is owner)]   # и злых на своих зомби
         if attackers:
             return min(attackers, key=lambda x: math.hypot(x.x - m.x, x.y - m.y))
         foe = self.other(owner)
@@ -770,7 +768,7 @@ class ItemsRules:
             m.swing_hit = dist <= reach + MOB_REACH_EXTRA
             if m.swing_hit:
                 if isinstance(target, Mob):
-                    target.hurt(owner, m.damage)
+                    target.hurt(m, m.damage)      # моб злится на самого зомби (Mob.hurt), не на хозяина
                     self.vamp(m, m.damage)
                 elif not target.shield_absorb(m.damage):
                     self.hurt_unit(target, m.damage)

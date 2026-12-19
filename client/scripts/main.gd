@@ -492,6 +492,34 @@ func open_lobby() -> void:
 
 
 # Повтор с сервера и обучение: комната без выбора героев — сразу поле.
+# «Повторы» из меню (компьютер): список своего сервера — его партии и партии проверок обучения ИИ (ai_runs).
+# Свой сервер ещё поднимается (запущен при старте игры) — ждём его лобби, потом просим список.
+func open_local_replays() -> void:
+	if not session.local or not session.has_pack:
+		if session.conn != null and not session.local:     # (не должно быть: в меню связь с чужим сервером закрыта)
+			session.close()
+		if session.conn == null:
+			session.warm_local()
+		if session.conn == null:
+			menu_screen.show_note("Cannot start a local server (no spellgunners-server next to the game)")
+			return
+		menu_screen.show_note("Starting the local server…")
+		var ok := [false]
+		var mark := func(): ok[0] = true
+		session.in_lobby.connect(mark, CONNECT_ONE_SHOT)
+		var until := Time.get_ticks_msec() + 20000
+		while not ok[0] and Time.get_ticks_msec() < until and session.conn != null:
+			await get_tree().process_frame
+		if session.in_lobby.is_connected(mark):
+			session.in_lobby.disconnect(mark)
+		menu_screen.show_note("")
+		if not ok[0]:
+			menu_screen.show_note("The local server did not start — see logs/local/server.log")
+			return
+	session.drop_room()                       # своя комната ждала в меню — выйти (список «Повторов» — только в лобби)
+	send({"type": "recent"})
+
+
 func open_replay_room(name: String) -> void:
 	if name != "":
 		session.open_replay(name)
@@ -614,7 +642,7 @@ func _on_message(msg: Dictionary) -> void:
 			recent_screen.build(msg.get("list", []))
 			show_screen(recent_screen)
 		"replay_error", "scenario_error":
-			status.text = "%s: %s" % [str(msg["type"]).trim_suffix("_error"), str(msg.get("why", ""))]
+			status.text = "%s: %s" % [str(msg["type"]).trim_suffix("_error"), str(msg.get("error", msg.get("why", "")))]
 			session.leave_room()
 		"hint":
 			play_screen.show_hint(str(msg.get("key", "")), msg.get("args"))

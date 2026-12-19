@@ -4,7 +4,7 @@
 extends Control
 
 const UI = preload("res://scripts/ui/ui.gd")
-const FALLBACK := {"menu.two": "1 vs 1", "menu.team": "2 vs 2", "menu.server": "Create server", "menu.net": "Play online",
+const FALLBACK := {"menu.two": "1 vs 1", "menu.team": "2 vs 2", "menu.server": "Create server", "menu.net": "Play online", "menu.replays": "Replays",
 	"menu.help": "How to play", "menu.settings": "Settings", "menu.quit": "Quit", "title": "Spellgunners"}
 
 var app
@@ -26,7 +26,8 @@ func setup(a) -> void:
 
 
 func tr_(key: String) -> String:
-	return app.assets.text(key) if app.assets else FALLBACK.get(key, key)
+	var s: String = app.assets.text(key) if app.assets else key
+	return FALLBACK.get(key, key) if s == key else s     # в пакете (старом, из кеша) нет — запасной текст
 
 
 func build() -> void:
@@ -34,7 +35,8 @@ func build() -> void:
 	# компьютер: 1×1 и 2×2 — на своём сервере (запускается сам), как раньше; браузер — только сервер сайта
 	var items := []
 	if OS.get_name() != "Web":
-		items += [["menu.two", func(): app.play_local("1v1")], ["menu.team", func(): app.play_local("2v2")]]
+		items += [["menu.two", func(): app.play_local("1v1")], ["menu.team", func(): app.play_local("2v2")],
+			["menu.replays", func(): app.open_local_replays()]]      # свой сервер: его повторы и партии проверок ИИ
 	items += [["menu.net", func(): app.open_online()], ["menu.help", func(): app.open_help()],
 		["menu.settings", func(): app.open_settings()]]
 	box = UI.vbox([UI.label(tr_("title"), 46, UI.TEXT)], 12)

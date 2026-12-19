@@ -38,7 +38,8 @@ static func start() -> String:
 	# разработка: репозиторий — папка над client/
 	var root := ProjectSettings.globalize_path("res://").trim_suffix("/").get_base_dir()
 	var python := root.path_join(".venv/bin/python")
-	var srv := ["-m", "duel.server"] + args + ["--logs", root.path_join("logs/local")]
+	var srv := ["-m", "duel.server"] + args + ["--logs", root.path_join("logs/local"),
+		"--lab-replays", root.path_join("ai_runs")]       # партии проверок обучения ИИ — в «Повторах» меню
 	if OS.has_environment("FLATPAK_ID"):
 		pid = OS.create_process("flatpak-spawn", ["--host", "--watch-bus", "--directory=" + root,
 			"--env=PYTHONPATH=" + root, python] + srv)

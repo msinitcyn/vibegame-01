@@ -285,12 +285,16 @@ class LobbyMixin:
                     self.lobby.append(conn)
                 self.push_lobby([conn])
                 conn.send(protocol.lobby_chat_log(self.lobby_chat_log))
+            elif kind == "ping":                  # пинг и в лобби: клиент без ответа 3 с считает связь оборванной
+                if isinstance(msg.get("t"), (int, float)):
+                    conn.send(protocol.pong(msg["t"]))
             elif kind == "recent" and getattr(conn, "member", None) is not None:
                 where = where or "lobby"      # «Последние игры»: список сетевых партий сервера
-                conn.send(protocol.recent(self.recent_games()))
+                self.in_background(conn, lambda: [protocol.recent(self.recent_games())])   # читает диск — не здесь
             elif kind == "recent_get" and getattr(conn, "member", None) is not None:
                 where = where or "lobby"
-                self.send_recent_game(conn, msg.get("id"))
+                name = msg.get("id")
+                self.in_background(conn, lambda: self.recent_game_parts(name))
             elif kind == "admin_bots" and getattr(conn, "member", None) is not None:
                 where = where or "lobby"
                 if self.is_admin_conn(conn):

@@ -243,7 +243,7 @@ static func report(version := "") -> PackedStringArray:
 		hitches += int(h["hitches"])
 		if h["worst"] > worst["worst"]:
 			worst = h
-		for k in PARTS:
+		for k in PARTS + FIELD_PARTS:          # и части поля (f.*) — иначе в средних нули
 			mean[k] = float(mean.get(k, 0.0)) + h["parts"][k] / history.size()
 	frames.sort()
 	var total := 0.0

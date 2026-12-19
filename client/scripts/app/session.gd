@@ -388,7 +388,10 @@ func bot_game() -> void:
 
 func leave_room() -> void:
 	if local:                                  # своя партия: в меню; комната (боты, места, герои) остаётся на сервере
-		if phase() in ["play", "countdown"]:   # бросил партию — уйти из комнаты, следующая «Играть» — новая
+		# своя комната (выбор героев, конец партии) остаётся с настройками; бросил партию — следующая «Играть» —
+		# новая; повтор и сценка — выйти по-настоящему (иначе сервер считает, что смотрим дальше, и лобби — список
+		# повторов — не отвечает)
+		if phase() in ["play", "countdown", "replay", "scenario", "solo"]:
 			send({"type": "leave"})
 			_forget_room()
 		away = true
@@ -396,6 +399,14 @@ func leave_room() -> void:
 		return
 	send({"type": "leave"})
 	_back_to_lobby("")
+
+
+# Выйти из комнаты на сервере насовсем, без сигналов (своя партия ждала в меню; лобби нужно для «Повторов»).
+func drop_room() -> void:
+	if entered:
+		send({"type": "leave"})
+		_forget_room()
+	away = false
 
 
 func open_scenario(name: String) -> void:

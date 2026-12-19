@@ -189,7 +189,7 @@ def test_zombie_attacks_mob_going_for_owner():
     enemy.target = b
     m.mobs.append(enemy)
     step(m, 2.0)
-    assert enemy.hp < 5 and enemy.target is b
+    assert enemy.hp < 5 and enemy.target is z            # ударил зомби — моб злится на зомби, не на мага
 
 
 def test_zombie_goes_for_foe_and_expires_without_drop():
@@ -211,7 +211,7 @@ def test_zombie_goes_for_foe_and_expires_without_drop():
 
 # ------------------------------------------------------------------ медведь
 
-def test_bear_is_big_fast_melee_and_returns_old_hp_and_spot():
+def test_bear_is_big_fast_melee_and_returns_old_hp():
     from duel.config import BASE_RADIUS, BEAR_HP, BEAR_SIZE, BEAR_SPEED, DURATION, HP_UNIT
     m = new_match()
     b = m.blue
@@ -229,18 +229,18 @@ def test_bear_is_big_fast_melee_and_returns_old_hp_and_spot():
     assert b.y > spot[1] + 50
     step(m, DURATION["bear"])
     assert b.hp == 6 and "bear" not in b.effects and b.bear_saved is None
-    assert (b.x, b.y) == spot                            # маг — там, где превратился
+    assert b.y > spot[1] + 50                            # маг — там, где кончился медведь, а не где превратился
 
 
 def test_bear_defeated_mage_returns_alive():
-    """Медведя убили — маг не погибает: появляется там, где превратился, с прежними жизнями."""
+    """Медведя убили — маг не погибает: остаётся там, где кончился медведь, с прежними жизнями."""
     from duel.config import BEAR_HP, DEATH_TIME
     m = new_match()
     b = m.blue
     b.hp = 3
-    spot = (b.x, b.y)
     m.apply_item(b, "bear")
     b.y += 80
+    spot = (b.x, b.y)                                    # где медведя убили
     m.hurt_player(b, BEAR_HP + 5)
     assert b.hp == 3 and "bear" not in b.effects and b.bear_saved is None and (b.x, b.y) == spot
     step(m, DEATH_TIME + 0.1)
@@ -567,10 +567,36 @@ def test_zombies_guard_owner_only_from_angry_mobs():
     shooter = Mob(b.x + MOB_RANGE - 20, b.y, 6, ranged=True)   # дальнобойный злой — у края своей дальности
     shooter.target = b
     m.mobs += [calm, shooter]
+    calm_far = Mob(b.x - 250, b.y + 150, 6)               # спокойный вне обзора — не трогают, он не трогает их
+    m.mobs[-2] = calm_far
     step(m, 5.0)
-    assert calm.hp == 6 and calm.target is None
+    assert calm_far.hp == 6 and calm_far.target is None
     assert shooter.hp < 6
 
+
+def test_mobs_go_for_zombies_and_hits_on_zombie_do_not_call_old_pack():
+    """Мобы видят зомби, как магов, и идут на них (зомби отбиваются); удар по зомби из лагеря не злит
+    его бывшую пачку."""
+    from duel.config import ZOMBIE_RISE
+    m = dark_with_mobs(n=1)
+    b = m.blue
+    z = m.mobs[0]
+    z.ring, z.slot = "camp", (7, 0)
+    mate = Mob(z.x + 400, z.y, 6)
+    mate.ring, mate.slot, mate.home = "camp", (7, 1), (mate.x, mate.y)
+    m.mobs.append(mate)
+    m.apply_item(b, "zombies")
+    assert z.zombie_of is b
+    step(m, ZOMBIE_RISE + 0.1)
+    z.hurt(m.red, 1)                                        # соперник бьёт зомби — бывшая пачка спокойна
+    step(m, 0.2)
+    assert mate.target is None
+    wild = Mob(z.x + 55, z.y, 6)                           # в обзоре моба
+    wild.home = (wild.x, wild.y)
+    m.mobs.append(wild)
+    step(m, 1.0)                                            # (позже моб добьёт зомби и отлечится дома)
+    assert wild.target is z                                 # свободный моб пошёл на зомби
+    assert wild.hp < 6                                      # зомби отбивается
 
 def test_heal_goes_to_own_zombie_under_cursor_else_self():
     from duel.commands import Command
@@ -782,3 +808,27 @@ def test_sentry_order_by_click_and_reset():
     assert st.order is mob and m.sentry_target(st) is mob
     m.send_summon(m.blue, (600, 500, 2))                 # мимо — приказ снят
     assert st.order is None and m.sentry_target(st) is m.red
+
+
+def test_static_strikes_back_ranged_hits_only():
+    """«Статика»: молния — в ответ на урон издалека: пуля соперника и снаряд дальнобойного моба.
+    Просто выстрел мимо — не бьёт; моба молния ранит, но злости на мага не прибавляет."""
+    from duel.config import STATIC_DAMAGE
+    m = new_match()
+    b, r = m.blue, m.red
+    m.apply_item(b, "static")
+    hp = r.hp
+    r.aim, r.ammo = 0.0, 10                             # стреляет в сторону — мимо
+    m.fire(r)
+    assert r.hp == hp
+    mob = Mob(b.x + 120, b.y, hp=50, ranged=True)
+    m.mobs.append(mob)
+    mob.target, mob.shot_cd = b, 0.0
+    s = mob.shoot(DT)
+    assert s is not None and s.shooter is mob           # снаряд помнит стрелка
+    s.x = b.x + 30                                      # долетит сразу
+    m.mob_shots.append(s)
+    hp_b = b.hp
+    for _ in range(20):
+        m.update_mob_shots(DT)
+    assert b.hp < hp_b and mob.hp == pytest.approx(50 - STATIC_DAMAGE)

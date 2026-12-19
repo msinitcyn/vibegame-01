@@ -197,6 +197,8 @@ def _snapshot(match):
             "windup": _t(x.windup), "swing": _t(x.swing), "swing_dir": _t(x.swing_dir), "swing_hit": x.swing_hit,
             "zombie": _pid(x.zombie_of), "zombie_life": _t(x.zombie_life), "heal_fx": _t(x.heal_fx),
             "swap": _t(x.swap), "swap_by": _pid(x.swap_by), "peace": _t(x.peace),
+            **({"zap": [_t(m.match_time - x.zap_at), _xy(x.zap_from[0]), _xy(x.zap_from[1])]}
+               if x.zap_from and m.match_time - x.zap_at < 0.3 else {}),
             **({"frozen": _t(x.frozen)} if getattr(x, "frozen", 0) > 0 else {}),
             "swap_dir": None if x.swap_dir is None else round(x.swap_dir, 2),
             "target": _pid(getattr(x.target, "owner", x.target)),     # на двойника — цвет хозяина
