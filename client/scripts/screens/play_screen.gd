@@ -18,6 +18,7 @@ const UI = preload("res://scripts/ui/ui.gd")
 const Shop = preload("res://scripts/ui/shop.gd")
 const Settings = preload("res://scripts/settings.gd")
 
+const Crosshair = preload("res://scripts/ui/crosshair.gd")
 const HUD_H := 42                         # полоса сверху (hud.gd); поле — сразу под ней
 const WORLD_TOP := 84                     # у сервера поле начинается с y = 84 (под старой панелью)
 const FIELD_H := 640.0                    # высота поля 1×1 у сервера; поле 2×2 — во столько раз выше, во сколько крупнее
@@ -227,6 +228,7 @@ func _process(dt: float) -> void:
 	field.armed_kind = my_ctl.armed[1] if my_ctl != null and my_ctl.armed != null else null
 	field.hover_kind = hud.hover_kind
 	field.aim_pos = field.get_local_mouse_position()
+	_update_crosshair()
 	if view_state != null:
 		var fs: Array = view_state.get("field", [1200, 640])
 		var k: float = float(fs[1]) / FIELD_H                  # 2×2: поле крупнее — рисуем мельче
@@ -344,6 +346,20 @@ func _my_sides() -> Array:
 	if seat() == null:
 		return []
 	return [str(seat())]
+
+
+# Курсор-прицел: играю мышью и мышь над полем (над полосой сверху и в паузе — обычная стрелка).
+func _update_crosshair() -> void:
+	var mouse := get_local_mouse_position()
+	var mouse_aim := str(Settings.get_value("settings", "aim_mode", "mouse")) == "mouse"
+	# по ширине не ограничиваем: в широком окне поле продолжается в боковые поля
+	Crosshair.show(is_visible_in_tree() and mouse_aim and _can_act() and mouse.y > HUD_H and mouse.y < size.y
+		and not shop.visible)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_EXIT_TREE:
+		Crosshair.show(false)
 
 
 func _can_act() -> bool:

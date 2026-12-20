@@ -19,10 +19,12 @@ var _ended := false
 
 func start(a) -> void:
 	app = a
-	var s = app.session
-	s.room_changed.connect(_on_room)
-	s.in_lobby.connect(_on_lobby)
-	s.need_entry.connect(_on_need_entry)
+	for s in [app.home, app.remote]:          # обе связи: свой сервер и внешний (--server)
+		if s == null:
+			continue
+		s.room_changed.connect(func(r): if s == app.session: _on_room(r))
+		s.in_lobby.connect(func(): if s == app.session: _on_lobby())
+		s.need_entry.connect(func(w): if s == app.session: _on_need_entry(w))
 	if Dev.has("--shot"):
 		_shot_path = Dev.value("--shot")
 		var a2 := OS.get_cmdline_user_args()
@@ -83,6 +85,8 @@ func _on_lobby() -> void:
 		app.open_replay_room(Dev.value("--replay-room"))
 	elif Dev.has("--recent"):
 		app.send({"type": "recent"})
+	elif Dev.has("--bot-game"):               # на сервере (--server): партия с ботом, сразу «готов»
+		app.send({"type": "bot_game"})
 
 
 # Выбор героев: показать героя / открыть каст (--pick-*), за одним компьютером — бот (--bot-seat),
@@ -103,7 +107,8 @@ func _on_room(room: Dictionary) -> void:
 		_bot_seat(room)
 		return
 	# «готов» сам — только для прогона до конца (--quit-on-end); иначе остаёмся на выборе (как было раньше)
-	if Dev.auto_mode() == "" or Dev.has("--no-ready") or not Dev.has("--quit-on-end"):
+	var auto := Dev.has("--bot-game") or (Dev.auto_mode() != "" and Dev.has("--quit-on-end"))
+	if not auto or Dev.has("--no-ready"):
 		return
 	if not _readied.has("me"):
 		_readied["me"] = true

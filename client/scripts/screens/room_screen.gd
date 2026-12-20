@@ -149,8 +149,32 @@ func _act_first(side: String) -> void:
 		return
 
 
+var queue_panel: PanelContainer
+var queue_label: Label
+
+
+# Сервер маленький: партий разом — не больше предела, остальные ждут по очереди (room_state.queue).
+func _show_queue() -> void:
+	if queue_panel == null:
+		return
+	var q = room.get("queue")
+	queue_panel.visible = q is Dictionary
+	if not q is Dictionary:
+		return
+	var text: String = _t("room.queue", "Everyone's ready! Our server is tiny for now — the game isn't even in beta yet — "
+		+ "so it runs only {limit} games at once. You're #{pos} in line; the game starts by itself as soon as a spot frees up. "
+		+ "Thanks for waiting!")
+	var limit := int(q.get("limit", 0))
+	if limit == 1:
+		text = text.replace("{limit} games", "1 game")
+	queue_label.text = text.replace("{limit}", str(limit)).replace("{pos}", str(int(q.get("pos", 1))))
+	queue_panel.reset_size()
+	queue_panel.position = Vector2((W - queue_panel.size.x) / 2.0, H * 0.42)
+
+
 func show_room(r: Dictionary) -> void:
 	room = r
+	_show_queue()
 	var sig := JSON.stringify({"mode": r.get("mode"), "pick": r.get("pick"), "seats": r.get("seats"),
 		"captains": r.get("captains"), "seat": app.session.seat if not read_only else null})
 	if sig != _sig:
@@ -379,6 +403,14 @@ func _build() -> void:
 	open_btn.pressed.connect(func(): app.send({"type": "room_setup", "open": room.get("open") != true}))
 	add_child(open_btn)
 	_place_halves()
+	queue_label = UI.label("", 18, UI.ACCENT)        # очередь на сервере (все готовы, а мест нет) — посередине
+	queue_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	queue_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	queue_label.custom_minimum_size = Vector2(560, 0)
+	queue_panel = UI.panel(queue_label)
+	queue_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	queue_panel.visible = false
+	add_child(queue_panel)
 
 
 # Обновить половину по комнате: каждое — только если изменилось.

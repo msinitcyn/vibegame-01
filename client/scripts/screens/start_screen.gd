@@ -29,9 +29,16 @@ func _process(dt: float) -> void:
 	_hint.modulate.a = 0.75 + 0.25 * sin(_t * 3.0)
 
 
+# Клавиши, которые браузер не считает действием пользователя: звук после них не включится (Shift, Ctrl, Esc…) —
+# ролик по ним не начинаем, ждём щелчка или обычной клавиши.
+const NO_GESTURE := [KEY_SHIFT, KEY_CTRL, KEY_ALT, KEY_META, KEY_CAPSLOCK, KEY_NUMLOCK, KEY_SCROLLLOCK, KEY_ESCAPE]
+
+
 # По отпусканию: нажатие целиком остаётся здесь и не попадает в ролик (Esc и пробел там что-то значат).
 func _input(e: InputEvent) -> void:
 	if _started or not (e is InputEventKey or e is InputEventMouseButton or e is InputEventScreenTouch):
+		return
+	if e is InputEventKey and (e.keycode in NO_GESTURE or e.physical_keycode in NO_GESTURE):
 		return
 	get_viewport().set_input_as_handled()
 	if e.pressed:

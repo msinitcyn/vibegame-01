@@ -7,7 +7,7 @@
 import socket
 from typing import Iterable
 
-from ..net import FEATURES, Conn
+from ..net import Conn
 from ..protocols import NetTransport
 from ..ws import WSConn
 from . import protocol
@@ -74,5 +74,5 @@ class TransportMixin:
             if self.msg_rate:
                 conn.limit_rate(*self.msg_rate)
             conn.user = None              # вошёл в аккаунт — имя аккаунта, иначе гость
-            conn.send(protocol.hello(self.proto, self.name, self.id, self.version, FEATURES))
+            conn.send(protocol.hello(self.proto, self.name, self.id, self.version, self.features()))
             self.newcomers.append((conn, self.clock()))

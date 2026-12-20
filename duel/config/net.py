@@ -16,5 +16,6 @@ PAUSE_COOLDOWN = 5.0             # после отсчёта столько се
 # Сервер в интернете — первой строкой «Играть по сети» и у компьютерной игры, и в браузере.
 PUBLIC_SERVER = ("Spellgunners", "wss://spellgunners.duckdns.org/")    # сервер в интернете (docs/deploy-aws.md)
 WEB_SERVER = PUBLIC_SERVER[1]
+FEEDBACK_URL = ""                 # «Feedback» в меню: куда писать об ошибках и идеях (страница itch.io); "" — кнопки нет
 
 __all__ = [n for n in list(globals()) if n.isupper()]

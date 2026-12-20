@@ -36,7 +36,8 @@ func _unhandled_input(e: InputEvent) -> void:
 			KEY_G:
 				app.send({"type": "recent"})
 			KEY_C:
-				chat_edit.grab_focus()
+				if chat_edit.visible:
+					chat_edit.grab_focus()
 
 
 func setup(a) -> void:
@@ -62,9 +63,12 @@ func setup(a) -> void:
 		if text.strip_edges() != "":
 			app.send({"type": "lobby_chat", "text": text.strip_edges()})
 		chat_edit.text = "")
-	var left := _scroll(players_box, Vector2(430, 300))
-	var right := _scroll(games_box, Vector2(480, 300))
-	var chat := _scroll(chat_box, Vector2(930, 150))
+	left_panel = _scroll(players_box, Vector2(430, 300))
+	right_panel = _scroll(games_box, Vector2(480, 300))
+	var left := left_panel
+	var right := right_panel
+	chat_panel = _scroll(chat_box, Vector2(930, 150))
+	var chat := chat_panel
 	var root := UI.vbox([head, notice_label, buttons, UI.hbox([left, right], 10), chat, chat_edit], 8)
 	root.position = Vector2(25, 15)
 	add_child(root)
@@ -72,6 +76,23 @@ func setup(a) -> void:
 	popup.position = Vector2(300, 280)
 	popup.visible = false
 	add_child(popup)
+
+
+var left_panel: Control
+var right_panel: Control
+var chat_panel: Control
+
+
+# Чат лобби — только если сервер его включил (features: lobby_chat); нет — списки игроков и партий выше.
+func _sync_chat() -> void:
+	var on: bool = app.session != null and app.session.server_features.has("lobby_chat")
+	if chat_panel == null or chat_panel.visible == on:
+		return
+	chat_panel.visible = on
+	chat_edit.visible = on
+	var h := 300.0 if on else 300.0 + 150.0 + 8.0 + chat_edit.get_combined_minimum_size().y + 8.0
+	left_panel.custom_minimum_size.y = h
+	right_panel.custom_minimum_size.y = h
 
 
 func _scroll(inner: Control, size: Vector2) -> Control:
@@ -106,6 +127,7 @@ func on_message(msg: Dictionary) -> void:
 	match msg.get("type"):
 		"lobby":
 			data = msg
+			_sync_chat()
 			_refresh()
 		"lobby_chat_log":
 			chat_lines = msg.get("lines", [])

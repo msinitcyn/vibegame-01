@@ -62,13 +62,27 @@ class RunnerMixin:
         self.countdown = float(config.COUNTDOWN)
         self.phase = "countdown" if self.countdown > 0 else "play"
 
+    # Сервер ограничивает партии, идущие разом (--max-matches): комната, где все готовы, ждёт свободного места
+    # в очереди. slot(room) -> (можно ли начинать, место в очереди); None — без ограничения (свой сервер, тесты).
+    slot = None
+    queue = None                          # {"pos": место в очереди, "limit": партий разом} — пока ждём; иначе None
+
     def tick(self):
         self.tick_no += 1
         if self.phase == "lobby" and self.all_ready():
-            self.start_countdown()
-            for s in self.seats.values():
-                s.ready = False
-            self.log("все готовы — отсчёт")
+            ok, pos, limit = self.slot(self) if self.slot is not None else (True, 0, 0)
+            if not ok:
+                if self.queue is None:
+                    self.log(f"все готовы, но партий на сервере уже {limit} — ждём места (в очереди {pos}-я)")
+                self.queue = {"pos": pos, "limit": limit}
+            else:
+                self.queue = None
+                self.start_countdown()
+                for s in self.seats.values():
+                    s.ready = False
+                self.log("все готовы — отсчёт")
+        elif self.phase == "lobby":
+            self.queue = None                 # кто-то передумал (сменил героя, ушёл) — из очереди
         elif self.phase == "over" and self.all_ready():
             self.new_match()                  # реванш — снова выбор героя, потом отсчёт
             self.phase = "lobby"
@@ -111,7 +125,7 @@ class RunnerMixin:
                 seats=self.seats_info(), spectators=len(self.spectators), mode=self.mode,
                 captains=dict(self.captain), bot_level=self.bot_level, bots=self.bot_levels(),
                 test_mode=self.test_mode, events=self.events, open=self.open,
-                pick=self.pick.to_dict() if self.phase == "lobby" else None)
+                pick=self.pick.to_dict() if self.phase == "lobby" else None, queue=self.queue)
             self.events = []
             self.send_v2(fields)
             smokes = getattr(self.match, "smokes", None) if self.match is not None else None

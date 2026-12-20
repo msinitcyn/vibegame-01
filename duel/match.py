@@ -240,6 +240,14 @@ class Match(CombatRules, ItemsRules, TerrainRules, MobLandRules, VisionRules, Ec
             if o.id is None:
                 o.id = self.next_id()
 
+    def aim_to(self, p, at):
+        """Прицел мага — на точку поля: угол и «до курсора» от его настоящего места (у «Миража» — от копии)."""
+        ox, oy = (p.mirage_x, p.mirage_y) if "mirage" in p.effects else (p.x, p.y)
+        dx, dy = at[0] - ox, at[1] - oy
+        if dx or dy:
+            p.aim = math.atan2(dy, dx)
+        p.reach = max(0.0, math.hypot(dx, dy))
+
     def step(self, dt, commands=None):
         """Один такт: нажатия из команд, затем движение и все правила. Возвращает события.
         Геометрия поля — своя (2×2 — поле больше), на время шага."""
@@ -259,13 +267,15 @@ class Match(CombatRules, ItemsRules, TerrainRules, MobLandRules, VisionRules, Ec
                 c = commands.get(p.id)
                 if c is None or p.dead_at is not None:      # погибший больше ничего не делает
                     continue
+                if c.aim_at is not None:  # курсор-прицел: от настоящего места мага (или копии «Миража»)
+                    self.aim_to(p, c.aim_at)
                 if p.busy:                # кастует — ничего больше (прицел только помнит; покупки — тоже нет)
-                    if c.aim is not None:
+                    if c.aim is not None and c.aim_at is None:
                         p.aim = float(c.aim)
                     continue
-                if c.aim is not None:     # прицел — до выстрела этого такта
+                if c.aim is not None and c.aim_at is None:     # прицел — до выстрела этого такта
                     p.aim = float(c.aim)
-                if c.reach is not None:   # и до курсора (огненный круг встаёт там)
+                if c.reach is not None and c.aim_at is None:   # и до курсора (огненный круг встаёт там)
                     p.reach = max(0.0, float(c.reach))
                 if c.fire:
                     self.fire(p)

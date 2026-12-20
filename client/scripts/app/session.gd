@@ -309,6 +309,8 @@ func _content_base(hello: Dictionary) -> String:
 	# https не возьмёт http, а порт пакета снаружи закрыт
 	if url.begins_with("wss://"):
 		return "https://%s/content/" % url.trim_prefix("wss://").get_slice("/", 0)
+	if OS.has_feature("web"):                            # браузер: сервер — тот же сайт, пакет — с сайта страницы
+		return str(JavaScriptBridge.eval("location.origin")) + "/content/"
 	var host := url.trim_prefix("ws://").get_slice("/", 0).get_slice(":", 0)
 	return "http://%s:%d/" % [host, int(hello.get("content_port", 5561))]
 

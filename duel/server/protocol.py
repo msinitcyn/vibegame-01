@@ -107,7 +107,8 @@ def hello2(server, version, features, content=None, content_url=None, content_po
 
 
 def state(room, tick, game, phase, waiting, paused, countdown, hold, menus, pauses, can_hold,
-          stats, seats, spectators, mode, captains, bot_level, bots, test_mode, snap, events, pick=None, open=False):
+          stats, seats, spectators, mode, captains, bot_level, bots, test_mode, snap, events, pick=None, open=False,
+          queue=None):
     """Снимок комнаты. Поля — как в duel/net.py; None-поля не выкидываются: клиент ждёт их явно.
     pick — выбор героев (PickSession.to_dict) в лобби комнаты, иначе None."""
     return {"type": "state", "room": room, "tick": tick, "game": game, "phase": phase,
@@ -115,7 +116,7 @@ def state(room, tick, game, phase, waiting, paused, countdown, hold, menus, paus
             "menus": menus, "pauses": pauses, "can_hold": can_hold, "stats": stats,
             "seats": seats, "spectators": spectators, "mode": mode, "captains": captains,
             "bot_level": bot_level, "bots": bots, "test_mode": test_mode, "snap": snap,
-            "events": events, "pick": pick, "open": open}
+            "events": events, "pick": pick, "open": open, "queue": queue}
 
 
 def room_closed(why):

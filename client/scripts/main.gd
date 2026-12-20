@@ -166,7 +166,10 @@ func _make_link(is_home: bool) -> Session:
 	s.need_pack.connect(func(base, ver): if s == session: pack.start(base, ver))
 	s.need_entry.connect(func(why): if s == session: _on_need_entry(why))
 	s.in_lobby.connect(func():
-		if s == session and not s.local:      # своя партия: лобби своего сервера не показываем
+		if s == session and not s.local and _after_lobby == "play":    # «Play vs bot»: сразу своя комната
+			_after_lobby = ""
+			s.send({"type": "play"})
+		elif s == session and not s.local:    # своя партия: лобби своего сервера не показываем
 			show_screen(lobby_screen))
 	s.in_room.connect(func(): if s == session: _on_in_room())
 	s.room_changed.connect(func(r): if s == session: _on_room_changed(r))
@@ -237,6 +240,9 @@ func _boot_done() -> void:
 
 func _on_pack_failed(why: String) -> void:
 	status.text = "content error: " + why
+	if not _booting and session != null and session.conn != null and not session.has_pack and not session.quiet:
+		session.close("Could not load the game content from the server (%s) — try again a bit later" % why)
+		return
 	if _booting:
 		_boot_done()
 		if assets == null:                    # прежний пакет есть — играем с ним и не пугаем
@@ -401,6 +407,15 @@ func open_menu() -> void:
 	show_screen(menu_screen)
 
 
+var _after_lobby := ""                # что сделать, войдя в лобби: "play" — своя комната с ботом («Play vs bot»)
+
+
+# «Play vs bot» (сайт): на сервер сайта и сразу своя комната — выбор героя против бота, без лобби.
+func play_online_bot() -> void:
+	_after_lobby = "play"
+	open_online()
+
+
 func open_online() -> void:
 	if OS.get_name() == "Web":                    # браузер — сразу сервер сайта, с которого открыта страница
 		var host = JavaScriptBridge.eval("location.host")
@@ -533,6 +548,7 @@ func _shutdown_links() -> void:
 
 # Внешний сервер (сервер для сети или официальный). Свой сервер при этом работает дальше.
 func connect_to(url: String) -> void:
+	_hosting_lan = false
 	_drop_remote()
 	session = remote
 	remote.open(url)
@@ -544,6 +560,7 @@ func host_lan() -> bool:
 	if u == "":
 		return false
 	_drop_remote()
+	_hosting_lan = true
 	session = remote
 	remote.open(u, Session.LOCAL_WAIT)
 	return true
@@ -551,7 +568,10 @@ func host_lan() -> bool:
 
 # Мы в лобби сервера для сети на этом компьютере.
 func hosting_lan() -> bool:
-	return session == remote and remote.url == "ws://127.0.0.1:%d/" % LocalServer.LAN_WS_PORT
+	return _hosting_lan and session == remote and remote.conn != null
+
+
+var _hosting_lan := false             # вошли через «Create game for network» (а не в чужую игру на этом компьютере)
 
 
 # Адрес этого компьютера в локальной сети (для друзей): частный IPv4 настоящего сетевого устройства — мосты
@@ -750,6 +770,7 @@ func _remember_lobby(msg: Dictionary) -> void:
 
 func _on_session_closed(note: String) -> void:
 	_lobby_seen = []
+	_after_lobby = ""
 	if play_screen != null:
 		play_screen.reset()
 	if session == remote and home != null:    # с внешнего сервера ушли — экраны снова со своим

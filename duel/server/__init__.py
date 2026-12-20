@@ -78,11 +78,12 @@ __all__ = ["Server", "Room", "Seat", "clean_name", "open_fd", "start_in_thread",
 
 PRIVATE_FIRST_WAIT = 60.0                 # приватный сервер: ждать первого клиента, с
 PRIVATE_GRACE = 3.0                       # и после ухода последнего (переподключение после короткого обрыва)
+MAX_MATCHES = 8                           # партий разом на сервере (--max-matches); замер: ~1,3 мс такта на партию
 LAN_IDLE_MIN = 30.0                       # сервер для сети: без клиентов столько минут — выйти (упавшая игра не держит)
 # Роли сервера (--role) — наборы умолчаний ключей; явные ключи сильнее. own — свой сервер игры на компьютере
 # (порты даёт игра), lan — «Создать игру для сети» (порты по умолчанию: занят — уже работает), public — в интернете.
 ROLES = {
-    "own": {"host": "127.0.0.1", "no_discovery": True, "private": True, "name": "Local"},
+    "own": {"host": "127.0.0.1", "no_discovery": True, "private": True, "name": "Local", "max_matches": 0},
     "lan": {"host": "0.0.0.0", "no_discovery": False, "private": False, "lan_idle": LAN_IDLE_MIN},
     "public": {"no_discovery": True, "private": False},
 }
@@ -577,6 +578,30 @@ class Server(LobbyMixin, TransportMixin):
             self.send_rooms([c for c in self.lobby if getattr(c, "member", None) is None])
             self.push_lobby()
 
+    # Партий разом не больше max_matches (0 — без предела): иначе такт сервера не успевает и лагает у всех.
+    # Комнаты, где все готовы, а места нет, — в очереди по порядку прихода.
+    max_matches = 0
+    _match_queue = None                   # id комнаты -> [с какого такта ждёт, последний такт, когда спрашивала]
+
+    def match_slot(self, room):
+        """Можно ли комнате начинать партию: (да/нет, место в очереди с 1, предел)."""
+        if not self.max_matches:
+            return True, 0, 0
+        if self._match_queue is None:
+            self._match_queue = {}
+        running = sum(1 for r in self.rooms.values() if r.phase in ("countdown", "play"))
+        q = self._match_queue
+        for rid in [rid for rid, (_, last) in q.items() if rid not in self.rooms or self.tick_no - last > 2]:
+            del q[rid]                    # ушла из очереди (передумали, закрылась)
+        first, _ = q.get(room.id, (self.tick_no, 0))
+        q[room.id] = (first, self.tick_no)
+        order = sorted(q, key=lambda rid: (q[rid][0], rid))
+        pos = order.index(room.id) + 1
+        if pos <= self.max_matches - running:
+            del q[room.id]
+            return True, 0, self.max_matches
+        return False, pos, self.max_matches
+
     def tick_solo(self, now):
         for room in list(self.solo_rooms.values()):
             try:
@@ -906,6 +931,11 @@ def main(argv=None):
                          "Явные ключи сильнее роли")
     ap.add_argument("--lan-idle", type=float, default=None,
                     help=f"сервер для сети: выйти, если клиентов нет столько минут (роль lan — {LAN_IDLE_MIN:g})")
+    ap.add_argument("--max-matches", type=int, default=MAX_MATCHES,
+                    help=f"партий разом (по умолчанию {MAX_MATCHES}; 0 — без предела): остальные ждут в очереди — "
+                         f"лучше меньше партий без лагов, чем много с лагами")
+    ap.add_argument("--lobby-chat", action="store_true",
+                    help="включить чат лобби (по умолчанию выключен: модерировать некому)")
     ap.add_argument("--port", type=int, default=PORT)
     ap.add_argument("--name", default=None, help="имя сервера в списке (иначе — имя компьютера)")
     ap.add_argument("--bot", action="store_true", help="в новых комнатах пустое место занимает бот")
@@ -962,6 +992,8 @@ def main(argv=None):
         raise SystemExit(f"не удалось запустить сервер на порту {args.port}: {e.strerror or e}.\n"
                          f"Порт занят — уже работает другой сервер или игра со своим сервером; "
                          f"остановите его или запустите на другом порту: --port {args.port + 10}")
+    srv.max_matches = max(0, args.max_matches)
+    srv.lobby_chat_on = args.lobby_chat
     if args.private:
         srv.private_idle = time.monotonic()
     elif args.lan_idle:

@@ -218,6 +218,9 @@ func command(me: Dictionary, mouse: Vector2, foe = null) -> Dictionary:
 			var to := mouse - from
 			cmd["aim"] = to.angle()
 			cmd["reach"] = snappedf(to.length(), 0.1)
+			# точка прицела: сервер целится в неё от настоящего места мага (на экране маг отстаёт на буфер) —
+			# пуля идёт ровно в центр курсора-прицела
+			cmd["aim_at"] = [snappedf(mouse.x, 0.1), snappedf(mouse.y, 0.1)]
 	_fire = false
 	_melee = false
 	_burn = false

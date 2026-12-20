@@ -18,6 +18,13 @@ REG_WINDOW = 3600.0               # … за столько секунд
 
 
 class LobbyMixin:
+    # Чат лобби: модерировать пока некому — на сервере из командной строки он выключен (--lobby-chat включает).
+    # Выключен — сообщения чата не принимаются, журнал не шлётся, в features нет «lobby_chat» (клиент прячет чат).
+    lobby_chat_on = True
+
+    def features(self):
+        return FEATURES if self.lobby_chat_on else tuple(f for f in FEATURES if f != "lobby_chat")
+
     def send_rooms(self, conns=None):
         msg = protocol.rooms(self.name, self.rooms_info())
         for conn in (self.lobby if conns is None else conns):
@@ -220,6 +227,7 @@ class LobbyMixin:
                     record=self.record_match if self.records else None, replays=self.dump_dir, mode=mode,
                     bot_level=self.normalize_bot_level(bot_level), bot_levels=self.bot_levels,      # список — живой: новые сети видны и в уже открытых комнатах
                     bots_dir=self.bots_dir)
+        room.slot = self.match_slot           # предел партий разом (--max-matches); 0 — без предела
         room.open = True                      # старые пути (join, create, вызов) — открытая, как раньше;
         self.rooms[room.id] = room            # своя комната (play) и игра с ботом закрывают её сами
         self.next_room += 1
@@ -255,7 +263,7 @@ class LobbyMixin:
             if kind == "hello":                   # клиент просит протокол v2 (тонкий клиент)
                 if msg.get("proto") == 2:
                     conn.proto2 = True
-                    conn.send(protocol.hello2(self.name, self.version, FEATURES, self.content,
+                    conn.send(protocol.hello2(self.name, self.version, self.features(), self.content,
                                               self.content_url, self.content_port))
             elif kind == "replay_open":           # протокол v2: смотреть повтор комнатой повтора
                 if self.open_replay(conn, msg):
@@ -284,7 +292,8 @@ class LobbyMixin:
                 if conn not in self.lobby:        # сразу участник лобби: следом могут прийти seek, challenge
                     self.lobby.append(conn)
                 self.push_lobby([conn])
-                conn.send(protocol.lobby_chat_log(self.lobby_chat_log))
+                if self.lobby_chat_on:
+                    conn.send(protocol.lobby_chat_log(self.lobby_chat_log))
             elif kind == "ping":                  # пинг и в лобби: клиент без ответа 3 с считает связь оборванной
                 if isinstance(msg.get("t"), (int, float)):
                     conn.send(protocol.pong(msg["t"]))
@@ -309,7 +318,7 @@ class LobbyMixin:
                 self.bot_delete(conn, msg)
             elif kind == "lobby_chat" and getattr(conn, "member", None) is not None:
                 where = where or "lobby"
-                if conn in self.lobby:
+                if conn in self.lobby and self.lobby_chat_on:
                     self.lobby_chat(conn, msg.get("text"), now)
             elif kind == "challenge" and getattr(conn, "member", None) is not None:
                 where = where or "lobby"
