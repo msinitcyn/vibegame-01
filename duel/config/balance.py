@@ -610,6 +610,7 @@ GEAR_SPEED = 11                  # ботинки: +11 пикс/с за стак
 GEAR_HP = 6 * HP_UNIT            # броня: +столько к запасу жизней за стак (и сразу столько же жизней)
 GEAR_FIRE = 0.15                 # автомат: +15 % скорострельности за стак от исходной (5 стаков — +75 %)
 GEAR_PRICES = (20, 30, 45, 65, 90)   # снаряжение: цена 1-го, 2-го … стака (каждый дороже); пусто — ITEM_PRICES
+GEAR_LEVELS = (1, 3, 6, 9, 12)   # снаряжение (центральный магазин): с какого уровня героя продаётся 1-й, 2-й … стак
 GEAR_SWORD_DAMAGE = 1 * HP_UNIT     # меч: +столько к урону удара за стак (начиная с GEAR_SWORD_FROM)
 GEAR_SWORD_FROM = 1              # меч: начиная с этого стака каждый — ещё +GEAR_SWORD_DAMAGE к урону удара (1 — с первого)
 GEAR_REACH = 8                   # меч: удар дальше на 8 px за стак (22 -> 30: уже дальше мобов; 5 — 62)
@@ -832,21 +833,15 @@ NATIVE_CASTS = False             # True — первый каст набора �
 # Рост чисел кастов с уровнем хозяина (duel/scaling.py): константа -> правило. add — линейно за уровень,
 # pct — процент за уровень (экспонента), every — раз в столько уровней, max — потолок (плато). Нет — не растёт.
 # Растёт только сила (урон, лечение, запас щита); дальность, радиус, длительность — нет.
-CAST_GROWTH = {
-    "ROCKET_DAMAGE": {"add": 0.5 * HP_UNIT, "max": 18 * HP_UNIT},
-    "BEAM_DAMAGE": {"add": 0.5 * HP_UNIT, "max": 18 * HP_UNIT},
-    "TRIAL_DAMAGE": {"add": 0.5 * HP_UNIT, "max": 15 * HP_UNIT},
-    "CHAIN_DAMAGE": {"pct": 5, "max": 12 * HP_UNIT},
-    "WAVE_DAMAGE": {"pct": 5, "max": 12 * HP_UNIT},
-    "ACID_DAMAGE": {"add": 1 * HP_UNIT, "every": 5, "max": 6 * HP_UNIT},
-    "STATIC_DAMAGE": {"add": 1 * HP_UNIT, "every": 8, "max": 4 * HP_UNIT},
-    "SENTRY_DAMAGE": {"add": 1 * HP_UNIT, "every": 6, "max": 6 * HP_UNIT},
-    "FIRE_RING_DPS": {"pct": 4, "max": 10 * HP_UNIT},
-    "HOLY_DPS": {"pct": 5, "max": 6 * HP_UNIT},
-    "JUDGEMENT_DPS": {"pct": 5, "max": 9 * HP_UNIT},
-    "SHIELD_HP": {"add": 1 * HP_UNIT, "max": 30 * HP_UNIT},
-    "HAWK_DAMAGE": {"add": 0.25 * HP_UNIT, "max": 12 * HP_UNIT},
-}
+# Сила кастов растёт с уровнем хозяина наравне с героем: + CAST_POWER_GROWTH базы за каждый уровень после 1-го,
+# линейно, без потолка. 0.2 — на 25-м уровне ×5.8 (жизни героя ×5, урон пули ×5.2): касты не отстают к концу партии.
+CAST_POWER_GROWTH = 0.2
+CAST_POWER = (                   # какие числа — «сила» каста (урон, лечение, запас щита, жизни двойника)
+    "ROCKET_DAMAGE", "BEAM_DAMAGE", "TRIAL_DAMAGE", "CHAIN_DAMAGE", "WAVE_DAMAGE", "ACID_DAMAGE", "STATIC_DAMAGE",
+    "SENTRY_DAMAGE", "FIRE_RING_DPS", "HOLY_DPS", "JUDGEMENT_DPS", "SHIELD_HP", "HAWK_DAMAGE", "GUST_DAMAGE",
+    "SPLASH_DAMAGE", "HOLE_DPS", "CLONE_HP",
+)
+CAST_GROWTH = {name: {"add": round(globals()[name] * CAST_POWER_GROWTH, 3)} for name in CAST_POWER}
 CAST_STATS = {
     # огонь
     "rapid": (("time", "DURATION.rapid"),),
@@ -923,6 +918,16 @@ HERO_CASTS = {
     "earth": ("trees", "landswap", "quake", "speedsteal", "sentries", "immune", "bear", "manadrain"),
 }
 CAST_PRICE_MULT = 2              # каст навсегда стоит ITEM_PRICES × это
+# С какого уровня героя каст продаётся в своём магазине (нет в таблице — с 1-го): набор открывается по ходу партии,
+# а не весь к 9-му уровню. Сейчас — по цене: два дешёвых с 1-го, дальше по два с 4-го, 8-го и 12-го.
+CAST_HERO_LEVEL = {
+    "rapid": 1, "triple": 1, "smoke": 4, "rocket": 4, "firewings": 8, "ash": 8, "firering": 12, "lasso": 12,   # fire
+    "beam": 1, "mobpeace": 1, "static": 4, "judgement": 4, "foe_noitems": 8, "holy_ground": 8, "mirage": 12, "trial": 12,   # light
+    "foe_nofire": 1, "gust": 1, "teleport": 4, "haze": 4, "bulletvortex": 8, "hawk": 8, "anchor": 12, "spellsteal": 12,   # wind
+    "splash": 1, "shield": 1, "icewalk": 4, "foe_freeze": 4, "evasion": 8, "wave": 8, "acidrain": 12, "rewind": 12,   # frost
+    "wall": 1, "zombies": 1, "hex": 4, "bone_cage": 4, "invisible": 8, "vampirism": 8, "clones": 12, "blackhole": 12,   # dark
+    "landswap": 1, "quake": 1, "speedsteal": 4, "immune": 4, "trees": 8, "manadrain": 8, "sentries": 12, "bear": 12,   # earth
+}
 CAST_SELL_SHARE = 0.6            # продажа каста в своём магазине — за такую долю цены
 CAST_BREAK_COOLDOWN = 2.0        # сбитый до срабатывания каст: мана потрачена, перезарядка — только эта, сек
 CAST_COOLDOWN = 4.0              # перезарядка каста после применения, сек (плюс время действия эффекта)

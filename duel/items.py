@@ -305,13 +305,18 @@ def item_level(kind):
     return ITEM_LEVEL.get(kind, 1)
 
 
-def need_level(kind):
-    """Уровень героя, с которого артефакт можно купить (по уровню артефакта; снаряжение — всегда).
-    Касты навсегда — без уровней: их порядок задают цена, мана и перезарядка."""
+def need_level(kind, gear=None):
+    """Уровень героя, с которого артефакт можно купить. Снаряжение — по стаку (GEAR_LEVELS; gear — уже надетое
+    снаряжение покупателя, без него — 1-й стак); касты навсегда — CAST_HERO_LEVEL; остальное — по уровню артефакта."""
     from . import config
+    if kind in config.GEAR_ITEMS:
+        levels = config.GEAR_LEVELS
+        if not levels:
+            return 1
+        return levels[min(list(gear or ()).count(kind), len(levels) - 1)]
     if config.CASTS_PERMANENT:
-        return 1
-    return 1 if kind in config.GEAR_ITEMS else config.ITEM_HERO_LEVEL.get(item_level(kind), 1)
+        return config.CAST_HERO_LEVEL.get(kind, 1)
+    return config.ITEM_HERO_LEVEL.get(item_level(kind), 1)
 
 
 def _cfg_ash():

@@ -202,7 +202,7 @@ class EconomyRules:
                 return False                  # касты — только в своём магазине и по одному на команду (2×2)
         if kind in GEAR_ITEMS and p.inventory.gear.count(kind) >= GEAR_STACK:
             return False                      # снаряжение уже на максимуме — деньги не тратим
-        if self.level_gate and p.level < need_level(kind):
+        if self.level_gate and p.level < need_level(kind, p.inventory.gear):
             return False                      # герой ещё слаб для этого артефакта
         price = item_price(kind, p.inventory.gear)
         if price is None or p.money < price or not self.can_carry(p, kind):

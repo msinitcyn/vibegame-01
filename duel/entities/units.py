@@ -11,7 +11,6 @@ from ..config import (
     BASE_RADIUS,
     BULLET_R,
     CLONE_EFFECTS,
-    CLONE_HP,
     CLONE_RADIUS,
     CLONE_SHOT_EVERY,
     CLONE_SPEED,
@@ -423,7 +422,7 @@ class Clone(Unit):
                 self.effects[name] = t
         self.shield_hits = owner.shield_hits if "shield" in self.effects else 0
         self.x, self.y = owner.random_spot(self.radius + 4)      # на своей земле, мимо арены
-        self.hp = self.max_hp = CLONE_HP
+        self.hp = self.max_hp = scaling.of("CLONE_HP", owner)    # растёт с уровнем хозяина, как пули соперника
         self.hit_flash = 0.0
         self.heal_fx = 0.0            # для анимации: только что вылечен
         self.shot_flash = 0.0

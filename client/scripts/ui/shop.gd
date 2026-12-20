@@ -96,6 +96,16 @@ func price(kind: String, p: Dictionary) -> int:
 	return int(assets.content.get("items", {}).get(kind, {}).get("price", 0))
 
 
+# С какого уровня героя продаётся: снаряжение — по следующему стаку (GEAR_LEVELS), остальное — из пакета.
+func need_level(kind: String, p: Dictionary) -> int:
+	var cfg: Dictionary = assets.content.get("config", {})
+	var gl: Array = cfg.get("GEAR_LEVELS", [])
+	if kind in cfg.get("GEAR_ITEMS", []) and not gl.is_empty():
+		var gear: Array = p.get("gear") if p.get("gear") is Array else []
+		return int(gl[mini(gear.count(kind), gl.size() - 1)])
+	return int(assets.content.get("items", {}).get(kind, {}).get("need_level", 1))
+
+
 func _font(bold := false) -> Font:
 	var f: Font = assets.font("fonts/DejaVuSansCondensed%s.ttf" % ("-Bold" if bold else "")) if assets != null else null
 	return f if f != null else get_theme_default_font()
@@ -126,7 +136,7 @@ func _draw() -> void:
 			sb.set_corner_radius_all(3)
 			draw_style_box(sb, row)
 			hover_y = cy
-		var need := int(assets.content.get("items", {}).get(kind, {}).get("need_level", 1))
+		var need := need_level(kind, me)
 		var txt := ""
 		var col := money
 		if int(me.get("level", 1)) < need:     # герой ещё слаб: вместо цены — нужный уровень, значок притушен

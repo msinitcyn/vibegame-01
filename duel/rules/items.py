@@ -876,13 +876,13 @@ class ItemsRules:
                 if u in self.players:
                     self.constrain(u)
                     if burn and d < c.HOLE_CORE:
-                        self.hurt_player(u, c.HOLE_DPS * 0.5, hit=False)
+                        self.hurt_player(u, scaling.of("HOLE_DPS", h.owner) * 0.5, hit=False)
                 elif isinstance(u, Mob):
                     self.push_body(u)
                     if burn and d < c.HOLE_CORE:
-                        u.hurt(h.owner, c.HOLE_DPS * 0.5)
+                        u.hurt(h.owner, scaling.of("HOLE_DPS", h.owner) * 0.5)
                 elif burn and d < c.HOLE_CORE:
-                    u.hurt(c.HOLE_DPS * 0.5)
+                    u.hurt(scaling.of("HOLE_DPS", h.owner) * 0.5)
             for b in self.bullets:
                 if not b.alive or b.owner.team == team:
                     continue

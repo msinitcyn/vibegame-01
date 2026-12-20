@@ -589,7 +589,7 @@ class SmartBot:
         have = {k for k in me.inventory.kinds() if k} | set(me.inventory.queue)
         out = []
         for kind in self.match.shop_stock(shop):
-            if kind in have or (self.match.level_gate and me.level < need_level(kind)):
+            if kind in have or (self.match.level_gate and me.level < need_level(kind, me.inventory.gear)):
                 continue
             if is_cast(kind) and self.match.team_has_cast(me, kind):
                 continue                      # уже у нас или у напарника
