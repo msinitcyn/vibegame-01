@@ -346,7 +346,9 @@ def serve(cfg, paths, runner=None, once=False):
                 if stage["kind"] == "ppo":
                     state["next_hero"] = state.get("next_hero", 0) + 1
                 done = publish(cfg, paths)
-                say(paths, f"готово: {describe(stage)}" + (f"; выложено: {', '.join(done)}" if done else ""))
+                got = (f"; партий {data_games(paths)} из {cfg['position']['games']}"     # видно, что сбор движется
+                       if stage["kind"] == "data" else "")
+                say(paths, f"готово: {describe(stage)}{got}" + (f"; выложено: {', '.join(done)}" if done else ""))
             else:
                 state["failures"] = state.get("failures", 0) + 1
                 if stage["kind"] == "ppo":

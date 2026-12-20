@@ -88,6 +88,13 @@ ROLES = {
     "public": {"no_discovery": True, "private": False},
 }
 
+def own_bots_dir():
+    """Свой сервер игры берёт ИИ-ботов прямо из assets/ai/ — туда кладут сети обучение и сервис обучения:
+    свежий бот сразу доступен для спарринга в «1 vs 1» (уровень бота «ai:…»)."""
+    from ..ai_policy import AI_DIR
+    return AI_DIR
+
+
 class Server(LobbyMixin, TransportMixin):
     def __init__(self, port=PORT, bot=False, host="0.0.0.0", proto=PROTO, log=print,
                  discovery_port=discovery.DISCOVERY_PORT, clock=time.monotonic, name=None, db=":memory:",
@@ -198,16 +205,17 @@ class Server(LobbyMixin, TransportMixin):
         return out
 
     def _read_bots(self):
+        from ..ai_policy import FORMAT, file_format
         out = []
         try:
-            files = sorted(self.bots_dir.glob("*.json"))
+            files = sorted(self.bots_dir.glob("*.json"), key=lambda p: -p.stat().st_mtime)    # свежие — первыми
         except OSError:
             return out
         for p in files:
             if len(out) >= MAX_BOTS:
                 break
-            if not BOT_NAME.fullmatch(p.stem) or p.stem in LEVELS:
-                continue
+            if not BOT_NAME.fullmatch(p.stem) or p.stem in LEVELS or file_format(p) != FORMAT:
+                continue                          # старый формат весов и не сеть бота (оценщик положения) — не бот
             try:
                 out.append({"name": p.stem, "size": p.stat().st_size})
             except OSError:
@@ -980,7 +988,7 @@ def main(argv=None):
                      records=folder / "matches.jsonl", ws_port=args.ws_port or None,
                      max_per_ip=args.max_per_ip or None,
                      msg_rate=(MSG_BURST, args.msg_rate) if args.msg_rate else None,
-                     bots_dir=Path(args.bots) if args.bots else folder / "bots",
+                     bots_dir=Path(args.bots) if args.bots else (own_bots_dir() if role == "own" else folder / "bots"),
                      admin_password=args.admin_password,
                      content_dir=folder / "content" if args.content_port or args.content_url else None,
                      content_port=args.content_port, content_url=args.content_url,

@@ -459,11 +459,28 @@ func _seat_options(pid: String) -> Array:
 			or not app.session.server_features.has("room_setup"):
 		return []
 	var t = app.assets
-	var level := _bot_level(info)
-	var out := [["bot", t.text_args("seats.bot_level", {"level": t.text("bot_level." + level)}), who == "bot"]]
+	# бот — по кнопке на уровень: easy / normal / hard и сети ИИ сервера (свежие первыми; у своего сервера —
+	# из assets/ai, куда кладёт обучение); уровень один на комнату (bot_level)
+	var current := str(room.get("bot_level", _bot_level(info)))
+	var levels: Array = []
+	for lv in (room.get("bots") if room.get("bots") is Array else [current]):
+		levels.append(str(lv))
+	if not current in levels:
+		levels.push_front(current)
+	var room_for := SWITCH_MAX - (0 if app.session.local else 1)
+	var out := []
+	for lv in levels.slice(0, room_for):
+		out.append(["bot:" + lv, _level_text(lv), who == "bot" and lv == current])
 	if not app.session.local:
 		out.append(["free", t.text("seats.to_free"), who != "bot"])
-	return out.slice(0, SWITCH_MAX)
+	return out
+
+
+func _level_text(lv: String) -> String:
+	var t = app.assets
+	if lv.begins_with("ai:"):
+		return t.text_args("bot_level.ai", {"name": lv.substr(3)})
+	return t.text("bot_level." + lv)
 
 
 # Кнопка места btn: два и больше вариантов — поверх неё горизонтальный переключатель (выбранный подсвечен,
@@ -516,6 +533,12 @@ func _bot_level(info: Dictionary) -> String:
 
 
 func _on_seat_option(pid: String, id: String) -> void:
+	if id.begins_with("bot:"):                   # бот нужного уровня: сначала место — боту, затем уровень комнаты
+		var info: Dictionary = _seats().get(pid, {}) if _seats().get(pid) is Dictionary else {}
+		if info.get("who") != "bot":
+			app.send({"type": "room_setup", "seat": pid, "who": "bot"})
+		app.send({"type": "bot_level", "level": id.substr(4)})
+		return
 	app.send({"type": "room_setup", "seat": pid, "who": id})
 
 
