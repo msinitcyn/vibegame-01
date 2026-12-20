@@ -8,8 +8,9 @@ import threading
 import time
 from pathlib import Path
 
-import numpy as np
 import pytest
+
+np = pytest.importorskip("numpy")      # обучение — с numpy; в CI его нет — тесты пропускаются
 
 ROOT = Path(__file__).resolve().parent.parent
 

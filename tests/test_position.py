@@ -3,8 +3,9 @@ import math
 import random
 import time
 
-import numpy as np
 import pytest
+
+np = pytest.importorskip("numpy")      # обучение — с numpy; в CI его нет — тесты пропускаются
 
 from duel import position as P
 from duel.config import LAND_BURN_COOLDOWN

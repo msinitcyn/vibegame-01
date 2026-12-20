@@ -46,12 +46,12 @@ def load_position(position="default"):
     Оценщик не грузится (другая раскладка) — без него, причина — в журнал."""
     if position is None:
         return None
-    from .position_net import load_cached
     path = Path(position) if position != "default" else POSITION_DIR / f"{config.POSITION_FILE}.json"
     if not path.exists():
         if position != "default":
             raise FileNotFoundError(f"оценщик положения {path} не найден (tools/position_train.py)")
         return None
+    from .position_net import load_cached   # numpy — только когда оценщик есть (в CI и сборках без него — не нужен)
     try:
         return load_cached(path)
     except ValueError as e:
