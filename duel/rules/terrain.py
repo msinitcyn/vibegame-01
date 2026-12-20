@@ -8,7 +8,7 @@ from ..config import (
     CALM_DELAY, CALM_REGEN, FOUNTAIN_POS, FOUNTAIN_R, FOUNTAIN_REGEN,
     MANA_REGEN, FOUNTAIN_MANA_REGEN, INCOME, HEAL_FX, DEFLECT_FX, ICE_STEP, ARENA_DPS, ARENA_SLOW, FOE_LAND_SLOW, FOE_LAND_DPS, TOP, LAND_IMMUNE_LEVEL,
                       WATER_DPS, ACID_TICK, LAND_BURN_TIME, LAND_BURN_COOLDOWN, LAND_DAMAGE,
-                      MOB_BURN_HIT_AGGRO, LAND_BURN_REGEN, ROCKET_FIRE_DPS,
+                      MOB_BURN_HIT_AGGRO, LAND_BURN_REGEN, ROCKET_FIRE_DPS, POTION_HEAL, POTION_MANA, POTION_TIME,
 )
 from .. import scaling
 from ..entities import Blast, IceTrail, in_arena, zone_at
@@ -133,6 +133,8 @@ class TerrainRules:
                 rate = max(rate, CALM_REGEN)
             if burn > 0 and p.team in self.land_owners(self.zone_of(p.x, p.y)) and self.land_burning(p.team):
                 rate = max(rate, burn)
+            if "heal_potion" in p.effects:        # банка — поверх всего остального
+                rate += POTION_HEAL / POTION_TIME
             if rate <= 0 or p.hp >= p.max_hp:
                 p.land_regen_t = 0.0
             else:
@@ -175,6 +177,8 @@ class TerrainRules:
                     p.money += 1
             if p.dead_at is not None or getattr(p, "out", False) or p.mana >= p.max_mana:
                 continue
+            if "mana_potion" in p.effects:        # банка — где угодно, поверх земли
+                p.mana = min(p.max_mana, p.mana + POTION_MANA / POTION_TIME * dt)
             if p.team in self.land_owners(self.zone_of(p.x, p.y)) and "drained" not in p.effects:
                 rate = max(MANA_REGEN, FOUNTAIN_MANA_REGEN) if self.in_fountain(p) else MANA_REGEN
                 p.mana = min(p.max_mana, p.mana + rate * dt)      # свой фонтан восстанавливает и ману

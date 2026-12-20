@@ -65,6 +65,8 @@ EFFECTS = {
     "invert": Effect(flags=("invert",), bad=True, duration=5),
     "fastshots": Effect(flags=("fastshots",), duration=7),
     "evasion": Effect(flags=("evasion",), duration=6),
+    "heal_potion": Effect(stack="reset", duration="POTION_TIME"),   # банка: жизни на время (rules/terrain.py), попадание сбивает
+    "mana_potion": Effect(stack="reset", duration="POTION_TIME"),   # банка: мана на время
     "shield": Effect(flags=("shield",), duration=7),
     "lassoed": Effect(flags=("lassoed",), bad=True, duration=3),
     "quake": Effect(bad=True, stack="reset", duration=3.8),

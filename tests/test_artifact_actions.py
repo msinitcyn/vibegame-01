@@ -255,3 +255,24 @@ def test_every_artifact_has_a_visible_icon():
         surf.fill((0, 0, 0))
         draw_icon(surf, kind, (24, 24), 18)
         assert len({tuple(surf.get_at((x, y)))[:3] for x in range(48) for y in range(48)}) > 2, kind
+
+
+def test_vortex_bullets_seek_target_under_cursor():
+    """«Вихрь пуль» кончился: пули, что остались на орбите, доводятся на врага у курсора (в дальности выстрела)."""
+    from duel.match import Match
+    from duel.entities import Bullet
+    m = Match(seed=1, heroes={"blue": "wind", "red": "frost"})
+    b, r = m.players
+    b.x, b.y = 300.0, 400.0
+    r.x, r.y = 300.0, 150.0                           # враг выше мага; прицел — вправо, курсор — на враге
+    m.apply_item(b, "bulletvortex")
+    m.bullets = [Bullet(b.x + 80, b.y, 400, 0, b)]
+    m.update_bullets(1 / 60)
+    b.aim, b.reach = math.atan2(r.y - b.y, r.x - b.x), math.hypot(r.x - b.x, r.y - b.y)
+    b.effects.pop("vortex")
+    m.update_bullets(1 / 60)
+    assert m.bullets[0].seek is r
+    hp = r.hp
+    for _ in range(120):
+        m.update_bullets(1 / 60)
+    assert r.hp < hp

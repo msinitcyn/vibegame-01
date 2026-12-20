@@ -85,7 +85,7 @@ def best_cast(me, kind_ok=lambda k: True):
         k = slot.kind
         if k is None or k not in CAST_BURST or CAST_BURST[k][0] in ("absorb", "weapon") or not kind_ok(k):
             continue
-        if me.inventory.cooldown(k) > 0 or me.mana < (damage.mana_cost(k) if damage.is_cast(k) else 0):
+        if me.inventory.cooldown(k) > 0 or me.mana < (damage.mana_cost(k, me.inventory.rank(k)) if damage.is_cast(k) else 0):
             continue
         best = best or (i, k)
     return best

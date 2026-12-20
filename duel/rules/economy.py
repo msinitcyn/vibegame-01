@@ -6,7 +6,7 @@ from ..field import BASE_H, F
 from ..config import POTION_STACK, POTIONS
 from ..config import (
     CARRY_MAX,
-    CAST_SELL_SHARE,
+    CAST_RANK_MAX, CAST_SELL_SHARE,
     AMMO_PACK,
     ARTIFACT_R,
     MONEY_DROP,
@@ -17,7 +17,7 @@ from ..config import (
 )
 from ..entities import AmmoPack, Money, SupplyPoint
 from .. import config as _cfg
-from ..items import INSTANT_ITEMS, is_cast, item_price, native_cast, need_level, shop_items
+from ..items import INSTANT_ITEMS, is_cast, item_price, native_cast, need_level, ranks_value, shop_items
 
 
 
@@ -124,10 +124,8 @@ class EconomyRules:
         if kind in INSTANT_ITEMS or kind in GEAR_ITEMS:
             return True
         inv = p.inventory
-        if kind in POTIONS:                   # банки — стопкой: в свою ячейку до POTION_STACK, иначе нужна свободная
-            have = next((s for s in inv.slots if s.kind == kind), None)
-            if have is not None:
-                return have.count < POTION_STACK
+        if kind in POTIONS:                   # банки — в свою ячейку, до POTION_STACK
+            return inv.potions.get(kind, 0) < POTION_STACK
         return sum(1 for slot in inv.slots if slot.kind is not None) + len(inv.queue) < CARRY_MAX
 
     def receive_item(self, p, kind):
@@ -167,7 +165,8 @@ class EconomyRules:
         """Сколько дадут за каст в своём магазине (родной — не продаётся: None)."""
         if kind is None or kind == native_cast(p.hero) or not is_cast(kind):
             return None
-        return int((item_price(kind) or 0) * CAST_SELL_SHARE)
+        spent = ranks_value(kind, p.inventory.rank(kind)) + (item_price(kind) or 0)    # ранг I и все поднятые
+        return int(spent * CAST_SELL_SHARE)
 
     def sell(self, p, slot):
         """Продать каст из ячейки slot в своём магазине за CAST_SELL_SHARE цены. True — продан."""
@@ -179,6 +178,7 @@ class EconomyRules:
         if gain is None or (p.casting and p.casting["kind"] == kind):
             return False
         p.inventory.set_kind(slot, None)
+        p.inventory.ranks.pop(kind, None)     # купят снова — с ранга I
         p.money += gain
         self.emit("sold_cast", p.id, kind, gain)
         return True
@@ -197,21 +197,31 @@ class EconomyRules:
         shop = self.shop_for(p)
         if p.dead_at is not None or "sealed" in p.effects or shop is None or kind not in self.shop_stock(shop):
             return False
+        rank = 0                              # ранг каста у мага (0 — нет): есть — покупка поднимает ранг
         if is_cast(kind) and shop.kind in ("blue", "red"):
-            if shop.kind != p.team or self.team_has_cast(p, kind):
-                return False                  # касты — только в своём магазине и по одному на команду (2×2)
+            if shop.kind != p.team:
+                return False                  # касты — только в своём магазине
+            if kind in p.inventory.kinds():
+                rank = p.inventory.rank(kind)
+                if rank >= CAST_RANK_MAX:
+                    return False              # ранг V — выше некуда
+            elif self.team_has_cast(p, kind):
+                return False                  # 2×2: по одному на команду
         if kind in GEAR_ITEMS and p.inventory.gear.count(kind) >= GEAR_STACK:
             return False                      # снаряжение уже на максимуме — деньги не тратим
-        if self.level_gate and p.level < need_level(kind, p.inventory.gear):
-            return False                      # герой ещё слаб для этого артефакта
-        price = item_price(kind, p.inventory.gear)
-        if price is None or p.money < price or not self.can_carry(p, kind):
+        if self.level_gate and p.level < need_level(kind, p.inventory.gear, rank):
+            return False                      # герой ещё слаб для этого артефакта (ранга)
+        price = item_price(kind, p.inventory.gear, rank)
+        if price is None or p.money < price or (not rank and not self.can_carry(p, kind)):
             return False
         p.money -= price
         self.stats[p.id]["spent"] += price
         bought = self.stats[p.id]["bought"]
         bought[kind] = bought.get(kind, 0) + 1
-        self.receive_item(p, kind)
+        if rank:
+            p.inventory.ranks[kind] = rank + 1
+        else:
+            self.receive_item(p, kind)
         self.emit("buy", p.id, kind)
         return True
 

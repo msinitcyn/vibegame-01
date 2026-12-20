@@ -576,32 +576,60 @@ def test_manadrain_needs_target_in_range_and_leaves_regen():
     assert r.mana == 100 - DRAIN_MANA and b.mana == DRAIN_MANA and "drained" not in r.effects
 
 
-def test_potions_stack_in_slot_and_sip_one_by_one():
-    """Банки из магазина базы: стопкой в одной ячейке до POTION_STACK, глоток — одна штука, пауза между глотками."""
-    from duel.config import ITEM_COOLDOWN, POTION_HEAL, POTION_STACK
+def test_potions_have_own_slots_and_sip_one_by_one():
+    """Банки из магазина базы: своя ячейка у вида (4 — лечение, 5 — мана), не среди артефактов; до POTION_STACK;
+    глоток — одна штука и восстановление на время; пауза между глотками."""
+    from duel.config import INVENTORY_SIZE, ITEM_COOLDOWN, POTION_STACK
     from duel.items import is_cast, shop_items
     m = new_match()
     p = m.blue
     assert "heal_potion" in shop_items(p.hero)["land"] and not is_cast("heal_potion")
     for _ in range(POTION_STACK):
         assert m.can_carry(p, "heal_potion")
-        p.inventory.add("heal_potion")
-    assert not m.can_carry(p, "heal_potion")              # стопка полная
-    i = p.inventory.kinds().index("heal_potion")
+        m.receive_item(p, "heal_potion")
+    assert not m.can_carry(p, "heal_potion")              # ячейка полная
+    assert "heal_potion" not in p.inventory.kinds()       # ячейки артефактов свободны
+    assert p.inventory.potions["heal_potion"] == POTION_STACK
     p.hp = 1
-    m.use_item(p, i)
-    assert p.hp == 1 + POTION_HEAL and p.inventory.slots[i].count == POTION_STACK - 1
-    m.use_item(p, i)                                      # пауза — второй глоток не проходит
-    assert p.inventory.slots[i].count == POTION_STACK - 1
+    m.use_item(p, INVENTORY_SIZE)
+    m.step(0.05, {})
+    assert p.inventory.potions["heal_potion"] == POTION_STACK - 1 and "heal_potion" in p.effects
+    m.use_item(p, INVENTORY_SIZE)                         # пауза — второй глоток не проходит
+    assert p.inventory.potions["heal_potion"] == POTION_STACK - 1
     m.step(ITEM_COOLDOWN["heal_potion"] + 0.05, {})
-    m.use_item(p, i)
-    assert p.inventory.slots[i].count == POTION_STACK - 2
+    p.effects.pop("heal_potion", None)
+    m.use_item(p, INVENTORY_SIZE)
+    assert p.inventory.potions["heal_potion"] == POTION_STACK - 2
+
+
+def test_potion_heals_over_time_and_a_hit_stops_it():
+    from duel.config import INVENTORY_SIZE, POTION_HEAL, POTION_TIME
+    m = new_match()
+    p = m.blue
+    m.receive_item(p, "heal_potion")
+    p.hp = 10
+    m.use_item(p, INVENTORY_SIZE)
+    t = 0.0
+    while t < POTION_TIME / 2:
+        m.step(0.05, {})
+        t += 0.05
+    half = p.hp - 10
+    assert POTION_HEAL * 0.3 < half < POTION_HEAL * 0.8     # половина времени — около половины лечения
+    m.hurt_player(p, 1)                                     # попадание — банка сбита
+    assert "heal_potion" not in p.effects
+    m.receive_item(p, "mana_potion")
+    p.mana = 0
+    m.use_item(p, INVENTORY_SIZE + 1)
+    m.step(0.05, {})
+    m.hurt_player(p, 1, hit=False)                          # горение земли — не попадание, банку не сбивает
+    assert "mana_potion" in p.effects
 
 
 def test_potion_is_not_wasted_when_full():
+    from duel.config import INVENTORY_SIZE
     m = new_match()
     p = m.blue
-    p.inventory.add("mana_potion")
+    m.receive_item(p, "mana_potion")
     p.mana = p.max_mana
-    m.use_item(p, p.inventory.kinds().index("mana_potion"))
-    assert "mana_potion" in p.inventory.kinds()          # полная мана — банка осталась
+    m.use_item(p, INVENTORY_SIZE + 1)
+    assert p.inventory.potions["mana_potion"] == 1          # полная мана — банка осталась

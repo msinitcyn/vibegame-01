@@ -167,7 +167,7 @@ func _make_link(is_home: bool) -> Session:
 	s.need_entry.connect(func(why): if s == session: _on_need_entry(why))
 	s.in_lobby.connect(func():
 		if s == session and not s.local and _after_lobby == "play":    # «Play vs bot»: сразу своя комната
-			_after_lobby = ""
+			_after_lobby = "bot"                # следом — в комнате посадить бота напротив
 			s.send({"type": "play"})
 		elif s == session and not s.local:    # своя партия: лобби своего сервера не показываем
 			show_screen(lobby_screen))
@@ -249,8 +249,17 @@ func _on_pack_failed(why: String) -> void:
 			status.text = "Could not load the game content: " + why
 
 
-# Сайт, с которого открыта страница: "https://хост".
+# Сайт игры: тот, с которого открыта страница ("https://хост") — там и сервер (wss://хост/), и пакет (/content/).
+# Страница на чужом сайте (itch.io: игра в iframe с их хостинга) — официальный сервер HOME_SITE.
+const HOME_SITE := "https://spellgunners.duckdns.org"
+const FOREIGN_HOSTS := ["itch.zone", "itch.io", "hwcdn.net"]
+
+
 func _site() -> String:
+	var host := str(JavaScriptBridge.eval("location.hostname"))
+	for h in FOREIGN_HOSTS:
+		if host == h or host.ends_with("." + h):
+			return HOME_SITE
 	return str(JavaScriptBridge.eval("location.origin"))
 
 
@@ -418,9 +427,8 @@ func play_online_bot() -> void:
 
 func open_online() -> void:
 	if OS.get_name() == "Web":                    # браузер — сразу сервер сайта, с которого открыта страница
-		var host = JavaScriptBridge.eval("location.host")
-		var secure = JavaScriptBridge.eval("location.protocol") == "https:"
-		connect_to(("wss://%s/" if secure else "ws://%s/") % host)
+		var site := _site()                       # https://хост → wss://хост/ (сервер за тем же адресом)
+		connect_to(site.replace("https://", "wss://").replace("http://", "ws://") + "/")
 		return
 	connect_screen.build()
 	show_screen(connect_screen)
@@ -732,6 +740,14 @@ func _on_room_changed(room: Dictionary) -> void:
 	play_screen.room = room
 	if session.away:                        # своя партия: игрок в меню — комната живёт без экрана
 		return
+	if str(room.get("phase", "")) == "lobby" and _after_lobby == "bot":
+		_after_lobby = ""                    # «Play vs bot»: свободные места — боту
+		var seats = room.get("seats", {})
+		if seats is Dictionary:
+			for pid in seats:
+				var info = seats[pid]
+				if info is Dictionary and not info.get("who") in ["human", "bot", "away", "local"]:
+					session.send({"type": "room_setup", "seat": pid, "who": "bot"})
 	if str(room.get("phase", "")) == "lobby":
 		room_screen.show_room(room)
 		if current_screen() != room_screen:

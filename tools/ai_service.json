@@ -1,12 +1,12 @@
 {
   "_": "Сервис обучения ИИ (tools/ai_service.py). Конфиг ведёт Claude: после мажорных изменений правил — новое generation (всё учится заново). Пользователь только запускает сервис.",
-  "generation": "g1",
+  "generation": "g2",
   "workers": "auto",
   "nice": 10,
   "stop_timeout": 900,
   "max_failures": 3,
   "position": {
-    "games": 3000,
+    "games": 1500,
     "retrain_growth": 0.25,
     "data_minutes": 60,
     "max_time": 900,

@@ -83,8 +83,9 @@ LAN_IDLE_MIN = 30.0                       # сервер для сети: без
 # Роли сервера (--role) — наборы умолчаний ключей; явные ключи сильнее. own — свой сервер игры на компьютере
 # (порты даёт игра), lan — «Создать игру для сети» (порты по умолчанию: занят — уже работает), public — в интернете.
 ROLES = {
-    "own": {"host": "127.0.0.1", "no_discovery": True, "private": True, "name": "Local", "max_matches": 0},
-    "lan": {"host": "0.0.0.0", "no_discovery": False, "private": False, "lan_idle": LAN_IDLE_MIN},
+    "own": {"host": "127.0.0.1", "no_discovery": True, "private": True, "name": "Local", "max_matches": 0,
+            "dev_tools": True},
+    "lan": {"host": "0.0.0.0", "no_discovery": False, "private": False, "lan_idle": LAN_IDLE_MIN, "dev_tools": True},
     "public": {"no_discovery": True, "private": False},
 }
 
@@ -942,6 +943,9 @@ def main(argv=None):
     ap.add_argument("--max-matches", type=int, default=MAX_MATCHES,
                     help=f"партий разом (по умолчанию {MAX_MATCHES}; 0 — без предела): остальные ждут в очереди — "
                          f"лучше меньше партий без лагов, чем много с лагами")
+    ap.add_argument("--dev-tools", action="store_true",
+                    help="2×2 и полная консоль (по умолчанию выкл.: только 1×1, в консоли — /help и /items); "
+                         "свой сервер игры и игра для сети — вкл.")
     ap.add_argument("--lobby-chat", action="store_true",
                     help="включить чат лобби (по умолчанию выключен: модерировать некому)")
     ap.add_argument("--port", type=int, default=PORT)
@@ -1002,6 +1006,7 @@ def main(argv=None):
                          f"остановите его или запустите на другом порту: --port {args.port + 10}")
     srv.max_matches = max(0, args.max_matches)
     srv.lobby_chat_on = args.lobby_chat
+    srv.dev_tools = args.dev_tools
     if args.private:
         srv.private_idle = time.monotonic()
     elif args.lan_idle:

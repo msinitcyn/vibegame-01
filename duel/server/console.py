@@ -29,6 +29,7 @@ COMMANDS = {
     "bot": ("bot",),
     "test": ("test",),
 }
+BASIC = ("help", "items")      # на сервере в интернете (без dev_tools) — только эти
 NUMBERED = {   # команда -> (do, наибольшее N, N по умолчанию или None — обязательно)
     "ammo": ("ammo", testcmd.AMMO_MAX_GIVE, AMMO_PACK),
     "hp": ("hp", testcmd.HP_MAX_GIVE, None),
@@ -63,7 +64,11 @@ def run(room, pid, line):
     cmd = next((c for c, names in COMMANDS.items() if word in names), None)
     if cmd is None:
         return [tr("cmd.unknown", cmd="/" + word)]
+    if not getattr(room, "dev_tools", True) and cmd not in BASIC:
+        return [tr("cmd.not_on_server", cmd="/" + word)]     # сервер в интернете: только /help и /items
     if cmd == "help":
+        if not getattr(room, "dev_tools", True):
+            return [tr("cmd.help_basic")]
         return [tr("cmd.help_test"), tr("cmd.target_help")] + ([] if allowed(room) else [tr("cmd.test_off")])
     if cmd == "items":
         out, cur = [], ""

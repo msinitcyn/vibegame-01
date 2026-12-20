@@ -36,7 +36,7 @@ from collections import Counter
 
 from . import field
 from .commands import Command
-from .config import COIN_POPUP_TIME, HP_UNIT, ITEM_PRICES, MONEY_COLOR, REVEAL_TIME, SHOP_PAD, SHOP_ROW_H, SHOP_WIDTH, TOP
+from .config import COIN_POPUP_TIME, HP_UNIT, ITEM_PRICES, MOB_TIERS, MONEY_COLOR, REVEAL_TIME, SHOP_PAD, SHOP_ROW_H, SHOP_WIDTH, TOP
 from .entities import Artifact, Mob
 from .match import STEP, Match
 from .snapshot import snapshot
@@ -45,7 +45,7 @@ FIELD = (0, TOP, field.default().width, field.default().bottom - TOP)   # пол
 DIRS8 = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)]
 
 # методы Scene, которые может вызывать сценарий
-API = ("view", "move", "walk_to", "aim", "fire", "melee", "burn", "cast", "use", "teleport", "appear", "vanish", "hero", "mob",
+API = ("view", "move", "walk_to", "aim", "fire", "melee", "burn", "cast", "use", "teleport", "appear", "vanish", "hero", "mob", "camp",
        "drop", "send", "gear", "buy", "camera", "follow", "shake", "speed")
 
 
@@ -157,6 +157,8 @@ class Scene:
         self.calm = []
         for mob in setup.get("mobs") or []:
             self.mob(**mob)
+        for camp in setup.get("camps") or []:
+            self.camp(**camp)
         self.t = 0.0
         self.acc = 0.0
         self.events = []
@@ -198,8 +200,14 @@ class Scene:
         self.walks[who] = (float(x), float(y), self.t + time)
 
     def aim(self, who, at, time=None):
-        """Прицел на мага ("red") или точку [x, y] — как курсор: и направление, и расстояние (огненный круг — туда)."""
+        """Прицел на мага ("red"), ближайшего моба ("mob") или точку [x, y] — как курсор: и направление, и расстояние (огненный круг — туда)."""
         p = self.player(who)
+        if at == "mob":                       # ближайший живой моб (нет — прицел не меняется)
+            alive = [u for u in self.match.mobs if u.alive]
+            if not alive:
+                return
+            u = min(alive, key=lambda u: math.hypot(u.x - p.x, u.y - p.y))
+            at = [u.x, u.y]
         x, y = self._point(at)
         ox, oy = (p.mirage_x, p.mirage_y) if "mirage" in p.effects else (p.x, p.y)   # «Мираж»: целится копия
         p.aim = math.atan2(y - oy, x - ox)
@@ -269,6 +277,24 @@ class Scene:
         elif target:
             unit.target = self.player(target)
         return unit
+
+    def camp(self, cell, tier="weak", hp_left=None, land=100, angry=False, time=None):
+        """Лагерь мобов на клетке поля — как волна в партии: пятно земли мобов и пачка на местах CAMP_SLOTS
+        (жизни тира; hp_left — сколько осталось, «бой уже идёт»). Лагерь перебит — земля сходит сама."""
+        m = self.match
+        data = dict(MOB_TIERS[tier])
+        before = len(m.mobs)
+        m.grow_mob_blob(cell)
+        m.mob_blobs[cell].r = max(m.mob_blobs[cell].r, float(land))     # пятно сразу заметное
+        m.spawn_cell_mobs(cell, tier, data)
+        for unit in m.mobs[before:]:
+            unit.immortal = not self.mortal
+            if not angry:
+                unit.home = None              # спокойные — стоят; злые — как в партии: агрятся на выстрел, поводок
+            if hp_left is not None:
+                unit.hp = min(unit.hp, int(hp_left))
+            if not angry:
+                self.calm.append(unit)
 
     def drop(self, kind, x, y, time=None):
         """Бросить артефакт на поле."""

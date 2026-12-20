@@ -45,15 +45,28 @@ def staff_tip(x, y, radius, angle, mirrored=False):
     return x + dx * radius, y + dy * radius
 
 
-def make_bullets(owner, x, y, angle, radius, offsets, wavy=False):
+def make_bullets(owner, x, y, angle, radius, offsets, wavy=False, reach=None):
     """Пули из края мага в точке (x, y) по направлению angle (радианы: 0 — вправо, π — влево,
-    ось Y — вниз) со смещениями offsets (веер — ±45°). Волна — поперёк направления полёта."""
+    ось Y — вниз) со смещениями offsets (веер — ±45°). Волна — поперёк направления полёта.
+    reach — до прицела: боковые пули веера летят по дуге окружности и сходятся в точке прицела
+    (дальше — прямо); без reach — расходятся прямо."""
     bullets = []
     tx, ty = staff_tip(x, y, radius, angle, owner.team == "red")      # из навершия посоха или из середины (SHOT_FROM_STAFF)
+    aim_x, aim_y = (x + math.cos(angle) * reach, y + math.sin(angle) * reach) if reach else (None, None)
     for off in offsets:
         ang = angle + off
+        arc = 0.0
+        if off and reach:
+            # дуга от навершия к прицелу: касательная в начале — хорда + off, в конце — хорда − off;
+            # длина дуги — хорда · off / sin off
+            chord = min(max(math.hypot(aim_x - tx, aim_y - ty), 2 * radius), stat_of(owner, "range"))
+            ang = math.atan2(aim_y - ty, aim_x - tx) + off
+            arc = chord * off / math.sin(off)
         cos, sin = math.cos(ang), math.sin(ang)
         b = Bullet(tx + cos * BULLET_R, ty + sin * BULLET_R, BULLET_SPEED * cos, BULLET_SPEED * sin, owner)
+        if arc:
+            b.turn = -2 * off * BULLET_SPEED / arc     # рад/с: за путь arc направление повернётся на −2·off
+            b.turn_left = arc
         b.wave_nx, b.wave_ny = -sin, cos
         b.range, b.damage, b.splash = stat_of(owner, "range"), stat_of(owner, "damage"), stat_of(owner, "splash")
         if has_flag(owner, "explosive"):
@@ -90,13 +103,22 @@ class Bullet:
         self.water = False            # «Водяной залп»: в месте падения оставит лужу
         self.travelled = 0.0          # сколько пролетела (для водяного предела)
         self.water_range = None       # докуда летит водяной выстрел
+        self.turn = 0.0               # веер к прицелу: поворот скорости, рад/с …
+        self.turn_left = 0.0          # …пока не пролетит столько (дальше — прямо)
 
     def bounce(self):
         """Отскок от стенки поля (гаснет пуля по пути — range, а не по числу отскоков)."""
         self.bounces += 1
+        self.turn_left = 0.0          # отскочила — дуга к прицелу кончилась
 
     def update(self, dt):
         self.px, self.py = self.x, self.y
+        if self.turn_left > 0:                # дуга веера: поворачиваем скорость
+            step = math.hypot(self.vx, self.vy) * dt
+            a = self.turn * dt * min(1.0, self.turn_left / step) if step > 0 else 0.0
+            c, s = math.cos(a), math.sin(a)
+            self.vx, self.vy = self.vx * c - self.vy * s, self.vx * s + self.vy * c
+            self.turn_left -= step
         self.x += self.vx * dt
         self.y += self.vy * dt
         self.travelled += math.hypot(self.vx, self.vy) * dt

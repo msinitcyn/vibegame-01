@@ -19,7 +19,7 @@ from . import config
 from .ai_features import common, common_names, land_control, level_progress, wealth
 from .brain import SmartBot
 from .commands import Command
-from .config import AI_MAX_TIME, DECIDE_EVERY, OPTION_ARRIVED
+from .config import AI_MAX_TIME, DECIDE_EVERY, OPTION_ARRIVED, BOT_MOVE
 from .heroes import PLAYABLE_HEROES
 from .match import STEP, Match
 from .options import features, nearest_option, option_names, options
@@ -256,6 +256,10 @@ class AiBot(SmartBot):
             self.goal = o.goal
 
     def choose_item(self, me, foe):
+        drink = self.potion_slot(me)          # банки (свои ячейки) — по правилам бота, не сеть
+        if drink is not None:
+            self.item_cd = BOT_MOVE["item_pause"]
+            return drink, None
         slot, self.cast_slot = self.cast_slot, None
         if slot is not None and slot in self.usable_slots(me) and self.option is not None and self.option.camp:
             mob = self._camp_mob(me, self.option)

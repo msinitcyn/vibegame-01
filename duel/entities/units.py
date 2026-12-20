@@ -400,7 +400,7 @@ class Player(Unit):
         # пуля летит по прицелу; движение на направление не влияет; в «Мираже» — из копии
         x, y = (self.mirage_x, self.mirage_y) if "mirage" in self.effects else (self.x, self.y)
         return make_bullets(self, x, y, self.aim, self.radius,
-                            self.shot_offsets(), "wavy" in self.effects)
+                            self.shot_offsets(), "wavy" in self.effects, reach=getattr(self, "reach", None))
 
 
 class Clone(Unit):

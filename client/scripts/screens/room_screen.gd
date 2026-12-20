@@ -349,13 +349,13 @@ func _build() -> void:
 		device.focus_mode = Control.FOCUS_NONE
 		device.position = Vector2(MARGIN, 6)
 		device.size = Vector2(half_w - 2.0 * MARGIN, 34)
-		device.disabled = read_only
+		device.disabled = false               # ролик: вид как в игре, мышь не принимает
 		if read_only:
 			device.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		half.add_child(device)
 		var device2 := Button.new()           # 2×2: место напарника (blue2 / red2)
 		device2.focus_mode = Control.FOCUS_NONE
-		device2.disabled = read_only
+		device2.disabled = false
 		device2.visible = false
 		if read_only:
 			device2.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -388,6 +388,8 @@ func _build() -> void:
 	mode_btn.position = Vector2(W / 2.0 - MODE_GAP + 6.0, 6)
 	mode_btn.size = Vector2(2.0 * MODE_GAP - 12.0, 34)
 	mode_btn.visible = false
+	if read_only:
+		mode_btn.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mode_btn.pressed.connect(func():
 		var to := "1v1" if str(room.get("mode", "1v1")) == "2v2" else "2v2"
 		app.send({"type": "room_setup", "mode": to})
@@ -431,9 +433,11 @@ func _update_half(side: String) -> void:
 		_place_devices(side, _half_w())
 	if side == "blue" and mode_btn != null:  # режим меняют люди комнаты до отсчёта (сервер с room_setup)
 		mode_btn.text = "2 vs 2" if two else "1 vs 1"
-		mode_btn.visible = not read_only and app.session.seat != null and phase_lobby() \
-			and app.session.server_features.has("room_setup")
-		open_btn.visible = mode_btn.visible and not app.session.local
+		mode_btn.visible = read_only or (app.session.seat != null and phase_lobby() \
+			and app.session.server_features.has("room_setup"))     # ролик: переключатель режима — для вида
+		if not read_only:
+			mode_btn.disabled = not two and not app.session.server_features.has("team")   # сервер без 2×2 — только 1×1
+		open_btn.visible = mode_btn.visible and not app.session.local and not read_only
 		open_btn.text = app.assets.text("room.open" if room.get("open") == true else "room.private")
 	_update_grid(side)
 	var card: Control = h["card"]

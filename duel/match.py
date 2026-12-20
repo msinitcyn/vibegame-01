@@ -320,6 +320,10 @@ class Match(CombatRules, ItemsRules, TerrainRules, MobLandRules, VisionRules, Ec
             return
         if n > 0:
             self.interrupt_cast(p, "damage" if hit else "burn", n)    # попадания или горение земли сбивают каст
+            if hit:
+                for k in config.POTIONS:      # попадание сбивает и банку
+                    if p.effects.pop(k, None) is not None:
+                        self.emit("potion_broken", p.id, k)
             if "mirage" in p.effects and hit:
                 p.mirage_reveal = self.match_time     # «Мираж»: попали в настоящего — на миг проявился
         taken = mult(p, "taken")

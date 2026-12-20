@@ -85,8 +85,8 @@ def _decode_value(name, value):
         return parse_move(value) or (0, 0)
     if name in ("fire", "melee", "burn"):
         return bool(value)          # как раньше: булево поле, truthiness сохранена
-    if name == "use_slot":
-        if isinstance(value, int) and not isinstance(value, bool) and 0 <= value < 4:
+    if name == "use_slot":                # 0–3 — артефакты, 4–5 — банки (лечение, мана)
+        if isinstance(value, int) and not isinstance(value, bool) and 0 <= value < 6:
             return value
         return _INVALID
     if name == "aim":

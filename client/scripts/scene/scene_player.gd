@@ -24,7 +24,7 @@ const Hud = preload("res://scripts/ui/hud.gd")
 const MOVIE_FRAME := Rect2(0, 81, 1000, 562)   # ролик: кадр 16:9 (на окне шире сцены — больше: _movie_frame)
 const TRANSITION := 0.5                  # переход между сценами, с
 const MUSIC_FROM := 0.12                 # надпись «zoom»: громкость музыки в начале полёта
-const PICK_CROP := Vector2(48, 666)      # экран выбора по высоте: без строк сверху и подсказок снизу
+const PICK_CROP := Vector2(0, 666)       # экран выбора по высоте: с переключателями сверху, без подсказок снизу
 const HUD_H := 42                        # бой надписи — как экран партии (play_screen.gd): полоса сверху и всё поле
 const WORLD_TOP := 84                    # поле у сервера начинается с y = 84
 const FIELD_SIZE := Vector2(1200, 640)
@@ -220,6 +220,7 @@ func _ready() -> void:
 	hint.size = Vector2(286, 20)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	add_child(hint)
+	hint.visible = not preload("res://scripts/app/dev.gd").has("--clean")     # запись ролика в файл — без подсказки
 	create_tween().tween_property(hint, "modulate:a", 0.0, 1.0).set_delay(4.0)   # кадр во всё окно — не мешать
 	sfx = Sfx.new()
 	add_child(sfx)
@@ -512,7 +513,8 @@ func _pick_tick(p) -> void:
 		sides[side] = {"preview": pool[posmod(fi - step * steps_left, pool.size())],
 			"hero": final if locked else null, "stage": 1 if locked else 0, "bot": false}
 	var room := {"mode": "1v1", "phase": "lobby", "pick": {"pool": pool, "stages": ["lock", "ready"], "sides": sides},
-		"seats": {}, "captains": {}, "movie": true}
+		"seats": {"blue": {"who": "human", "name": "Player"}, "red": {"who": "bot", "bot_level": "hard"}},
+		"captains": {}, "movie": true}
 	if pick == null:
 		pick = RoomScreen.new()
 		pick.read_only = true                # только показ: ни меню, ни кнопок, ни клавиш

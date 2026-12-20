@@ -9,7 +9,7 @@
 """
 import math
 
-from . import field
+from . import config, field
 from .config import CHARGE_COOLDOWN, SENTRY_EVERY
 from .config import FOUNTAIN_R, MIRAGE_FADE, MIRAGE_REVEAL, ROCKET_ARC, SMOKE_TIME
 from .items import cast_spec, is_cast, mana_cost
@@ -142,7 +142,7 @@ def _snapshot(match):
             "xp_next": XP_LEVELS[level_for(p.xp)] if level_for(p.xp) < len(XP_LEVELS) else None,
             "hp": p.hp, "max_hp": p.max_hp,
             "ammo": p.ammo, "mana": int(p.mana), "max_mana": p.max_mana,
-            "item_mana": [mana_cost(k) if is_cast(k) else 0 for k in inv_of[p.id]["items"]],
+            "item_mana": [mana_cost(k, p.inventory.rank(k)) if is_cast(k) else 0 for k in inv_of[p.id]["items"]],
             "item_sell": [m.sell_price(p, k) for k in inv_of[p.id]["items"]],
             "effects": _effects(p), "shield_hits": p.shield_hits,
             "shield_flash": _t(p.shield_flash), "shield_break": _t(p.shield_break), "reveal": _t(p.reveal),
@@ -157,6 +157,8 @@ def _snapshot(match):
             "cast": None if p.casting is None else {
                 "kind": p.casting["kind"], "p": _t(p.casting["t"] / p.casting["cast"]), "fired": p.casting["fired"]},
             "queue": list(p.inventory.queue), "gear": list(p.inventory.gear), "money": p.money,
+            "potions": [p.inventory.potions.get(k, 0) for k in config.POTIONS],     # банки: лечение, мана
+            "ranks": {k: r for k, r in p.inventory.ranks.items() if r > 1},          # ранги кастов выше I
             "hit_flash": _t(p.hit_flash), "melee_flash": _t(p.melee_flash), "heal_fx": _t(p.heal_fx),
             "charge_fx": _t(getattr(p, "charge_fx", 0.0)),
             "dead": None if p.dead_at is None else _t(m.match_time - p.dead_at),

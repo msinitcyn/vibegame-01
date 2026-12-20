@@ -1,7 +1,7 @@
 # Панель магазина — одна для партии и для роликов (duel/ui/play.py: draw_shops, draw_shop_tooltip;
 # duel/ui/layout.py: shop_panels). Маг рядом с магазином и открыл его клавишей (по умолчанию E): у его верхнего угла столбик товаров — значок
-# и цена (слабому герою — нужный уровень и притушенный значок); купленное (и напарником, для кастов) не
-# предлагаем, касты продаёт только свой магазин. Наведение — строка подсвечена, рядом подсказка: имя,
+# и цена (слабому герою — нужный уровень и притушенный значок); свой каст — следующий ранг (II … V, римская
+# цифра у значка; цена — цена каста × ранг), каст напарника не предлагаем, касты продаёт только свой магазин. Наведение — строка подсвечена, рядом подсказка: имя,
 # описание, цена. Продажа — щелчком по ячейке инвентаря в HUD (play_screen.gd), не здесь.
 #
 #   shop.setup(assets, on_buy)              # on_buy(kind) — партия шлёт {"type": "buy", "kind"}
@@ -36,7 +36,19 @@ func setup(a, buy := Callable()) -> void:
 	mouse_filter = MOUSE_FILTER_STOP
 
 
-static func stock_for(state, p: Dictionary, items: Dictionary) -> Array:
+const ROMAN := ["", "I", "II", "III", "IV", "V", "VI", "VII"]
+
+
+# Ранг каста у мага (1 — не поднимали; 0 — каста нет).
+static func rank_of(kind: String, p: Dictionary) -> int:
+	var mine: Array = p.get("items") if p.get("items") is Array else []
+	if not mine.has(kind):
+		return 0
+	var ranks: Dictionary = p.get("ranks") if p.get("ranks") is Dictionary else {}
+	return int(ranks.get(kind, 1))
+
+
+static func stock_for(state, p: Dictionary, items: Dictionary, rank_max := 5) -> Array:
 	if p.is_empty() or not p.get("in_shop"):
 		return []
 	var shop = null
@@ -48,10 +60,10 @@ static func stock_for(state, p: Dictionary, items: Dictionary) -> Array:
 	var team = p.get("team", p["id"])
 	var owned := {}
 	for k in (p.get("items") if p.get("items") is Array else []):
-		if k != null:
-			owned[k] = true
+		if k != null and (not items.get(k, {}).get("cast", false) or rank_of(str(k), p) >= rank_max):
+			owned[k] = true                   # свой каст — в продаже, пока ранг не высший
 	for q in state.get("players", []):
-		if q.get("team") == team:
+		if q.get("team") == team and q.get("id") != p.get("id"):
 			for k in (q.get("items") if q.get("items") is Array else []):
 				if k != null and items.get(k, {}).get("cast", false):
 					owned[k] = true
@@ -67,7 +79,8 @@ static func stock_for(state, p: Dictionary, items: Dictionary) -> Array:
 func refresh(state, p: Dictionary, room_phase: String, open := true) -> void:
 	var items: Dictionary = assets.content.get("items", {}) if assets != null else {}
 	var playing: bool = state != null and state.get("winner") == null and room_phase in ["play", "scene"]
-	stock = stock_for(state, p, items) if playing and open else []
+	var rank_max: int = assets.content.get("config", {}).get("CAST_RANK_LEVELS", [1, 5, 10, 15, 20]).size()
+	stock = stock_for(state, p, items, rank_max) if playing and open else []
 	me = p
 	visible = not stock.is_empty()
 	if not visible:
@@ -93,16 +106,22 @@ func price(kind: String, p: Dictionary) -> int:
 	if kind in cfg.get("GEAR_ITEMS", []) and not gp.is_empty():
 		var gear: Array = p.get("gear") if p.get("gear") is Array else []
 		return int(gp[mini(gear.count(kind), gp.size() - 1)])
-	return int(assets.content.get("items", {}).get(kind, {}).get("price", 0))
+	var base := int(assets.content.get("items", {}).get(kind, {}).get("price", 0))
+	return base * (rank_of(kind, p) + 1)     # следующий ранг каста — цена × его номер
 
 
 # С какого уровня героя продаётся: снаряжение — по следующему стаку (GEAR_LEVELS), остальное — из пакета.
 func need_level(kind: String, p: Dictionary) -> int:
+	if scripted:
+		return 1                 # ролик: магазин с ценами, без замков по уровню героя
 	var cfg: Dictionary = assets.content.get("config", {})
 	var gl: Array = cfg.get("GEAR_LEVELS", [])
 	if kind in cfg.get("GEAR_ITEMS", []) and not gl.is_empty():
 		var gear: Array = p.get("gear") if p.get("gear") is Array else []
 		return int(gl[mini(gear.count(kind), gl.size() - 1)])
+	var rl: Array = cfg.get("CAST_RANK_LEVELS", [])
+	if assets.content.get("items", {}).get(kind, {}).get("cast", false) and not rl.is_empty():
+		return int(rl[mini(rank_of(kind, p), rl.size() - 1)])     # следующий ранг каста
 	return int(assets.content.get("items", {}).get(kind, {}).get("need_level", 1))
 
 
@@ -158,6 +177,9 @@ func _draw() -> void:
 			else:
 				fx.icon(self, kind, Vector2(26, cy), 18)
 		draw_string(_font(), Vector2(48, cy + 5), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, col)
+		var next := rank_of(kind, me) + 1
+		if next > 1:                          # подъём ранга: римская цифра нового ранга у значка
+			_rank_badge(Vector2(26, cy), next)
 	if hover != "":
 		var cursor := get_local_mouse_position() if not scripted else Vector2(WIDTH - 10, hover_y)
 		_tooltip(cursor, hover)
@@ -198,6 +220,17 @@ func _tooltip(cursor: Vector2, kind: String) -> void:
 			Color8(235, 235, 235))
 	draw_string(body_font, Vector2(box.position.x + 10, yy + 15), str(price(kind, me)), HORIZONTAL_ALIGNMENT_LEFT, -1, 12,
 		Fx.rgb(assets.content.get("config", {}).get("MONEY_COLOR"), Color8(255, 210, 80)))
+
+
+# Римская цифра ранга каста у значка (снизу справа): тёмная плашка, золотые буквы.
+func _rank_badge(center: Vector2, rank: int) -> void:
+	var t: String = ROMAN[clampi(rank, 0, ROMAN.size() - 1)]
+	var f := _font(true)
+	var w := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 6
+	var r := Rect2(center + Vector2(17 - w, 6), Vector2(w, 14))
+	draw_rect(r, Color8(8, 9, 15, 230))
+	draw_rect(r, Color8(255, 210, 80), false, 1)
+	draw_string(f, r.position + Vector2(3, 11), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color8(255, 222, 140))
 
 
 # Стрелка мыши поверх магазина (draw_shop_cursor): в партии системный курсор спрятан, в ролике — «рука» сценария.

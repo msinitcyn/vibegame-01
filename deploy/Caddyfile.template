@@ -1,11 +1,14 @@
 # Caddy: сертификат Let's Encrypt для домена сам; на одном адресе (deploy/install.sh подставляет домен):
 #   WebSocket (заголовок Upgrade)  -> игровой сервер на этой машине (wss://домен/ — для игры)
 #   /status.json                   -> публичная сводка сервера (игроки, версия — без подробностей)
-#   остальное                      -> сайт: страница и браузерная версия в /play/ (deploy/site.sh)
+#   остальное                      -> сайт: страница и браузерная версия в /play/ (deploy/site.sh);
+#                                     /content/ — с CORS: браузерная версия на itch.io берёт пакет отсюда
 # X-Forwarded-For Caddy ставит сам — сервер берёт из него настоящий адрес игрока (только от 127.0.0.1).
 __DOMAIN__ {
 	encode zstd gzip
 	@ws header Connection *Upgrade*
+	# пакет содержимого берёт и браузерная версия с чужого сайта (страница игры на itch.io) — разрешаем
+	header /content/* Access-Control-Allow-Origin *
 	route {
 		reverse_proxy @ws 127.0.0.1:5560
 		rewrite /status.json /public

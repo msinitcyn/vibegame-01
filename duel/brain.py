@@ -39,7 +39,7 @@ from .config import (LAND_BURN_TIME, MOB_HIT_COOLDOWN, MOB_SPEED, MOB_AGGRO_R, M
     ZOMBIE_RADIUS,
 )
 from . import config, field
-from .config import BOT_ROUTE_AHEAD, BOT_ROUTE_KEEP, FREEZE_RANGE
+from .config import BOT_ROUTE_AHEAD, BOT_ROUTE_KEEP, CAST_RANK_MAX, FREEZE_RANGE, POTIONS
 from .items import ITEM_RANGE
 from .rules.items import RANGED_FOE
 from .entities import in_arena, zone_at
@@ -589,10 +589,13 @@ class SmartBot:
         have = {k for k in me.inventory.kinds() if k} | set(me.inventory.queue)
         out = []
         for kind in self.match.shop_stock(shop):
-            if kind in have or (self.match.level_gate and me.level < need_level(kind, me.inventory.gear)):
+            # свой каст — следующий ранг (до высшего); прочее купленное — нет
+            rank = me.inventory.rank(kind) if is_cast(kind) and kind in me.inventory.kinds() else 0
+            if (kind in have and not rank) or rank >= CAST_RANK_MAX \
+                    or (self.match.level_gate and me.level < need_level(kind, me.inventory.gear, rank)):
                 continue
-            if is_cast(kind) and self.match.team_has_cast(me, kind):
-                continue                      # уже у нас или у напарника
+            if is_cast(kind) and not rank and self.match.team_has_cast(me, kind):
+                continue                      # у напарника
             if is_cast(kind) and shop.kind in ("blue", "red") and shop.kind != me.team:
                 continue                          # касты — только в своём магазине
             if kind == "heal" and me.max_hp - me.hp < BOT_HP["heal_lost"]:
@@ -604,9 +607,9 @@ class SmartBot:
             if kind in GEAR_ITEMS:
                 if me.inventory.gear.count(kind) >= GEAR_STACK:
                     continue
-            elif not self.match.can_carry(me, kind):
+            elif not rank and not self.match.can_carry(me, kind):
                 continue
-            price = item_price(kind, me.inventory.gear)
+            price = item_price(kind, me.inventory.gear, rank)
             if price is not None and price <= me.money:
                 out.append(kind)
         return out
@@ -993,6 +996,10 @@ class SmartBot:
 
     def choose_item(self, me, foe):
         """Ячейка, которую применить сейчас (или None), и «до курсора» для заклинаний на область."""
+        drink = self.potion_slot(me)
+        if drink is not None:
+            self.item_cd = BOT_MOVE["item_pause"]
+            return drink, None
         ready = self.ready_items(me, foe)
         if not ready or self.rng.random() > self.L["items"]:
             return None, None
@@ -1020,7 +1027,7 @@ class SmartBot:
             if kind is None or me.inventory.cooldown(kind) > 0:
                 continue
             if is_cast(kind):                 # мана: хватает ли; вне своей земли — держать запас
-                left = me.mana - mana_cost(kind)
+                left = me.mana - mana_cost(kind, me.inventory.rank(kind))
                 if left < 0 or (not own_land and left < BOT_MANA_RESERVE and fd > BOT_CAST["*"]["mana_near"]):
                     continue
             cast, _, _, interrupt, _ = cast_spec(kind)
@@ -1162,7 +1169,26 @@ class SmartBot:
         return [i for i, slot in enumerate(me.inventory.slots)
                 if slot.kind is not None and ITEMS.get(slot.kind, ("self",))[0] != "gear"
                 and me.inventory.cooldown(slot.kind) <= 0
-                and (not is_cast(slot.kind) or me.mana >= mana_cost(slot.kind))]
+                and (not is_cast(slot.kind) or me.mana >= mana_cost(slot.kind, me.inventory.rank(slot.kind)))]
+
+    def potion_slot(self, me):
+        """Банка (ячейка 4 — лечение, 5 — мана): пить, когда не под пулями (попадание собьёт) и есть что
+        восстанавливать; уже действует — не пить вторую."""
+        inv = me.inventory
+        if self.item_cd > 0 or "noitems" in me.effects or me.stunned:
+            return None
+        if any(b.alive and b.owner.team != me.team and math.hypot(b.x - me.x, b.y - me.y) < CAST_DANGER
+               for b in self.match.bullets):
+            return None
+        base = len(inv)
+        for i, kind in enumerate(POTIONS):
+            if inv.potions.get(kind, 0) <= 0 or kind in me.effects or inv.cooldown(kind) > 0:
+                continue
+            if kind == "heal_potion" and me.max_hp - me.hp >= BOT_HP["heal_lost"]:
+                return base + i
+            if kind == "mana_potion" and me.mana < me.max_mana * 0.4:
+                return base + i
+        return None
 
     def use_slot(self, me, foe, slot, reach=None):
         """Применить ячейку: пауза перед следующим (как человек); заклинание на область — «до курсора» в соперника."""

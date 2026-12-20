@@ -59,7 +59,7 @@ def test_every_artifact_effect_is_read_by_code():
         "damage_steal", "dive", "evasion", "explosive", "fastshots", "firewings",
         "firmground", "fog", "freeze", "grow2", "guard", "harvest", "haze", "heal_mobs",
         "hexed", "homing", "icewalk", "invert", "judgement", "mark", "nofire", "noitems", "nullified",
-        "oath", "overclock", "pelts", "pressure", "quake", "rapid", "redemption", "regen",
+        "oath", "overclock", "heal_potion", "mana_potion", "pelts", "pressure", "quake", "rapid", "redemption", "regen",
         "scorch", "sealed", "shards", "shield", "shrink", "slow", "slowfoe", "slowshot",
         "speed", "splash", "static", "thorns", "triple", "updraft", "vampire", "vortex", "wavy", "wrath",
     }

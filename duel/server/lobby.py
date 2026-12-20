@@ -21,9 +21,13 @@ class LobbyMixin:
     # Чат лобби: модерировать пока некому — на сервере из командной строки он выключен (--lobby-chat включает).
     # Выключен — сообщения чата не принимаются, журнал не шлётся, в features нет «lobby_chat» (клиент прячет чат).
     lobby_chat_on = True
+    # 2×2 и полная консоль (выдать артефакт, деньги, уровень…): у своего сервера игры и игры для сети — да;
+    # на сервере в интернете — нет (там только 1×1, в консоли — /help и /items). Из командной строки — выкл.
+    dev_tools = True
 
     def features(self):
-        return FEATURES if self.lobby_chat_on else tuple(f for f in FEATURES if f != "lobby_chat")
+        out = FEATURES if self.lobby_chat_on else tuple(f for f in FEATURES if f != "lobby_chat")
+        return out if self.dev_tools else tuple(f for f in out if f != "team")    # без «team» клиент не даёт 2×2
 
     def send_rooms(self, conns=None):
         msg = protocol.rooms(self.name, self.rooms_info())
@@ -172,6 +176,8 @@ class LobbyMixin:
     def team_game(self, conn, now):
         """2×2 из лобби: комната на четверых, создатель — синий ведущий. Остальные входят из списка партий,
         на пустые места игроки комнаты ставят ботов."""
+        if not self.dev_tools:
+            return                            # на этом сервере только 1×1
         room = self.create_room(self.member_name(conn), mode="2v2")
         if room is None:
             conn.send(protocol.full("rooms"))
@@ -228,6 +234,7 @@ class LobbyMixin:
                     bot_level=self.normalize_bot_level(bot_level), bot_levels=self.bot_levels,      # список — живой: новые сети видны и в уже открытых комнатах
                     bots_dir=self.bots_dir)
         room.slot = self.match_slot           # предел партий разом (--max-matches); 0 — без предела
+        room.dev_tools = self.dev_tools       # 2×2 и полная консоль
         room.open = True                      # старые пути (join, create, вызов) — открытая, как раньше;
         self.rooms[room.id] = room            # своя комната (play) и игра с ботом закрывают её сами
         self.next_room += 1

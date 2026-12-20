@@ -401,8 +401,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if not _can_act():
 		return
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed \
+			and hud.drag_from >= 0:
+		_drop_cell()
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		if _click_burn() or _summon_click() or _click_cell():
+		if _click_burn() or _summon_click() or _press_cell():
 			get_viewport().set_input_as_handled()
 			return
 	for side in _my_sides():
@@ -494,11 +499,33 @@ func _shop_key() -> String:
 	return "E"
 
 
-# Щелчок по своей ячейке в панели: на открытом своём магазине — продать, иначе — как клавиша ячейки.
-func _click_cell() -> bool:
+# Нажатие на свою ячейку: начинаем перетаскивание. Отпустили на другой своей ячейке — переставить артефакты
+# (команда swap), на той же — щелчок (_click_cell).
+func _press_cell() -> bool:
 	var slot: int = hud.cell_at(hud.get_local_mouse_position(), seat())
 	if slot < 0:
 		return false
+	var items: Array = me().get("items", [])
+	if slot >= items.size() or items[slot] == null:
+		return _click_cell(slot)              # пустая ячейка — нечего тащить
+	hud.drag_from = slot
+	hud.drag_items = items
+	return true
+
+
+func _drop_cell() -> void:
+	var from := hud.drag_from
+	hud.drag_from = -1
+	hud.queue_redraw()
+	var to: int = hud.cell_at(hud.get_local_mouse_position(), seat())
+	if to == from:
+		_click_cell(from)
+	elif to >= 0 and to < 4 and from < 4:          # банки (4, 5) не переставляются
+		_controls_for(str(seat())).swap = [from, to]
+
+
+# Щелчок по своей ячейке в панели: на открытом своём магазине — продать, иначе — как клавиша ячейки.
+func _click_cell(slot: int) -> bool:
 	var p := me()
 	var sells: Array = p.get("item_sell", [])
 	if shop_open and p.get("in_shop") and p.get("shop") == p.get("team") and slot < sells.size() and sells[slot] != null:

@@ -15,6 +15,7 @@ const DEFAULTS := {
 	"up": [KEY_W], "down": [KEY_S], "left": [KEY_A], "right": [KEY_D],
 	"fire": [KEY_SPACE, "left"], "melee": [KEY_F, "right"], "burn": [KEY_Q], "shop": [KEY_E],
 	"item1": [KEY_1], "item2": [KEY_2], "item3": [KEY_3], "item4": [KEY_4],
+	"potion1": [KEY_5], "potion2": [KEY_6],       # банки лечения и маны — свои ячейки 4 и 5
 }
 
 # Правая раскладка за одним компьютером: стрелки, Enter, RShift, RCtrl, 9/0/-/= — без мыши.
@@ -25,6 +26,7 @@ var _fire := false
 var _melee := false
 var _burn := false
 var _slot = null
+var swap = null                       # [из ячейки, в ячейку] — перетащили артефакт мышью; уходит с ближайшей командой
 var shop_toggle := false     # нажата клавиша магазина (открыть/закрыть) — забирает play_screen.gd
 var _aim_reset := false        # R2: прицел на соперника
 var _last_move := Vector2.ZERO
@@ -138,12 +140,19 @@ func handle(event: InputEvent, me: Dictionary) -> void:
 		for k in 4:
 			if event.is_action_pressed(prefix + "item%d" % (k + 1)):
 				press_slot(k, me)
+		for k in 2:
+			if InputMap.has_action(prefix + "potion%d" % (k + 1)) and event.is_action_pressed(prefix + "potion%d" % (k + 1)):
+				_slot = 4 + k                 # банка — сразу, без выбора
 
 
 func press_slot(k: int, me: Dictionary) -> void:
 	# Быстрое применение включено — каст срабатывает сразу, к курсору. Выключено — нажатие выбирает (поле рисует
 	# дальность и куда упадёт), кнопка атаки или второе нажатие той же ячейки — применяет; после этого выбор
 	# снят, атака снова стреляет. ПКМ / F / Esc — отменить выбор. Касты с зарядами — так же (заряд на применение).
+	if k >= 4:                                   # ячейки банок: пьётся сразу
+		_slot = k
+		armed = null
+		return
 	var items: Array = me.get("items", [])
 	var kind = items[k] if k < items.size() else null
 	if kind == null:
@@ -192,6 +201,9 @@ func command(me: Dictionary, mouse: Vector2, foe = null) -> Dictionary:
 	var cmd := {"type": "cmd", "move": move(), "fire": _fire, "melee": _melee, "burn": _burn}
 	if _slot != null:
 		cmd["slot"] = _slot
+	if swap != null:
+		cmd["swap"] = swap
+		swap = null
 	if not me.is_empty():
 		var from := Vector2(me["x"], me["y"])
 		var mirage = me.get("mirage")              # «Мираж»: колдует копия

@@ -11,7 +11,7 @@
 from collections.abc import Iterator, MutableMapping
 from dataclasses import dataclass
 
-from .config import CHARGE_COOLDOWN, CHARGE_ITEMS, INVENTORY_SIZE
+from .config import CAST_RANK_COOLDOWN, CHARGE_COOLDOWN, CHARGE_ITEMS, INVENTORY_SIZE, POTIONS
 
 
 @dataclass
@@ -31,9 +31,15 @@ class Inventory:
         self.gear = []                # снаряжение (GEAR_ITEMS) — до конца партии, не ячейка
         self.cooldowns = {}           # вид артефакта -> секунд кулдауна осталось
         self.recharge = {}            # вид с зарядами -> [секунд до возврата каждого потраченного заряда]
+        self.potions = {k: 0 for k in POTIONS}    # банки — своя ячейка у каждого вида, не среди артефактов
+        self.ranks = {}               # каст -> ранг (I … V; нет записи — I): повторная покупка поднимает
 
     def __len__(self):
         return len(self.slots)
+
+    def rank(self, kind):
+        """Ранг каста (1, если не поднимали)."""
+        return self.ranks.get(kind, 1)
 
     # ------------------------------------------------------------------ ячейки
 
@@ -82,7 +88,10 @@ class Inventory:
             slot.charges = None
 
     def add(self, kind):
-        """Подобранный артефакт: одинаковые стопкой в одной ячейке, иначе в свободную/очередь."""
+        """Подобранный артефакт: одинаковые стопкой в одной ячейке, иначе в свободную/очередь; банка — в свою."""
+        if kind in self.potions:
+            self.potions[kind] += 1
+            return
         for slot in self.slots:
             if slot.kind == kind:
                 slot.count += 1
@@ -119,6 +128,9 @@ class Inventory:
             slot.kind, slot.count, slot.charges = None, 0, None
         self.queue.clear()
         self.gear.clear()
+        self.ranks.clear()
+        for k in self.potions:
+            self.potions[k] = 0
 
     def sell_all(self):
         """Продать всё: вернуть виды (ячейки со стопками, очередь, снаряжение) и очистить инвентарь.
@@ -126,6 +138,7 @@ class Inventory:
         Цену, долю продажи и деньги считает правило (Match.sell_out): инвентарь не знает экономику."""
         kinds = [slot.kind for slot in self.slots if slot.kind is not None for _ in range(slot.count)]
         kinds += list(self.queue) + list(self.gear)
+        kinds += [k for k, n in self.potions.items() for _ in range(n)]
         self.clear()
         return kinds
 
@@ -156,8 +169,8 @@ class Inventory:
         return self.cooldowns.get(kind, 0.0) if kind else 0.0
 
     def set_cooldown(self, kind, seconds):
-        """Кулдаун вида — на мага, не на ячейку."""
-        self.cooldowns[kind] = seconds
+        """Кулдаун вида — на мага, не на ячейку; ранг каста — короче на CAST_RANK_COOLDOWN за ранг после I."""
+        self.cooldowns[kind] = seconds * (1 - CAST_RANK_COOLDOWN * (self.rank(kind) - 1))
 
     def clear_cooldowns(self):
         self.cooldowns.clear()

@@ -10,6 +10,7 @@ const HUD_H := 42                 # полоса в одну строку; по�
 const CELL_1V1 := 32              # ячейка инвентаря (и «Жжения») в 1×1
 const CELL_2V2 := 28              # …в 2×2, если двоим в половине тесно
 const CELL_GAP := 3
+const POTION_GAP := 8                        # зазор между ячейками артефактов и ячейками банок
 const CENTER_GAP := 8             # от середины полосы до «Жжения»
 const EDGE := 8                   # от края полосы
 const INFO_GAP := 10              # ячейки → имя и значки
@@ -31,7 +32,7 @@ var state = null
 var me = null
 var names := {}
 var armed = null
-var keys := ["1", "2", "3", "4"]
+var keys := ["1", "2", "3", "4", "5", "6"]
 var banner := ""                 # крупная надпись посреди поля: отсчёт, «вы смотрите»
 var extend := 0.0                # окно шире сцены: фон полосы тянется на столько влево и вправо
 var burn_key := "Q"
@@ -110,6 +111,10 @@ func _draw_all() -> void:
 		_burn_cell(sl["p"], sl["burn"])
 		_tips.append([sl["burn"], {"burn": sl["p"]}])
 		_info(sl)
+	if drag_from >= 0:                       # тащим артефакт: значок под курсором
+		var items: Array = drag_items
+		if drag_from < items.size() and items[drag_from] != null:
+			_icon(str(items[drag_from]), get_local_mouse_position(), 16, 0.85)
 	_tooltip()
 
 
@@ -225,7 +230,12 @@ func _slots() -> Array:
 				# слева ячейки 1..4 идут слева направо и упираются в «Жжение»; справа — от «Жжения» вправо
 				var x: float = inner - cs - (inv_n - k) * (cs + CELL_GAP) if left else inner + (k + 1) * (cs + CELL_GAP)
 				cells.append(Rect2(x, y, cs, cs))
-			var block := (inv_n + 1) * (cs + CELL_GAP)
+			for j in 2:                        # банки лечения и маны — снаружи от ячеек, через зазор
+				var first: Rect2 = cells[0] if left else cells[inv_n - 1]
+				var x: float = first.position.x - POTION_GAP - (2 - j) * (cs + CELL_GAP) + CELL_GAP if left \
+					else first.end.x + POTION_GAP + j * (cs + CELL_GAP)
+				cells.append(Rect2(x, y, cs, cs))
+			var block := (inv_n + 1) * (cs + CELL_GAP) + POTION_GAP + 2 * (cs + CELL_GAP)
 			var pad: float = SLOT_GAP if i < n - 1 else 0.0     # за внешним краем — «Жжение» соседа по команде
 			var info := [outer + pad, inner - block - INFO_GAP] if left else [inner + block + INFO_GAP, outer - pad]
 			out.append({"p": list[i], "left": left, "cell": cs, "cells": cells, "burn": burn, "info": info,
@@ -234,6 +244,10 @@ func _slots() -> Array:
 
 
 # Ячейка своего мага под точкой панели (номер) или -1.
+var drag_from := -1                     # перетаскивание артефакта между ячейками: откуда (-1 — нет)
+var drag_items: Array = []
+
+
 func cell_at(pos: Vector2, pid) -> int:
 	for sl in _slots():
 		if str(sl["p"]["id"]) == str(pid):
@@ -266,8 +280,24 @@ func _cells(p: Dictionary, cells: Array, size: int) -> void:
 	var counts: Array = p.get("counts", [])
 	var cds: Array = p.get("item_cd", [])
 	var costs: Array = p.get("item_mana", [])
+	var pots: Array = p.get("potions", [0, 0]) if p.get("potions") is Array else [0, 0]
+	var pot_kinds: Array = cfg("POTIONS", ["heal_potion", "mana_potion"])
 	for i in cells.size():
 		var rect: Rect2 = cells[i]
+		if i >= 4:                               # ячейки банок: значок всегда (пустая — бледный), число — сколько
+			var pk := str(pot_kinds[i - 4])
+			var cnt := int(pots[i - 4]) if i - 4 < pots.size() else 0
+			draw_rect(rect, POTION_CELL)
+			draw_rect(rect, color if cnt > 0 else GREY, false, 1)
+			_icon(pk, rect.get_center(), size / 2.0 - 4, 1.0 if cnt > 0 else 0.3)
+			_tips.append([rect, [str(p["id"]), i, pk]])
+			if cnt > 0:
+				_text_r("×" + n(cnt), Vector2(rect.end.x - 2, rect.position.y + 11), 11, GOLD_TEXT, true)
+			if p.get("effects", {}).has(pk):     # пьёт — подсветка, пока действует (попадание собьёт)
+				draw_rect(rect.grow(1), Color8(120, 255, 160), false, 2)
+			if mine:
+				_text_r(keys[i], Vector2(rect.end.x - 3, rect.end.y - 2), 11, WHITE, true)
+			continue
 		var kind = items[i] if i < items.size() else null
 		var potion := kind != null and _is_potion(str(kind))
 		draw_rect(rect, POTION_CELL if potion else CELL)
@@ -282,6 +312,10 @@ func _cells(p: Dictionary, cells: Array, size: int) -> void:
 			_icon(kind, rect.get_center(), size / 2.0 - 4)
 			if i < charges.size() and charges[i]:
 				_text(n(charges[i]), rect.position + Vector2(2, 11), 11, GOLD_TEXT, true)
+			var rank := int((p.get("ranks") if p.get("ranks") is Dictionary else {}).get(str(kind), 1))
+			if rank > 1:                                        # ранг каста (II … V) — снизу слева
+				_text(["", "I", "II", "III", "IV", "V", "VI", "VII"][mini(rank, 7)],
+					Vector2(rect.position.x + 2, rect.end.y - 2), 11, GOLD_TEXT, true)
 			if i < counts.size() and (counts[i] > 1 or potion):     # у банок число — всегда: расходуются
 				_text_r("×" + n(counts[i]), Vector2(rect.end.x - 2, rect.position.y + 11), 11, GOLD_TEXT, true)
 			if i < cds.size() and cds[i]:                       # кулдаун — тёмная шторка снизу на оставшуюся долю

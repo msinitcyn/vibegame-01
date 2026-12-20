@@ -307,7 +307,7 @@ class RowList extends Control:
 
 func _keys() -> void:
 	var rows := [UI.label(_t("keys.title", "Keys"), 30, UI.ACCENT)]
-	for action in ["up", "down", "left", "right", "fire", "melee", "burn", "shop", "item1", "item2", "item3", "item4"]:
+	for action in ["up", "down", "left", "right", "fire", "melee", "burn", "shop", "item1", "item2", "item3", "item4", "potion1", "potion2"]:
 		var label_key: String = "keys.move_" + action if action in ["left", "right"] else "keys." + action
 		var key = bindings[action][0]
 		var shown: String = key if key is String else OS.get_keycode_string(int(key))

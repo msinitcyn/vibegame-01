@@ -43,6 +43,7 @@ from ..config import (
     STOP_BULLET_FACTOR,
     TOP,
     VORTEX_R,
+    VORTEX_SEEK_TURN,
     HOMING_TURN,
 )
 from ..items import ALLY, FOE, ITEM_RANGE, ITEM_TARGETS, LAND, MOB
@@ -215,6 +216,18 @@ class CombatRules:
                 ang = math.atan2(ty - b.y, tx - b.x)
                 b.vx, b.vy = math.cos(ang) * speed, math.sin(ang) * speed
                 b.travelled = 0.0             # с орбиты — на полную дальность
+                b.seek = self.vortex_target(o)    # враг у курсора (в дальности выстрела) — пуля доводится на него
+            seek = getattr(b, "seek", None)
+            if seek is not None:              # пуля «Вихря» с целью: доворачивает на неё, пока цель жива
+                if not getattr(seek, "alive", True) or getattr(seek, "dead_at", None) is not None:
+                    b.seek = None
+                else:
+                    want = math.atan2(seek.y - b.y, seek.x - b.x)
+                    cur = math.atan2(b.vy, b.vx)
+                    diff = (want - cur + math.pi) % (2 * math.pi) - math.pi
+                    ang = cur + max(-VORTEX_SEEK_TURN * dt, min(VORTEX_SEEK_TURN * dt, diff))
+                    speed = math.hypot(b.vx, b.vy)
+                    b.vx, b.vy = math.cos(ang) * speed, math.sin(ang) * speed
             if has_flag(b.owner, "homing"):
                 targets = [q for q in self.enemies(b.owner) if q.dead_at is None]
                 if targets:
@@ -542,6 +555,28 @@ class CombatRules:
             self.hit_at(o, "knock", None, q)
             return True
         return False
+
+    def vortex_target(self, p):
+        """Цель пуль «Вихря» мага p, когда он кончился: враг (маг, двойник, моб) у курсора — в круге TARGET_RADIUS,
+        без курсора — на луче прицела; не дальше выстрела героя. Нет — None (летят в точку курсора)."""
+        units = []
+        for q in self.enemies(p):
+            if q.dead_at is None and not getattr(q, "out", False) and not q.offstage and not self.hidden(q) \
+                    and "mirage" not in q.effects:
+                units.append(q)
+            units += [c for c in self.clones_of(q) if c.alive]
+        units += [m for m in self.mobs if m.alive and not (m.zombie_of and m.zombie_of.team == p.team)]
+        reach = stat_of(p, "range")              # не дальше выстрела героя
+        units = [u for u in units if math.hypot(u.x - p.x, u.y - p.y) <= reach]
+        at = self.cursor_point(p)
+        if at is not None:
+            near = [u for u in units if math.hypot(u.x - at[0], u.y - at[1]) <= TARGET_RADIUS + u.radius]
+            return min(near, key=lambda u: math.hypot(u.x - at[0], u.y - at[1])) if near else None
+        ax, ay = math.cos(p.aim), math.sin(p.aim)
+        ray = [((u.x - p.x) * ax + (u.y - p.y) * ay, u) for u in units
+               if (u.x - p.x) * ax + (u.y - p.y) * ay > 0
+               and abs((u.x - p.x) * ay - (u.y - p.y) * ax) <= TARGET_RADIUS + u.radius]
+        return min(ray, key=lambda t: t[0])[1] if ray else None
 
     def vortex_knock(self, b):
         """Пуля «Вихря» на орбите сбивает снаряд моба, которого коснулась (и гаснет сама)."""

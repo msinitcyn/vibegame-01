@@ -17,7 +17,7 @@ from .config import (
 )
 from .field import F
 from .heroes import stat, stat_of
-from .items import item_price, native_cast
+from .items import item_price, native_cast, ranks_value
 from .protocols import LifeProvider as LifeProviderProtocol
 
 
@@ -120,9 +120,10 @@ class MatchFlow:
     def sell_out(self, p):
         """Гибель с запасом жизней: артефакты (ячейки, очередь) и снаряжение продаются за SELL_SHARE цены,
         плюс DEATH_BONUS; новый герой начинает без них. Деньги остаются у игрока."""
-        native = native_cast(p.hero)            # родной каст бесплатный — за него ничего
+        native = native_cast(p.hero)            # родной каст бесплатный — за него ничего (за поднятые ранги — да)
+        ranks = sum(ranks_value(k, r) for k, r in p.inventory.ranks.items())
         kinds = [k for k in p.inventory.sell_all() if k != native]     # компонует и очищает инвентарь
-        gain = sum(int((item_price(k) or 0) * SELL_SHARE) for k in kinds) + DEATH_BONUS
+        gain = sum(int((item_price(k) or 0) * SELL_SHARE) for k in kinds) + int(ranks * SELL_SHARE) + DEATH_BONUS
         p.casting = None
         p.inventory.clear_cooldowns()
         p.money += gain

@@ -50,7 +50,7 @@ from ..config import (
 )
 from ..entities import AcidRain, Beam, Rocket, Smoke, Clone, FireRing, Mob, Player, BlackHole, BoneHands, PullZone, Sentry, Summon, Surge, Wall, Wind, in_arena, zone_at
 from ..entities.zones import tree_line
-from ..items import ARTIFACTS, BAD_EFFECTS, ITEM_RANGE, cast_spec, is_cast, mana_cost
+from ..items import ARTIFACTS, BAD_EFFECTS, ITEM_RANGE, cast_spec, is_cast, mana_of
 
 RANGED_FOE = ("foe_freeze", "manadrain")      # целевые касты по врагу: цель под курсором и на дальность
 
@@ -60,8 +60,27 @@ FIRE_FX_TIME = 0.8                # сколько живёт метка сра�
 
 
 class ItemsRules:
+    def use_potion(self, p, i):
+        """Банка из своей ячейки (i — 0 лечение, 1 мана): глоток — восстановление на время (эффект вида банки)."""
+        if not 0 <= i < len(_config.POTIONS):
+            return
+        kind = _config.POTIONS[i]
+        inv = p.inventory
+        if inv.potions.get(kind, 0) <= 0 or "noitems" in p.effects or p.stunned or inv.cooldown(kind) > 0:
+            return
+        if (kind == "heal_potion" and p.hp >= p.max_hp) or (kind == "mana_potion" and p.mana >= p.max_mana):
+            self.emit("full", p.id, kind)         # и так полон — банка остаётся
+            return
+        inv.potions[kind] -= 1
+        self.begin_cast(p, kind)
+        used = self.stats[p.id]["used"]
+        used[kind] = used.get(kind, 0) + 1
+
     def use_item(self, p, slot):
         inv = p.inventory
+        if slot >= len(inv):                  # ячейки после артефактов — банки
+            self.use_potion(p, slot - len(inv))
+            return
         kind = inv.slots[slot].kind
         if kind is None:
             return
@@ -84,7 +103,7 @@ class ItemsRules:
             self.emit("no_target", p.id, kind)    # «Воровство»: соперник ещё ничего не колдовал
             return
         if is_cast(kind):                     # каст навсегда: тратит ману, ячейка остаётся
-            cost = mana_cost(kind)
+            cost = mana_of(p, kind)
             if p.mana < cost:
                 self.emit("no_mana", p.id, kind)
                 return
@@ -445,13 +464,6 @@ class ItemsRules:
 
     def use_wall(self, p, foe):           # зеркало — под курсор, лицом от мага
         self.walls.append(Wall(p, self.wall_spot(p)))
-
-    def use_heal_potion(self, p, foe):    # банка лечения из ячейки — себе
-        p.hp = min(p.max_hp, p.hp + _config.POTION_HEAL)
-        p.heal_fx = HEAL_FX
-
-    def use_mana_potion(self, p, foe):    # банка маны из ячейки
-        p.mana = min(p.max_mana, p.mana + _config.POTION_MANA)
 
     def use_mana(self, p, foe):           # банка маны из магазина
         p.mana = min(p.max_mana, p.mana + MANA_FLASK)

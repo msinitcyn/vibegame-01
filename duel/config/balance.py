@@ -610,7 +610,7 @@ GEAR_SPEED = 11                  # ботинки: +11 пикс/с за стак
 GEAR_HP = 6 * HP_UNIT            # броня: +столько к запасу жизней за стак (и сразу столько же жизней)
 GEAR_FIRE = 0.15                 # автомат: +15 % скорострельности за стак от исходной (5 стаков — +75 %)
 GEAR_PRICES = (20, 30, 45, 65, 90)   # снаряжение: цена 1-го, 2-го … стака (каждый дороже); пусто — ITEM_PRICES
-GEAR_LEVELS = (1, 3, 6, 9, 12)   # снаряжение (центральный магазин): с какого уровня героя продаётся 1-й, 2-й … стак
+GEAR_LEVELS = (1, 5, 10, 15, 20)  # снаряжение (центральный магазин): с какого уровня героя продаётся 1-й, 2-й … стак
 GEAR_SWORD_DAMAGE = 1 * HP_UNIT     # меч: +столько к урону удара за стак (начиная с GEAR_SWORD_FROM)
 GEAR_SWORD_FROM = 1              # меч: начиная с этого стака каждый — ещё +GEAR_SWORD_DAMAGE к урону удара (1 — с первого)
 GEAR_REACH = 8                   # меч: удар дальше на 8 px за стак (22 -> 30: уже дальше мобов; 5 — 62)
@@ -727,7 +727,7 @@ CAST_TIME = {                    # вид -> время каста, с (маг �
     # ветер
     "chain": 0.6, "tornado": 0.8, "cloud": 0.8, "foe_nofire": 0.8, "hawk": 0.6, "anchor": 0.4,
     # мороз
-    "foe_freeze": 0.8, "acidrain": 1.0, "whirlpool": 0.8, "wave": 0.6,
+    "foe_freeze": 0.25, "acidrain": 1.0, "whirlpool": 0.8, "wave": 0.6,
     # тьма
     "clones": 0.8, "zombies": 0.8, "hex": 0.6, "bone_cage": 0.6, "blackhole": 0.8, "vampirism": 0.3,
     # земля
@@ -801,6 +801,7 @@ NULLIFY_TIME = 8                 # «Обнуление»: метка на со�
 TRIAL_RANGE = 300                # «Испытание»: цель под курсором (маг, двойник, моб) — не дальше этого от мага
 UPDRAFT_TIME = 3
 VORTEX_R = 60
+VORTEX_SEEK_TURN = 7.0           # пули «Вихря» после него доворачивают на цель у курсора, рад/с
 HOMING_TURN = 4.0
 BLESSED_R = 100
 REGEN_EFFECT = 6 * HP_UNIT        # эффект «regen»: жизней в секунду
@@ -830,18 +831,24 @@ NATIVE_CASTS = False             # True — первый каст набора �
 # "DURATION.эффект" (длительность эффекта) или "SUMMONS.призыв.поле". Цена, мана, кулдаун и время каста
 # добавляются сами (duel/items.py, cast_stats). Виды: damage, dps, heal, range, radius, length, time, count, hp,
 # absorb (щит гасит), stun (на толчок), miss (доля промахов), taken (множитель получаемого урона), slow (доля).
-# Рост чисел кастов с уровнем хозяина (duel/scaling.py): константа -> правило. add — линейно за уровень,
+# Рост чисел кастов с рангом каста (duel/scaling.py): константа -> правило. add — линейно за ранг,
 # pct — процент за уровень (экспонента), every — раз в столько уровней, max — потолок (плато). Нет — не растёт.
 # Растёт только сила (урон, лечение, запас щита); дальность, радиус, длительность — нет.
-# Сила кастов растёт с уровнем хозяина наравне с героем: + CAST_POWER_GROWTH базы за каждый уровень после 1-го,
-# линейно, без потолка. 0.2 — на 25-м уровне ×5.8 (жизни героя ×5, урон пули ×5.2): касты не отстают к концу партии.
-CAST_POWER_GROWTH = 0.2
+# Уровни (ранги) артефактов: I … V. Повторная покупка каста в своём магазине поднимает его ранг; ранг N
+# продаётся герою не ниже CAST_RANK_LEVELS[N-1] уровня и стоит цена каста × N. Ранг I любого каста — сразу.
+# Сила каста (урон, лечение, запас щита, жизни двойника) растёт только с рангом: + CAST_RANK_POWER базы
+# за каждый ранг после I (V — ×5); от уровня героя каст не растёт. Деньги к концу партии — на ранги.
+CAST_RANK_LEVELS = (1, 5, 10, 15, 20)
+CAST_RANK_MAX = len(CAST_RANK_LEVELS)
+CAST_RANK_POWER = 1.0
+CAST_RANK_MANA = 0.1             # каждый ранг после I — каст дешевле на столько базы (V — −40 %)
+CAST_RANK_COOLDOWN = 0.1         # …и перезарядка короче на столько (V — −40 %): ранг улучшает любой каст
 CAST_POWER = (                   # какие числа — «сила» каста (урон, лечение, запас щита, жизни двойника)
     "ROCKET_DAMAGE", "BEAM_DAMAGE", "TRIAL_DAMAGE", "CHAIN_DAMAGE", "WAVE_DAMAGE", "ACID_DAMAGE", "STATIC_DAMAGE",
     "SENTRY_DAMAGE", "FIRE_RING_DPS", "HOLY_DPS", "JUDGEMENT_DPS", "SHIELD_HP", "HAWK_DAMAGE", "GUST_DAMAGE",
     "SPLASH_DAMAGE", "HOLE_DPS", "CLONE_HP",
 )
-CAST_GROWTH = {name: {"add": round(globals()[name] * CAST_POWER_GROWTH, 3)} for name in CAST_POWER}
+CAST_GROWTH = {name: {"add": round(globals()[name] * CAST_RANK_POWER, 3)} for name in CAST_POWER}   # за ранг
 CAST_STATS = {
     # огонь
     "rapid": (("time", "DURATION.rapid"),),
@@ -918,16 +925,6 @@ HERO_CASTS = {
     "earth": ("trees", "landswap", "quake", "speedsteal", "sentries", "immune", "bear", "manadrain"),
 }
 CAST_PRICE_MULT = 2              # каст навсегда стоит ITEM_PRICES × это
-# С какого уровня героя каст продаётся в своём магазине (нет в таблице — с 1-го): набор открывается по ходу партии,
-# а не весь к 9-му уровню. Сейчас — по цене: два дешёвых с 1-го, дальше по два с 4-го, 8-го и 12-го.
-CAST_HERO_LEVEL = {
-    "rapid": 1, "triple": 1, "smoke": 4, "rocket": 4, "firewings": 8, "ash": 8, "firering": 12, "lasso": 12,   # fire
-    "beam": 1, "mobpeace": 1, "static": 4, "judgement": 4, "foe_noitems": 8, "holy_ground": 8, "mirage": 12, "trial": 12,   # light
-    "foe_nofire": 1, "gust": 1, "teleport": 4, "haze": 4, "bulletvortex": 8, "hawk": 8, "anchor": 12, "spellsteal": 12,   # wind
-    "splash": 1, "shield": 1, "icewalk": 4, "foe_freeze": 4, "evasion": 8, "wave": 8, "acidrain": 12, "rewind": 12,   # frost
-    "wall": 1, "zombies": 1, "hex": 4, "bone_cage": 4, "invisible": 8, "vampirism": 8, "clones": 12, "blackhole": 12,   # dark
-    "landswap": 1, "quake": 1, "speedsteal": 4, "immune": 4, "trees": 8, "manadrain": 8, "sentries": 12, "bear": 12,   # earth
-}
 CAST_SELL_SHARE = 0.6            # продажа каста в своём магазине — за такую долю цены
 CAST_BREAK_COOLDOWN = 2.0        # сбитый до срабатывания каст: мана потрачена, перезарядка — только эта, сек
 CAST_COOLDOWN = 4.0              # перезарядка каста после применения, сек (плюс время действия эффекта)
@@ -937,12 +934,15 @@ MANA_MAX = 130                   # запас маны на 1-м уровне (�
 MANA_START = None                # в начале партии; None — полный запас
 MANA_REGEN = 2.0                 # маны в секунду на своей земле
 MANA_FLASK = 50                  # банка маны
-# Банки — расходники: покупаются в магазине базы, лежат стопкой в ячейке (до POTION_STACK штук), глоток —
-# одна штука; ячейка с банками показана другим фоном (предмет, а не каст). Пауза между глотками — ITEM_COOLDOWN.
+# Банки — расходники: покупаются в магазине базы, у каждого вида — своя ячейка рядом с четырьмя ячейками
+# артефактов (до POTION_STACK штук; применение — ячейки 4 и 5, свои клавиши). Глоток — восстановление на время:
+# POTION_HEAL жизней / POTION_MANA маны за POTION_TIME секунд поверх обычного; попадание (пуля, удар, снаряд)
+# сбивает его. Пауза между глотками — ITEM_COOLDOWN.
 POTIONS = ("heal_potion", "mana_potion")
 POTION_STACK = 5                 # банок одного вида в ячейке не больше
-POTION_HEAL = 6 * HP_UNIT        # банка лечения: жизней
-POTION_MANA = 50                 # банка маны: маны
+POTION_HEAL = 6 * HP_UNIT        # банка лечения: жизней за всё время действия
+POTION_MANA = 50                 # банка маны: маны за всё время действия
+POTION_TIME = 6.0                # сколько секунд действует глоток
 MANA_COST = {"manadrain": 0}    # каст -> маны; нет — цена (ITEM_PRICES) × MANA_COST_MULT
 MANA_COST_MULT = 1.5             # 20–45 монет → 30–68 маны
 FOUNTAIN_POS = (90, 80)          # фонтан синего: от левого верхнего угла поля, пикс; красного — поворот на 180°

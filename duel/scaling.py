@@ -1,4 +1,4 @@
-"""Рост чисел кастов с уровнем хозяина — прозрачно, по правилам из config.CAST_GROWTH.
+"""Рост чисел кастов с рангом каста (I … V) у хозяина — прозрачно, по правилам из config.CAST_GROWTH.
 
 Правило задаётся у константы баланса (ROCKET_DAMAGE, HOLY_DPS…): одно и то же число растёт одинаково, где бы
 его ни применяли, и экран выбора показывает и само число, и его рост. Два вида:
@@ -33,15 +33,27 @@ def scaled(name, level=1):
     return round(v, 2)
 
 
+_KIND = {}                        # константа силы -> каст, чья она (из CAST_STATS)
+
+
+def kind_of(name):
+    if not _KIND:
+        for kind, stats in config.CAST_STATS.items():
+            for _, src in stats:
+                if isinstance(src, str) and src in config.CAST_GROWTH:
+                    _KIND.setdefault(src, kind)
+    return _KIND.get(name)
+
+
 def of(name, owner):
-    """Число константы для каста хозяина owner (маг, двойник, призыв — по уровню мага)."""
-    level = getattr(owner, "level", None)
-    if level is None:
-        level = getattr(getattr(owner, "owner", None), "level", 1) or 1
-    return scaled(name, level)
+    """Число константы для каста хозяина owner (маг, двойник, призыв — по рангу этого каста у мага)."""
+    p = owner if hasattr(owner, "inventory") else getattr(owner, "owner", None)
+    kind = kind_of(name)
+    rank = p.inventory.rank(kind) if kind and hasattr(p, "inventory") else 1
+    return scaled(name, rank)
 
 
-def growth_text(name, per="lvl"):
+def growth_text(name, per="rank"):
     """Как растёт: «+0.5/lvl, max 20», «+1 / 5 lvl», «+5%/lvl, max 12» — пусто, если не растёт."""
     spec = rule(name)
     if not spec:

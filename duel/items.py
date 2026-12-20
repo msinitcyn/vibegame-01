@@ -135,8 +135,8 @@ ARTIFACTS = {
     "heal": _art("self", (255, 90, 120), steps=(_custom("heal"),), bot="escape"),
     "charges": _art("self", (170, 150, 255), steps=(_custom("charges"),), bot="any"),     # заряды посоха
     "mana": _art("self", (90, 150, 255), steps=(_custom("mana"),), bot="any"),           # банка маны
-    "heal_potion": _art("self", (255, 90, 120), steps=(_custom("heal_potion"),), bot="escape"),   # банка лечения
-    "mana_potion": _art("self", (90, 150, 255), steps=(_custom("mana_potion"),), bot="any"),      # банка маны (ячейка)
+    "heal_potion": _art("self", (255, 90, 120), steps=(_give("self", "heal_potion"),), bot="escape"),   # банка лечения
+    "mana_potion": _art("self", (90, 150, 255), steps=(_give("self", "mana_potion"),), bot="any"),      # банка маны
     "clones": _art("self", (200, 200, 210), 3, "dark", steps=(_custom("clones"),), bot="fight"),
     "wavy": _art("self", (255, 140, 255), steps=(_give("self", "wavy"),)),
     "clearfoe": _art("self", (150, 255, 200), 1, "light", steps=(_custom("clearfoe"),), bot="fight"),
@@ -305,9 +305,10 @@ def item_level(kind):
     return ITEM_LEVEL.get(kind, 1)
 
 
-def need_level(kind, gear=None):
+def need_level(kind, gear=None, rank=0):
     """Уровень героя, с которого артефакт можно купить. Снаряжение — по стаку (GEAR_LEVELS; gear — уже надетое
-    снаряжение покупателя, без него — 1-й стак); касты навсегда — CAST_HERO_LEVEL; остальное — по уровню артефакта."""
+    снаряжение покупателя, без него — 1-й стак); касты навсегда — по следующему рангу (CAST_RANK_LEVELS; rank —
+    ранг каста у покупателя, 0 — каста нет); остальное — по уровню артефакта."""
     from . import config
     if kind in config.GEAR_ITEMS:
         levels = config.GEAR_LEVELS
@@ -315,7 +316,8 @@ def need_level(kind, gear=None):
             return 1
         return levels[min(list(gear or ()).count(kind), len(levels) - 1)]
     if config.CASTS_PERMANENT:
-        return config.CAST_HERO_LEVEL.get(kind, 1)
+        levels = config.CAST_RANK_LEVELS
+        return levels[min(int(rank), len(levels) - 1)] if is_cast(kind) and levels else 1
     return config.ITEM_HERO_LEVEL.get(item_level(kind), 1)
 
 
@@ -344,24 +346,40 @@ def is_cast(kind):
             and kind not in INSTANT_ITEMS and kind not in config.POTIONS)
 
 
-def item_price(kind, gear=None):
-    """Цена в магазине: касты навсегда — дороже (CAST_PRICE_MULT), снаряжение — дорожает с каждым стаком
-    (GEAR_PRICES; gear — уже надетое снаряжение покупателя), остальное — ITEM_PRICES."""
+def item_price(kind, gear=None, rank=0):
+    """Цена в магазине: касты навсегда — дороже (CAST_PRICE_MULT), следующий ранг — цена × его номер (rank —
+    ранг у покупателя, 0 — каста нет); снаряжение — дорожает с каждым стаком (GEAR_PRICES; gear — уже надетое
+    снаряжение покупателя), остальное — ITEM_PRICES."""
     from . import config
     if kind in config.GEAR_ITEMS and gear is not None and config.GEAR_PRICES:
         return config.GEAR_PRICES[min(list(gear).count(kind), len(config.GEAR_PRICES) - 1)]
     price = config.ITEM_PRICES.get(kind)
     if price is not None and is_cast(kind):
-        price = int(price * config.CAST_PRICE_MULT)
+        price = int(price * config.CAST_PRICE_MULT) * (int(rank) + 1)
     return price
 
 
-def mana_cost(kind):
-    """Сколько маны тратит каст: MANA_COST или цена ITEM_PRICES × MANA_COST_MULT."""
+def ranks_value(kind, rank):
+    """Сколько стоили ранги II … rank каста (ранг I родного каста — даром, его цену считает вызывающий)."""
+    return sum(item_price(kind, rank=r - 1) or 0 for r in range(2, int(rank) + 1))
+
+
+def mana_cost(kind, rank=1):
+    """Сколько маны тратит каст: MANA_COST или цена ITEM_PRICES × MANA_COST_MULT; ранг каста — дешевле
+    на CAST_RANK_MANA за каждый ранг после I."""
     from . import config
-    if kind in config.MANA_COST:
-        return config.MANA_COST[kind]
-    return round(config.ITEM_PRICES.get(kind, 20) * config.MANA_COST_MULT)
+    base = config.MANA_COST[kind] if kind in config.MANA_COST else config.ITEM_PRICES.get(kind, 20) * config.MANA_COST_MULT
+    return round(base * rank_mult(-config.CAST_RANK_MANA, rank))
+
+
+def rank_mult(step, rank):
+    """Множитель ранга: 1 + step за каждый ранг после I (step < 0 — уменьшение)."""
+    return 1 + step * max(0, int(rank) - 1)
+
+
+def mana_of(p, kind):
+    """Мана каста kind у мага p (по его рангу)."""
+    return mana_cost(kind, p.inventory.rank(kind))
 
 
 @lru_cache(maxsize=None)
@@ -426,7 +444,7 @@ def item_help(kind, tail=True):
         hexed=f"{HEX_TAKEN:g}".replace(".", t("decimal")), hex_time=f"{d['hexed']:g}",
         pull_r=PULL_RADIUS, pull_force=PULL_FORCE,
         pack=_config.AMMO_PACK, flask=_config.MANA_FLASK, potion_heal=_config.POTION_HEAL,
-        potion_mana=_config.POTION_MANA, potion_stack=_config.POTION_STACK,
+        potion_mana=_config.POTION_MANA, potion_stack=_config.POTION_STACK, potion_time=f"{_config.POTION_TIME:g}",
         napalm_r=NAPALM_RADIUS, napalm_dmg=NAPALM_DAMAGE,
         wolf_time=f"{SUMMONS['wolf']['time']:g}", wolf_dmg=SUMMONS['wolf']['damage'],
         cloud_time=f"{SUMMONS['cloud']['time']:g}", cloud_range=SUMMONS['cloud']['range'],
@@ -470,12 +488,13 @@ def cast_stats_raw(kind):
     from . import scaling
     rows = [("price", str(item_price(kind)), "")]
     if is_cast(kind):
-        rows.append(("mana", str(mana_cost(kind)), ""))
+        rows.append(("mana", str(mana_cost(kind)), f"−{round(config.CAST_RANK_MANA * 100)}%/rank"))
     cast, _, cooldown, _, _ = cast_spec(kind)
     if is_cast(kind):                         # перезарядка — как в игре: не меньше CAST_COOLDOWN + время эффекта
         cooldown = max(cooldown, config.CAST_COOLDOWN + config.DURATION.get(kind, 0.0))
     if cooldown > 0:
-        rows.append(("cooldown", _num_text(round(cooldown, 1)), ""))
+        rows.append(("cooldown", _num_text(round(cooldown, 1)),
+                     f"−{round(config.CAST_RANK_COOLDOWN * 100)}%/rank" if is_cast(kind) else ""))
     if cast > 0:
         rows.append(("cast", _num_text(cast), ""))
     for what, src in config.CAST_STATS.get(kind, ()):

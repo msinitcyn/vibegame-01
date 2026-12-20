@@ -26,3 +26,23 @@ def test_aim_point_on_wire():
     assert c.aim_at == (10.0, 20.5)
     assert decode_command({"aim_at": "x"}).aim_at is None
     assert encode_command(Command(aim_at=(1.0, 2.0)))["aim_at"] in ([1.0, 2.0], (1.0, 2.0))
+
+
+def test_triple_side_bullets_arc_to_aim_point():
+    """Веер: боковые пули летят по дуге и сходятся в точке прицела."""
+    import math
+    from duel.match import Match, STEP
+    m = Match(seed=1)
+    p = m.players[0]
+    p.effects["triple"] = 5.0
+    p.ammo, p.cooldown = 10, 0
+    tx, ty = p.x + 300, p.y + 60
+    m.aim_to(p, (tx, ty))
+    bullets = p.shoot()
+    assert len(bullets) == 3
+    for b in bullets:
+        best = 1e9
+        for _ in range(200):
+            b.update(STEP)
+            best = min(best, math.hypot(b.x - tx, b.y - ty))
+        assert best < 6
