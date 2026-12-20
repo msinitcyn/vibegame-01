@@ -17,6 +17,8 @@ var _aim_until := {}                   # маг -> [до какого време
 var _last_dir := {}                    # маг -> угол
 var _mob_dir := {}                     # моб -> [x, y, когда сдвинулся, направление 0..3]
 var _bear_face := {}                   # медведь -> куда бежал последним (стоит — так и смотрит)
+var _regions := {}                     # "лист|кадр|вариант" -> [текстура, Rect2] (каждый кадр — не пересчитывать)
+var _walk_steps := {}                  # "лист|направление" -> сколько кадров ходьбы у моба
 
 
 func _init(a) -> void:
@@ -49,12 +51,19 @@ func has(name: String) -> bool:
 
 # Кадр листа как прямоугольник текстуры; variant: "" — как есть, "_edge" — с контуром, "_white" — силуэт.
 func _region(name: String, frame: String, variant: String) -> Array:
+	var key := name + "|" + frame + "|" + variant
+	var hit = _regions.get(key)
+	if hit != null:
+		return hit
 	var e: Dictionary = info[name]
 	var frames: Dictionary = e["frames"]
-	var i: int = int(frames.get(frame, frames.get("idle", frames.values()[0])))
+	var i: int = int(frames[frame]) if frames.has(frame) else int(frames.get("idle", frames.values()[0]))
 	var cell: int = int(e.get("edge_cell", e["cell"])) if variant == "_edge" else int(e["cell"])
 	var cols: int = int(e["cols"])
-	return [sheets.texture(name, variant), Rect2((i % cols) * cell, (i / cols) * cell, cell, cell)]
+	var out := [sheets.texture(name, variant), Rect2((i % cols) * cell, (i / cols) * cell, cell, cell)]
+	if out[0] != null:                   # текстура ещё не загружена — не запоминать пустое
+		_regions[key] = out
+	return out
 
 
 # Существо по центру круга попадания r (как sprites.draw_unit). edge — маг: тень под ногами и контур.
@@ -227,9 +236,13 @@ func mob_frame(name: String, m: Dictionary, time: float) -> String:
 		d = roundi(fposmod(rad_to_deg(m["aim"]), 360.0) / 90.0) % 4
 	_mob_dir[key] = [x, y, moved_at, d]
 	if time - moved_at < MOB_STILL and info.has(name):
-		var steps := 0
-		while _frame_exists(name, "dir%d_walk%d" % [d, steps + 1]):
-			steps += 1
+		var skey := name + "|" + str(d)
+		var steps: int = _walk_steps.get(skey, -1)
+		if steps < 0:                     # сколько кадров ходьбы — один раз на лист и направление
+			steps = 0
+			while _frame_exists(name, "dir%d_walk%d" % [d, steps + 1]):
+				steps += 1
+			_walk_steps[skey] = steps
 		if steps:
 			return "dir%d_walk%d" % [d, int(time * float(info[name].get("walk_fps", 10))) % steps + 1]
 	return "dir%d" % d

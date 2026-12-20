@@ -32,12 +32,13 @@ func build(rows: Array) -> void:
 	var title := UI.label(app.assets.text("replays.title"), 30, UI.ACCENT)
 	title.position = Vector2(60, 30)
 	add_child(title)
-	var back := UI.button(app.assets.text("replays.leave"), func():
+	var back_text: String = app.assets.text("settings.back") if app.session.local else app.assets.text("replays.leave")
+	var back := UI.button(back_text, func():
 		if app.session.local:                # свой сервер (из меню) — назад в меню
 			app.open_menu()
 		else:
 			app.open_lobby(), 18)
-	back.position = Vector2(820, 30)
+	back.position = Vector2(940 - back.get_combined_minimum_size().x, 30)
 	add_child(back)
 	if rows.is_empty():
 		box.add_child(UI.label(app.assets.text("replays.empty"), 18, UI.DIM))
@@ -61,3 +62,10 @@ func _row_text(row: Dictionary) -> String:
 		res = "  —  " + app.assets.text("replays.unfinished")
 	var lab := "   [%s]" % row["lab"] if row.get("lab") else ""      # партия проверки обучения ИИ: какая проверка
 	return "%s   %s   %s%s%s" % [row.get("when", ""), mode, who, res, lab]
+
+
+# Отказ сервера (повтор не открылся) — строкой над списком.
+func show_note(text: String) -> void:
+	var note := UI.label(text, 16, Color8(255, 110, 90))
+	note.position = Vector2(60, 66)
+	add_child(note)

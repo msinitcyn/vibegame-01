@@ -3,7 +3,8 @@
 Экран «Подключиться» раз в секунду шлёт широковещательный UDP-вопрос на порт 5556:
     {"type": "who", "game": "duel"}
 каждый сервер игры отвечает тому, кто спросил:
-    {"type": "here", "game": "duel", "proto": 5, "port": 5555, "name": "Дом", "rooms": 2, "players": 3}
+    {"type": "here", "game": "duel", "proto": 5, "port": 5555, "ws_port": 5560, "name": "Дом", "rooms": 2, "players": 3}
+ws_port — порт WebSocket (Godot-клиент ходит по нему); нет — сервер без WebSocket (старый клиент — по TCP-порту).
 """
 import json
 import socket
@@ -36,6 +37,8 @@ def decode(data):
         if not isinstance(msg.get("port"), int) or not 0 < msg["port"] < 65536:
             return None
         msg["name"] = str(msg.get("name", "?"))[:40]
+        ws = msg.get("ws_port")
+        msg["ws_port"] = ws if isinstance(ws, int) and not isinstance(ws, bool) and 0 < ws < 65536 else None
         for key in ("rooms", "players"):
             v = msg.get(key)
             msg[key] = v if isinstance(v, int) and not isinstance(v, bool) and 0 <= v < 1000 else 0
@@ -46,9 +49,11 @@ def question():
     return encode({"type": "who", "game": GAME})
 
 
-def answer(port, name=None, rooms=0, players=0, version=None):
+def answer(port, name=None, rooms=0, players=0, version=None, ws_port=None):
     msg = {"type": "here", "game": GAME, "proto": PROTO, "port": port,
            "name": name or socket.gethostname(), "rooms": rooms, "players": players}
+    if ws_port:
+        msg["ws_port"] = ws_port
     if version:
         msg["version"] = version      # версия игры сервера: в списке видно «старее/новее»
     return encode(msg)

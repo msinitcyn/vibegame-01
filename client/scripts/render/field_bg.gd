@@ -24,8 +24,9 @@ const MobLand := preload("res://scripts/render/mob_land.gd")
 
 const FEATHER := 16.0                 # мягкий переход земель, пикс
 const MIXED_STRIPE := 14.0            # смешанный круг: ширина косой полосы
-const TILE_PX := 128                  # тайл на экране — не мельче этого (32×32 — вчетверо)
+const TILE_PX := 96                   # тайл на экране — не мельче этого (32×32 — втрое; нейтральная 64×64 — вдвое)
 const TILE_SCALE := 2                 # и не меньше чем вдвое
+const MOB_TILE_SCALE := 2             # земля мобов — мельче земель героев: тайл ровно вдвое
 const SATURATION := 0.8               # нуар: цвет земель приглушён (1 — как в тайле, 0 — серый)
 const BRIGHTNESS := 1.1
 const GROUND_TONE := {                # своя гамма отдельных земель: насыщенность, яркость, множители R, G, B
@@ -196,7 +197,7 @@ func setup(a, g: Dictionary) -> void:
 	add_child(_live)
 	_mobs = MobLand.new()
 	var tm: Array = _tile("arena")
-	_mobs.setup(tm[0], tm[1], MOB_RIM)
+	_mobs.setup(tm[0], float(tm[0].get_width() * MOB_TILE_SCALE), MOB_RIM)
 	add_child(_mobs)
 	_apply_margin()
 

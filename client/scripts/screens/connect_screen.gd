@@ -1,13 +1,17 @@
-# «Играть онлайн»: сервер в интернете или свой адрес (последний запомнен), «Назад» — в меню.
+# «Играть онлайн»: сервер в интернете, игры в локальной сети (на компьютере), «Создать игру для сети», свой адрес
+# (последний запомнен), «Назад» — в меню.
 extends Control
 
 const UI = preload("res://scripts/ui/ui.gd")
 const Settings = preload("res://scripts/settings.gd")
+const LanFinder = preload("res://scripts/net/lan_finder.gd")
 const PUBLIC := ["Spellgunners", "wss://spellgunners.duckdns.org/"]     # как duel/config/net.py: PUBLIC_SERVER
 
 var app
 var address: LineEdit
 var note: Label
+var lan_box: VBoxContainer           # найденные в сети игры (кнопки)
+var finder                           # LanFinder, пока экран открыт
 
 
 func setup(a) -> void:
@@ -17,6 +21,8 @@ func setup(a) -> void:
 
 func build() -> void:
 	UI.clear(self)
+	finder = null                        # убран вместе с детьми; снова — при входе экрана на сцену
+	lan_box = null
 	var public: Array = PUBLIC
 	if app.assets:
 		var p = app.assets.content.get("config", {}).get("PUBLIC_SERVER")
@@ -30,16 +36,57 @@ func build() -> void:
 	note = UI.label("", 16, Color8(255, 110, 90))
 	var pub := UI.button("%s — %s" % [_t("net.public_server", "Server “%s”" % public[0]).replace("{name}", public[0]),
 		_t("net.public_where", "on the internet")], func(): _go(public[1]), 18)
+	var lan := []
+	if not OS.has_feature("web"):        # браузер не умеет UDP — сети не видит и сервер не запустит
+		lan_box = UI.vbox([], 6)
+		lan = [UI.label(_t("net.lan_title", "Games on this network"), 18, UI.ACCENT), lan_box,
+			UI.button(_t("net.host_lan", "Create game for network"), _host, 18)]
+		_show_lan([])
+		if is_inside_tree():
+			_start_finder()
 	var box := UI.vbox([
 		UI.label(_t("net.servers_title", "Play online"), 32, UI.ACCENT),
-		pub,
+		pub] + lan + [
 		UI.label(_t("net.web_hint", "Server address (ws:// or wss://)"), 16),
 		UI.hbox([address, UI.button("OK", func(): _go(address.text), 18)]),
 		note,
 		UI.button(_t("settings.back", "Back"), func(): app.open_menu(), 18)], 12)
-	box.position = Vector2(250, 170)
+	box.position = Vector2(250, 120)
 	add_child(box)
 
+
+# Поиск идёт, пока экран на виду.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_ENTER_TREE:
+		_start_finder()
+	elif what == NOTIFICATION_EXIT_TREE and finder != null:
+		finder.queue_free()
+		finder = null
+
+
+func _start_finder() -> void:
+	if lan_box == null or finder != null:
+		return
+	finder = LanFinder.new()
+	add_child(finder)
+	finder.changed.connect(func(): if finder != null: _show_lan(finder.games))
+
+
+func _show_lan(games: Array) -> void:
+	if lan_box == null:
+		return
+	UI.clear(lan_box)
+	if games.is_empty():
+		lan_box.add_child(UI.label(_t("net.lan_none", "Searching…"), 16))
+	for g in games:
+		var url: String = g["url"]
+		var who: String = _t("net.lan_players", "{n} players").replace("{n}", str(g["players"]))
+		lan_box.add_child(UI.button("%s — %s" % [g["name"], who], func(): app.connect_to(url), 16))
+
+
+func _host() -> void:
+	if not app.host_lan():
+		show_note("Cannot start a server (no spellgunners-server next to the game)")
 
 func _t(key: String, fallback: String) -> String:
 	return app.assets.text_or(key, fallback) if app.assets != null else fallback

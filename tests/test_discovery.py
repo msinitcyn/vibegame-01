@@ -36,8 +36,10 @@ def free_udp_port():
 def test_packets_roundtrip():
     assert decode(question()) == {"type": "who", "game": "duel"}
     msg = decode(answer(5555, "Дом", rooms=2, players=3))
-    assert msg == {"type": "here", "game": "duel", "proto": PROTO, "port": 5555,
+    assert msg == {"type": "here", "game": "duel", "proto": PROTO, "port": 5555, "ws_port": None,
                    "name": "Дом", "rooms": 2, "players": 3}
+    assert decode(answer(5555, "Дом", ws_port=5560))["ws_port"] == 5560      # Godot-клиент ходит по WebSocket
+    assert decode(json.dumps({"type": "here", "game": "duel", "port": 1, "ws_port": "x"}).encode())["ws_port"] is None
     bad = decode(json.dumps({"type": "here", "game": "duel", "port": 1, "rooms": True, "players": "x"}).encode())
     assert bad["rooms"] == 0 and bad["players"] == 0
 

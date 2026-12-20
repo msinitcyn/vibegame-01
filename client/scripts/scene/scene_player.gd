@@ -19,11 +19,15 @@ const UI = preload("res://scripts/ui/ui.gd")
 const Settings = preload("res://scripts/settings.gd")
 const Fx = preload("res://scripts/render/fx.gd")
 const Shop = preload("res://scripts/ui/shop.gd")
+const Hud = preload("res://scripts/ui/hud.gd")
 
 const MOVIE_FRAME := Rect2(0, 81, 1000, 562)   # ролик: кадр 16:9 (на окне шире сцены — больше: _movie_frame)
 const TRANSITION := 0.5                  # переход между сценами, с
 const MUSIC_FROM := 0.12                 # надпись «zoom»: громкость музыки в начале полёта
 const PICK_CROP := Vector2(48, 666)      # экран выбора по высоте: без строк сверху и подсказок снизу
+const HUD_H := 42                        # бой надписи — как экран партии (play_screen.gd): полоса сверху и всё поле
+const WORLD_TOP := 84                    # поле у сервера начинается с y = 84
+const FIELD_SIZE := Vector2(1200, 640)
 
 var app
 var record_name := ""
@@ -46,6 +50,7 @@ var _done := false
 var frame_box: Control                   # кадр: поле, надпись, выбор, наложения
 var field: FieldView
 var title: TitleMask
+var hud: Hud                             # полоса партии над полем — в бою надписи (сцена с "battle")
 var pick_box: Control
 var pick: Control
 var over: Control                        # наложения кадра: нажатие
@@ -100,6 +105,8 @@ func relayout() -> void:
 	frame_box.position = frame.position
 	frame_box.size = frame.size
 	title.resize(frame.size)
+	if hud.visible:
+		_fit_battle()
 	for c in [pick_box, over, prev_box, prev_tex, veil]:
 		c.size = frame.size
 	shop.bounds = Rect2(4, 4, frame.size.x - 8, frame.size.y - 8)
@@ -147,6 +154,10 @@ func _ready() -> void:
 	field = FieldView.new()
 	field.assets = app.assets
 	frame_box.add_child(field)
+	hud = Hud.new()
+	hud.assets = app.assets
+	hud.visible = false
+	frame_box.add_child(hud)
 	title = TitleMask.new()
 	title.setup(app, frame.size)
 	title.visible = false
@@ -337,7 +348,12 @@ func _enter_stage(si: int) -> void:
 		title.start(data, _stage_len(si))
 	pick_box.visible = data.get("pick") is Dictionary
 	field.visible = not pick_box.visible
-	if data.get("view") is Array:          # сценка: участок поля из сценария (в кадрах камеры нет)
+	hud.visible = _battle()
+	hud.names = {}
+	field.margin = 0.0
+	if hud.visible:                        # бой надписи: весь кадр партии — полоса сверху и всё поле
+		_fit_battle()
+	elif data.get("view") is Array:        # сценка: участок поля из сценария (в кадрах камеры нет)
 		_cam(data["view"])
 
 
@@ -348,9 +364,34 @@ func _audible() -> bool:
 	return true
 
 
-# Камера: участок поля [x, y, w, h] вписан в кадр.
+func _battle() -> bool:
+	return _stage_data(stage).get("battle") is Dictionary
+
+
+# Бой надписи — как экран партии (play_screen._fit): полоса и поле под ней вписаны в кадр над полосой
+# субтитров (иначе она закрыла бы низ поля), по бокам земли продолжаются в поля кадра.
+func _fit_battle() -> void:
+	var content := FIELD_SIZE + Vector2(0, HUD_H)
+	var room := frame.size
+	if not embedded and not subs.is_empty():
+		room.y -= SUBS_BAR_H
+	var s := minf(room.x / content.x, room.y / content.y)
+	var at := (room - content * s) / 2.0
+	hud.scale = Vector2(s, s)
+	hud.position = at
+	hud.W = content.x
+	hud.extend = maxf(0.0, at.x / s)
+	field.scale = Vector2(s, s)
+	field.position = at + Vector2(0, (HUD_H - WORLD_TOP) * s)
+	field.margin = at.x / s
+
+
+# Камера: участок поля [x, y, w, h] вписан в кадр (в бою надписи — весь кадр партии, камера не нужна).
 func _cam(cam) -> void:
 	if not cam is Array or cam.size() < 4:
+		return
+	if hud != null and hud.visible:
+		_fit_battle()
 		return
 	var w := maxf(1.0, float(cam[2]))
 	var h := maxf(1.0, float(cam[3]))
@@ -362,6 +403,14 @@ func _cam(cam) -> void:
 func _show() -> void:
 	field.state = state
 	field.queue_redraw()
+	if hud.visible:
+		hud.state = state
+		if state is Dictionary and hud.names.is_empty():     # вместо «blue»/«red» — имена героев
+			for p in state.get("players", []):
+				var h = state.get("heroes", {}).get(str(p["id"]), p.get("hero"))
+				if h != null:
+					hud.names[str(p["id"])] = app.assets.text("hero." + str(h))
+		hud.queue_redraw()
 	if _audible():
 		sfx.loops(state)
 	else:

@@ -311,8 +311,13 @@ class ItemsRules:
             who, where, radius, n = step[1], step[2], self._num(step[3]), self._num(step[4])
             cx, cy = (F().arena if where == "arena" else
                       (foe.x, foe.y) if where == "foe" else (p.x, p.y))
-            units = (self.mobs if who == "mobs" else
-                     list(self.players) + list(self.clones) + (list(self.mobs) if who == "all" else []))
+            if who == "foes":                 # враги мага: их маги, двойники и мобы (не свои зомби)
+                enemies = self.enemies(p)
+                units = enemies + [c for c in self.clones if c.owner in enemies] + \
+                    [x for x in self.mobs if not (x.zombie_of and x.zombie_of.team == p.team)]
+            else:
+                units = (self.mobs if who == "mobs" else
+                         list(self.players) + list(self.clones) + (list(self.mobs) if who == "all" else []))
             for u in units:
                 if not getattr(u, "alive", True) or getattr(u, "dead_at", None) is not None:
                     continue

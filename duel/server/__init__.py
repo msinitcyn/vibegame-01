@@ -78,6 +78,14 @@ __all__ = ["Server", "Room", "Seat", "clean_name", "open_fd", "start_in_thread",
 
 PRIVATE_FIRST_WAIT = 60.0                 # приватный сервер: ждать первого клиента, с
 PRIVATE_GRACE = 3.0                       # и после ухода последнего (переподключение после короткого обрыва)
+LAN_IDLE_MIN = 30.0                       # сервер для сети: без клиентов столько минут — выйти (упавшая игра не держит)
+# Роли сервера (--role) — наборы умолчаний ключей; явные ключи сильнее. own — свой сервер игры на компьютере
+# (порты даёт игра), lan — «Создать игру для сети» (порты по умолчанию: занят — уже работает), public — в интернете.
+ROLES = {
+    "own": {"host": "127.0.0.1", "no_discovery": True, "private": True, "name": "Local"},
+    "lan": {"host": "0.0.0.0", "no_discovery": False, "private": False, "lan_idle": LAN_IDLE_MIN},
+    "public": {"no_discovery": True, "private": False},
+}
 
 class Server(LobbyMixin, TransportMixin):
     def __init__(self, port=PORT, bot=False, host="0.0.0.0", proto=PROTO, log=print,
@@ -513,7 +521,7 @@ class Server(LobbyMixin, TransportMixin):
             if msg and msg["type"] == "who":
                 try:
                     self.finder_sock.sendto(discovery.answer(self.port, self.name, len(self.rooms),
-                                                             self.players(), self.version), addr)
+                                                             self.players(), self.version, self.ws_port), addr)
                 except OSError:
                     pass
 
@@ -776,6 +784,7 @@ class Server(LobbyMixin, TransportMixin):
     # сервер завершается; если никто так и не подключился за PRIVATE_FIRST_WAIT — тоже. Упала игра — сервер не висит.
     private_idle = None                   # с какого момента нет ни одного клиента (None — сервер не приватный)
     private_seen = False                  # кто-то уже подключался
+    idle_limit = None                     # сервер для сети (--lan-idle): столько секунд без клиентов — выйти
 
     def check_private(self):
         now = time.monotonic()
@@ -783,7 +792,10 @@ class Server(LobbyMixin, TransportMixin):
             self.private_seen = True
             self.private_idle = now
             return
-        limit = PRIVATE_GRACE if self.private_seen else PRIVATE_FIRST_WAIT
+        if self.idle_limit is not None:
+            limit = self.idle_limit
+        else:
+            limit = PRIVATE_GRACE if self.private_seen else PRIVATE_FIRST_WAIT
         if now - self.private_idle > limit:
             self.log("приватный сервер: клиентов нет — выхожу")
             self.running = False
@@ -888,6 +900,12 @@ def main(argv=None):
         from .selftest import run
         raise SystemExit(run())
     ap = argparse.ArgumentParser(prog="python -m duel.server", description="Сервер Spellgunners")
+    ap.add_argument("--role", choices=sorted(ROLES), default=None,
+                    help="роль: own — свой сервер игры (только этот компьютер, не виден в сети, выходит без клиентов); "
+                         "lan — игра для сети (виден в сети, один на компьютер); public — сервер в интернете. "
+                         "Явные ключи сильнее роли")
+    ap.add_argument("--lan-idle", type=float, default=None,
+                    help=f"сервер для сети: выйти, если клиентов нет столько минут (роль lan — {LAN_IDLE_MIN:g})")
     ap.add_argument("--port", type=int, default=PORT)
     ap.add_argument("--name", default=None, help="имя сервера в списке (иначе — имя компьютера)")
     ap.add_argument("--bot", action="store_true", help="в новых комнатах пустое место занимает бот")
@@ -919,6 +937,9 @@ def main(argv=None):
                     help="страница состояния по HTTP на этом порту (/ — сводка JSON, /health — жив ли); 0 — нет")
     ap.add_argument("--status-host", default="127.0.0.1",
                     help="на каком адресе страница состояния (по умолчанию только этот компьютер)")
+    role = ap.parse_known_args(argv)[0].role
+    if role:
+        ap.set_defaults(**ROLES[role])          # роль — набор умолчаний; явные ключи командной строки сильнее
     args = ap.parse_args(argv)
     from .. import logs
     folder = Path(args.logs) if args.logs else logs.log_dir()
@@ -935,11 +956,17 @@ def main(argv=None):
                      content_port=args.content_port, content_url=args.content_url,
                      lab_replays=args.lab_replays)
     except OSError as e:
+        if role == "lan":                         # один сервер для сети на компьютер: порт занят — он уже работает
+            raise SystemExit(f"сервер для сети уже работает на этом компьютере (порт {args.port} занят) — "
+                             f"второй не запускаю")
         raise SystemExit(f"не удалось запустить сервер на порту {args.port}: {e.strerror or e}.\n"
                          f"Порт занят — уже работает другой сервер или игра со своим сервером; "
                          f"остановите его или запустите на другом порту: --port {args.port + 10}")
     if args.private:
         srv.private_idle = time.monotonic()
+    elif args.lan_idle:
+        srv.private_idle = time.monotonic()
+        srv.idle_limit = args.lan_idle * 60
     if args.status_port:
         try:
             serve_status(srv.health, args.status_host, args.status_port)

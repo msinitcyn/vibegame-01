@@ -163,10 +163,10 @@ def _pack(obs):
             np.asarray(rows, dtype=np.float32).reshape(len(rows), -1) if rows else np.zeros((0, 1), np.float32), im)
 
 
-def worker(conn, n_envs, seed, hero):
+def worker(conn, n_envs, seed, hero, reward="weights", position="default"):
     signal.signal(signal.SIGINT, signal.SIG_IGN)   # Ctrl+C — главному процессу: он сам остановит рабочих
     torch.set_num_threads(1)
-    envs = [Env(seed=seed * 1000 + k * 17, hero=hero) for k in range(n_envs)]
+    envs = [Env(seed=seed * 1000 + k * 17, hero=hero, reward=reward, position=position) for k in range(n_envs)]
     snapshots = {}
     while True:
         cmd, arg = conn.recv()
@@ -219,11 +219,11 @@ def worker(conn, n_envs, seed, hero):
 
 
 class Pool:
-    def __init__(self, workers, n_envs, hero, seed):
+    def __init__(self, workers, n_envs, hero, seed, reward="weights", position="default"):
         self.conns, self.procs = [], []
         for w in range(workers):
             a, b = Pipe()
-            p = Process(target=worker, args=(b, n_envs, seed + w, hero), daemon=True)
+            p = Process(target=worker, args=(b, n_envs, seed + w, hero, reward, position), daemon=True)
             p.start()
             self.conns.append(a)
             self.procs.append(p)
@@ -354,7 +354,21 @@ def main(argv=None):
     for k in ("hp", "xp", "wealth", "land"):
         ap.add_argument(f"--reward-{k}", type=float, default=getattr(config, f"REWARD_{k.upper()}"),
                         help=f"вес перевеса: {k} (по умолчанию REWARD_{k.upper()})")
+    ap.add_argument("--reward", choices=("position", "weights"), default="position",
+                    help="награда: position — изменение шанса победы по оценщику положения; weights — перевес "
+                         "с весами --reward-*")
+    ap.add_argument("--position", default=None,
+                    help="файл оценщика положения (по умолчанию assets/ai/<POSITION_FILE>.json)")
     a = ap.parse_args(argv)
+    from duel.ai_env import POSITION_DIR
+    if a.position is None:                   # не указан: по награде position — файл по умолчанию (обязателен),
+        a.position = str(POSITION_DIR / f"{config.POSITION_FILE}.json") if a.reward == "position" else "default"
+    #                                          по weights — оценщик для признаков вариантов, если есть
+    if a.reward == "position" and not Path(a.position).exists():
+        sys.exit(f"награда по оценщику положения, а файла {a.position} нет.\n"
+                 f"  собрать данные: .venv/bin/python tools/position_data.py --name v1 --games 3000\n"
+                 f"  обучить:        .venv/bin/python tools/position_train.py --data v1 --out {config.POSITION_FILE}\n"
+                 f"  или учить по-старому: --reward weights")
     torch.manual_seed(a.seed)
     np.random.seed(a.seed)
     torch.set_num_threads(max(1, min(4, (os.cpu_count() or 2) // 2)))
@@ -407,7 +421,7 @@ def main(argv=None):
         state.update(ck["state"])
         print(f"продолжаю: обновлений {state['updates']}, решений {state['decisions']}"
               + (", самоигра" if state["selfplay"] else ""), flush=True)
-    pool = Pool(a.workers, a.envs, a.hero, a.seed + state["updates"])
+    pool = Pool(a.workers, a.envs, a.hero, a.seed + state["updates"], a.reward, a.position)
     recent = deque(maxlen=300)            # итоги последних партий: (итог, у кого)
     log = open(run / "log.csv", "a", encoding="utf-8")
     if log.tell() == 0:
@@ -495,14 +509,15 @@ def main(argv=None):
                     continue
                 for g in range(a.eval_games):
                     k += 1
-                    jobs.append({"run": a.name, "update": state["updates"], "net": str(net_copy), "hero": h, "foe": f,
-                                 "side": "blue" if k % 2 == 0 else "red",     # стороны — по очереди (и при 1 партии) "seed": 900000 + k, "level": a.eval_level,
+                    jobs.append({"run": a.name, "update": state["updates"], "net": str(net_copy), "position": a.position, "hero": h, "foe": f,
+                                 # стороны — по очереди (и при одной партии на соперника)
+                                 "side": "blue" if k % 2 == 0 else "red", "seed": 900000 + k, "level": a.eval_level,
                                  "set": a.set, "save_dir": None, "max_time": a.max_time})
         if a.eval_self and best_path.exists():
             for g in range(a.eval_self):
                 h = heroes[g % len(heroes)]
                 f = [x for x in PLAYABLE_HEROES if x != h][g % (len(PLAYABLE_HEROES) - 1)]
-                jobs.append({"run": a.name, "update": state["updates"], "net": str(net_copy), "hero": h, "foe": f,
+                jobs.append({"run": a.name, "update": state["updates"], "net": str(net_copy), "position": a.position, "hero": h, "foe": f,
                              "side": "blue" if g % 2 == 0 else "red", "seed": 950000 + g,
                              "level": f"net:{best_path}", "set": a.set, "save_dir": None, "max_time": a.max_time})
         if save:

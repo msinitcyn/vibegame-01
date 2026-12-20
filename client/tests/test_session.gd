@@ -155,7 +155,6 @@ func test_local_menu_keeps_room() -> void:
 	check(s.away and s.entered, "в меню, комната своя")
 	eq(_sent_types(rig.conns[0]), [], "серверу ничего: комната остаётся")
 	eq(rig.closed_notes.size(), 0, "сессия жива")
-	s.local = false                               # тест не запускал сервер — не останавливать
 	s.free()
 
 

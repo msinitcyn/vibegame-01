@@ -206,7 +206,8 @@ def play_eval(job):
         hero, foe_hero, side = job["hero"], job["foe"], job["side"]
         other = "red" if side == "blue" else "blue"
         m = Match(seed=job["seed"], heroes={side: hero, other: foe_hero})
-        ai = AiBot(m, side, "normal", job["seed"] * 7 + 1, policy=fast_policy(job["net"], load))
+        ai = AiBot(m, side, "normal", job["seed"] * 7 + 1, policy=fast_policy(job["net"], load),
+                   position=job.get("position", "default"))
         level = str(job.get("level", "hard"))
         if level.startswith("net:"):              # против другой сети (лучшей прошлой) — для Elo
             bot = AiBot(m, other, "normal", job["seed"] * 7 + 2, policy=fast_policy(level[4:], load))

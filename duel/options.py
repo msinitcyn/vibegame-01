@@ -9,13 +9,14 @@
   * close     — сблизиться с соперником (бой вплотную);
   * hold      — бой на своей дистанции;
   * bait      — байт: встать на своей земле чуть дальше досягаемости соперника и ждать, что он полезет;
-  * stay      — на базе — стоять у фонтана (лечение, патроны, мана, магазин); вне базы — отдохнуть (реген вне боя):
-                выгода маленькая — выбирать, только когда любая другая цель — верная смерть;
-  * home      — на базу (всегда, если не на ней);
+  * stay      — отдохнуть на месте (реген вне боя) — только вне базы; выгода маленькая — выбирать, только когда
+                любая другая цель — верная смерть. «Стоять на базе» — не цель;
+  * heal      — лечиться: к своему фонтану и стоять, пока жизни и мана не полные (есть, только если не полные);
   * defend    — бить мобов, злых на меня, и мобов на своей базе (расчистить её);
   * pickup, ammo, money, shop, steal, punish — дела бота на правилах, но с маршрутами.
 У каждого варианта — цель: что даёт (деньги, опыт, жизни, патроны, мана, магазин) и чего стоит (время, урон);
-выгода в общих очках (OBJ_WEIGHTS) за вычетом вероятности смерти — признаки obj.* (objective).
+признаки obj.* (objective). Цена хода — по оценщику положения (duel/position.py, duel/position_net.py):
+pos.delta = шанс победы на конец хода минус сейчас (у бота нет оценщика — ноль); pos.now — шанс сейчас.
 Отсечения — OPTION_CAMPS, OPTION_SPOTS, OPTION_ROUTES, OPTION_MAX (duel/config/bots.py).
 
     opts = options(bot, me, foe_seen)            # [Option]
@@ -25,18 +26,18 @@ import math
 
 from . import damage, routes
 from .ai_features import Feats, camp_center, camps, clip, mob_props
-from .config import (AMMO_PACK, CALM_DELAY, CALM_REGEN, FOE_LAND_DPS, LAND_DAMAGE, OBJ_DEATH_SPREAD, OBJ_REST_S, AMMO_PLENTY, BAIT_MARGIN, BASE_CLEAR_R, BASE_R, BOT_DIST, BULLET_RANGE, CAST_BURST,
-                     FARM_SPOT_SHORT, FARM_SPOT_TURN, FOUNTAIN_AMMO, FOUNTAIN_AMMO_EVERY, FOUNTAIN_MANA_REGEN,
-                     FOUNTAIN_REGEN, HP_UNIT, OBJ_BASE_STAY, OBJ_MONEY_PICKUP, OBJ_PICKUP, OBJ_TIME0, OBJ_WEIGHTS,
+from .config import (AMMO_PACK, AMMO_PLENTY, BAIT_MARGIN, BASE_CLEAR_R, BASE_R, BOT_DIST, BULLET_RANGE, CALM_DELAY,
+                     CALM_REGEN, CAST_BURST, FARM_SPOT_SHORT, FARM_SPOT_TURN, FOE_LAND_DPS, FOUNTAIN_MANA_REGEN,
+                     FOUNTAIN_REGEN, HP_UNIT, LAND_DAMAGE, OBJ_DEATH_SPREAD, OBJ_MONEY_PICKUP, OBJ_REST_S, OBJ_PICKUP, POSITION_DUEL_S,
                      OPTION_CAMPS, OPTION_MAX, OPTION_ROUTES, OPTION_SPOTS)
 from .field import F
 
-OPTION_KINDS = ("farm", "close", "hold", "bait", "stay", "pickup", "ammo", "money", "shop", "steal", "home",
+OPTION_KINDS = ("farm", "close", "hold", "bait", "stay", "pickup", "ammo", "money", "shop", "steal", "heal",
                 "defend", "punish")
 STARTS = ("shoot", "cast", "melee")
 # дело бота на правилах -> вариант (для подражания и для исполнения у цели)
 GOAL_KIND = {"duel": "hold", "farm": "farm", "defend": "defend", "pickup": "pickup", "ammo": "ammo",
-             "steal": "steal", "home": "home", "punish": "punish", "money": "money", "shop": "shop"}
+             "steal": "steal", "home": "heal", "punish": "punish", "money": "money", "shop": "shop"}
 
 
 class Option:
@@ -96,29 +97,36 @@ def home_spot(m, me):
     return spot if spot is not None else (me.x, me.y)
 
 
+def needs_heal(me):
+    """Есть что лечить у фонтана: жизни или мана не полные."""
+    return me.hp < me.max_hp or getattr(me, "mana", 0) < getattr(me, "max_mana", 0)
+
+
 def at_base(m, me):
     hx, hy = home_spot(m, me)
     return math.hypot(me.x - hx, me.y - hy) <= BASE_R
 
 
 def options(bot, me, foe_seen):
-    """Все варианты-цели сейчас (не больше OPTION_MAX). Первый — «стоять» (на базе — фонтан, вне — отдохнуть);
-    вне базы всегда есть и «на базу»."""
+    """Все варианты-цели сейчас (не больше OPTION_MAX). Вне базы первый — «отдохнуть»; «лечиться» — пока жизни
+    или мана не полные. Стоять на базе просто так — не вариант: на базе всегда надо куда-то идти."""
     m = bot.match
     costs = routes.Costs(m, routes.Walker.of_player(m, me))
     wants = []                                   # (вид, точка, start, slot, camp, data, goal)
     home = home_spot(m, me)
-    wants.append(("stay", (me.x, me.y), None, None, None, None, None))
+    from .position import FoeMemory
+    if getattr(bot, "foe_memory", None) is None:
+        bot.foe_memory = FoeMemory()
+    bot.foe_memory.update(m, me, foe_seen is not None)     # соперник глазами бота — для оценщика положения
     if not at_base(m, me):
-        wants.append(("home", home, None, None, None, home, "home"))
-    bot.shop_value = 0.0                         # лучшая покупка сейчас — выгода базы (признак obj.shop)
-    # дела бота на правилах: лут, патроны, деньги, магазин, кража, оборона, добить («домой» — уже есть)
+        wants.append(("stay", (me.x, me.y), None, None, None, None, None))
+    if needs_heal(me):
+        wants.append(("heal", home, None, None, None, home, "home"))
+    # дела бота на правилах: лут, патроны, деньги, магазин, кража, оборона, добить («лечиться» — уже есть)
     for _, goal, data in bot.goal_options(me, foe_seen):
         kind = GOAL_KIND.get(goal)
-        if kind in (None, "farm", "hold", "home"):
+        if kind in (None, "farm", "hold", "heal"):
             continue
-        if goal == "shop" and isinstance(data, tuple):
-            bot.shop_value = max(bot.shop_value, float(data[1]))
         point = _goal_point(goal, data)
         if point is not None:
             wants.append((kind, point, None, None, None, data, goal))
@@ -153,6 +161,8 @@ def options(bot, me, foe_seen):
         bait = bait_point(bot, me, foe_seen)
         if bait is not None:
             wants.append(("bait", bait, None, None, None, foe_seen, "duel"))
+    if not wants:                                # на базе, здоров, ни кемпов, ни соперника — хоть подождать
+        wants.append(("stay", (me.x, me.y), None, None, None, None, None))
     # маршруты — к каждой точке, одним поиском на всех
     ends = [w[1] for w in wants]
     found = routes.find_many(m, costs.walker, (me.x, me.y), ends, n=max(OPTION_ROUTES, 2), costs=costs)
@@ -317,10 +327,10 @@ def option_features(fs, bot, me, foe_p, opt, ctx):
     data = opt.data
     fs.add("shop.value", clip(data[1] / 3, 0.0) if opt.kind == "shop" and isinstance(data, tuple) else 0.0)
     fs.add("ammo.need", clip(1.0 - me.ammo / 30, 0.0) if opt.kind in ("ammo", "steal") else 0.0)
-    fs.add("home.hurt", clip(1.0 - me.hp / max(1, me.max_hp), 0.0) if opt.kind == "home" else 0.0)
+    fs.add("heal.hurt", clip(1.0 - me.hp / max(1, me.max_hp), 0.0) if opt.kind == "heal" else 0.0)
     fs.add("defend.angry", clip(sum(1 for x in m.mobs if x.alive and x.target is me) / 4, 0.0) if opt.kind == "defend" else 0.0)
     # цель: что даёт и чего стоит (objective) — и выгода в общих очках, всего и в секунду
-    o = objective(bot, me, opt, ctx)
+    o = ctx["obj"].get(id(opt)) or objective(bot, me, opt, ctx)
     fs.add("obj.money", clip(o["money"] / 150, 0.0))
     fs.add("obj.xp", clip(o["xp"] / 15, 0.0))
     fs.add("obj.heal", clip(o["heal"], 0.0))
@@ -330,24 +340,26 @@ def option_features(fs, bot, me, foe_p, opt, ctx):
     fs.add("obj.time", clip(o["time"] / 60, 0.0))
     fs.add("obj.dmg", clip(o["dmg"], 0.0, 2.0))
     fs.add("obj.death", o["death"])
-    fs.add("obj.value", clip(o["value"] / 2, -1.0))
-    fs.add("obj.rate", clip(o["value"] / (o["time"] + OBJ_TIME0) * 5, -1.0))
+    # оценщик положения: насколько ход меняет шанс победы (на конец хода, соперник — своим темпом)
+    fs.add("pos.delta", clip(ctx["pos"].get(id(opt), 0.0) * 5))
+    fs.add("pos.now", ctx["pos_now"])
 
 
 def objective(bot, me, opt, ctx):
     """Цель варианта: что даёт — деньги, опыт, доли недостающих жизней, патронов (до AMMO_PLENTY) и маны, ценность
     покупки — и чего стоит: время (дорога + само дело) и урон (худший по дороге + у цели) долей жизней.
-    value — выгода в общих очках (OBJ_WEIGHTS): то, ради чего вариант вообще стоит выбирать."""
+    death — вероятность умереть по дороге или у цели; shots — сколько патронов уйдёт (фарм выстрелами).
+    Весов выгоды здесь нет: цену хода даёт оценщик положения (position_deltas)."""
     m = bot.match
     r = opt.route
     t = r.time if r is not None else 0.0
     dmg = r.dmg_worst if r is not None else 0.0
-    out = {"money": 0.0, "xp": 0.0, "heal": 0.0, "ammo": 0.0, "mana": 0.0, "shop": 0.0}
+    out = {"money": 0.0, "xp": 0.0, "heal": 0.0, "ammo": 0.0, "mana": 0.0, "shop": 0.0, "shots": 0.0}
     miss_hp = max(0.0, me.max_hp - me.hp)
     need_ammo = max(0.0, AMMO_PLENTY - me.ammo)
     miss_mana = max(0.0, getattr(me, "max_mana", 0) - getattr(me, "mana", 0))
     k = opt.kind
-    if k == "stay" and not at_base(m, me):       # отдохнуть: реген вне боя (после паузы без урона); на чужой — жжёт
+    if k == "stay":                              # отдохнуть: реген вне боя (после паузы без урона); на чужой — жжёт
         rest = OBJ_REST_S
         calm = max(0.0, rest - max(0.0, CALM_DELAY - getattr(me, "calm_t", 0.0)))
         zone = _zone_kind(m, me, me.x, me.y)
@@ -356,13 +368,10 @@ def objective(bot, me, opt, ctx):
         else:
             out["heal"] = min(miss_hp, CALM_REGEN * calm) / max(1, me.max_hp)
         t += rest
-    elif k in ("stay", "home"):                  # база: фонтан и магазин
-        stay = OBJ_BASE_STAY
-        out["heal"] = min(miss_hp, FOUNTAIN_REGEN * stay) / max(1, me.max_hp)
-        out["ammo"] = min(need_ammo, FOUNTAIN_AMMO * (1 + stay / FOUNTAIN_AMMO_EVERY)) / AMMO_PLENTY
-        out["mana"] = min(miss_mana, FOUNTAIN_MANA_REGEN * stay) / max(1, getattr(me, "max_mana", 1))
-        out["shop"] = getattr(bot, "shop_value", 0.0)
-        t += stay
+    elif k == "heal":                            # лечиться у фонтана до полных жизней и маны
+        out["heal"] = miss_hp / max(1, me.max_hp)
+        out["mana"] = miss_mana / max(1, getattr(me, "max_mana", 1))
+        t += max(miss_hp / FOUNTAIN_REGEN, miss_mana / FOUNTAIN_MANA_REGEN)
     elif opt.camp:                               # фарм: деньги и опыт пачки, время на убийство, её урон
         props = [mob_props(x) for x in opt.camp]
         taken, kill_t = farm_damage(m, me, opt.camp, opt.point, ctx["my_dps"])
@@ -370,6 +379,8 @@ def objective(bot, me, opt, ctx):
         out["xp"] = sum(p["xp"] for p in props)
         t += kill_t
         dmg += taken
+        if opt.start != "melee":
+            out["shots"] = sum(x.hp for x in opt.camp) / max(1e-6, _bullet_damage(me))
     elif k == "defend" and hasattr(opt.data, "hp"):
         p = mob_props(opt.data)
         taken, kill_t = farm_damage(m, me, [opt.data], opt.point, ctx["my_dps"])
@@ -384,12 +395,51 @@ def objective(bot, me, opt, ctx):
         out["money"] = OBJ_PICKUP
     elif k == "shop" and isinstance(opt.data, tuple):
         out["shop"] = float(opt.data[1])
-    w = OBJ_WEIGHTS
     dmg_share = dmg / max(1, me.hp)
     # вероятность умереть: худший урон против моих жизней — плавная ступенька у «урон = жизни»
     death = 1.0 / (1.0 + math.exp(-max(-50.0, min(50.0, (dmg_share - 1.0) / OBJ_DEATH_SPREAD))))
-    value = sum(w[key] * out[key] for key in out) - w["dmg"] * min(dmg_share, 1.0) - w["death"] * death
-    return {**out, "time": t, "dmg": dmg_share, "death": death, "value": value}
+    return {**out, "time": t, "dmg": dmg_share, "death": death}
+
+
+def _bullet_damage(me):
+    from .heroes import stat_of
+    return stat_of(me, "damage")
+
+
+def position_deltas(bot, me, opts, ctx):
+    """Оценщик положения по всем вариантам разом: ({id варианта: шанс после − шанс сейчас}, шанс сейчас).
+    Нет оценщика у бота (bot.position_net) — ({}, 0.5). Соперник — как его видит бот (bot.foe_memory)."""
+    net = getattr(bot, "position_net", None)
+    if net is None or not opts:
+        return {}, 0.5
+    import numpy as np
+    from .position import FoeMemory, MageView, SharedView, pair_inputs, project
+    m = bot.match
+    foe_p = m.other(me)
+    mem = getattr(bot, "foe_memory", None) or FoeMemory()
+    if mem.view is None:
+        mem.update(m, me, True)
+    me_v, foe_v, sh = MageView.of(m, me), mem.current(m), SharedView.of(m)
+    rate = mem.rate()
+    a0, b0 = pair_inputs(me_v, foe_v, sh)
+    A, B = [a0], [b0]
+    hits = None
+    for opt in opts:
+        o = ctx["obj"][id(opt)]
+        duel = (0.0, 0.0)
+        if opt.kind in ("close", "hold", "bait", "punish"):
+            if hits is None:                    # бой за ход: бёрст в обе стороны за POSITION_DUEL_S
+                hits = (damage.burst(m, foe_p, me, POSITION_DUEL_S).total, damage.burst(m, me, foe_p, POSITION_DUEL_S).total)
+            duel = hits
+            o = {**o, "time": o["time"] + POSITION_DUEL_S}
+        px, py = opt.point
+        after = project(m, me_v.copy(), foe_v.copy(), sh.copy(), opt, o, rate, _zone_kind(m, me, px, py), duel)
+        a, b = pair_inputs(*after)
+        A.append(a)
+        B.append(b)
+    p = net.win(np.asarray(A, dtype=np.float32), np.asarray(B, dtype=np.float32))
+    now = float(p[0])
+    return {id(opt): float(p[i + 1]) - now for i, opt in enumerate(opts)}, now
 
 
 def features(bot, me, opts, names=False):
@@ -398,6 +448,8 @@ def features(bot, me, opts, names=False):
     foe_p = m.other(me)
     from .ai_features import _plain_dps
     ctx = {"my_dps": _plain_dps(me), "trade": damage.trade(m, me, foe_p)}
+    ctx["obj"] = {id(o): objective(bot, me, o, ctx) for o in opts}
+    ctx["pos"], ctx["pos_now"] = position_deltas(bot, me, opts, ctx)
     rows, out_names = [], None
     for i, opt in enumerate(opts):
         fs = Feats(names and i == 0)
@@ -428,6 +480,8 @@ def nearest_option(opts, goal, data):
     kind = GOAL_KIND.get(goal, "stay")
     point = _goal_point(goal, data) if data is not None else None
     same = [i for i, o in enumerate(opts) if o.kind == kind]
+    if not same and kind == "heal":             # «домой» бота на правилах без ран — за патронами (пачка у фонтана)
+        same = [i for i, o in enumerate(opts) if o.kind == "ammo"]
     if kind == "farm":
         same = [i for i in same if opts[i].start == "shoot" and opts[i].camp and data in opts[i].camp] or same
     if not same:

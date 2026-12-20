@@ -13,6 +13,7 @@
 """
 import math
 import random
+from pathlib import Path
 
 from . import config
 from .ai_features import common, common_names, land_control, level_progress, wealth
@@ -24,6 +25,7 @@ from .match import STEP, Match
 from .options import features, nearest_option, option_names, options
 
 N_ITEMS = 5                                   # 0 — не применять, 1–4 — ячейка
+POSITION_DIR = Path(__file__).resolve().parent.parent / "assets" / "ai"   # оценщики положения
 MAX_TIME = AI_MAX_TIME                        # страховка от зависшей партии (tools/ai_train.py --max-time)
 REWARD_TIME = 0.0                             # цена секунды партии (--time-tax)
 
@@ -39,6 +41,25 @@ def outcome(m, side):
     return "win" if w == side else "loss"
 
 
+def load_position(position="default"):
+    """Оценщик положения: "default" — assets/ai/<POSITION_FILE>.json, если есть; путь — этот файл; None — без него.
+    Оценщик не грузится (другая раскладка) — без него, причина — в журнал."""
+    if position is None:
+        return None
+    from .position_net import load_cached
+    path = Path(position) if position != "default" else POSITION_DIR / f"{config.POSITION_FILE}.json"
+    if not path.exists():
+        if position != "default":
+            raise FileNotFoundError(f"оценщик положения {path} не найден (tools/position_train.py)")
+        return None
+    try:
+        return load_cached(path)
+    except ValueError as e:
+        import logging
+        logging.getLogger(__name__).warning("оценщик положения не загружен: %s", e)
+        return None
+
+
 def potential(m, me, foe):
     """Перевес глазами me: Φ = HP×(доли жизней) + XP×(уровни)/10 + WEALTH×(деньги и вещи)/WEALTH_NORM + LAND×(поле)."""
     hp = (me.hp / max(1, me.max_hp) if me.dead_at is None else 0.0) - \
@@ -52,9 +73,11 @@ def potential(m, me, foe):
 class AiBot(SmartBot):
     """Бот, у которого вариант действия и артефакт выбирает policy (duel/ai_policy.py) или среда (next_action)."""
 
-    def __init__(self, match=None, pid="red", level="normal", seed=7, policy=None, temperature=0.0):
+    def __init__(self, match=None, pid="red", level="normal", seed=7, policy=None, temperature=0.0, position="default"):
         super().__init__(match, pid, level, seed)
         self.policy = policy
+        self.position_net = load_position(position)   # оценщик положения (duel/position_net.py) или None
+        self.foe_memory = None
         self.temperature = temperature
         self.next_action = None
         self.ai_item = 0
@@ -251,9 +274,16 @@ class AiBot(SmartBot):
 class Env:
     """Среда: ИИ-бот (learner) против соперника (бот на правилах или ИИ с готовой сетью).
     reset() -> наблюдение; step((вариант, ячейка)) -> (наблюдение, награда, конец, итог).
-    Наблюдение — (общие входы, признаки вариантов, маска ячеек)."""
+    Наблюдение — (общие входы, признаки вариантов, маска ячеек).
+    Награда: reward="position" — изменение шанса победы по оценщику положения (position — его файл) плюс ±1 за
+    итог; "weights" — прежний перевес с весами REWARD_* (potential)."""
 
-    def __init__(self, seed=0, hero=None, foe_hero=None, opponent=("normal", "hero"), level="normal"):
+    def __init__(self, seed=0, hero=None, foe_hero=None, opponent=("normal", "hero"), level="normal",
+                 position="default", reward="weights"):
+        self.position, self.reward = position, reward
+        if reward == "position" and load_position(position) is None:
+            raise FileNotFoundError("награда по оценщику положения, а оценщика нет: tools/position_data.py, "
+                                    "затем tools/position_train.py (или --reward weights)")
         self.rng = random.Random(seed)
         self.seed = seed
         self.hero, self.foe_hero = hero, foe_hero
@@ -269,16 +299,27 @@ class Env:
         other = "red" if side == "blue" else "blue"
         self.match = m = Match(seed=self.seed, heroes={side: hero, other: foe_hero})
         self.side, self.other = side, other
-        self.bot = AiBot(m, side, self.level, self.seed * 7 + 1)
+        self.bot = AiBot(m, side, self.level, self.seed * 7 + 1, position=self.position)
         kind, arg = self.opponent
         if kind == "policy":
-            self.foe_bot = AiBot(m, other, self.level, self.seed * 7 + 2, policy=arg)
+            self.foe_bot = AiBot(m, other, self.level, self.seed * 7 + 2, policy=arg, position=self.position)
         else:
             self.foe_bot = SmartBot(m, other, kind, self.seed * 7 + 2, arg)
         self.t = m.match_time
         self.advance()
-        self.phi = potential(m, m.player(side), m.player(other))
+        self.phi = self.potential()
         return self.bot.observation()
+
+    def potential(self):
+        """Перевес для награды: шанс победы по оценщику (настоящие ресурсы обоих) или ручной перевес."""
+        m = self.match
+        me, foe = m.player(self.side), m.player(self.other)
+        net = self.bot.position_net if self.reward == "position" else None
+        if net is None:
+            return potential(m, me, foe)
+        from .position import MageView, SharedView, pair_inputs
+        a, b = pair_inputs(MageView.of(m, me), MageView.of(m, foe), SharedView.of(m))
+        return float(net.win(a, b))
 
     def advance(self):
         """Такты, пока ИИ-боту не пора решать (или партия не кончилась). True — кончилась."""
@@ -299,8 +340,7 @@ class Env:
         m = self.match
         m.step(STEP, {self.side: Command(*self.bot.act()), self.other: Command(*self.foe_bot.act())})
         done = self.advance() if not m.winner else True
-        me, foe = m.player(self.side), m.player(self.other)
-        phi = potential(m, me, foe)
+        phi = self.potential()
         reward = phi - self.phi - REWARD_TIME * (m.match_time - self.t)
         self.phi, self.t = phi, m.match_time
         result = None

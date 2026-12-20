@@ -1,5 +1,8 @@
 # Приложение: связывает части и переключает экраны. Само почти ничего не решает:
-#   session.gd  — сервер: соединение, вход, лобби, комната, переподключение, своя партия (приватный сервер)
+#   session.gd  — связь с сервером: соединение, вход, лобби, комната, переподключение. Связей две (openspec
+#                 server-roles): home — свой сервер на компьютере, всю игру (своя партия, повторы, сценки, пакет);
+#                 remote — сервер для сети или официальный. session — та, с которой сейчас работают экраны
+#   local_server.gd — запуск своего сервера и сервера для сети
 #   pack.gd     — пакет содержимого сервера (тексты, картинки, звуки, записи)
 #   music.gd    — музыка меню
 #   dev.gd, dev_driver.gd — флаги и автоматика ручных проверок (в игровом коде их нет)
@@ -36,8 +39,19 @@ const Console = preload("res://scripts/ui/console.gd")
 const NetStats = preload("res://scripts/ui/net_stats.gd")
 
 const STAGE := Vector2(1000, 724)
+const LocalServer = preload("res://scripts/net/local_server.gd")
+const PACK_WAIT := 8.0                    # с: ролик при запуске ждёт свежий пакет своего сервера, потом — кеш
+const ERRORS := {                         # отказы сервера (replay_error, scenario_error) -> строка игроку
+	"version": "This replay was recorded with other game rules (an older version) and can't be shown",
+	"noreplay": "The replay was not found",
+	"noscenario": "The scene was not found",
+	"bad": "The file is damaged",
+	"full": "The server is busy, try again later",
+}
 
-var session: Session
+var session: Session              # связь, с которой сейчас работают экраны: home или remote
+var home: Session                 # свой сервер (на компьютере — всю игру; в браузере — null)
+var remote: Session               # сервер для сети или официальный
 var updater: Updater              # обновление собранной игры с GitHub Releases (app/updater.gd)
 var pack: Pack
 var assets                        # Assets — тексты, картинки, звуки пакета (null — пакета ещё нет)
@@ -100,23 +114,14 @@ func _ready() -> void:
 	pack = Pack.new()
 	add_child(pack)
 	pack.progress.connect(func(done, total):
-		if not session.quiet and not _booting:
+		if session != null and not session.quiet and not _booting:
 			status.text = "content %d / %d" % [done, total])
 	pack.core_ready.connect(_on_pack_ready)
 	pack.failed.connect(_on_pack_failed)
-	session = Session.new()
-	add_child(session)
-	session.status.connect(func(t): status.text = t)
-	session.need_pack.connect(func(base, ver): pack.start(base, ver))
-	session.need_entry.connect(_on_need_entry)
-	session.in_lobby.connect(func():
-		if not session.local:                 # своя партия: лобби приватного сервера не показываем
-			show_screen(lobby_screen))
-	session.in_room.connect(_on_in_room)
-	session.room_changed.connect(_on_room_changed)
-	session.left_room.connect(_on_left_room)
-	session.closed.connect(_on_session_closed)
-	session.message.connect(_on_message)
+	remote = _make_link(false)
+	if not OS.has_feature("web"):          # в браузере своего сервера нет
+		home = _make_link(true)
+	session = home if home != null else remote
 
 	_use_assets(_cached_assets())
 	menu_screen = _keep(MenuScreen.new())
@@ -135,13 +140,72 @@ func _ready() -> void:
 		add_child(driver)
 		driver.start(self)
 		return
+	updater.changed.connect(func(): menu_screen.show_update())
+	updater.check()
+	_start_home()                             # свой сервер — сразу: свежий пакет для справки, ролика, обучения
+	if bool(Settings.get_value("ui", "intro_on_start", true)) and home != null and home.conn != null:
+		status.text = "Loading…"              # ролик — со свежего пакета своего сервера (не дольше PACK_WAIT)
+		var until := Time.get_ticks_msec() + int(PACK_WAIT * 1000)
+		while not home.has_pack and home.conn != null and Time.get_ticks_msec() < until:
+			await get_tree().process_frame
+		status.text = ""
 	if _intro_ready():
 		open_movie("intro", open_menu)
 	else:
 		open_menu()
-	updater.changed.connect(func(): menu_screen.show_update())
-	updater.check()
-	session.warm_local()                      # свой сервер — сразу: свежий пакет для справки, ролика, обучения
+
+
+# Связь с сервером; события — экранам, только если это связь, с которой они сейчас работают (свой сервер в фоне
+# живёт своей жизнью: его лобби и пакет экранам не мешают).
+func _make_link(is_home: bool) -> Session:
+	var s := Session.new()
+	s.local = is_home
+	s.quiet = is_home
+	add_child(s)
+	s.status.connect(func(t): if s == session: status.text = t)
+	s.need_pack.connect(func(base, ver): if s == session: pack.start(base, ver))
+	s.need_entry.connect(func(why): if s == session: _on_need_entry(why))
+	s.in_lobby.connect(func():
+		if s == session and not s.local:      # своя партия: лобби своего сервера не показываем
+			show_screen(lobby_screen))
+	s.in_room.connect(func(): if s == session: _on_in_room())
+	s.room_changed.connect(func(r): if s == session: _on_room_changed(r))
+	s.left_room.connect(func(n): if s == session: _on_left_room(n))
+	s.closed.connect(func(n): if s == session: _on_session_closed(n))
+	s.message.connect(func(m): if s == session: _on_message(m))
+	return s
+
+
+# Свой сервер: запустить и подключить домашнюю связь (тихо). false — запустить нечем.
+func _start_home() -> bool:
+	if home == null:
+		return false
+	if home.conn != null:
+		return true
+	var u := LocalServer.start_own()
+	if u == "":
+		return false
+	home.quiet = true                         # тихо: своя партия (open_local) снимет
+	home.open(u, Session.LOCAL_WAIT)
+	return true
+
+
+# Экраны работают с этой связью. Пакет у неё свой — вернуть его (сменился, пока работали с другой).
+func _use_link(s: Session) -> void:
+	session = s
+	if s != null and s.has_pack and s.pack_base != "" and s.pack_version != _assets_version:
+		pack.start(s.pack_base, s.pack_version)
+
+
+# Уйти с внешнего сервера молча (связь закрыта нами — экраны не трогать) и вернуться к своему.
+func _drop_remote() -> void:
+	if remote.conn != null:
+		var was := session
+		session = null                        # close() шлёт closed — экранам он ни к чему
+		remote.close()
+		session = was
+	if home != null:
+		_use_link(home)
 
 
 # ------------------------------------------------------------------ браузер: загрузка при открытии страницы
@@ -192,7 +256,7 @@ func run_update() -> void:
 		while updater.state in ["downloading", "verifying"]:
 			await updater.changed
 	if updater.state == "ready" and updater.install():
-		session.shutdown()
+		_shutdown_links()
 		get_tree().quit()
 
 
@@ -269,7 +333,9 @@ func _use_assets(a) -> void:
 	assets = a
 	assets.lang = str(Settings.get_value("lang", "code", "en"))
 	theme = UI.theme(assets)
-	session.texts = assets
+	for s in [home, remote]:
+		if s != null:
+			s.texts = assets
 	music.play_menu(assets, pack.files_dir())
 
 
@@ -389,7 +455,7 @@ func show_play() -> void:
 
 # Выход из игры: сессию — заглушить (больше ни одного сообщения экранам), свой сервер — остановить.
 func quit() -> void:
-	session.shutdown()
+	_shutdown_links()
 	music.stop()
 	for i in 3:                           # звук (свой поток) успевает отпустить остановленную дорожку
 		await get_tree().process_frame
@@ -399,9 +465,9 @@ func quit() -> void:
 # Дерево разбирается (выход, закрытие окна): экраны вне дерева сами не освобождаются — освободить
 # (иначе «leaked at exit»).
 func _exit_tree() -> void:
-	if session == null:                   # перезапуск с чистым окружением или проверка обновления — экранов нет
+	if remote == null:                    # перезапуск с чистым окружением или проверка обновления — экранов нет
 		return
-	session.shutdown()
+	_shutdown_links()
 	for sc in _kept():
 		if sc != null and is_instance_valid(sc) and not sc.is_inside_tree():
 			sc.free()
@@ -457,21 +523,69 @@ func console_open() -> bool:
 
 # ------------------------------------------------------------------ сервер
 
+# Выход из игры: связи — заглушить (больше ни одного сообщения экранам), свои серверы — остановить.
+func _shutdown_links() -> void:
+	for s in [home, remote]:
+		if s != null:
+			s.shutdown()
+	LocalServer.stop_all()
+
+
+# Внешний сервер (сервер для сети или официальный). Свой сервер при этом работает дальше.
 func connect_to(url: String) -> void:
-	if session.conn != null:                  # свой сервер (поднят при запуске) — закрыть молча: идём на другой
-		session.quiet = true
-		session.close()
-	session.open(url)
+	_drop_remote()
+	session = remote
+	remote.open(url)
 
 
-# Своя партия на этом компьютере: приватный сервер одной партии и сразу комната режима.
+# «Создать игру для сети»: сервер для сети на этом компьютере (уже работает — тот же) и вход в его лобби.
+func host_lan() -> bool:
+	var u := LocalServer.start_lan()
+	if u == "":
+		return false
+	_drop_remote()
+	session = remote
+	remote.open(u, Session.LOCAL_WAIT)
+	return true
+
+
+# Мы в лобби сервера для сети на этом компьютере.
+func hosting_lan() -> bool:
+	return session == remote and remote.url == "ws://127.0.0.1:%d/" % LocalServer.LAN_WS_PORT
+
+
+# Адрес этого компьютера в локальной сети (для друзей): частный IPv4 настоящего сетевого устройства — мосты
+# docker и виртуальных машин (docker0, br-…, virbr0…) пропускаем.
+const VIRTUAL_IF := ["lo", "docker", "br-", "virbr", "veth", "vmnet", "vbox", "tun", "tap", "zt", "tailscale"]
+
+
+func lan_address() -> String:
+	var found := ""
+	for iface in IP.get_local_interfaces():
+		var name := str(iface.get("name", "")).to_lower()
+		if VIRTUAL_IF.any(func(p): return name.begins_with(p)):
+			continue
+		for a in iface.get("addresses", []):
+			if a.begins_with("192.168.") or a.begins_with("10.") or \
+					(a.begins_with("172.") and int(a.get_slice(".", 1)) in range(16, 32)):
+				return a
+			if found == "" and a.count(".") == 3 and not a.begins_with("127.") and not a.begins_with("169.254."):
+				found = a
+	return found if found != "" else "127.0.0.1"
+
+
+# Своя партия на этом компьютере: свой сервер и сразу комната режима.
 func play_local(mode: String) -> void:
-	if not session.open_local(mode):
+	_drop_remote()
+	if home == null or (not home.open_local(mode) and not (_start_home() and home.open_local(mode))):
 		menu_screen.show_note("Cannot start a local server (no spellgunners-server next to the game)")
 
 
 func disconnect_to_menu() -> void:
-	session.close()
+	if session == remote:
+		remote.close()
+	else:
+		open_menu()
 
 
 func send(msg: Dictionary) -> void:
@@ -495,23 +609,22 @@ func open_lobby() -> void:
 # «Повторы» из меню (компьютер): список своего сервера — его партии и партии проверок обучения ИИ (ai_runs).
 # Свой сервер ещё поднимается (запущен при старте игры) — ждём его лобби, потом просим список.
 func open_local_replays() -> void:
-	if not session.local or not session.has_pack:
-		if session.conn != null and not session.local:     # (не должно быть: в меню связь с чужим сервером закрыта)
-			session.close()
-		if session.conn == null:
-			session.warm_local()
-		if session.conn == null:
+	_drop_remote()
+	if home == null:
+		return
+	if not home.has_pack:
+		if not _start_home():
 			menu_screen.show_note("Cannot start a local server (no spellgunners-server next to the game)")
 			return
 		menu_screen.show_note("Starting the local server…")
 		var ok := [false]
 		var mark := func(): ok[0] = true
-		session.in_lobby.connect(mark, CONNECT_ONE_SHOT)
+		home.in_lobby.connect(mark, CONNECT_ONE_SHOT)
 		var until := Time.get_ticks_msec() + 20000
-		while not ok[0] and Time.get_ticks_msec() < until and session.conn != null:
+		while not ok[0] and Time.get_ticks_msec() < until and home.conn != null:
 			await get_tree().process_frame
-		if session.in_lobby.is_connected(mark):
-			session.in_lobby.disconnect(mark)
+		if home.in_lobby.is_connected(mark):
+			home.in_lobby.disconnect(mark)
 		menu_screen.show_note("")
 		if not ok[0]:
 			menu_screen.show_note("The local server did not start — see logs/local/server.log")
@@ -541,7 +654,7 @@ func _on_pack_ready() -> void:
 	if same:                                  # тот же пакет, экраны уже есть — не пересоздавать (иначе лобби пустеет)
 		if _booting:
 			_boot_done()
-		elif session.is_open():
+		elif session != null and session.is_open() and not session.has_pack:
 			session.pack_ready()
 		return
 	if assets == null or _assets_version != pack.version:     # тот же пакет — оставить: спрайты уже построены
@@ -564,8 +677,23 @@ func _on_pack_ready() -> void:
 	apply_settings()
 	if _booting:
 		_boot_done()
-	elif session.is_open():
+	elif session != null and session.is_open() and not session.has_pack:   # связь вернулась к своему пакету — уже вошли
 		session.pack_ready()
+
+
+# Отказ сервера — строкой на экране, где игрок оказался: меню, лобби или список повторов.
+func show_error(text: String) -> void:
+	status.text = ""
+	var at := current_screen()
+	if at == lobby_screen and lobby_screen != null:
+		lobby_screen.notice = text
+		lobby_screen.queue_redraw()
+	elif at == recent_screen and recent_screen != null and recent_screen.has_method("show_note"):
+		recent_screen.show_note(text)
+	else:
+		if at != menu_screen:
+			open_menu()
+		menu_screen.show_note(text)
 
 
 func _on_need_entry(why: String) -> void:
@@ -624,6 +752,8 @@ func _on_session_closed(note: String) -> void:
 	_lobby_seen = []
 	if play_screen != null:
 		play_screen.reset()
+	if session == remote and home != null:    # с внешнего сервера ушли — экраны снова со своим
+		_use_link(home)
 	open_menu()
 	if note != "":
 		menu_screen.show_note(note)
@@ -641,9 +771,11 @@ func _on_message(msg: Dictionary) -> void:
 		"recent":
 			recent_screen.build(msg.get("list", []))
 			show_screen(recent_screen)
-		"replay_error", "scenario_error":
-			status.text = "%s: %s" % [str(msg["type"]).trim_suffix("_error"), str(msg.get("error", msg.get("why", "")))]
+		"replay_error", "scenario_error":               # не молча назад: почему не открылось — там, куда вернули
+			var why := str(msg.get("error", msg.get("why", "")))
+			var text: String = ERRORS.get(why, "Could not open it (%s)" % why)
 			session.leave_room()
+			show_error(text)
 		"hint":
 			play_screen.show_hint(str(msg.get("key", "")), msg.get("args"))
 		"goal_done":

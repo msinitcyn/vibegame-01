@@ -1,12 +1,16 @@
-# Сессия на сервере: соединение, приветствие, вход, место в комнате, переподключение (протокол v2, docs/protocol.md).
-# Хранит всё «где я на сервере»; экраны это только читают, а действуют через send() и методы ниже.
-# Что делать с экранами, решает приложение (main.gd) по сигналам.
+# Связь с одним сервером: соединение, приветствие, вход, место в комнате, переподключение (протокол v2,
+# docs/protocol.md). Хранит всё «где я на этом сервере»; экраны это только читают, а действуют через send() и методы ниже.
+# Что делать с экранами, решает приложение (main.gd) по сигналам. Сервер связь не запускает (net/local_server.gd).
+#
+# У приложения две связи (openspec server-roles): домашняя (local = true) — со своим сервером на этом компьютере,
+# всё время, пока идёт игра: своя партия, повторы, сценки, пакет содержимого; внешняя — с сервером для сети
+# или официальным. Домашняя входит гостем без вопросов, а выход из комнаты ведёт в меню (комната на сервере остаётся).
 #
 #   session.open(url)                 # подключиться (сервер ещё поднимается — wait_for секунд пробуем снова)
-#   session.close()                   # уйти с сервера (и остановить свой сервер партии, если он наш)
+#   session.close()                   # уйти с сервера
 #   session.send({...})
-#   session.leave_room()              # выйти из комнаты (своя партия: в меню, комната на сервере остаётся)
-#   session.open_local("1v1"|"2v2")   # своя партия: сервер на этом компьютере (один на всю игру) и своя комната
+#   session.leave_room()              # выйти из комнаты (домашняя: в меню, своя комната на сервере остаётся)
+#   session.open_local("1v1"|"2v2")   # домашняя: своя комната с заготовкой режима
 #
 # Порядок: открыто → hello (v1: имя и номер сервера; v2: версия пакета) → need_pack → приложение качает пакет →
 # pack_ready() → вход (ключ аккаунта / гость / экран «Как войти?») → лобби → комната → партия.
@@ -14,7 +18,6 @@
 extends Node
 
 const Connection = preload("res://scripts/net/connection.gd")
-const LocalServer = preload("res://scripts/net/local_server.gd")
 const Settings = preload("res://scripts/settings.gd")
 const Perf = preload("res://scripts/app/perf.gd")
 
@@ -38,6 +41,7 @@ var url := ""
 var server_id := ""               # номер сервера (hello v1) — аккаунты хранятся по нему
 var server_name := ""
 var pack_version := ""
+var pack_base := ""               # откуда качать пакет этого сервера (снова — когда связь опять стала основной)
 var server_features: Array = []  # что умеет сервер (hello v2 features): "room_setup" — своя комната
 var has_pack := false             # пакет этого сервера на месте (переподключение — не качаем заново)
 
@@ -52,8 +56,8 @@ var my_seats: Array = []          # все места этого соедине�
 
 # Своя партия на этом компьютере (сервер на этом компьютере, local_server.gd): запускается один раз и живёт до
 # выхода из игры или подключения к другому серверу; комната на нём — своя комната игрока (room_setup).
-var local := false
-var quiet := false               # свой сервер поднят при запуске (warm_local): ни надписей, ни «не удалось подключиться»
+var local := false               # домашняя связь (свой сервер); задаётся при создании и не меняется
+var quiet := false               # домашняя связь в фоне: ни надписей, ни «не удалось подключиться»
 var local_mode := ""              # "1v1" | "2v2" — заготовка своей комнаты, когда войдём в лобби
 var away := false                 # своя партия: игрок ушёл в меню, а комната на сервере осталась
 var _wait_until := 0.0            # сервер ещё поднимается — до этого времени пробуем подключиться снова
@@ -89,39 +93,17 @@ func _dial() -> void:
 	_heard_at = now()
 
 
-# Своя партия. Сервер своей партии уже работает и мы в его лобби — сразу своя комната (заготовка mode); иначе —
-# запустить сервер, подключиться, а заготовку применить, войдя в лобби. Подключены к другому серверу — уйти с него.
+# Своя партия (домашняя связь). Уже в лобби своего сервера — сразу своя комната (заготовка mode); ещё
+# подключаемся — заготовку применит вход в лобби. false — связи нет (приложение запустит свой сервер заново).
 func open_local(mode: String) -> bool:
 	quiet = false
-	if local and conn != null and has_pack and _lost_at < 0:
+	if conn != null and has_pack and _lost_at < 0:
 		open_own_room(mode)
 		return true
-	if local and conn != null and _lost_at < 0 and not conn.is_closed():   # ещё подключаемся (warm_local)
+	if conn != null and _lost_at < 0 and not conn.is_closed():   # ещё подключаемся (сервер поднимается)
 		local_mode = mode                        # enter_lobby откроет комнату
 		return true
-	if conn != null:
-		close()
-	var u := LocalServer.start()
-	if u == "":
-		return false
-	local = true
-	local_mode = mode
-	open(u, LOCAL_WAIT)
-	return true
-
-
-# Запуск игры на компьютере: свой сервер — сразу, тихо (лобби не показываем, комнату не открываем). Заодно
-# свежий пакет содержимого: справка, ролик и обучение берут его, а не старый из кеша. Нет сервера — молча.
-func warm_local() -> void:
-	if conn != null or OS.has_feature("web"):   # в браузере своего сервера нет
-		return
-	var u := LocalServer.start()
-	if u == "":
-		return
-	local = true
-	quiet = true
-	local_mode = ""
-	open(u, LOCAL_WAIT)
+	return false
 
 
 # Своя комната на сервере (play) с заготовкой: "1v1" — 1×1, бот на красном;
@@ -156,13 +138,10 @@ func close(note := "") -> void:
 	_forget_room()
 	_lost_at = -1.0
 	has_pack = false
-	if local:
-		LocalServer.stop()
-	local = false
 	local_mode = ""
 	away = false
 	status.emit("")
-	if quiet:                                  # тихий свой сервер (warm_local) закрылся — экраны не трогаем
+	if quiet:                                  # тихая связь (свой сервер в фоне) закрылась — экраны не трогаем
 		quiet = false
 		return
 	closed.emit(note)
@@ -179,9 +158,6 @@ func shutdown() -> void:
 	if conn != null:
 		conn.close()
 	conn = null
-	if local:
-		LocalServer.stop()
-	local = false
 	set_process(false)
 
 
@@ -321,8 +297,9 @@ func _on_hello(msg: Dictionary) -> void:
 		pack_ready()                                     # переподключение: пакет уже есть
 		return
 	pack_version = ver
+	pack_base = _content_base(msg)
 	has_pack = false                                     # качаем (poll держит связь «wait»)
-	need_pack.emit(_content_base(msg), ver)
+	need_pack.emit(pack_base, ver)
 
 
 func _content_base(hello: Dictionary) -> String:

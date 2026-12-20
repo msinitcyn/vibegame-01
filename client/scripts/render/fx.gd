@@ -31,12 +31,30 @@ func cfg(key: String, default = null):
 	return assets.content.get("config", {}).get(key, default) if assets != null else default
 
 
+static var _html := {}                 # "#rrggbb" -> Color (цвета из настроек — каждый кадр, разбирать один раз)
+static var _text_w := {}               # "размер|текст" -> ширина (числа на полосках жизней)
+
+
 static func rgb(value, default: Color) -> Color:
 	if value is String and value.begins_with("#") and value.length() >= 7:
-		return Color.html(value.substr(0, 7))
+		var c = _html.get(value)
+		if c == null:
+			c = Color.html(value.substr(0, 7))
+			_html[value] = c
+		return c
 	if value is Array and value.size() >= 3:
 		return Color8(int(value[0]), int(value[1]), int(value[2]))
 	return default
+
+
+# Ширина строки шрифтом (числа на полосках — каждый кадр у каждого моба: мерить один раз).
+static func text_width(font: Font, txt: String, fs: int) -> float:
+	var key := str(font.get_instance_id()) + "|" + str(fs) + "|" + txt
+	var w = _text_w.get(key)
+	if w == null:
+		w = font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		_text_w[key] = w
+	return w
 
 
 static func with_a(c: Color, a: float) -> Color:      # a — 0..255, как в pygame
@@ -341,7 +359,7 @@ func hp_bar(ci: CanvasItem, cx: float, top: float, hp: float, max_hp: float, shi
 	if font != null:
 		var txt := str(int(ceil(hp - 1e-6)))
 		var fs := 11
-		var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var tw := text_width(font, txt, fs)
 		var at := Vector2(x0 + width / 2.0 - tw / 2.0, top + h / 2.0 + fs * 0.36 + float(P.get("text_dy", 0)))
 		ci.draw_string_outline(font, at, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 2, INK)
 		ci.draw_string(font, at, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE)
@@ -365,7 +383,7 @@ func mana_bar(ci: CanvasItem, cx: float, hp_top: float, mana: float, max_mana: f
 	if font != null:
 		var txt := str(int(mana))
 		var fs := 9
-		var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var tw := text_width(font, txt, fs)
 		var at := Vector2(x0 + width / 2.0 - tw / 2.0, top + MANA_H / 2.0 + fs * 0.36)
 		ci.draw_string_outline(font, at, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 2, INK)
 		ci.draw_string(font, at, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE)
@@ -386,7 +404,7 @@ func level_badge(ci: CanvasItem, cx: float, hp_top: float, level: int, share: fl
 	if font != null:
 		var txt := str(level)
 		var fs := 10
-		var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var tw := text_width(font, txt, fs)
 		ci.draw_string(font, c + Vector2(-tw / 2.0, fs * 0.36), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, color.lightened(0.4))
 
 
@@ -573,6 +591,8 @@ func muzzle(ci: CanvasItem, pos: Vector2, r: float, k: float, aim: float, mirror
 	var d := roundi(fposmod(rad_to_deg(aim), 360.0) / 90.0) % 4
 	var tip_off: Array = tips[[2, 1, 0, 3][d] if mirrored else d]        # как staff_tip на сервере
 	var tip := pos + Vector2(-tip_off[0] if mirrored else tip_off[0], tip_off[1]) * r
+	if not bool(cfg("SHOT_FROM_STAFF", false)):                        # пули — из середины мага, с края по прицелу
+		tip = pos + Vector2(cos(aim), sin(aim)) * r
 	var rays := int(P.get("rays", 5))
 	var outer := rgb(P.get("outer_color"), Color8(255, 154, 48))
 	for i in rays:

@@ -139,6 +139,8 @@ func _refresh() -> void:
 		if p.get("id") == me:
 			my_name = p.get("name", "")
 	head.text = "%s — %s" % [data.get("server", ""), t.text_args("lobby.me", {"name": my_name})]
+	if app.hosting_lan():                 # своя игра для сети: другим — адрес этого компьютера
+		head.text += "   " + t.text_args("lobby.lan_address", {"addr": app.lan_address()})
 	notice_label.text = notice
 	UI.clear(players_box)
 	var players: Array = data.get("players", [])

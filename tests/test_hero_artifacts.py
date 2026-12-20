@@ -832,3 +832,16 @@ def test_static_strikes_back_ranged_hits_only():
     for _ in range(20):
         m.update_mob_shots(DT)
     assert b.hp < hp_b and mob.hp == pytest.approx(50 - STATIC_DAMAGE)
+
+
+def test_gust_damages_enemies_and_mobs_not_self():
+    """«Порыв»: урон врагам и мобам в радиусе (сам маг — нет), потом отталкивает."""
+    from duel.config import GUST_DAMAGE, GUST_R
+    m = new_match()
+    b, r = m.blue, m.red
+    r.x, r.y = b.x + GUST_R / 2, b.y
+    mob = Mob(b.x - GUST_R / 2, b.y, hp=50)
+    m.mobs.append(mob)
+    hb, hr = b.hp, r.hp
+    m.apply_item(b, "gust")
+    assert b.hp == hb and r.hp == pytest.approx(hr - GUST_DAMAGE) and mob.hp == pytest.approx(50 - GUST_DAMAGE)

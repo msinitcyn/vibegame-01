@@ -183,7 +183,7 @@ def test_training_runs_briefly(tmp_path, monkeypatch):
     monkeypatch.setattr(ai_train, "AI_DIR", tmp_path / "ai")
     ai_train.main(["--name", "t", "--minutes", "0.05", "--workers", "1", "--envs", "2", "--rollout", "8",
                    "--hidden", "16", "--option-hidden", "8", "--joint", "8", "--snapshot", "1", "--imitate", "100",
-                   "--eval-minutes", "0"])
+                   "--eval-minutes", "0", "--reward", "weights"])
     assert (tmp_path / "ai" / "t.json").exists() and (tmp_path / "runs" / "t" / "log.csv").exists()
     Policy(json.loads((tmp_path / "ai" / "t.json").read_text()))
 
@@ -253,12 +253,14 @@ def test_farm_damage_ranged_hits_from_spot_melee_does_not():
     assert farm_damage(m, me, [melee], spot)[0] == 0
 
 
-@pytest.mark.parametrize("kind", ["close", "hold", "bait", "home", "ammo", "farm"])
+@pytest.mark.parametrize("kind", ["close", "hold", "bait", "heal", "ammo", "farm"])
 def test_each_option_kind_moves_toward_its_point(kind):
     m = Match(seed=8)
     for _ in range(int(20 / STEP)):
         m.step(STEP, {})
     m.blue.ammo = 0 if kind == "ammo" else 30
+    if kind == "heal":
+        m.blue.hp = m.blue.max_hp // 2                   # лечиться — только раненому
     m.blue.x, m.blue.y = 400, 300
     chosen = {}
 
@@ -280,3 +282,22 @@ def test_each_option_kind_moves_toward_its_point(kind):
         m.step(STEP, {"blue": Command(*bot.act()), "red": Command()})
     end = math.hypot(o.point[0] - m.blue.x, o.point[1] - m.blue.y)
     assert end < start or end < 60
+
+
+def test_no_standing_at_base_only_healing():
+    """Стоять на базе — не цель: здоровому на базе «стоять» не предлагается; раненому — «лечиться»;
+    вне базы «отдохнуть» есть всегда."""
+    from duel.options import home_spot, options
+    m = Match(seed=6)
+    for _ in range(int(20 / STEP)):
+        m.step(STEP, {})
+    bot = AiBot(m, "blue")
+    me = m.blue
+    me.x, me.y = home_spot(m, me)
+    me.hp, me.mana = me.max_hp, getattr(me, "max_mana", 0)
+    kinds = {o.kind for o in options(bot, me, (m.red.x, m.red.y))[0]}
+    assert "stay" not in kinds and "heal" not in kinds
+    me.hp = me.max_hp // 2
+    assert "heal" in {o.kind for o in options(bot, me, (m.red.x, m.red.y))[0]}
+    me.x, me.y = 600, 400
+    assert "stay" in {o.kind for o in options(bot, me, (m.red.x, m.red.y))[0]}

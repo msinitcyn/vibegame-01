@@ -50,6 +50,10 @@ func _open_first() -> void:
 		app.open_demo(Dev.value("--replay"))
 	elif Dev.has("--local-replays"):          # «Повторы» из меню: свой сервер, его список и партии проверок ИИ
 		app.open_local_replays()
+	elif Dev.has("--online"):                 # экран «Играть онлайн» (игры в сети)
+		app.open_online()
+	elif Dev.has("--host-lan"):               # «Создать игру для сети»
+		app.host_lan()
 	elif Dev.has("--server"):
 		app.open_menu()
 		app.connect_to(Dev.value("--server"))

@@ -241,7 +241,7 @@ func _process(dt: float) -> void:
 	hud.armed = my_ctl.armed if my_ctl != null else null
 	hud.names = app.session.seat_names
 	hud.banner = _banner()
-	hud.visible = phase() != "replay"
+	hud.visible = true                      # и в повторе: деньги, вещи, касты обоих видны
 	_hud_left -= dt
 	if _hud_left <= 0:                       # цифры полосы меняются редко — каждый кадр рисовать их незачем
 		_hud_left = HUD_EVERY
