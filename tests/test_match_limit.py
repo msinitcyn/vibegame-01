@@ -55,16 +55,16 @@ def test_lobby_chat_off():
 
 
 def test_public_server_without_dev_tools():
-    """Сервер в интернете (без --dev-tools): только 1×1, в консоли — /help и /items, в features нет «team»."""
+    """Сервер в интернете (без --dev-tools): в консоли — /help и /items; 2×2 — есть."""
     from duel.server import console
     srv = make_server()
     try:
         srv.dev_tools = False
-        assert "team" not in srv.features()
+        assert "team" in srv.features()
         room = srv.create_room("x")
         assert room.dev_tools is False
         room.set_mode("2v2")
-        assert room.mode == "1v1"
+        assert room.mode == "2v2"
         assert "isn't available" in console.run(room, "blue", "/give lasso")[0]
         assert console.run(room, "blue", "/items")
     finally:

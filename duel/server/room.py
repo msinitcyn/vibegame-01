@@ -80,7 +80,7 @@ class Seat:
 
 
 class Room(RunnerMixin):
-    dev_tools = True                  # 2×2 и полная консоль (сервер ставит: LobbyMixin.dev_tools)
+    dev_tools = True                  # полная консоль (сервер ставит: LobbyMixin.dev_tools)
 
     def __init__(self, room_id, name="", bot=False, clock=None, log=print, record=None, replays=None, mode="1v1",
                  bot_level="normal", bot_levels=None, bots_dir=None):
@@ -218,7 +218,7 @@ class Room(RunnerMixin):
         места напарников добавляются свободными или убираются (с ботами). Человек с места напарника садится на
         главное место своей команды, если там нет человека, иначе — зритель (или просто теряет лишнее место,
         если у его соединения есть другое). Выбор героев сторон не трогаем — стороны те же."""
-        if self.phase != "lobby" or mode not in MODES or mode == self.mode or (mode != "1v1" and not self.dev_tools):
+        if self.phase != "lobby" or mode not in MODES or mode == self.mode:
             return
         pids = TEAM_PIDS if mode == "2v2" else PIDS
         seats = {pid: self.seats.get(pid) or Seat() for pid in pids}

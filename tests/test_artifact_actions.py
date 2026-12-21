@@ -276,3 +276,19 @@ def test_vortex_bullets_seek_target_under_cursor():
     for _ in range(120):
         m.update_bullets(1 / 60)
     assert r.hp < hp
+
+
+def test_damage_zone_hurts_enemy_clone():
+    """Зона с уроном по врагам бьёт и двойника врага — его жизни, без падения (сбор партий для ИИ, 0.18.0)."""
+    from duel.match import Match
+    from duel.entities import Clone
+    from duel.entities.zones import Zone
+    m = Match(seed=1, heroes={"blue": "light", "red": "dark"})
+    b, r = m.players
+    c = Clone(r)
+    c.x, c.y = 600.0, 400.0
+    m.clones.append(c)
+    hp = c.hp
+    m.zones.append(Zone(b, c.x, c.y, 80, 5.0, dps=10))
+    m.update_zones(0.5)
+    assert c.hp < hp

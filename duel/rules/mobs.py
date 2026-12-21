@@ -35,7 +35,7 @@ from ..config import (
     ZOMBIE_RISE,
     ZOMBIE_TIME,
 )
-from ..entities import Bullet, Mob
+from ..entities import Bullet, Clone, Mob
 from ..entities.mobs import mob_behavior, mob_fight_range
 
 
@@ -89,7 +89,10 @@ class MobsRules:
                     if team == z.owner.team:
                         q.hp = min(q.max_hp, q.hp + z.dps * dt)
                     elif not q.shield_absorb(z.dps * dt):
-                        self.hurt_player(q, z.dps * dt)
+                        if isinstance(q, Clone):
+                            q.hurt(z.dps * dt)        # двойник — свои жизни, не как маг
+                        else:
+                            self.hurt_player(q, z.dps * dt)
             if z.dps:
                 for mob in self.mobs:
                     if mob.alive and math.hypot(mob.x - z.x, mob.y - z.y) <= z.radius + mob.radius:
