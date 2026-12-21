@@ -1,10 +1,12 @@
 """Состояние сервера для присмотра: маленькая HTTP-страница (по желанию: --status-port).
 
     curl http://127.0.0.1:5557/         -> JSON: версия, сколько работает, комнаты, игроки, партии,
-                                           ошибки за час и последняя, самый долгий такт за минуту
+                                           ошибки за час и последняя, самый долгий такт за минуту,
+                                           подвисания за час (такт опоздал больше SLOW_LAG) и худшее
     curl http://127.0.0.1:5557/health   -> 200 «ok», если главный цикл крутится; 503 «stalled» — завис
     curl http://127.0.0.1:5557/public   -> только то, что можно показать всем (сайт сервера, deploy/site):
-                                           версия, игроки, комнаты, жив ли — без ошибок и прочих подробностей
+                                           версия, игроки, комнаты, жив ли, подвисания за час — без ошибок и
+                                           прочих подробностей
 
 Страница только читает готовую сводку (её раз в секунду собирает главный цикл сервера), поэтому
 её поток не трогает комнаты и соединения. По умолчанию слушает только этот компьютер (127.0.0.1).
@@ -29,6 +31,7 @@ class Health:
         self.last_beat = clock()
         self.ticks = deque()          # (когда, длительность такта, с) за последнюю минуту
         self.errors = deque()         # когда были ошибки (за последний час)
+        self.lags = deque()           # (когда, на сколько секунд такт опоздал) — подвисания за последний час
         self.last_error = None        # {"at": время, "text": первая строка}
         self.matches = 0              # законченных партий с запуска
         self.summary = {}             # сводка для страницы — собирает главный цикл
@@ -41,6 +44,14 @@ class Health:
         self.ticks.append((now, seconds))
         while self.ticks and now - self.ticks[0][0] > 60:
             self.ticks.popleft()
+
+    def lagged(self, seconds):
+        """Такт опоздал против расписания на seconds (сервер подвис где угодно в цикле: такт, отправка,
+        вход, база) — запомнить на час."""
+        now = self.clock()
+        self.lags.append((now, seconds))
+        while self.lags and now - self.lags[0][0] > HOUR:
+            self.lags.popleft()
 
     def watch(self, log):
         """Обёртка над log(текст) сервера: ошибки и итоги партий считаются по строкам лога."""
@@ -63,6 +74,8 @@ class Health:
         now = self.clock()
         while self.errors and now - self.errors[0] > HOUR:
             self.errors.popleft()
+        while self.lags and now - self.lags[0][0] > HOUR:
+            self.lags.popleft()
         times = [d for _, d in self.ticks]
         self.summary = {
             "version": self.version, "uptime_s": round(now - self.started),
@@ -71,13 +84,18 @@ class Health:
             "tick_ms_max_last_min": round(max(times) * 1000, 1) if times else 0.0,
             "tick_ms_avg_last_min": round(sum(times) / len(times) * 1000, 2) if times else 0.0,
             "tick_ms_p99_last_min": round(sorted(times)[int(len(times) * 0.99)] * 1000, 2) if times else 0.0,
-            **extra}
+            **self.lag_summary(), **extra}
+
+    def lag_summary(self):
+        return {"lags_last_hour": len(self.lags),
+                "lag_ms_max_last_hour": round(max((d for _, d in self.lags), default=0.0) * 1000)}
 
     def public(self):
         """Для всех (страница сайта): без текста ошибок и внутренних чисел."""
         s = self.summary
         return {"version": self.version, "ok": not self.stalled(), "players": s.get("players", 0),
-                "lobby": s.get("lobby", 0), "rooms": s.get("rooms", 0), "playing_rooms": s.get("playing_rooms", 0)}
+                "lobby": s.get("lobby", 0), "rooms": s.get("rooms", 0), "playing_rooms": s.get("playing_rooms", 0),
+                **self.lag_summary()}
 
     def page(self):
         return {**self.summary, "loop_age_s": round(self.clock() - self.last_beat, 2), "ok": not self.stalled()}

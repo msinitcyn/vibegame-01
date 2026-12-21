@@ -8,16 +8,16 @@ extends Control
 const Perf = preload("res://scripts/app/perf.gd")
 const UI = preload("res://scripts/ui/ui.gd")
 const KEEP := 200                     # строк истории ответов
-const SHOW := 14                      # строк на экране
 const HISTORY := 50                   # прежних команд
+const LINE_PX := 20                   # шаг листания колесом (строка ответа)
 
 var app
 var lines: Array = []                 # [текст, цвет]
 var history: Array = []
 var _hist_i := 0
-var _scroll := 0                      # на сколько строк пролистано назад
 var edit: LineEdit
-var box: RichTextLabel                 # ответы; выделяются мышью, Ctrl+C — скопировать
+var box: RichTextLabel                 # ответы: всё, что влезло по высоте над строкой ввода, с прокруткой (новое —
+                                      # внизу); длинные строки переносятся; выделяются мышью, Ctrl+C — скопировать
 
 
 func setup(a) -> void:
@@ -33,7 +33,10 @@ func setup(a) -> void:
 	box.selection_enabled = true
 	box.context_menu_enabled = true
 	box.focus_mode = Control.FOCUS_CLICK
-	box.scroll_active = false
+	box.scroll_active = true
+	box.scroll_following = true           # новый ответ — прокрутить вниз
+	box.clip_contents = true              # не залезать под строку ввода
+	box.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_theme_font_size_override("normal_font_size", 15)
 	box.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	box.position = Vector2(10, 6)
@@ -82,7 +85,6 @@ func toggle() -> void:
 func add_line(text: String, color := Color(0.85, 0.85, 0.9)) -> void:
 	lines.append([text, color])
 	lines = lines.slice(-KEEP)
-	_scroll = 0
 	if visible:
 		_refresh()
 
@@ -94,9 +96,9 @@ func on_message(msg: Dictionary) -> void:
 
 func _refresh() -> void:
 	box.clear()
-	var end: int = lines.size() - _scroll
-	for l in lines.slice(maxi(0, end - SHOW), end):
-		if box.get_parsed_text() != "":
+	for i in lines.size():
+		var l = lines[i]
+		if i > 0:
 			box.newline()
 		box.push_color(l[1])
 		box.add_text(str(l[0]))
@@ -208,16 +210,16 @@ func _input(e: InputEvent) -> void:
 					_hist_i = history.size()
 					_set_text("")
 			KEY_PAGEUP:
-				_scroll_by(SHOW - 2)
+				_scroll_px(-box.size.y * 0.8)
 			KEY_PAGEDOWN:
-				_scroll_by(-(SHOW - 2))
+				_scroll_px(box.size.y * 0.8)
 			KEY_ESCAPE, KEY_QUOTELEFT:
 				toggle()
 			_:
 				return
 		get_viewport().set_input_as_handled()
 	elif e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
-		_scroll_by(3 if e.button_index == MOUSE_BUTTON_WHEEL_UP else -3)
+		_scroll_px(-3 * LINE_PX if e.button_index == MOUSE_BUTTON_WHEEL_UP else 3 * LINE_PX)
 		get_viewport().set_input_as_handled()
 
 
@@ -226,6 +228,7 @@ func _set_text(t: String) -> void:
 	edit.caret_column = t.length()
 
 
-func _scroll_by(n: int) -> void:
-	_scroll = clampi(_scroll + n, 0, maxi(0, lines.size() - SHOW))
-	_refresh()
+# Листать ответы на px пикселей (вверх — меньше нуля).
+func _scroll_px(px: float) -> void:
+	var bar := box.get_v_scroll_bar()
+	bar.value = clampf(bar.value + px, 0.0, bar.max_value)

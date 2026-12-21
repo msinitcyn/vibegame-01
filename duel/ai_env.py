@@ -293,6 +293,11 @@ class Env:
         self.hero, self.foe_hero = hero, foe_hero
         self.opponent = opponent              # (уровень, стратегия) или ("policy", Policy)
         self.level = level
+        # Запись партии для оценщика (сервис обучения: оценщик доучивается на партиях ИИ-бота): раз в record
+        # секунд — снимок глазами синего и красного, как tools/position_data.py; конец — finished = (снимки,
+        # синий выиграл, длина, «синий-красный»). 0 — не записывать.
+        self.record = 0.0
+        self.finished = None
 
     def reset(self):
         self.seed += 1
@@ -310,9 +315,25 @@ class Env:
         else:
             self.foe_bot = SmartBot(m, other, kind, self.seed * 7 + 2, arg)
         self.t = m.match_time
+        self.snaps, self.next_snap, self.finished = [], 0.0, None
         self.advance()
         self.phi = self.potential()
         return self.bot.observation()
+
+    def snap(self):
+        """Снимок положения для оценщика, если пора (record > 0)."""
+        m = self.match
+        if self.record <= 0 or m.match_time < self.next_snap:
+            return
+        from .position import MageView, SharedView, pair_inputs
+        self.next_snap = m.match_time + self.record
+        a, b = pair_inputs(MageView.of(m, m.blue), MageView.of(m, m.red), SharedView.of(m))
+        self.snaps.append((a, b, m.match_time))
+
+    def tick(self):
+        """Один такт партии: снимок (если пора) и ходы обоих."""
+        self.snap()
+        self.match.step(STEP, {self.side: Command(*self.bot.act()), self.other: Command(*self.foe_bot.act())})
 
     def potential(self):
         """Перевес для награды: шанс победы по оценщику (настоящие ресурсы обоих) или ручной перевес."""
@@ -331,7 +352,7 @@ class Env:
         while not m.winner and m.match_time < MAX_TIME:
             if self.bot.wants_decision() and self.bot.next_action is None:
                 return False
-            m.step(STEP, {self.side: Command(*self.bot.act()), self.other: Command(*self.foe_bot.act())})
+            self.tick()
         return True
 
     def rule_step(self):
@@ -342,7 +363,7 @@ class Env:
     def step(self, action):
         self.bot.next_action = tuple(action)
         m = self.match
-        m.step(STEP, {self.side: Command(*self.bot.act()), self.other: Command(*self.foe_bot.act())})
+        self.tick()
         done = self.advance() if not m.winner else True
         phi = self.potential()
         reward = phi - self.phi - REWARD_TIME * (m.match_time - self.t)
@@ -352,6 +373,9 @@ class Env:
         if done:
             result = outcome(m, self.side)
             reward += 1.0 if result == "win" else -1.0
+            if self.record > 0 and self.snaps:
+                self.finished = (self.snaps, outcome(m, "blue") == "win", m.match_time,
+                                 f"{m.blue.hero}-{m.red.hero}")
         else:
             obs = self.bot.observation()
         return obs, reward, done, result

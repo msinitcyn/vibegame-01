@@ -163,10 +163,48 @@ def _pack(obs):
             np.asarray(rows, dtype=np.float32).reshape(len(rows), -1) if rows else np.zeros((0, 1), np.float32), im)
 
 
-def worker(conn, n_envs, seed, hero, reward="weights", position="default"):
+class Recorder:
+    """Партии ИИ-бота — в данные оценщика (папка tools/position_data.py): тот же формат npz, src="ai".
+    Номера партий — случайные большие (не пересекаются с партиями ботов на правилах)."""
+    CHUNK = 20
+
+    def __init__(self, folder, seed):
+        import random
+        self.folder, self.buf, self.saved = Path(folder), [], 0
+        self.rng = random.Random(seed * 7919 + int(time.time()))
+        self.stamp = time.strftime("%Y%m%d-%H%M%S") + f"-ai{seed}"
+
+    def add(self, game):
+        snaps, blue_won, length, heroes = game
+        self.buf.append((snaps, blue_won, heroes, (1 << 50) + self.rng.getrandbits(48)))
+        if len(self.buf) >= self.CHUNK:
+            self.flush()
+
+    def flush(self):
+        if not self.buf:
+            return
+        g = self.buf
+        A = np.array([s[0] for x in g for s in x[0]], dtype=np.float16)
+        B = np.array([s[1] for x in g for s in x[0]], dtype=np.float16)
+        y = np.array([x[1] for x in g for _ in x[0]], dtype=np.int8)
+        t = np.array([s[2] for x in g for s in x[0]], dtype=np.float32)
+        game = np.array([x[3] for x in g for _ in x[0]], dtype=np.int64)
+        heroes = np.array([x[2] for x in g for _ in x[0]])
+        src = np.array(["ai"] * len(y))
+        tmp = self.folder / f".data-{self.stamp}-{self.saved:03d}.npz"
+        np.savez_compressed(tmp, a=A, b=B, y=y, t=t, game=game, heroes=heroes, src=src)
+        os.replace(tmp, self.folder / f"data-{self.stamp}-{self.saved:03d}.npz")   # сервис не прочтёт полуфайл
+        self.saved += 1
+        self.buf = []
+
+
+def worker(conn, n_envs, seed, hero, reward="weights", position="default", record=None):
     signal.signal(signal.SIGINT, signal.SIG_IGN)   # Ctrl+C — главному процессу: он сам остановит рабочих
     torch.set_num_threads(1)
     envs = [Env(seed=seed * 1000 + k * 17, hero=hero, reward=reward, position=position) for k in range(n_envs)]
+    rec = Recorder(record, seed) if record else None
+    for env in envs:
+        env.record = config.EVAL_SNAPSHOT_EVERY if rec else 0.0
     snapshots = {}
     while True:
         cmd, arg = conn.recv()
@@ -194,6 +232,8 @@ def worker(conn, n_envs, seed, hero, reward="weights", position="default"):
                 if done:
                     who = env.opponent[0] if env.opponent[0] != "policy" else "self"
                     info = (result, env.match.match_time, who)
+                    if rec and env.finished:
+                        rec.add(env.finished)     # партия ИИ — оценщику
                     obs = env.reset()
                 out.append((_pack(obs), r, done, info))
             conn.send(out)
@@ -201,6 +241,8 @@ def worker(conn, n_envs, seed, hero, reward="weights", position="default"):
             want, out = arg, []
             for env in envs:
                 env.opponent = ("hard", "hero") if env.opponent[0] == "policy" else env.opponent
+            for env in envs:
+                env.record = 0.0                  # подражание — партии бота на правилах, не ИИ: не записываем
             while len(out) < want:
                 for env in envs:
                     try:
@@ -213,17 +255,22 @@ def worker(conn, n_envs, seed, hero, reward="weights", position="default"):
                     out.append((*_pack(obs), action[0], action[1]))
                     if done:
                         env.reset()
+            for env in envs:
+                env.record = config.EVAL_SNAPSHOT_EVERY if rec else 0.0
             conn.send(out)
         elif cmd == "close":
+            if rec:
+                rec.flush()
+            conn.send(True)
             return
 
 
 class Pool:
-    def __init__(self, workers, n_envs, hero, seed, reward="weights", position="default"):
+    def __init__(self, workers, n_envs, hero, seed, reward="weights", position="default", record=None):
         self.conns, self.procs = [], []
         for w in range(workers):
             a, b = Pipe()
-            p = Process(target=worker, args=(b, n_envs, seed + w, hero, reward, position), daemon=True)
+            p = Process(target=worker, args=(b, n_envs, seed + w, hero, reward, position, record), daemon=True)
             p.start()
             self.conns.append(a)
             self.procs.append(p)
@@ -244,6 +291,12 @@ class Pool:
             try:
                 c.send(("close", None))
             except OSError:
+                pass
+        for c in self.conns:                      # рабочие дописывают записанные партии — подождать
+            try:
+                if c.poll(30):
+                    c.recv()
+            except (OSError, EOFError):
                 pass
 
 
@@ -341,6 +394,8 @@ def main(argv=None):
                     help="после сложного: mix — пополам бот и свои снимки, self — только снимки, bot — только бот")
     ap.add_argument("--set", action="append", default=[], help="подменить число на весь прогон: ИМЯ=знач")
     ap.add_argument("--eval-minutes", type=float, default=60, help="проверка раз в столько минут")
+    ap.add_argument("--record-position", default=None,
+                    help="папка данных оценщика (ai_runs/position/<поколение>): партии ИИ-бота — туда, оценщику")
     ap.add_argument("--eval-games", type=int, default=1,
                     help="проверочных партий на каждую пару героев (основное — обучение: проверка короткая)")
     ap.add_argument("--eval-self", type=int, default=0, help="и столько партий против лучшей прошлой сети (Elo)")
@@ -421,7 +476,18 @@ def main(argv=None):
         state.update(ck["state"])
         print(f"продолжаю: обновлений {state['updates']}, решений {state['decisions']}"
               + (", самоигра" if state["selfplay"] else ""), flush=True)
-    pool = Pool(a.workers, a.envs, a.hero, a.seed + state["updates"], a.reward, a.position)
+    record = None
+    if a.record_position:                     # партии ИИ — в данные оценщика, если входы те же
+        from duel.position import input_names as position_names
+        folder = Path(a.record_position)
+        names_file = folder / "names.json"
+        if names_file.exists() and json.loads(names_file.read_text(encoding="utf-8")) != position_names():
+            print(f"{folder}: входы оценщика другие — партии ИИ не записываю", flush=True)
+        else:
+            folder.mkdir(parents=True, exist_ok=True)
+            names_file.write_text(json.dumps(position_names()), encoding="utf-8")
+            record = str(folder)
+    pool = Pool(a.workers, a.envs, a.hero, a.seed + state["updates"], a.reward, a.position, record)
     recent = deque(maxlen=300)            # итоги последних партий: (итог, у кого)
     log = open(run / "log.csv", "a", encoding="utf-8")
     if log.tell() == 0:

@@ -223,3 +223,32 @@ def test_spent_slice_is_not_rerun(svc, tmp_path, monkeypatch):
                         [sys.executable, "-c", "pass"])
     assert svc.serve(cfg, p, once=True) == 0
     assert calls == ["frost"]
+
+
+def test_loop_ppo_records_games_and_evaluator_follows(svc, tmp_path):
+    """Круг «оценщик ⇄ бот»: PPO пишет свои партии в данные оценщика; прибавилось — оценщик доучивается."""
+    cfg, paths = _cfg(), _paths(svc, tmp_path)
+    argv = svc.command(cfg, paths, {"kind": "ppo", "hero": "fire", "minutes": 60.0}, 60.0)
+    assert argv[argv.index("--record-position") + 1] == str(paths.data)
+    cfg["position"]["retrain_growth"] = 0.03
+    st = {"last": "ppo", "trained_on": 100, "next_hero": 1}
+    assert svc.next_stage(cfg, st, 103, True)["kind"] == "ppo"            # прибавилось мало — дальше бот
+    assert svc.next_stage(cfg, st, 104, True)["kind"] == "evaluator"      # квант PPO дал партий — оценщик
+
+
+def test_env_records_position_snapshots():
+    """Среда ИИ пишет снимки положения (как сбор для оценщика) и в конце — итог партии."""
+    from duel.ai_env import Env
+    from duel.position import input_names
+    env = Env(seed=4, hero="fire", opponent=("easy", "hero"))
+    env.record = 5.0
+    env.reset()
+    done = False
+    for _ in range(4000):
+        _, _, done, _, _ = env.rule_step()
+        if done:
+            break
+    assert env.snaps and len(env.snaps[0][0]) == len(input_names())
+    if done:
+        snaps, blue_won, length, heroes = env.finished
+        assert snaps is env.snaps and "-" in heroes and length > 0

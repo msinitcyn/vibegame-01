@@ -71,7 +71,8 @@ def test_public_summary_has_no_errors():
     log("ошибка в такте сервера: секрет")
     h.collect(rooms=2, players=3, lobby=1, playing_rooms=1)
     pub = h.public()
-    assert pub == {"version": "0.8.3", "ok": True, "players": 3, "lobby": 1, "rooms": 2, "playing_rooms": 1}
+    assert pub == {"version": "0.8.3", "ok": True, "players": 3, "lobby": 1, "rooms": 2, "playing_rooms": 1,
+                   "lags_last_hour": 0, "lag_ms_max_last_hour": 0}
     httpd = serve(h, "127.0.0.1", 0)
     try:
         data = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{httpd.server_address[1]}/public", timeout=3).read())
@@ -79,3 +80,35 @@ def test_public_summary_has_no_errors():
     finally:
         httpd.shutdown()
         httpd.server_close()
+
+
+def test_lags_counted_for_an_hour():
+    """Подвисания (такт опоздал больше SLOW_LAG): сколько за час и худшее — и на закрытой странице, и в /public."""
+    clock = Clock()
+    h = Health("0.18.4", clock=clock)
+    h.lagged(0.4)
+    clock.now += 10
+    h.lagged(4.7)
+    h.collect()
+    assert h.public()["lags_last_hour"] == 2 and h.public()["lag_ms_max_last_hour"] == 4700
+    assert h.page()["lags_last_hour"] == 2
+    clock.now += 3600 - 5                   # первое — старше часа, второе ещё нет
+    h.collect()
+    assert h.public()["lags_last_hour"] == 1
+    clock.now += 10
+    h.collect()
+    assert h.public()["lags_last_hour"] == 0 and h.public()["lag_ms_max_last_hour"] == 0
+
+
+def test_server_logs_lag():
+    """Цикл сервера опоздал с тактом — строка «подвисание» в журнале и счётчик."""
+    srv = make_server()
+    lines = []
+    srv.log = lines.append
+    try:
+        srv._lagged(1.5)
+        assert any("подвисание" in x and "1500 мс" in x for x in lines)
+        srv.collect_health()
+        assert srv.health.page()["lags_last_hour"] == 1
+    finally:
+        srv.close()

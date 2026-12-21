@@ -1,13 +1,13 @@
 {
   "_": "Сервис обучения ИИ (tools/ai_service.py). Конфиг ведёт Claude: после мажорных изменений правил — новое generation (всё учится заново). Пользователь только запускает сервис.",
-  "generation": "g2",
+  "generation": "g3",
   "workers": "auto",
   "nice": 10,
   "stop_timeout": 900,
   "max_failures": 3,
   "position": {
     "games": 1500,
-    "retrain_growth": 0.25,
+    "retrain_growth": 0.03,
     "data_minutes": 60,
     "max_time": 900,
     "args": [],
@@ -16,10 +16,23 @@
   },
   "ppo": {
     "slice_minutes": 60,
-    "args": ["--eval-minutes", "20"],
+    "args": [
+      "--eval-minutes",
+      "1000",
+      "--eval-games",
+      "4"
+    ],
     "heroes": [
-      {"hero": "fire", "publish": "ai-fire", "args": []},
-      {"hero": "frost", "publish": "ai-frost", "args": []}
+      {
+        "hero": "fire",
+        "publish": "ai-fire",
+        "args": []
+      },
+      {
+        "hero": "frost",
+        "publish": "ai-frost",
+        "args": []
+      }
     ]
   }
 }

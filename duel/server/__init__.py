@@ -35,7 +35,7 @@ from ..net import FEATURES, PORT, PROTO
 from .room import Room, Seat, clean_name
 from ..status import Health, serve as serve_status
 from ..ws import WS_PORT
-from ..config.net import CONTENT_PORT
+from ..config.net import CONTENT_PORT, SLOW_LAG
 from ..match import STEP
 from ..replay import load as replay_load, read_index as replay_index
 from . import protocol
@@ -805,6 +805,13 @@ class Server(LobbyMixin, TransportMixin):
                             players=self.players(), lobby=len(self.lobby),
                             spectators=sum(len(r.spectators) for r in self.rooms.values()))
 
+    def _lagged(self, late):
+        self.health.lagged(late)
+        playing = sum(1 for r in self.rooms.values() if r.phase in ("countdown", "play"))
+        self.log(f"подвисание: такт опоздал на {late * 1000:.0f} мс (самый долгий такт за минуту "
+                 f"{self.health.summary.get('tick_ms_max_last_min', 0)} мс; игроков {self.players()}, "
+                 f"партий {playing})")
+
     def run(self):
         self.log(f"сервер «{self.name}» ждёт игроков на порту {self.port}"
                  + (f", WebSocket — {self.ws_port}" if self.ws_port else "")
@@ -851,6 +858,8 @@ class Server(LobbyMixin, TransportMixin):
                 self.accept()
                 self.read_lobby()
                 now = time.monotonic()
+                if now - next_tick > SLOW_LAG:   # подвис (такт, отправка, вход, база — неважно где): в журнал
+                    self._lagged(now - next_tick)
                 while now >= next_tick:
                     t0 = time.perf_counter()
                     self.tick()

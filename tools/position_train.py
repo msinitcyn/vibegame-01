@@ -23,7 +23,7 @@ import numpy as np  # noqa: E402
 import torch  # noqa: E402
 import torch.nn as nn  # noqa: E402
 
-from duel.config import LAND_BURN_COOLDOWN, POSITION_HIDDEN  # noqa: E402
+from duel.config import LAND_BURN_COOLDOWN, POSITION_AI_WEIGHT, POSITION_DECAY, POSITION_HIDDEN  # noqa: E402
 from duel.position import input_names  # noqa: E402
 from duel.position_net import PositionNet  # noqa: E402
 
@@ -37,11 +37,13 @@ def load_data(folder, names):
     files = sorted(folder.glob("data-*.npz"))
     if not files:
         sys.exit(f"{folder}: нет данных — сначала tools/position_data.py --name {folder.name}")
-    parts = {k: [] for k in ("a", "b", "y", "t", "game")}
+    parts = {k: [] for k in ("a", "b", "y", "t", "game", "ai")}
     for f in files:
         d = np.load(f)
-        for k in parts:
+        for k in ("a", "b", "y", "t", "game"):
             parts[k].append(d[k])
+        n = len(d["y"])                          # партии ИИ-бота (сервис обучения) — src="ai"; старые файлы — правила
+        parts["ai"].append(d["src"] == "ai" if "src" in d.files else np.zeros(n, dtype=bool))
     data = {k: np.concatenate(v) for k, v in parts.items()}
     if old != names:
         at = {n: i for i, n in enumerate(old)}
@@ -75,15 +77,18 @@ class G(nn.Module):
         return PositionNet(names, layers, info)
 
 
-def train(data, names, epochs, batch, lr, hidden, log):
+def train(data, names, epochs, batch, lr, hidden, log, decay=1e-5, ai_weight=1.0):
+    """Партии ИИ-бота (data["ai"]) весят ai_weight: оценщик держит в фокусе положения, куда ведёт игру ИИ."""
     val = data["game"] % 10 == 0
     tr = ~val
     A, B = torch.tensor(data["a"].astype(np.float32)), torch.tensor(data["b"].astype(np.float32))
     Y = torch.tensor(data["y"].astype(np.float32))
+    W = torch.tensor(np.where(data["ai"], ai_weight, 1.0).astype(np.float32))
     ti, vi = torch.tensor(np.where(tr)[0]), torch.tensor(np.where(val)[0])
     g = G(len(names), hidden)
-    opt = torch.optim.Adam(g.parameters(), lr=lr, weight_decay=1e-5)
+    opt = torch.optim.Adam(g.parameters(), lr=lr, weight_decay=decay)
     lossf = nn.BCEWithLogitsLoss()
+    lossw = nn.BCEWithLogitsLoss(reduction="none")
     best, best_state, bad = 1e9, None, 0
     for ep in range(epochs):
         g.train()
@@ -91,7 +96,7 @@ def train(data, names, epochs, batch, lr, hidden, log):
         tot = 0.0
         for k in range(0, len(perm), batch):
             i = perm[k:k + batch]
-            loss = lossf(g(A[i], B[i]), Y[i])
+            loss = (lossw(g(A[i], B[i]), Y[i]) * W[i]).sum() / W[i].sum()
             opt.zero_grad()
             loss.backward()
             opt.step()
@@ -223,6 +228,8 @@ def main():
     ap.add_argument("--batch", type=int, default=1024)
     ap.add_argument("--lr", type=float, default=1e-3)
     ap.add_argument("--hidden", default=",".join(str(h) for h in POSITION_HIDDEN))
+    ap.add_argument("--decay", type=float, default=POSITION_DECAY, help="затухание весов (против переобучения)")
+    ap.add_argument("--ai-weight", type=float, default=POSITION_AI_WEIGHT, help="вес снимков из партий ИИ-бота")
     ap.add_argument("--report-only", action="store_true", help="не учить, только отчёт по готовому оценщику")
     a = ap.parse_args()
     torch.set_num_threads(max(1, (os.cpu_count() or 2) - 1))
@@ -238,8 +245,9 @@ def main():
     names = input_names()
     data, files = load_data(folder, names)
     games = len(np.unique(data["game"]))
-    log(f"данные {a.data}: {files} файлов, {games} партий, {len(data['y'])} снимков, синий выиграл "
-        f"{data['y'].mean():.0%}; входов {len(names)}")
+    ai_games = len(np.unique(data["game"][data["ai"]]))
+    log(f"данные {a.data}: {files} файлов, {games} партий (из них ИИ-бота {ai_games}), {len(data['y'])} снимков, "
+        f"синий выиграл {data['y'].mean():.0%}; входов {len(names)}")
     path = AI_DIR / f"{out}.json"
     val = data["game"] % 10 == 0
     if a.report_only:
@@ -247,8 +255,8 @@ def main():
     else:
         t0 = time.time()
         hidden = tuple(int(x) for x in a.hidden.split(","))
-        g, val = train(data, names, a.epochs, a.batch, a.lr, hidden, log)
-        net = g.export(names, {"data": a.data, "games": games, "snapshots": int(len(data["y"])),
+        g, val = train(data, names, a.epochs, a.batch, a.lr, hidden, log, a.decay, a.ai_weight)
+        net = g.export(names, {"data": a.data, "games": games, "ai_games": ai_games, "snapshots": int(len(data["y"])),
                                "hidden": list(hidden), "trained": time.strftime("%Y-%m-%d %H:%M")})
         net.save(path)
         log(f"оценщик → {path} ({(time.time() - t0) / 60:.1f} мин)")

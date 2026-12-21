@@ -4,10 +4,15 @@
     .venv/bin/python tools/ai_service.py --status   # что сделано и что идёт
 
 Что учить — tools/ai_service.json (его ведёт Claude). По кругу, квантами времени:
-  1. данных оценщика меньше position.games — сбор партий (tools/position_data.py, квант position.data_minutes);
+  1. данных оценщика меньше position.games — сбор партий ботов на правилах (tools/position_data.py, квант
+     position.data_minutes);
   2. данных хватает, а оценщика нет (или данных стало больше на position.retrain_growth) — обучение оценщика
      (tools/position_train.py);
   3. иначе — PPO за героев по очереди (tools/ai_train.py --resume, квант ppo.slice_minutes).
+Круг «оценщик ⇄ бот»: партии, которые ИИ-бот играет в PPO, пишутся в данные оценщика (--record-position);
+после кванта PPO данных прибавилось — оценщик доучивается на смеси (партии ботов на правилах и ИИ, у ИИ вес
+больше), и следующий квант бот учится уже по нему. Оценщик учится на настоящих исходах партий: если бот научился
+«обманывать» его, новые партии это исправят. Награда бота — и за настоящую победу (±1).
 Пока данных не хватает, кванты сбора и PPO чередуются; без оценщика PPO нет.
 
 Поколение (generation) — всё своё: данные ai_runs/position/<поколение>, оценщик assets/ai/position-<поколение>.json,
@@ -188,7 +193,7 @@ def command(cfg, paths, stage, minutes_left):
     h = hero_cfg(cfg, stage["hero"])
     return ([PYTHON, str(ROOT / "tools" / "ai_train.py"), "--name", paths.run(stage["hero"]), "--hero", stage["hero"],
              "--minutes", f"{minutes_left:.2f}", "--workers", w, "--resume", "--reward", "position",
-             "--position", str(paths.evaluator)]
+             "--position", str(paths.evaluator), "--record-position", str(paths.data)]
             + [str(x) for x in cfg["ppo"].get("args", [])] + [str(x) for x in h.get("args", [])])
 
 
