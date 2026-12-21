@@ -598,7 +598,7 @@ func _open_land(l: String) -> void:
 
 func _watch_intro() -> void:
 	_drop_demo()
-	app.open_movie("intro", func(): app.open_help())
+	app.open_movie("intro")                # кончился — назад в справку (она открыла ролик)
 
 
 func _toggle_intro() -> void:
@@ -621,7 +621,7 @@ func _escape() -> void:
 		_sync_demo()
 	else:
 		_drop_demo()
-		app.open_menu()
+		app.nav.back()
 
 
 func _gui_input(e: InputEvent) -> void:

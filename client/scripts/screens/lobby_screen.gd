@@ -24,20 +24,20 @@ var popup: PanelContainer
 var notice_label: Label
 
 
+# Клавиши — из client/config/navigation.json (keys.lobby). Esc там нет: лобби — домашний экран на сервере.
 func _unhandled_input(e: InputEvent) -> void:
-	if e is InputEventKey and e.pressed and not e.echo:
-		match e.keycode:
-			KEY_ESCAPE:
-				app.open_menu()
-			KEY_F:
-				_toggle_seek()
-			KEY_B:
-				_play()
-			KEY_G:
-				app.send({"type": "recent"})
-			KEY_C:
-				if chat_edit.visible:
-					chat_edit.grab_focus()
+	if not (e is InputEventKey) or not e.pressed or e.echo or chat_edit.has_focus():
+		return
+	var act: String = app.nav.key_action("lobby", e.keycode)
+	var call = _actions().get(act, app.actions().get(act))
+	if call is Callable and call.is_valid():
+		call.call()
+		get_viewport().set_input_as_handled()
+
+
+# Действия самого лобби (кнопки и клавиши из navigation.json; общие — main.gd actions()).
+func _actions() -> Dictionary:
+	return {"seek": _toggle_seek, "play": _play, "chat": func(): if chat_edit.visible: chat_edit.grab_focus()}
 
 
 func setup(a) -> void:
@@ -46,13 +46,12 @@ func setup(a) -> void:
 	var t = app.assets
 	head = UI.label("", 22, UI.ACCENT)
 	notice_label = UI.label("", 16, Color8(255, 110, 90))
-	seek_btn = UI.button(t.text("lobby.seek"), _toggle_seek)
-	var buttons := UI.hbox([
-		seek_btn,
-		UI.button(t.text("lobby.play"), _play),
-		UI.button(t.text("replays.title"), func(): app.send({"type": "recent"})),
-		UI.button(t.text("lobby.tutorial"), func(): app.open_scenario("shooting")),
-		UI.button(t.text("menu.disconnect"), func(): app.disconnect_to_menu())])
+	var buttons := UI.hbox([])
+	for it in app.nav.buttons("lobby", _actions()):     # кнопки — client/config/navigation.json (buttons.lobby)
+		var b := UI.button(t.text(it["text"]), it["call"])
+		buttons.add_child(b)
+		if it["action"] == "seek":
+			seek_btn = b
 	players_box = UI.vbox([], 4)
 	games_box = UI.vbox([], 4)
 	chat_box = UI.vbox([], 2)
@@ -119,7 +118,8 @@ func _toggle_seek() -> void:
 
 
 func _refresh_buttons() -> void:
-	seek_btn.text = app.assets.text("lobby.unseek" if seeking else "lobby.seek")
+	if seek_btn != null:
+		seek_btn.text = app.assets.text("lobby.unseek" if seeking else "lobby.seek")
 
 
 func on_message(msg: Dictionary) -> void:
@@ -248,6 +248,13 @@ func _refresh_popup() -> void:
 				app.send({"type": "cancel"})
 				outgoing = null
 				_refresh_popup())]))
+
+
+# Строка над кнопками (отказ сервера, вышли из комнаты с причиной); app/nav.gd go_home(note), main.gd show_error.
+func show_note(text: String) -> void:
+	notice = text
+	if notice_label != null:
+		notice_label.text = text
 
 
 func entered_room() -> void:

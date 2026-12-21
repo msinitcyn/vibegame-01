@@ -51,6 +51,7 @@ var seat_token := ""              # ключ места: вернуться на
 var room := {}                    # последний room_state
 var seat_names := {}              # место -> имя («bot» — бот)
 var entered := false              # в комнате
+var joined := false               # вошли в лобби сервера (до закрытия связи; app/nav.gd: состояние server)
 
 var my_seats: Array = []          # все места этого соединения (сообщение seats): за одним компьютером — несколько
 
@@ -135,6 +136,7 @@ func close(note := "") -> void:
 	if conn != null:
 		conn.close()
 	conn = null
+	joined = false
 	_forget_room()
 	_lost_at = -1.0
 	has_pack = false
@@ -158,6 +160,7 @@ func shutdown() -> void:
 	if conn != null:
 		conn.close()
 	conn = null
+	joined = false
 	set_process(false)
 
 
@@ -355,6 +358,7 @@ func enter_lobby() -> void:
 	status.emit("")
 	var name := player_name() if player_name() != "" else _text("acc.guest_default", "Guest")
 	send({"type": "lobby", "name": name})
+	joined = true
 	in_lobby.emit()
 	if local_mode != "":                      # своя партия: сразу своя комната
 		open_own_room(local_mode)

@@ -1,0 +1,50 @@
+{
+ "_": [
+  "Навигация клиента — все правила здесь; исполняет client/scripts/app/nav.gd (подробно — client/README.md, «Экраны»).",
+  "Состояния (nav.state()): offline — нет связи с сервером в сети (на компьютере и своя партия, пока игрок в меню);",
+  "  joining — подключаемся к серверу в сети, в лобби ещё не вошли; server — в лобби сервера; room — в комнате",
+  "  (выбор героев, партия, повтор, обучение).",
+  "home — домашний экран состояния: на него ведёт смена состояния (вошли в лобби, связь закрылась, вышли из комнаты)",
+  "  и закрытие экрана поверх, когда вернуться некуда. flow — экран, который последним показала связь (комната/поле).",
+  "screens — в каких состояниях экран можно показать. Остальные экраны (справка, настройки, «Последние игры»,",
+  "  подключение, ролик, сценка) — поверх: закрываются туда, откуда открыты (если туда сейчас можно, иначе — домой).",
+  "buttons — кнопки экрана по порядку: action — действие (main.gd actions() или само действие экрана), text — строка",
+  "  пакета, platforms — где показывать (desktop, web; нет — везде), connects — действие подключается к серверу",
+  "  (пока идёт подключение, не нажимается). Действие, которого сейчас нет (feedback без адреса), — кнопки нет.",
+  "keys — клавиши экрана → действие. Esc на домашних экранах не делает ничего: его нет в keys.",
+  "start — действие при запуске (после заставки и ролика) по платформам: в браузере — сразу на сервер."
+ ],
+ "home": {"offline": "menu", "joining": "menu", "server": "lobby", "room": "flow"},
+ "screens": {
+  "menu": ["offline", "joining"],
+  "entry": ["joining"],
+  "lobby": ["server"],
+  "room": ["room"],
+  "play": ["room"]
+ },
+ "buttons": {
+  "menu": [
+   {"action": "local_1v1", "text": "menu.two", "platforms": ["desktop"], "connects": true},
+   {"action": "local_2v2", "text": "menu.team", "platforms": ["desktop"], "connects": true},
+   {"action": "local_replays", "text": "menu.replays", "platforms": ["desktop"], "connects": true},
+   {"action": "vs_bot", "text": "menu.vs_bot", "platforms": ["web"], "connects": true},
+   {"action": "online", "text": "menu.net", "connects": true},
+   {"action": "help", "text": "menu.help"},
+   {"action": "settings", "text": "menu.settings"},
+   {"action": "feedback", "text": "menu.feedback"}
+  ],
+  "lobby": [
+   {"action": "seek", "text": "lobby.seek"},
+   {"action": "play", "text": "lobby.play"},
+   {"action": "replays", "text": "replays.title"},
+   {"action": "tutorial", "text": "lobby.tutorial"},
+   {"action": "help", "text": "menu.help"},
+   {"action": "settings", "text": "menu.settings"},
+   {"action": "disconnect", "text": "menu.disconnect", "platforms": ["desktop"]}
+  ]
+ },
+ "keys": {
+  "lobby": {"F": "seek", "B": "play", "G": "replays", "C": "chat"}
+ },
+ "start": {"desktop": "", "web": "online"}
+}

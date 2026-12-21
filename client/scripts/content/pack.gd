@@ -9,8 +9,8 @@
 #   pack.failed(why)
 #
 # Файлы лежат в user://content/files/<путь>; user://content/local.json — какие хеши уже скачаны.
-# Качаем только файлы с другим хешем; музыку — последней (без неё играть можно), кроме первой
-# дорожки (first_music манифеста). Не хватает больше половины (первый запуск) — берём архив core.zip целиком.
+# Качаем только файлы с другим хешем; музыку — последней (без неё играть можно), кроме нужной сразу —
+# дорожек меню и роликов (core_music манифеста). Не хватает больше половины (первый запуск) — берём архив core.zip целиком.
 # Файл не скачался — ещё TRIES - 1 попытки, потом failed.
 extends Node
 
@@ -87,7 +87,7 @@ func _fetch_manifest(rel: String) -> void:
 	_fetch(rel, func(body: PackedByteArray):
 		var m = JSON.parse_string(body.get_string_from_utf8())
 		if typeof(m) != TYPE_DICTIONARY or not m.has("files"):
-			failed.emit("manifest.json не разобрать")
+			failed.emit("manifest.json is broken")
 			return
 		version = str(m.get("version", version))
 		_write(ROOT + "/manifest.json", body)
@@ -128,9 +128,9 @@ func _have_manifest(m: Dictionary) -> void:
 		finished.emit()
 
 
-# Музыка, кроме первой дорожки, — после core_ready.
+# Музыка — после core_ready, кроме нужной сразу (core_music манифеста: меню и ролики; старый сервер — first_music).
 func _is_later(path: String) -> bool:
-	return path.begins_with("music/") and path != str(manifest.get("first_music", ""))
+	return path.begins_with("music/") and not path in manifest.get("core_music", [manifest.get("first_music", "")])
 
 
 # Не хватает больше половины пакета — один архив вместо сотен запросов. Не вышло — по файлу, как обычно.
@@ -243,7 +243,7 @@ func _core_ready() -> void:
 	_save_local()
 	var c = _read_json(files_dir() + "content.json")
 	if typeof(c) != TYPE_DICTIONARY:
-		failed.emit("content.json не разобрать")
+		failed.emit("content.json is broken")
 		return
 	content = c
 	core_done = true
@@ -269,12 +269,12 @@ func _fetch(rel: String, done: Callable, bad := Callable(), attempt := 1) -> HTT
 			if bad.is_valid():
 				bad.call()
 				return
-			failed.emit("%s: ошибка %d / HTTP %d" % [rel, result, code])
+			failed.emit("%s: network error %d / HTTP %d" % [rel.get_slice("?", 0), result, code])
 			return
 		done.call(body))
 	var err := req.request(base + rel)
 	if err != OK:
-		failed.emit("%s: запрос не ушёл (%d)" % [rel, err])
+		failed.emit("%s: request failed (%d)" % [rel.get_slice("?", 0), err])
 	return req
 
 

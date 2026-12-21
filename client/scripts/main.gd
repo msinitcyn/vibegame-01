@@ -16,6 +16,7 @@ extends Node
 const Dev = preload("res://scripts/app/dev.gd")
 const DevDriver = preload("res://scripts/app/dev_driver.gd")
 const Session = preload("res://scripts/app/session.gd")
+const Nav = preload("res://scripts/app/nav.gd")
 const Updater = preload("res://scripts/app/updater.gd")
 const Pack = preload("res://scripts/content/pack.gd")
 const Assets = preload("res://scripts/content/assets.gd")
@@ -50,6 +51,7 @@ const ERRORS := {                         # отказы сервера (replay_
 }
 
 var session: Session              # связь, с которой сейчас работают экраны: home или remote
+var nav: Nav                      # какой экран показать (правила — client/config/navigation.json)
 var home: Session                 # свой сервер (на компьютере — всю игру; в браузере — null)
 var remote: Session               # сервер для сети или официальный
 var updater: Updater              # обновление собранной игры с GitHub Releases (app/updater.gd)
@@ -109,6 +111,8 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_layout)
 	_layout()
 
+	nav = Nav.new()
+	nav.setup(self)
 	music = Music.new()
 	add_child(music)
 	pack = Pack.new()
@@ -150,9 +154,17 @@ func _ready() -> void:
 			await get_tree().process_frame
 		status.text = ""
 	if _intro_ready():
-		open_movie("intro", open_menu)
+		open_movie("intro", _start)
 	else:
-		open_menu()
+		_start()
+
+
+# После заставки и ролика: домой и действие запуска (navigation.json start: в браузере — сразу на сервер).
+func _start() -> void:
+	nav.go_home()
+	var act := nav.start_action()
+	if act != "" and assets != null:
+		actions()[act].call()
 
 
 # Связь с сервером; события — экранам, только если это связь, с которой они сейчас работают (свой сервер в фоне
@@ -165,12 +177,7 @@ func _make_link(is_home: bool) -> Session:
 	s.status.connect(func(t): if s == session: status.text = t)
 	s.need_pack.connect(func(base, ver): if s == session: pack.start(base, ver))
 	s.need_entry.connect(func(why): if s == session: _on_need_entry(why))
-	s.in_lobby.connect(func():
-		if s == session and not s.local and _after_lobby == "play":    # «Play vs bot»: сразу своя комната
-			_after_lobby = "bot"                # следом — в комнате посадить бота напротив
-			s.send({"type": "play"})
-		elif s == session and not s.local:    # своя партия: лобби своего сервера не показываем
-			show_screen(lobby_screen))
+	s.in_lobby.connect(func(): if s == session: _on_in_lobby(s))
 	s.in_room.connect(func(): if s == session: _on_in_room())
 	s.room_changed.connect(func(r): if s == session: _on_room_changed(r))
 	s.left_room.connect(func(n): if s == session: _on_left_room(n))
@@ -231,10 +238,10 @@ func _boot_done() -> void:
 	_booting = false
 	status.text = ""
 	if not _intro_ready():
-		open_menu()
+		_start()
 		return
 	var start := StartScreen.new()            # без щелчка браузер не даст ролику звук
-	start.setup(self, func(): open_movie("intro", open_menu))
+	start.setup(self, func(): open_movie("intro", _start))
 	show_screen(start)
 
 
@@ -411,9 +418,22 @@ func _is_kept(screen) -> bool:
 	return screen in _kept()
 
 
-func open_menu() -> void:
-	menu_screen.build()
-	show_screen(menu_screen)
+# Действия кнопок и клавиш (client/config/navigation.json: buttons, keys, start). Нет действия сейчас — Callable().
+func actions() -> Dictionary:
+	var feedback := str(assets.content.get("config", {}).get("FEEDBACK_URL", "")) if assets != null else ""
+	return {
+		"local_1v1": func(): play_local("1v1"),
+		"local_2v2": func(): play_local("2v2"),
+		"local_replays": func(): open_local_replays(),
+		"vs_bot": func(): play_online_bot(),
+		"online": func(): open_online(),
+		"help": func(): open_help(),
+		"settings": func(): open_settings(),
+		"feedback": (func(): OS.shell_open(feedback)) if feedback != "" else Callable(),
+		"replays": func(): send({"type": "recent"}),
+		"tutorial": func(): open_scenario("shooting"),
+		"disconnect": func(): disconnect_server(),
+	}
 
 
 var _after_lobby := ""                # что сделать, войдя в лобби: "play" — своя комната с ботом («Play vs bot»)
@@ -431,49 +451,45 @@ func open_online() -> void:
 		connect_to(site.replace("https://", "wss://").replace("http://", "ws://") + "/")
 		return
 	connect_screen.build()
-	show_screen(connect_screen)
+	nav.open_over(connect_screen)
 
 
-func open_settings(back := Callable()) -> void:
-	settings_screen.back_to = back
+func open_settings() -> void:
 	settings_screen.build()
-	show_screen(settings_screen)
+	nav.open_over(settings_screen)
 
 
 func open_help() -> void:
 	help_screen.build()
-	show_screen(help_screen)
+	nav.open_over(help_screen)
 
 
-# Ролик (records/movies/<имя>.rec.gz): музыка меню молчит, у ролика своя; кончился — back (или меню).
-func open_movie(name: String, back := Callable()) -> void:
+# Ролик (records/movies/<имя>.rec.gz): музыка меню молчит, у ролика своя; кончился — then (нет — туда, откуда
+# открыт).
+func open_movie(name: String, then := Callable()) -> void:
 	if assets == null:
 		status.text = "No content pack yet — connect to a server once"
 		return
 	var player := ScenePlayer.new()
 	music.hush_while(player)                  # ролик ушёл с экрана — как угодно — музыка снова играет
-	player.setup(self, name, func():
-		if back.is_valid():
-			back.call()
-		else:
-			open_menu())
-	show_screen(player)
+	player.setup(self, name, then if then.is_valid() else nav.back)
+	nav.open_over(player)
 
 
-# Сценка артефакта во весь экран (records/demos/<имя>.rec.gz), по кругу; Esc — back (или меню).
-func open_demo(name: String, back := Callable()) -> void:
+# Сценка артефакта во весь экран (records/demos/<имя>.rec.gz), по кругу; Esc — туда, откуда открыта.
+func open_demo(name: String) -> void:
 	if assets == null:
 		return
 	var player := ScenePlayer.new()
-	player.setup(self, name, back)
+	player.setup(self, name, nav.back)
 	player.folder = "demos"
 	player.loop = true
-	show_screen(player)
+	nav.open_over(player)
 
 
 # Партия: экран поля (play_screen) — сам решает, что показывать по фазе комнаты.
 func show_play() -> void:
-	show_screen(play_screen)
+	nav.show_flow(play_screen)
 
 
 # Выход из игры: сессию — заглушить (больше ни одного сообщения экранам), свой сервер — остановить.
@@ -609,11 +625,12 @@ func play_local(mode: String) -> void:
 		menu_screen.show_note("Cannot start a local server (no spellgunners-server next to the game)")
 
 
-func disconnect_to_menu() -> void:
+# Уйти с сервера в сети (кнопка «Disconnect»): связь закроется — домой (меню).
+func disconnect_server() -> void:
 	if session == remote:
 		remote.close()
 	else:
-		open_menu()
+		nav.go_home()
 
 
 func send(msg: Dictionary) -> void:
@@ -622,15 +639,6 @@ func send(msg: Dictionary) -> void:
 
 func leave_room() -> void:
 	session.leave_room()
-
-
-# «В лобби»: из комнаты (повтор, обучение) — выйти из неё; из «Последних игр» — просто экран лобби
-# («leave» в лобби сервер понимает как уход с сервера).
-func open_lobby() -> void:
-	if session.entered:
-		session.leave_room()
-	else:
-		show_screen(lobby_screen)
 
 
 # Повтор с сервера и обучение: комната без выбора героев — сразу поле.
@@ -709,31 +717,39 @@ func _on_pack_ready() -> void:
 		session.pack_ready()
 
 
-# Отказ сервера — строкой на экране, где игрок оказался: меню, лобби или список повторов.
+# Отказ сервера — строкой на экране, где игрок оказался (умеет show_note: меню, лобби, список повторов),
+# иначе — внизу экрана.
 func show_error(text: String) -> void:
-	status.text = ""
 	var at := current_screen()
-	if at == lobby_screen and lobby_screen != null:
-		lobby_screen.notice = text
-		lobby_screen.queue_redraw()
-	elif at == recent_screen and recent_screen != null and recent_screen.has_method("show_note"):
-		recent_screen.show_note(text)
+	if at != null and at.has_method("show_note"):
+		status.text = ""
+		at.show_note(text)
 	else:
-		if at != menu_screen:
-			open_menu()
-		menu_screen.show_note(text)
+		status.text = text
 
 
 func _on_need_entry(why: String) -> void:
-	show_screen(entry_screen)
+	nav.show_flow(entry_screen)
 	if why != "":
 		entry_screen.auth_failed(why)
+
+
+# Вошли в лобби сервера в сети: домой (лобби); «Play vs bot» — сразу своя комната. Свой сервер (партия на этом
+# компьютере) лобби не показывает.
+func _on_in_lobby(s: Session) -> void:
+	if s.local:
+		return
+	if _after_lobby == "play":
+		_after_lobby = "bot"                  # следом — в комнате посадить бота напротив
+		s.send({"type": "play"})
+		return
+	nav.go_home()
 
 
 func _on_in_room() -> void:
 	play_screen.reset()
 	lobby_screen.entered_room()
-	show_screen(room_screen)
+	nav.show_flow(room_screen)
 
 
 func _on_room_changed(room: Dictionary) -> void:
@@ -751,20 +767,15 @@ func _on_room_changed(room: Dictionary) -> void:
 	if str(room.get("phase", "")) == "lobby":
 		room_screen.show_room(room)
 		if current_screen() != room_screen:
-			show_screen(room_screen)
+			nav.show_flow(room_screen)
 	elif current_screen() in [room_screen, lobby_screen, recent_screen]:
-		show_screen(play_screen)            # выбор кончился — поле (настройки из паузы не трогаем)
+		nav.show_flow(play_screen)          # выбор кончился — поле (настройки из паузы не трогаем)
 
 
+# Вышли из комнаты: домой — лобби сервера или меню (своя партия: сервер и комната остаются).
 func _on_left_room(notice: String) -> void:
 	play_screen.reset()
-	if session.local:                       # своя партия: в меню (сервер и комната остаются)
-		open_menu()
-		if notice != "":
-			menu_screen.show_note(notice)
-		return
-	lobby_screen.notice = notice
-	show_screen(lobby_screen)
+	nav.go_home(notice)
 
 
 var _lobby_seen: Array = []            # последнее состояние лобби и чат с последнего журнала — для нового экрана
@@ -791,9 +802,7 @@ func _on_session_closed(note: String) -> void:
 		play_screen.reset()
 	if session == remote and home != null:    # с внешнего сервера ушли — экраны снова со своим
 		_use_link(home)
-	open_menu()
-	if note != "":
-		menu_screen.show_note(note)
+	nav.go_home(note)
 
 
 func _on_message(msg: Dictionary) -> void:
@@ -807,7 +816,7 @@ func _on_message(msg: Dictionary) -> void:
 				lobby_screen.on_message(msg)
 		"recent":
 			recent_screen.build(msg.get("list", []))
-			show_screen(recent_screen)
+			nav.open_over(recent_screen)
 		"replay_error", "scenario_error":               # не молча назад: почему не открылось — там, куда вернули
 			var why := str(msg.get("error", msg.get("why", "")))
 			var text: String = ERRORS.get(why, "Could not open it (%s)" % why)

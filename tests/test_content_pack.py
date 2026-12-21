@@ -43,7 +43,11 @@ def test_core_zip_has_everything_but_other_music(tmp_path):
     with zipfile.ZipFile(tmp_path / "pack/core.zip") as z:
         assert set(z.namelist()) == {rel for rel in manifest["files"] if content_pack.is_core(rel)}
         assert manifest["first_music"] in z.namelist()
+        for track in manifest["core_music"]:        # музыка роликов — сразу: вступительный ролик при первом запуске
+            assert track in z.namelist()
         assert z.read("content.json") == (tmp_path / "pack/content.json").read_bytes()
+    movie = json.loads((content_pack.ASSETS / "movies" / "intro" / "movie.json").read_text(encoding="utf-8"))
+    assert "music/" + movie["music"] in manifest["core_music"]
     assert manifest["bundle"] == {"path": "core.zip", "size": (tmp_path / "pack/core.zip").stat().st_size}
 
 

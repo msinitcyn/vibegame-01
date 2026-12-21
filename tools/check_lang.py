@@ -9,7 +9,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 FILES = list(Path(ROOT / "duel").rglob("*.py")) + list(Path(ROOT / "tools").rglob("*.py")) + [ROOT / "main.py"] \
-    + list(Path(ROOT / "client/scripts").rglob("*.gd"))        # тексты пакета читает и Godot-клиент
+    + list(Path(ROOT / "client/scripts").rglob("*.gd")) \
+    + list(Path(ROOT / "client/config").glob("*.json"))   # Godot-клиент: код и правила (navigation.json — тексты кнопок)
 
 # Префиксы, которые собираются в рантайме; причина обязательна.
 PREFIXES = {

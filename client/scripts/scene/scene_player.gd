@@ -581,21 +581,16 @@ func _draw_press(press) -> void:
 
 # ------------------------------------------------------------------ звук, конец, ввод
 
+# Музыка ролика — один трек (movie.json «music»: имя файла в assets/music). Он в core-части пакета
+# (duel/content_pack.py core_music), поэтому есть уже при первом запуске. Запись ролика в файл (--clean) — без
+# музыки: её кладут потом (tools/promo_mix.py).
 func _start_music() -> void:
-	var mask := str(header.get("music", ""))
-	if mask == "":
+	var track := str(header.get("music", ""))
+	if track == "" or preload("res://scripts/app/dev.gd").has("--clean"):
 		return
-	var prefix := mask.split("*")[0]
-	var found := []
-	# по папке пакета, а не по manifest: при запуске ролик идёт до подключения, manifest ещё не прочитан
-	for f in DirAccess.get_files_at(app.pack.files_dir() + "music"):
-		if f.begins_with(prefix) and f.ends_with(mask.get_extension()):
-			found.append("music/" + f)
-	if found.is_empty():
-		push_warning("ролик: нет музыки %s в пакете" % prefix)
-		return
-	var stream = app.assets.sound(found[randi() % found.size()])
+	var stream = app.assets.sound("music/" + track)
 	if stream == null:
+		push_warning("movie: no music %s in the pack" % track)
 		return
 	music = AudioStreamPlayer.new()
 	music.stream = stream
@@ -613,7 +608,7 @@ func _finish() -> void:
 	if on_back.is_valid():
 		on_back.call()
 	else:
-		app.open_menu()
+		app.nav.back()
 
 
 func _unhandled_input(e: InputEvent) -> void:

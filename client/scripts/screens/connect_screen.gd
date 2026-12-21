@@ -50,7 +50,7 @@ func build() -> void:
 		UI.label(_t("net.web_hint", "Server address (ws:// or wss://)"), 16),
 		UI.hbox([address, UI.button("OK", func(): _go(address.text), 18)]),
 		note,
-		UI.button(_t("settings.back", "Back"), func(): app.open_menu(), 18)], 12)
+		UI.button(_t("settings.back", "Back"), func(): app.nav.back(), 18)], 12)
 	box.position = Vector2(250, 120)
 	add_child(box)
 

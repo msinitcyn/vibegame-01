@@ -3,6 +3,7 @@
 extends "res://tests/test_case.gd"
 
 const LobbyScreen = preload("res://scripts/screens/lobby_screen.gd")
+const Nav = preload("res://scripts/app/nav.gd")
 
 
 class FakeAssets:
@@ -12,8 +13,13 @@ class FakeAssets:
 
 class FakeApp:
 	var assets = FakeAssets.new()
+	var nav = Nav.new()
 	var opened := []
 	var sent := []
+	func _init() -> void:
+		nav.setup(self)
+	func actions() -> Dictionary:             # как main.gd actions(): «Tutorial» — через open_scenario
+		return {"tutorial": func(): open_scenario("shooting"), "replays": func(): send({"type": "recent"})}
 	func open_scenario(name: String) -> void:
 		opened.append(name)
 	func send(msg: Dictionary) -> void:

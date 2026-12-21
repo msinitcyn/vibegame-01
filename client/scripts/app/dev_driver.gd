@@ -57,13 +57,13 @@ func _open_first() -> void:
 	elif Dev.has("--host-lan"):               # «Создать игру для сети»
 		app.host_lan()
 	elif Dev.has("--server"):
-		app.open_menu()
+		app.nav.go_home()
 		app.connect_to(Dev.value("--server"))
 	elif Dev.auto_mode() != "":
-		app.open_menu()
+		app.nav.go_home()
 		app.play_local(Dev.auto_mode())
 	else:
-		app.open_menu()
+		app.nav.go_home()
 
 
 static func _help_wanted() -> bool:

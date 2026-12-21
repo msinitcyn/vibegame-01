@@ -193,23 +193,20 @@ def test_intro_at_start_unless_unchecked_and_from_about_tab(game, monkeypatch):
     assert game.state == "help"
 
 
-def test_intro_plays_background_tracks_shuffled(game, monkeypatch):
-    """Ролик intro: фоновые треки (те же, что в игре), вперемешку — кончился один, начинается другой."""
-    a = game.app.audio
-    if not a.enabled:
-        pytest.skip("нет аудио")
-    assert movie.load("intro")["music"] == "background-*.mp3"
-    game.start_movie("intro")
-    game.update_music()
-    first = a.track
-    assert a.kind == "movie" and first.name.startswith("background-") and len(a.tracks["movie"]) >= 6
-    monkeypatch.setattr(pygame.mixer.music, "get_busy", lambda: False)
-    a.on_music_end()                                                      # трек кончился — следующий, другой
-    assert a.track != first and a.track.name.startswith("background-")
-    game.end_movie()
-    game.update_music()
-    assert a.kind == "menu" and a.track.name.startswith("menu-")           # меню — своя музыка, как была
-
+def test_intro_music_is_one_track_longer_than_movie():
+    """Ролик intro: музыка — один трек (имя файла в assets/music), длиннее ролика: не обрывается и не меняется."""
+    import subprocess
+    from duel.content_pack import ASSETS
+    m = movie.load("intro")
+    track = ASSETS / "music" / m["music"]
+    assert track.is_file(), m["music"]
+    length = sum(float(sc.get("length", 4.0)) for sc in m["scenes"])
+    try:
+        out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
+                              str(track)], capture_output=True, text=True, check=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        pytest.skip("нет ffprobe")
+    assert float(out) > length
 
 def test_sword_demo_mob_dies_and_drops_money():
     """Сценка «удар мечом»: удар — MELEE_DAMAGE жизней; моб гибнет, деньги — добившему (как в игре)."""

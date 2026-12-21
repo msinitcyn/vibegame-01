@@ -14,7 +14,6 @@ var page := "main"
 var keys_mode := false
 var waiting := ""
 var bindings := {}
-var back_to := Callable()
 
 
 func setup(a) -> void:
@@ -351,7 +350,4 @@ func _t(key: String, fallback: String) -> String:
 
 
 func _back() -> void:
-	if back_to.is_valid():
-		back_to.call()
-	else:
-		app.open_menu()
+	app.nav.back()

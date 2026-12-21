@@ -33,11 +33,7 @@ func build(rows: Array) -> void:
 	title.position = Vector2(60, 30)
 	add_child(title)
 	var back_text: String = app.assets.text("settings.back") if app.session.local else app.assets.text("replays.leave")
-	var back := UI.button(back_text, func():
-		if app.session.local:                # свой сервер (из меню) — назад в меню
-			app.open_menu()
-		else:
-			app.open_lobby(), 18)
+	var back := UI.button(back_text, func(): app.nav.back(), 18)     # туда, откуда открыт: меню или лобби
 	back.position = Vector2(940 - back.get_combined_minimum_size().x, 30)
 	add_child(back)
 	if rows.is_empty():

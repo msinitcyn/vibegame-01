@@ -25,7 +25,7 @@ ASSET_DIRS = ("icons", "sprites", "sounds", "music", "fonts", "effects", "lang",
 ASSET_FILES = ("icon.png",)
 SKIP_SUFFIXES = (".py", ".pyc", ".md")
 FORMAT = 1
-FIRST_MUSIC = "music/background-normal-01.mp3"      # для меню и первого ролика — в core.zip, прочая музыка потом
+FIRST_MUSIC = "music/background-normal-01.mp3"      # для меню — в core.zip; прочая музыка потом, кроме музыки роликов
 
 
 def _jsonable(value):
@@ -163,9 +163,20 @@ def _sha(data):
     return hashlib.sha256(data).hexdigest()[:16]
 
 
+def core_music():
+    """Музыка, нужная сразу: дорожка меню и дорожки роликов (movies/<имя>/movie.json «music» — имя файла
+    в assets/music): вступительный ролик идёт при первом запуске, до докачки остальной музыки."""
+    out = {FIRST_MUSIC}
+    for movie in sorted((ASSETS / "movies").glob("*/movie.json")):
+        track = json.loads(movie.read_text(encoding="utf-8")).get("music", "")
+        if track:
+            out.add(f"music/{track}")
+    return sorted(out)
+
+
 def is_core(rel):
     """Нужен ли файл до начала игры (client/scripts/content/pack.gd качает такие первыми)."""
-    return not rel.startswith("music/") or rel == FIRST_MUSIC
+    return not rel.startswith("music/") or rel in core_music()
 
 
 def _bundle(out_dir, files):
@@ -203,6 +214,7 @@ def build(out_dir):
     (out_dir / "content.json").write_bytes(data)
     (out_dir / "files" / "content.json").write_bytes(data)
     manifest = {"format": FORMAT, "version": version, "files": files, "first_music": FIRST_MUSIC,
+                "core_music": core_music(),
                 "bundle": _bundle(out_dir, files)}
     (out_dir / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1, sort_keys=True) + "\n",
                                            encoding="utf-8")

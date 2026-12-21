@@ -46,5 +46,8 @@ static func sharp() -> bool:
 
 
 # Громкость звуков из настроек, 0–10.
+const CLEAN_SFX := 10.0       # запись ролика: звуки полностью, музыку кладут потом (ffmpeg)
 static func sfx_level() -> float:
+	if preload("res://scripts/app/dev.gd").has("--clean"):
+		return CLEAN_SFX              # запись ролика в файл: только звуки, музыка — отдельно
 	return float(get_value("audio", "sfx", 5))

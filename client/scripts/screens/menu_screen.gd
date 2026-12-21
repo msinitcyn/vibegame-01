@@ -1,6 +1,6 @@
-# Главное меню — как у pygame-клиента (duel/client_menus.py: base_menu): 1×1 и 2×2 на своём сервере,
-# игра по сети, «Как играть», настройки, выход. Тексты — из скачанного раньше пакета; нет пакета —
-# английские строки по умолчанию (FALLBACK).
+# Главное меню — домашний экран без связи с сервером в сети. Кнопки — из client/config/navigation.json
+# (buttons.menu), действия — main.gd actions(). Тексты — из скачанного раньше пакета; нет пакета — английские
+# строки по умолчанию (FALLBACK).
 extends Control
 
 const UI = preload("res://scripts/ui/ui.gd")
@@ -30,32 +30,17 @@ func tr_(key: String) -> String:
 	return FALLBACK.get(key, key) if s == key else s     # в пакете (старом, из кеша) нет — запасной текст
 
 
-func _feedback_url() -> String:
-	if app.assets == null:
-		return ""
-	return str(app.assets.content.get("config", {}).get("FEEDBACK_URL", ""))
+# Стал виден домашним экраном (app/nav.gd) — собрать заново: кнопки зависят от пакета и платформы.
+func build_home() -> void:
+	build()
 
 
 func build() -> void:
 	UI.clear(self)
-	# компьютер: 1×1 и 2×2 — на своём сервере (запускается сам), как раньше; браузер — только сервер сайта
-	var items := []
-	if OS.get_name() != "Web":
-		items += [["menu.two", func(): app.play_local("1v1")], ["menu.team", func(): app.play_local("2v2")],
-			["menu.replays", func(): app.open_local_replays()]]      # свой сервер: его повторы и партии проверок ИИ
-	else:                            # сайт: первым — сразу партия с ботом (в лобби новичка, скорее всего, никого)
-		items += [["menu.vs_bot", func(): app.play_online_bot()]]
-	items += [["menu.net", func(): app.open_online()], ["menu.help", func(): app.open_help()],
-		["menu.settings", func(): app.open_settings()]]
-	var feedback := _feedback_url()
-	if feedback != "":                 # куда писать об ошибках и идеях (config FEEDBACK_URL)
-		items += [["menu.feedback", func(): OS.shell_open(feedback)]]
 	box = UI.vbox([UI.label(tr_("title"), 46, UI.TEXT)], 12)
 	buttons.clear()
-	for i in items.size():
-		var it = items[i]
-		var act: Callable = it[1]
-		var b := UI.button(tr_(it[0]), func(): _activate(act), 21)
+	for it in app.nav.buttons("menu"):
+		var b := UI.button(tr_(it["text"]), func(): _activate(it), 21)
 		b.custom_minimum_size = Vector2(340, 44)
 		box.add_child(b)
 		buttons.append(b)
@@ -154,13 +139,12 @@ func _unhandled_input(e: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 
-# Пункт меню. Пока идёт подключение к серверу в сети — новые нажатия не принимаются. Свой сервер (поднят при
-# запуске, session.local) не мешает: повторное «1 vs 1» — та же комната, сервер не перезапускается.
-func _activate(act: Callable) -> void:
-	if app.session.is_open() and not app.session.local:
-		show_note("Starting… please wait")
+# Пункт меню. Пока идёт подключение к серверу в сети, пункты, которые подключаются (connects), не нажимаются.
+func _activate(it: Dictionary) -> void:
+	if it["connects"] and app.nav.state() == "joining":
+		show_note("Connecting… please wait")
 		return
-	act.call()
+	it["call"].call()
 
 
 func show_note(text: String) -> void:

@@ -84,7 +84,7 @@ func _inflate(data: PackedByteArray) -> void:
 			break
 		var got: Array = gz.get_partial_data(n)
 		if got[0] != OK:
-			error = "сжатый поток испорчен"
+			error = "compressed stream is corrupted"
 			ws.close()
 			return
 		buf.append_array(got[1])

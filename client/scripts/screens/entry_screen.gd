@@ -38,7 +38,7 @@ func setup(a) -> void:
 		UI.hbox([UI.button(t.text("entry.login"), func(): _auth("login")),
 			UI.button(t.text("entry.register"), func(): _auth("register"))]),
 		error,
-		UI.button(t.text("menu.disconnect"), func(): app.disconnect_to_menu())], 10)
+		UI.button(t.text("menu.disconnect"), func(): app.disconnect_server())], 10)
 	box.position = Vector2(250, 140)
 	add_child(box)
 

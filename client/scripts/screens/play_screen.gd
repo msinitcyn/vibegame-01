@@ -107,14 +107,14 @@ func _build_widgets() -> void:
 		UI.button(t.text("replays.seek_back"), func(): _seek(-10.0), 16),
 		UI.button(t.text("replays.seek_fwd"), func(): _seek(10.0), 16),
 		replay_speed_btn, replay_pause_btn,
-		UI.button(t.text("replays.leave"), func(): app.open_lobby(), 16)], 8), Vector2(330, 660))
+		UI.button(t.text("replays.leave"), func(): app.leave_room(), 16)], 8), Vector2(330, 660))
 	hint_label = UI.label("", 20, UI.ACCENT)
 	hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint_label.custom_minimum_size = Vector2(600, 0)
 	hint_panel = _put(UI.panel(hint_label), Vector2(200, 120))
 	hint_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	scenario_back = _put(UI.button(t.text("replays.leave"), func(): app.open_lobby(), 18), Vector2(20, 660))
+	scenario_back = _put(UI.button(t.text("replays.leave"), func(): app.leave_room(), 18), Vector2(20, 660))
 	remote_pause = _put(UI.label("Paused", 22, UI.ACCENT), Vector2(430, 120))
 	death_box = _put(UI.hbox([], 8), Vector2(300, 560))
 	keys_hint = _put(UI.label("WASD — move · Space — shoot · F — melee · Q — burn · E — shop · Esc — pause", 14, UI.DIM),
@@ -123,7 +123,7 @@ func _build_widgets() -> void:
 	pause_box = _put(UI.panel(UI.vbox([
 		pause_title,
 		UI.button("Resume", _toggle_menu_pause, 20),
-		UI.button("Settings", func(): app.open_settings(app.show_play), 20),
+		UI.button("Settings", func(): app.open_settings(), 20),
 		UI.button("Leave", func(): app.leave_room(), 20)], 10)), Vector2(390, 230))
 	shop = Shop.new()                          # панель магазина — та же, что в роликах (scene_player.gd)
 	shop.setup(app.assets, func(kind): send({"type": "buy", "kind": kind}))
