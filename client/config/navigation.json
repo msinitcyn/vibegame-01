@@ -1,50 +1,85 @@
 {
  "_": [
   "Навигация клиента — все правила здесь; исполняет client/scripts/app/nav.gd (подробно — client/README.md, «Экраны»).",
+  "Что доступно на платформе — ровно то, что перечислено в её разделе (platforms.desktop / platforms.web):",
+  "  нет кнопки в списке — её нет на экране; нет клавиши — клавиша ничего не делает (Esc на домашних экранах).",
   "Состояния (nav.state()): offline — нет связи с сервером в сети (на компьютере и своя партия, пока игрок в меню);",
-  "  joining — подключаемся к серверу в сети, в лобби ещё не вошли; server — в лобби сервера; room — в комнате",
-  "  (выбор героев, партия, повтор, обучение).",
-  "home — домашний экран состояния: на него ведёт смена состояния (вошли в лобби, связь закрылась, вышли из комнаты)",
-  "  и закрытие экрана поверх, когда вернуться некуда. flow — экран, который последним показала связь (комната/поле).",
-  "screens — в каких состояниях экран можно показать. Остальные экраны (справка, настройки, «Последние игры»,",
-  "  подключение, ролик, сценка) — поверх: закрываются туда, откуда открыты (если туда сейчас можно, иначе — домой).",
-  "buttons — кнопки экрана по порядку: action — действие (main.gd actions() или само действие экрана), text — строка",
-  "  пакета, platforms — где показывать (desktop, web; нет — везде), connects — действие подключается к серверу",
-  "  (пока идёт подключение, не нажимается). Действие, которого сейчас нет (feedback без адреса), — кнопки нет.",
-  "keys — клавиши экрана → действие. Esc на домашних экранах не делает ничего: его нет в keys.",
-  "start — действие при запуске (после заставки и ролика) по платформам: в браузере — сразу на сервер."
+  "  joining — подключаемся, в лобби ещё не вошли (вход — экран entry показывает сама связь); server — в лобби;",
+  "  room — в комнате (выбор героев, партия, повтор, обучение).",
+  "screens — в каких состояниях экран можно показать (для всех платформ). Не перечисленные (справка, настройки,",
+  "  «Последние игры», подключение, ролик, сценка) — поверх: закрываются туда, откуда открыты (если туда сейчас",
+  "  можно, иначе — домой).",
+  "home — домашний экран состояния: на него ведёт смена состояния и закрытие экрана поверх, когда вернуться",
+  "  некуда. flow — экран, который последним показала связь (комната/поле).",
+  "start — действие при запуске (после заставки и ролика); пусто — сразу домой.",
+  "buttons — кнопки экрана по порядку: action — действие (main.gd actions() или действие самого экрана), text —",
+  "  строка пакета, connects — подключается к серверу (пока идёт подключение, не нажимается). Действия, которого",
+  "  сейчас нет (feedback без адреса), — кнопки нет.",
+  "keys — клавиши экрана → действие."
  ],
- "home": {"offline": "menu", "joining": "menu", "server": "lobby", "room": "flow"},
  "screens": {
   "menu": ["offline", "joining"],
+  "connecting": ["joining"],
   "entry": ["joining"],
   "lobby": ["server"],
   "room": ["room"],
   "play": ["room"]
  },
- "buttons": {
-  "menu": [
-   {"action": "local_1v1", "text": "menu.two", "platforms": ["desktop"], "connects": true},
-   {"action": "local_2v2", "text": "menu.team", "platforms": ["desktop"], "connects": true},
-   {"action": "local_replays", "text": "menu.replays", "platforms": ["desktop"], "connects": true},
-   {"action": "vs_bot", "text": "menu.vs_bot", "platforms": ["web"], "connects": true},
-   {"action": "online", "text": "menu.net", "connects": true},
-   {"action": "help", "text": "menu.help"},
-   {"action": "settings", "text": "menu.settings"},
-   {"action": "feedback", "text": "menu.feedback"}
-  ],
-  "lobby": [
-   {"action": "seek", "text": "lobby.seek"},
-   {"action": "play", "text": "lobby.play"},
-   {"action": "replays", "text": "replays.title"},
-   {"action": "tutorial", "text": "lobby.tutorial"},
-   {"action": "help", "text": "menu.help"},
-   {"action": "settings", "text": "menu.settings"},
-   {"action": "disconnect", "text": "menu.disconnect", "platforms": ["desktop"]}
-  ]
- },
- "keys": {
-  "lobby": {"F": "seek", "B": "play", "G": "replays", "C": "chat"}
- },
- "start": {"desktop": "", "web": "online"}
+ "platforms": {
+  "desktop": {
+   "home": {"offline": "menu", "joining": "menu", "server": "lobby", "room": "flow"},
+   "start": "",
+   "buttons": {
+    "menu": [
+     {"action": "local_1v1", "text": "menu.two", "connects": true},
+     {"action": "local_2v2", "text": "menu.team", "connects": true},
+     {"action": "local_replays", "text": "menu.replays", "connects": true},
+     {"action": "online", "text": "menu.net", "connects": true},
+     {"action": "help", "text": "menu.help"},
+     {"action": "settings", "text": "menu.settings"},
+     {"action": "feedback", "text": "menu.feedback"}
+    ],
+    "entry": [
+     {"action": "disconnect", "text": "menu.disconnect"}
+    ],
+    "lobby": [
+     {"action": "seek", "text": "lobby.seek"},
+     {"action": "play", "text": "lobby.play"},
+     {"action": "replays", "text": "replays.title"},
+     {"action": "tutorial", "text": "lobby.tutorial"},
+     {"action": "help", "text": "menu.help"},
+     {"action": "settings", "text": "menu.settings"},
+     {"action": "disconnect", "text": "menu.disconnect"}
+    ]
+   },
+   "keys": {
+    "lobby": {"F": "seek", "B": "play", "G": "replays", "C": "chat"}
+   }
+  },
+  "web": {
+   "home": {"offline": "menu", "joining": "connecting", "server": "lobby", "room": "flow"},
+   "start": "online",
+   "buttons": {
+    "menu": [
+     {"action": "online", "text": "menu.net", "connects": true},
+     {"action": "help", "text": "menu.help"},
+     {"action": "settings", "text": "menu.settings"},
+     {"action": "feedback", "text": "menu.feedback"}
+    ],
+    "entry": [],
+    "lobby": [
+     {"action": "seek", "text": "lobby.seek"},
+     {"action": "play", "text": "lobby.play"},
+     {"action": "replays", "text": "replays.title"},
+     {"action": "tutorial", "text": "lobby.tutorial"},
+     {"action": "help", "text": "menu.help"},
+     {"action": "settings", "text": "menu.settings"},
+     {"action": "feedback", "text": "menu.feedback"}
+    ]
+   },
+   "keys": {
+    "lobby": {"F": "seek", "B": "play", "G": "replays", "C": "chat"}
+   }
+  }
+ }
 }

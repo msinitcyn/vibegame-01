@@ -37,8 +37,9 @@ func setup(a) -> void:
 		acc_name, acc_pass,
 		UI.hbox([UI.button(t.text("entry.login"), func(): _auth("login")),
 			UI.button(t.text("entry.register"), func(): _auth("register"))]),
-		error,
-		UI.button(t.text("menu.disconnect"), func(): app.disconnect_server())], 10)
+		error], 10)
+	for it in app.nav.buttons("entry"):     # кнопки — client/config/navigation.json (в браузере — ни одной)
+		box.add_child(UI.button(t.text(it["text"]), it["call"]))
 	box.position = Vector2(250, 140)
 	add_child(box)
 

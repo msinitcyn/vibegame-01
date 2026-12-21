@@ -9,6 +9,9 @@ __DOMAIN__ {
 	@ws header Connection *Upgrade*
 	# пакет содержимого берёт и браузерная версия с чужого сайта (страница игры на itch.io) — разрешаем
 	header /content/* Access-Control-Allow-Origin *
+	# браузерная версия: каждый раз спросить, не новая ли (по ETag; не изменилась — короткий ответ 304), иначе
+	# браузер после выпуска часами берёт из кеша старую игру при новом пакете
+	header /play/* Cache-Control no-cache
 	route {
 		reverse_proxy @ws 127.0.0.1:5560
 		rewrite /status.json /public

@@ -4,7 +4,7 @@
 extends Control
 
 const UI = preload("res://scripts/ui/ui.gd")
-const FALLBACK := {"menu.two": "1 vs 1", "menu.team": "2 vs 2", "menu.server": "Create server", "menu.net": "Play online", "menu.vs_bot": "Play vs bot", "menu.feedback": "Feedback & bugs", "menu.replays": "Replays",
+const FALLBACK := {"menu.two": "1 vs 1", "menu.team": "2 vs 2", "menu.server": "Create server", "menu.net": "Play online", "menu.feedback": "Feedback & bugs", "menu.replays": "Replays",
 	"menu.help": "How to play", "menu.settings": "Settings", "menu.quit": "Quit", "title": "Spellgunners"}
 
 var app

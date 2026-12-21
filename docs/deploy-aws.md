@@ -151,6 +151,7 @@ cd /opt/spellgunners && sudo bash deploy/install.sh spellgunners.duckdns.org
 |---|---|---|
 | 0.8.2 | первая установка | шаг 7 |
 | 0.8.3 | сайт сервера (страница, браузерная версия в `/play/`, `/status.json`) — новые правила Caddy | `install.sh` (команда выше), затем `sudo bash /opt/spellgunners/deploy/site.sh` и `sudo systemctl restart spellgunners` (`install.sh` из 0.8.2 не знал шага сайта и не перезапускал сервер; с 0.8.4 — сам) |
+| 0.18.3 | браузерная версия без кеша: `Cache-Control: no-cache` для `/play/` (после выпуска браузер сразу берёт новую игру) | `install.sh` (команда выше) |
 
 Проверка после `install.sh`:
 

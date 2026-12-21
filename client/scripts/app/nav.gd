@@ -9,13 +9,20 @@ const CONFIG := "res://config/navigation.json"
 
 var app
 var rules := {}
+var plat := ""                        # раздел платформы (platforms.<desktop|web>); тесты подменяют
 var flow: Control = null              # последний экран связи (комната или поле)
 var _from: Array = []                 # стопка: откуда открыт каждый экран поверх
 
 
-func setup(a, config := {}) -> void:
+func setup(a, config := {}, platform_name := "") -> void:
 	app = a
 	rules = config if not config.is_empty() else load_rules()
+	plat = platform_name if platform_name != "" else platform()
+
+
+# Раздел своей платформы: home, start, buttons, keys.
+func _own() -> Dictionary:
+	return rules.get("platforms", {}).get(plat, {})
 
 
 static func load_rules() -> Dictionary:
@@ -61,7 +68,7 @@ func allowed(sc) -> bool:
 # ------------------------------------------------------------------ переходы
 
 func home():
-	return screen(str(rules.get("home", {}).get(state(), "menu")))
+	return screen(str(_own().get("home", {}).get(state(), "menu")))
 
 
 func go_home(note := "") -> void:
@@ -105,14 +112,12 @@ func back() -> void:
 
 # ------------------------------------------------------------------ кнопки и клавиши
 
-# Кнопки экрана: [{action, text, connects, call}]. Действие — из own (действия самого экрана) или app.actions();
-# нет его (не на этой платформе, сейчас недоступно) — кнопки нет.
+# Кнопки экрана на этой платформе: [{action, text, connects, call}]. Действие — из own (действия самого экрана)
+# или app.actions(); сейчас недоступно (Callable() — feedback без адреса) — кнопки нет.
 func buttons(name: String, own := {}) -> Array:
 	var out := []
 	var acts: Dictionary = app.actions()
-	for b in rules.get("buttons", {}).get(name, []):
-		if b.has("platforms") and not platform() in b["platforms"]:
-			continue
+	for b in _own().get("buttons", {}).get(name, []):
 		var id := str(b["action"])
 		var call = own.get(id, acts.get(id))
 		if not (call is Callable) or not call.is_valid():
@@ -123,8 +128,8 @@ func buttons(name: String, own := {}) -> Array:
 
 
 func key_action(name: String, keycode: int) -> String:
-	return str(rules.get("keys", {}).get(name, {}).get(OS.get_keycode_string(keycode), ""))
+	return str(_own().get("keys", {}).get(name, {}).get(OS.get_keycode_string(keycode), ""))
 
 
 func start_action() -> String:
-	return str(rules.get("start", {}).get(platform(), ""))
+	return str(_own().get("start", ""))

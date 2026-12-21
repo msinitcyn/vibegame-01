@@ -309,7 +309,6 @@
  "acc.err.wait": "too many attempts — wait 5 minutes",
  "acc.err.expired": "login expired — log in again",
  "menu.replays": "Replays",
- "menu.vs_bot": "Play vs bot",
  "menu.feedback": "Feedback & bugs",
  "menu.net": "Play online",
  "net.connecting": "Connecting…",

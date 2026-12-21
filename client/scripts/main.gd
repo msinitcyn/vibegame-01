@@ -31,6 +31,7 @@ const RoomScreen = preload("res://scripts/screens/room_screen.gd")
 const PlayScreen = preload("res://scripts/screens/play_screen.gd")
 const Sheets = preload("res://scripts/render/sheets.gd")
 const LoadingScreen = preload("res://scripts/screens/loading_screen.gd")
+const ConnectingScreen = preload("res://scripts/screens/connecting_screen.gd")
 const StartScreen = preload("res://scripts/screens/start_screen.gd")
 const MenuScreen = preload("res://scripts/screens/menu_screen.gd")
 const SettingsScreen = preload("res://scripts/screens/settings_screen.gd")
@@ -67,6 +68,7 @@ var _layer: CanvasLayer
 
 # постоянные экраны: меню есть всегда; остальные — когда есть пакет
 var menu_screen
+var connecting_screen             # «Подключаюсь…» (в браузере — дом, пока идёт подключение)
 var connect_screen
 var settings_screen
 var help_screen
@@ -129,6 +131,7 @@ func _ready() -> void:
 
 	_use_assets(_cached_assets())
 	menu_screen = _keep(MenuScreen.new())
+	connecting_screen = _keep(ConnectingScreen.new())
 	connect_screen = _keep(ConnectScreen.new())
 	settings_screen = _keep(SettingsScreen.new())
 	help_screen = _keep(HelpScreen.new())
@@ -159,12 +162,13 @@ func _ready() -> void:
 		_start()
 
 
-# После заставки и ролика: домой и действие запуска (navigation.json start: в браузере — сразу на сервер).
+# После заставки и ролика: действие запуска (navigation.json start: в браузере — сразу на сервер), потом домой —
+# дом уже по новому состоянию (подключаемся — «Connecting…», меню не мелькает).
 func _start() -> void:
-	nav.go_home()
 	var act := nav.start_action()
 	if act != "" and assets != null:
 		actions()[act].call()
+	nav.go_home()
 
 
 # Связь с сервером; события — экранам, только если это связь, с которой они сейчас работают (свой сервер в фоне
@@ -410,8 +414,8 @@ func current_screen() -> Control:
 
 
 func _kept() -> Array:
-	return [menu_screen, connect_screen, settings_screen, help_screen, entry_screen, lobby_screen, room_screen,
-		play_screen, recent_screen]
+	return [menu_screen, connecting_screen, connect_screen, settings_screen, help_screen, entry_screen, lobby_screen,
+		room_screen, play_screen, recent_screen]
 
 
 func _is_kept(screen) -> bool:
@@ -425,7 +429,6 @@ func actions() -> Dictionary:
 		"local_1v1": func(): play_local("1v1"),
 		"local_2v2": func(): play_local("2v2"),
 		"local_replays": func(): open_local_replays(),
-		"vs_bot": func(): play_online_bot(),
 		"online": func(): open_online(),
 		"help": func(): open_help(),
 		"settings": func(): open_settings(),
@@ -434,15 +437,6 @@ func actions() -> Dictionary:
 		"tutorial": func(): open_scenario("shooting"),
 		"disconnect": func(): disconnect_server(),
 	}
-
-
-var _after_lobby := ""                # что сделать, войдя в лобби: "play" — своя комната с ботом («Play vs bot»)
-
-
-# «Play vs bot» (сайт): на сервер сайта и сразу своя комната — выбор героя против бота, без лобби.
-func play_online_bot() -> void:
-	_after_lobby = "play"
-	open_online()
 
 
 func open_online() -> void:
@@ -708,7 +702,7 @@ func _on_pack_ready() -> void:
 	room_screen = _keep(RoomScreen.new())
 	play_screen = _keep(PlayScreen.new())
 	recent_screen = _keep(RecentScreen.new())
-	for sc in [menu_screen, connect_screen, settings_screen, help_screen]:
+	for sc in [menu_screen, connecting_screen, connect_screen, settings_screen, help_screen]:
 		sc.theme = theme
 	apply_settings()
 	if _booting:
@@ -734,16 +728,10 @@ func _on_need_entry(why: String) -> void:
 		entry_screen.auth_failed(why)
 
 
-# Вошли в лобби сервера в сети: домой (лобби); «Play vs bot» — сразу своя комната. Свой сервер (партия на этом
-# компьютере) лобби не показывает.
+# Вошли в лобби сервера в сети: домой (лобби). Свой сервер (партия на этом компьютере) лобби не показывает.
 func _on_in_lobby(s: Session) -> void:
-	if s.local:
-		return
-	if _after_lobby == "play":
-		_after_lobby = "bot"                  # следом — в комнате посадить бота напротив
-		s.send({"type": "play"})
-		return
-	nav.go_home()
+	if not s.local:
+		nav.go_home()
 
 
 func _on_in_room() -> void:
@@ -756,14 +744,6 @@ func _on_room_changed(room: Dictionary) -> void:
 	play_screen.room = room
 	if session.away:                        # своя партия: игрок в меню — комната живёт без экрана
 		return
-	if str(room.get("phase", "")) == "lobby" and _after_lobby == "bot":
-		_after_lobby = ""                    # «Play vs bot»: свободные места — боту
-		var seats = room.get("seats", {})
-		if seats is Dictionary:
-			for pid in seats:
-				var info = seats[pid]
-				if info is Dictionary and not info.get("who") in ["human", "bot", "away", "local"]:
-					session.send({"type": "room_setup", "seat": pid, "who": "bot"})
 	if str(room.get("phase", "")) == "lobby":
 		room_screen.show_room(room)
 		if current_screen() != room_screen:
@@ -797,7 +777,6 @@ func _remember_lobby(msg: Dictionary) -> void:
 
 func _on_session_closed(note: String) -> void:
 	_lobby_seen = []
-	_after_lobby = ""
 	if play_screen != null:
 		play_screen.reset()
 	if session == remote and home != null:    # с внешнего сервера ушли — экраны снова со своим
