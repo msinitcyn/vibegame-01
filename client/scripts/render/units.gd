@@ -67,14 +67,17 @@ func _region(name: String, frame: String, variant: String) -> Array:
 
 
 # Существо по центру круга попадания r (как sprites.draw_unit). edge — маг: тень под ногами и контур.
+const WADE_DEPTH := 0.24              # в воде скрыта такая доля роста (от ступней)
+
+
 func draw_unit(ci: CanvasItem, name: String, center: Vector2, r: float, frame: String,
-		white := false, edge := false, flip := false, tint := Color.WHITE) -> void:
+		white := false, edge := false, flip := false, tint := Color.WHITE, wet := false) -> void:
 	if not info.has(name):
 		ci.draw_circle(center, r, Color(0.6, 0.6, 0.6))
 		return
 	var e: Dictionary = info[name]
 	var size := float(roundi(roundi(r * 2.0 * SPRITE_TO_HITBOX) * float(e["scale"])))
-	if edge:
+	if edge and not wet:                  # в воде тени нет
 		var sw := maxf(4, roundf(size / float(e["scale"]) * 0.6))
 		var sh := maxf(2, roundf(size / float(e["scale"]) * 0.2))
 		var base := roundi(r * 2.0 * SPRITE_TO_HITBOX)
@@ -89,9 +92,22 @@ func draw_unit(ci: CanvasItem, name: String, center: Vector2, r: float, frame: S
 	var px := size / float(e["cell"])                        # пикселей экрана на пиксель спрайта
 	var full: float = reg[1].size.x * px
 	var rect := Rect2(center - Vector2(full, full) / 2.0, Vector2(full, full))
+	var src: Rect2 = reg[1]
+	if wet:                              # стоит в воде («Волна»): ниже линии воды не видно — ноги срезаны
+		var line := waterline(center, r) - rect.position.y
+		if line <= 0:
+			return
+		rect.size.y = minf(rect.size.y, line)
+		src.size.y = rect.size.y / px
 	if flip:
 		rect.size.x = -full              # Godot отражает на месте: левый край остаётся прежним
-	ci.draw_texture_rect_region(reg[0], rect, reg[1], tint)
+	ci.draw_texture_rect_region(reg[0], rect, src, tint)
+
+
+# Линия воды у существа, стоящего в полосе «Волны»: чуть выше ступней (ступни — там же, где тень).
+func waterline(center: Vector2, r: float) -> float:
+	var base := roundi(r * 2.0 * SPRITE_TO_HITBOX)
+	return center.y + base * (0.42 - WADE_DEPTH)
 
 
 # Существо «в мареве» (fx.mage.haze_blit): полупрозрачное, полоски по 2 пикселя спрайта дрожат синусом.

@@ -9,6 +9,7 @@ const Settings = preload("res://scripts/settings.gd")
 const Auras = preload("res://scripts/render/auras.gd")
 const Wind = preload("res://scripts/render/wind.gd")
 const Water = preload("res://scripts/render/water.gd")
+const WaveFx = preload("res://scripts/render/wave_fx.gd")
 const Dark = preload("res://scripts/render/dark.gd")
 const Earth = preload("res://scripts/render/earth.gd")
 const Props = preload("res://scripts/render/props.gd")
@@ -71,6 +72,7 @@ var fx                            # эффекты (fx.gd)
 var auras                         # ауры эффектов (auras.gd)
 var wind                          # Ветер: касты, потоки, петля, орёл (wind.gd)
 var water                         # Холод и вода: льдинки, лужи, дождь, «Волна» (water.gd)
+var wave                          # «Волна» на спрайтах (wave_fx.gd) или null — тогда water.gd
 var dark                          # Тьма: дыра, руки, призрак, зомби, обмен мобов (dark.gd)
 var earth                         # Земля: плита, толчки, кража скорости, терновник, часовой (earth.gd)
 var props                         # стены, лучи, зоны, воронки, пни (props.gd)
@@ -183,6 +185,33 @@ func _draw() -> void:
 	Perf.add("field", draw_us)
 
 
+# «Волна» на спрайтах (wave_fx.gd); в пакете нет листов — null, рисуется по-старому (water.gd).
+func _make_wave():
+	var w := WaveFx.new()
+	w.floes = assets.texture("sprites/wave_floes.png")
+	w.crest = assets.texture("sprites/wave_crest.png")
+	w.face = assets.texture("sprites/wave_face.png")
+	return w if w.floes != null and w.crest != null and w.face != null else null
+
+
+# Стоит ли точка в полосе воды «Волны» (ноги срезаны, у линии воды рябь).
+func _wet(pos: Vector2) -> bool:
+	for ln in state.get("lanes", []):
+		var a := float(ln["ang"])
+		var d := pos - Vector2(ln["x"], ln["y"])
+		var along := d.x * cos(a) + d.y * sin(a)
+		var across := -d.x * sin(a) + d.y * cos(a)
+		if along >= 0 and along <= float(ln["len"]) and absf(across) <= float(ln["w"]) / 2.0:
+			return true
+	return false
+
+
+# Рябь у ног того, кто стоит в воде.
+func _wade(pos: Vector2, r: float, now: float, seed: int) -> void:
+	if wave != null:
+		wave.wade(self, Vector2(pos.x, units.waterline(pos, r)), r * 1.6, now, seed)
+
+
 func _draw_all() -> void:
 	var field: Array = state.get("field", [1000, 640])     # размер поля; координаты — экранные (поле с y=HUD_H)
 	if plain or not _draw_background():
@@ -195,6 +224,7 @@ func _draw_all() -> void:
 		auras = Auras.new(fx)
 		wind = Wind.new(fx, assets)
 		water = Water.new(fx, assets)
+		wave = _make_wave()
 		dark = Dark.new(fx, assets)
 		earth = Earth.new(fx, assets)
 		props = Props.new(fx, assets)
@@ -266,6 +296,11 @@ func _draw_all() -> void:
 			_owner_color(piece.get("owner")), float(fx.cfg("ICE_LIFE", 6)), float(piece.get("r", fx.cfg("ICE_R", 22))))
 	for w in state.get("water", []):       # лужи: вода и земля после обмена
 		water.puddle(self, w, now)
+	for ln in state.get("lanes", []):      # «Волна» — полоса воды под всеми, кто в ней стоит
+		if wave != null:
+			wave.lane(self, ln, now)
+		else:
+			water.lane(self, ln, now)
 	for z in state.get("zones", []):       # области на земле: святая земля, котёл, огонь
 		props.zone(self, z, _owner_color(z.get("owner")), now)
 	for z in state.get("pulls", []):       # воронки притяжения и толчка
@@ -414,10 +449,11 @@ func _draw_all() -> void:
 				float(f.get("age", 0)))
 	for a in state.get("acid", []):        # «Ледяной дождь»: наледь, градины, туча
 		water.acid(self, a, now)
-	for ln in state.get("lanes", []):      # «Волна» — полоса воды под фронтами
-		water.lane(self, ln, now)
-	for sw in state.get("surges", []):     # «Волна» — катящиеся фронты
-		water.surge(self, sw, now)
+	for sw in state.get("surges", []):     # «Волна» — катящиеся валы, поверх тех, кого накрывают
+		if wave != null:
+			wave.surge(self, sw, now, float(fx.cfg("WAVE_WIDTH", 200)))
+		else:
+			water.surge(self, sw, now)
 	for w in state.get("winds", []):       # «Попутный ветер» — полоса потока
 		wind.draw_wind(self, w, now)
 	for b in state.get("blasts", []):      # взрыв ракеты
@@ -703,8 +739,11 @@ func _draw_mob(m: Dictionary, t: float, now: float) -> void:
 			var zr := float(m["r"])
 			draw_circle(pos, zr + 8, Fx.with_a(Color8(120, 220, 90), float(fx.params("zombie").get("aura_alpha", 60))))
 			draw_arc(pos, zr + 8, 0, TAU, 32, _owner_color(zombie), 3)
+		var wet := _wet(pos)
 		units.draw_unit(self, name, pos, m["r"], units.mob_frame(name, m, t), float(m.get("flash", 0)) > 0,
-			false, false, tint)
+			false, false, tint, wet)
+		if wet:
+			_wade(pos, float(m["r"]), now, int(m.get("id") if m.get("id") != null else 0))
 	if float(m.get("frozen", 0)) > 0:      # «Заморозка» и на мобов
 		fx.freeze(self, pos, float(m["r"]), fx.since_start("freeze", float(m["frozen"])), float(m["frozen"]), now)
 	if float(m.get("peace", 0)) > 0:       # «Мир с мобами»: белый флажок
@@ -906,8 +945,11 @@ func _draw_clone(c: Dictionary, players: Array, t: float, now: float) -> void:
 		units.draw_unit_hazed(self, name, pos, r, frame, alpha * (1 - k), t, amp, true)
 		fx.invis_sparks(self, pos, r, k, false)
 	else:
+		var wet := _wet(pos)
 		units.draw_unit(self, name, pos, r, frame, float(c.get("hit_flash", 0)) > 0, true, false,
-			Color(1, 1, 1, alpha / 255.0))
+			Color(1, 1, 1, alpha / 255.0), wet)
+		if wet:
+			_wade(pos, r, now, int(c.get("id") if c.get("id") != null else 0))
 	var shot := float(c.get("shot", 0)) / float(fx.cfg("SHOT_FLASH", 0.1))
 	if effects.has("rapid"):
 		fx.rapid(self, pos, r, 1 if aim == null or cos(aim) >= 0 else -1,
@@ -1074,7 +1116,11 @@ func _draw_player(p: Dictionary, players: Array, t: float, now: float) -> void:
 			units.draw_unit_hazed(self, name, pos, r, frame, 255.0 * k, t, amp, true)
 			fx.invis_sparks(self, pos, r, k, false)
 		else:
-			units.draw_unit(self, name, pos, r, frame, float(p.get("hit_flash", 0)) > 0, true)
+			var wet := _wet(pos)
+			units.draw_unit(self, name, pos, r, frame, float(p.get("hit_flash", 0)) > 0, true, false,
+				Color.WHITE, wet)
+			if wet:
+				_wade(pos, r, now, str(p["id"]).hash() % 97)
 	if melee > 0 and not bear:             # удар оружием — дуга и вспышка (у медведя свой кадр удара)
 		fx.bash(self, pos, r, p.get("aim"), 1 - melee / float(fx.cfg("MELEE_FLASH", 0.25)))
 	elif not bear:
