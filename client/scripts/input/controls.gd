@@ -13,7 +13,7 @@ const MOUSE := {"left": MOUSE_BUTTON_LEFT, "right": MOUSE_BUTTON_RIGHT, "middle"
 # действие -> клавиши (физические) и кнопки мыши
 const DEFAULTS := {
 	"up": [KEY_W], "down": [KEY_S], "left": [KEY_A], "right": [KEY_D],
-	"fire": [KEY_SPACE, "left"], "melee": [KEY_F, "right"], "burn": [KEY_Q], "shop": [KEY_E],
+	"fire": [KEY_SPACE, "left"], "melee": [KEY_F], "burn": [KEY_Q], "shop": [KEY_E],
 	"item1": [KEY_1], "item2": [KEY_2], "item3": [KEY_3], "item4": [KEY_4],
 	"potion1": [KEY_5], "potion2": [KEY_6],       # банки лечения и маны — свои ячейки 4 и 5
 }

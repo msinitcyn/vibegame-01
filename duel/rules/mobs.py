@@ -203,11 +203,11 @@ class MobsRules:
                 s.y += dy / d * step
                 s.facing = 1 if dx >= 0 else -1
         if s.zap is not None:
-            s.zap = (s.zap[0] + dt, s.zap[1], s.zap[2])
+            s.zap = (s.zap[0] + dt,) + tuple(s.zap[1:])
         s.cooldown = max(0.0, s.cooldown - dt)
         if s.cooldown > 0:
             return
-        r = _config.HAWK_R
+        r = scaling.of("HAWK_R", s.owner)
         hidden = lambda u: any(sm.under(u.x, u.y) for sm in self.smokes)   # ястреб над дымом — внутрь не видит
         mages = [q for q in self.enemies(s.owner) if q.dead_at is None and not q.offstage
                  and math.hypot(q.x - s.x, q.y - s.y) <= r + q.radius and not hidden(q)]
@@ -215,20 +215,22 @@ class MobsRules:
                   and math.hypot(c.x - s.x, c.y - s.y) <= r + c.radius and not hidden(c)]
         mobs = [m for m in self.mobs if m.alive and m.zombie_of is not s.owner
                 and math.hypot(m.x - s.x, m.y - s.y) <= r + m.radius and not hidden(m)]
-        pool = mages or mobs
+        near = lambda u: math.hypot(u.x - s.x, u.y - s.y)
+        pool = sorted(mages, key=near) + sorted(mobs, key=near)     # маги первыми, потом мобы
         if not pool:
             return
-        t = min(pool, key=lambda u: math.hypot(u.x - s.x, u.y - s.y))
         dmg = scaling.of("HAWK_DAMAGE", s.owner)
-        if t in self.mobs:
-            t.hurt(s.owner, dmg)              # злит на хозяина, если моб его находит (mob_locates)
-        elif hasattr(t, "shield_absorb"):
-            if not t.shield_absorb(dmg):
-                self.hurt_unit(t, dmg)
-        else:
-            t.hurt(dmg)
+        hit = pool[:max(1, int(scaling.of("HAWK_TARGETS", s.owner)))]   # ранг: молния ветвится на несколько целей
+        for t in hit:
+            if t in self.mobs:
+                t.hurt(s.owner, dmg)          # злит на хозяина, если моб его находит (mob_locates)
+            elif hasattr(t, "shield_absorb"):
+                if not t.shield_absorb(dmg):
+                    self.hurt_unit(t, dmg)
+            else:
+                t.hurt(dmg)
         s.cooldown = s.every
-        s.zap = (0.0, t.x, t.y)
+        s.zap = (0.0,) + tuple(v for t in hit for v in (t.x, t.y))
         self.emit("hawk_zap", s.owner.id)
 
     def camp_pack_aggro(self):
@@ -366,7 +368,7 @@ class MobsRules:
             elif getattr(self.hero_of(u), "team", team) == team or self.mob_hidden(u):
                 return False
             a = aim(u)
-            return (math.hypot(a.x - st.x, a.y - st.y) <= SENTRY_RANGE + getattr(u, "radius", 0)
+            return (math.hypot(a.x - st.x, a.y - st.y) <= scaling.of("SENTRY_RANGE", st.owner) + getattr(u, "radius", 0)
                     and self.sees(st, a) and not self.smoke_between(st, a))
 
         if st.order is not None:
@@ -428,7 +430,7 @@ class MobsRules:
                 if math.hypot(s.x - p.x, s.y - p.y) < p.radius + guard + MOB_SHOT_R:
                     s.alive = False
                     if "evasion" in getattr(p, "effects", {}) and getattr(p, "rng", None) is not None \
-                            and p.rng.random() < MISS_CHANCE:
+                            and p.rng.random() < scaling.scaled("MISS_CHANCE", p.effect_ranks.get("evasion", 1)):
                         p.evade_flash = 0.45       # «Промахи» работают и против выстрелов мобов
                         break
                     dmg = scaling.of("SENTRY_DAMAGE", s.owner) if s.owner is not None else s.damage   # семя стража — заклинание, снаряд крипа — свой урон
@@ -563,7 +565,7 @@ class MobsRules:
             return
         near = [p for p in self.players if self.mob_sees(m, p)]
         near += [z for z in self.mobs if z is not m and z.alive and z.zombie_of is not None
-                 and ZOMBIE_TIME - z.zombie_life >= ZOMBIE_RISE and self.mob_locates(m, z, notice=False)]
+                 and getattr(z, "zombie_total", ZOMBIE_TIME) - z.zombie_life >= ZOMBIE_RISE and self.mob_locates(m, z, notice=False)]
         if near:
             m.target = min(near, key=lambda p: math.hypot(p.x - m.x, p.y - m.y))
             patience = mob_behavior(m.behavior)["patience"]

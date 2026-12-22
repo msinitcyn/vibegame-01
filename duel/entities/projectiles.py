@@ -2,6 +2,8 @@
 
 import math
 
+from .. import scaling
+
 from ..config import (
     PHYSICAL,
     BEAM_LENGTH,
@@ -185,7 +187,8 @@ class Beam:
         self.path = [(self.hx, self.hy)]      # от хвоста к голове
         self.passes = [0]             # у каждой точки пути — номер прохода (сколько было отскоков)
         self.touching = {}            # кого луч уже ударил: цель → номера проходов
-        self.bounces = 0              # рикошетов от стенок поля (как у пули — не больше BULLET_WALL_BOUNCES)
+        self.bounces = 0              # рикошетов от стенок поля — не больше BEAM_BOUNCES (по рангу)
+        self.max_bounces = scaling.of("BEAM_BOUNCES", owner)
         self.alive = True
         self.age = 0.0                # для анимации каста
 
@@ -193,7 +196,7 @@ class Beam:
         self.age += dt
         self.hx += self.vx * dt
         self.hy += self.vy * dt
-        if self.bounces < BULLET_WALL_BOUNCES:    # рикошет от всех четырёх стенок, как у пули; потом — улетает
+        if self.bounces < self.max_bounces:       # рикошет от всех четырёх стенок; потом — улетает
             if self.hy < TOP:
                 self.hy, self.vy = 2 * TOP - self.hy, abs(self.vy)
                 self.bounces += 1

@@ -66,9 +66,13 @@ var replay_speed := 1.0
 var hint_left := 0.0
 var play_time := 0.0
 var _death_key := ""
-# Свои призванные, выбранные щелчком: "" | "hawk" | "zombies" | "sentries". Следующий щелчок по полю — приказ
-# (summon_to: ястреб летит в точку; зомби и стражи — на цель под щелчком, мимо — снова сами). Esc, ПКМ — отмена.
-var _sel := ""
+# Выбранные свои призванные: группы "hawk" | "zombies" | "sentries" — щелчком ЛКМ по своему или рамкой (ПКМ,
+# тянуть). Выбор держится: каждый щелчок ЛКМ по полю — приказ всем выбранным разом (summon_to — список: ястреб
+# летит в точку; зомби и стражи — на цель под щелчком, мимо — сами), а маг стреляет туда же. Esc, щелчок ПКМ
+# без рамки — сброс. Удар мечом — F или «Автоудар» (настройка).
+var _sel: Array = []
+var _box_from = null                      # Vector2 — откуда тянут рамку (ПКМ), иначе null
+const BOX_MIN := 6.0                      # рамка меньше стольких пикс — это щелчок: сброс выбора
 var sel_marks: Node2D
 
 
@@ -373,8 +377,43 @@ func _physics_process(_dt: float) -> void:
 	for side in _my_sides():
 		var who := player_by(side)
 		var cmd: Dictionary = _controls_for(side).command(who, field.get_local_mouse_position(), _nearest_foe(who))
+		if bool(Settings.get_value("game", "auto_melee", true)) and _melee_target_near(who):
+			cmd["melee"] = true                  # «Автоудар»: враг в радиусе меча — удар сам (перезарядку держит сервер)
 		cmd["seat"] = side
 		send(cmd)
+
+
+const AUTO_MELEE_SLACK := 4.0              # «Автоудар»: радиус чуть меньше настоящего — на задержку сети, без ударов мимо
+const GEAR_REACH := 8.0                    # меч: +пикс к удару за стак (config GEAR_REACH)
+const BEAR_REACH := 45.0                   # медведь: удар дальше (config BEAR_REACH)
+
+
+# В радиусе меча мага p враг: маг-соперник, его двойник или моб, что напал на p. Спокойных мобов не трогаем —
+# автоудар сам пачки не злит.
+func _melee_target_near(p: Dictionary) -> bool:
+	if p.is_empty() or view_state == null or p.get("dead") != null:
+		return false
+	var me := Vector2(float(p.get("x", 0)), float(p.get("y", 0)))
+	var reach := float(p.get("reach", 22)) + GEAR_REACH * (p.get("gear", []) as Array).count("sword") - AUTO_MELEE_SLACK
+	if (p.get("effects", {}) as Dictionary).has("bear"):
+		reach += BEAR_REACH
+	var r0 := float(p.get("r", 0)) + reach
+	var team := str(p.get("team", p.get("id")))
+	var foes := {}
+	for q in view_state.get("players", []):
+		if str(q.get("team", q.get("id"))) != team and q.get("dead") == null:
+			foes[str(q.get("id"))] = true
+			if me.distance_to(Vector2(float(q["x"]), float(q["y"]))) <= r0 + float(q.get("r", 0)):
+				return true
+	for c in view_state.get("clones", []):
+		if foes.has(str(c.get("owner"))) and me.distance_to(Vector2(float(c["x"]), float(c["y"]))) <= r0 + float(c.get("r", 14)):
+			return true
+	var my_id := str(p.get("id"))
+	for mb in view_state.get("mobs", []):
+		if str(mb.get("target", "")) == my_id and str(mb.get("zombie", "")) != my_id \
+				and me.distance_to(Vector2(float(mb["x"]), float(mb["y"]))) <= r0 + float(mb.get("r", 0)):
+			return true
+	return false
 
 
 func _cancel_armed() -> bool:
@@ -386,9 +425,25 @@ func _cancel_armed() -> bool:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _sel != "" and ((event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE)
-			or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT)):
-		_sel = ""                                # отмена выбора призванных — раньше паузы
+	if (not _sel.is_empty() or _box_from != null) and event is InputEventKey and event.pressed \
+			and event.keycode == KEY_ESCAPE:
+		_sel = []                                # сброс выбора призванных — раньше паузы
+		_box_from = null
+		get_viewport().set_input_as_handled()
+		return
+	if _box_from != null and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT \
+			and not event.pressed:
+		var to := field.get_local_mouse_position()
+		if _box_from.distance_to(to) < BOX_MIN:
+			_sel = []                            # щелчок ПКМ без рамки — сброс
+		else:
+			_box_select(_box_from, to)
+		_box_from = null
+		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT \
+			and _can_act() and _over_field():
+		_box_from = field.get_local_mouse_position()     # рамка выбора своих
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE \
@@ -448,43 +503,72 @@ func _mine(kind: String) -> Array:
 const PICK_R := {"hawk": 44.0, "zombies": 22.0, "sentries": 28.0}   # докуда щелчок «попадает» в своего
 
 
-# Щелчок по своему ястребу, зомби или стражу — выбрать (все зомби / все стражи разом); следующий щелчок — приказ.
+# Щелчок ЛКМ по полю. Есть выбранные — приказ им всем (щелчок не съедаем: маг стреляет туда же). Нет — щелчок
+# по своему ястребу, зомби или стражу выбирает его группу (все зомби / все стражи разом), без выстрела.
 func _summon_click() -> bool:
 	var pos := field.get_local_mouse_position()
-	if _sel != "":
-		var kind := _sel
-		_sel = ""
-		if _mine(kind).is_empty():               # улетел, кончились — щелчок обычный
-			return false
-		var to := [snappedf(pos.x, 0.1), snappedf(pos.y, 0.1)]
-		if kind == "zombies":
-			to.append(1)
-		elif kind == "sentries":
-			to.append(2)
-		send({"type": "cmd", "summon_to": to, "seat": seat()})
-		return true
+	_sel = _sel.filter(func(k): return not _mine(k).is_empty())      # улетел, кончились — из выбора вон
+	if not _sel.is_empty():
+		var orders := []
+		for kind in _sel:
+			var to := [snappedf(pos.x, 0.1), snappedf(pos.y, 0.1)]
+			if kind == "zombies":
+				to.append(1)
+			elif kind == "sentries":
+				to.append(2)
+			orders.append(to)
+		send({"type": "cmd", "summon_to": orders, "seat": seat()})
+		return false
 	for kind in ["hawk", "zombies", "sentries"]:
 		for u in _mine(kind):
-			var r: float = PICK_R[kind] + (float(u.get("r", 0)) if kind == "zombies" else 0.0)
-			if pos.distance_to(Vector2(float(u.get("x", 0)), float(u.get("y", 0)))) <= r:
-				_sel = kind
+			if pos.distance_to(_unit_pos(u)) <= _pick_r(kind, u):
+				_sel = [kind]
 				return true
 	return false
 
 
+func _unit_pos(u) -> Vector2:
+	return Vector2(float(u.get("x", 0)), float(u.get("y", 0)))
+
+
+func _pick_r(kind: String, u) -> float:
+	return PICK_R[kind] + (float(u.get("r", 0)) if kind == "zombies" else 0.0)
+
+
+func _over_field() -> bool:                 # над полем, а не над полосой сверху (как курсор-прицел)
+	var mouse := get_local_mouse_position()
+	return mouse.y > HUD_H and mouse.y < size.y and not shop.visible
+
+
+# Рамка от a до b: выбраны группы, у которых хоть один свой внутри; пустая рамка — выбор сброшен.
+func _box_select(a: Vector2, b: Vector2) -> void:
+	var rect := Rect2(a, b - a).abs().grow(4.0)
+	_sel = []
+	for kind in ["hawk", "zombies", "sentries"]:
+		for u in _mine(kind):
+			if rect.has_point(_unit_pos(u)):
+				_sel.append(kind)
+				break
+
+
 func _draw_selection() -> void:
-	if _sel == "":
-		return
-	var units := _mine(_sel)
-	if units.is_empty():
-		_sel = ""
-		return
 	var c := Color(1, 1, 1, 0.85)
-	for u in units:
-		var p := Vector2(float(u.get("x", 0)), float(u.get("y", 0)))
-		sel_marks.draw_arc(p, PICK_R[_sel] + (float(u.get("r", 0)) if _sel == "zombies" else 0.0), 0, TAU, 40, c, 2.0)
+	if _box_from != null:                               # тянут рамку
+		var r := Rect2(_box_from, field.get_local_mouse_position() - _box_from).abs()
+		sel_marks.draw_rect(r, Color(1, 1, 1, 0.08), true)
+		sel_marks.draw_rect(r, Color(1, 1, 1, 0.7), false, 1.5)
+	_sel = _sel.filter(func(k): return not _mine(k).is_empty())
+	if _sel.is_empty():
+		return
+	var me := player_by(seat())                         # свой маг — тоже «в отряде»: обводка
+	if not me.is_empty():
+		sel_marks.draw_arc(_unit_pos(me), 30.0, 0, TAU, 40, c, 2.0)
 	var m := field.get_local_mouse_position()           # куда уйдёт приказ
-	sel_marks.draw_line(Vector2(float(units[0].get("x", 0)), float(units[0].get("y", 0))), m, Color(1, 1, 1, 0.35), 1.5)
+	for kind in _sel:
+		var units := _mine(kind)
+		for u in units:
+			sel_marks.draw_arc(_unit_pos(u), _pick_r(kind, u), 0, TAU, 40, c, 2.0)
+		sel_marks.draw_line(_unit_pos(units[0]), m, Color(1, 1, 1, 0.35), 1.5)
 
 
 # Клавиша магазина для подписи на постройке (своя раскладка; геймпад — Back).

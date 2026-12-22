@@ -23,7 +23,7 @@ def _cd_share(inv, kind):
     left = inv.cooldown(kind)
     if left <= 0:
         return 0
-    full = CHARGE_COOLDOWN.get(kind) or cast_spec(kind)[2]     # у кастов с зарядами — время возврата заряда
+    full = inv.charge_time(kind) or cast_spec(kind)[2]      # у кастов с зарядами — время возврата заряда (по рангу)
     return _t(min(1.0, left / full)) if full > 0 else 0
 
 def _xy(v):
@@ -69,6 +69,8 @@ def _mirage(match, snap, team):
             continue
         p["x"], p["y"] = _xy(q.mirage_x), _xy(q.mirage_y)
         p["mirage"] = None
+        if getattr(q, "mirage_twins", False):    # ранг V: вторая копия — отражение первой через горизонталь мага
+            p["mirage_twin"] = [_xy(q.mirage_x), _xy(2 * q.y - q.mirage_y)]
         since = match.match_time - getattr(q, "mirage_reveal", -1.0)
         if since < MIRAGE_REVEAL:
             p["mirage_real"] = [_xy(q.x), _xy(q.y), _t(since)]
@@ -130,6 +132,8 @@ def _snapshot(match):
             "pick_options": m.pick_candidates(p) if getattr(p, "picking", False) else [],
             "mirage": [round(getattr(p, "mirage_x", p.x), 1), round(getattr(p, "mirage_y", p.y), 1)]
             if "mirage" in p.effects else None,
+            "mirage_twin": [_xy(getattr(p, "mirage_x", p.x)), _xy(2 * p.y - getattr(p, "mirage_y", p.y))]
+            if "mirage" in p.effects and getattr(p, "mirage_twins", False) else None,
             "zap": [_t(m.match_time - p.zap_at), _xy(p.zap_from[0]), _xy(p.zap_from[1])]
             if m.match_time - getattr(p, "zap_at", -9.0) < 0.3 else None,
             "tether": [_xy(p.tether[0]), _xy(p.tether[1]), _xy(m.tether_radius(p))]
@@ -197,7 +201,8 @@ def _snapshot(match):
             "facing": x.facing, "flash": _t(x.flash), "burning": bool(getattr(x, "burning", False)),
             "aim": None if getattr(x, "aim", None) is None else _t(x.aim),
             "windup": _t(x.windup), "swing": _t(x.swing), "swing_dir": _t(x.swing_dir), "swing_hit": x.swing_hit,
-            "zombie": _pid(x.zombie_of), "zombie_life": _t(x.zombie_life), "heal_fx": _t(x.heal_fx),
+            "zombie": _pid(x.zombie_of), "zombie_life": _t(x.zombie_life),
+            "zombie_age": _t(getattr(x, "zombie_total", x.zombie_life) - x.zombie_life), "heal_fx": _t(x.heal_fx),
             "swap": _t(x.swap), "swap_by": _pid(x.swap_by), "peace": _t(x.peace),
             **({"zap": [_t(m.match_time - x.zap_at), _xy(x.zap_from[0]), _xy(x.zap_from[1])]}
                if x.zap_from and m.match_time - x.zap_at < 0.3 else {}),
@@ -232,44 +237,50 @@ def _snapshot(match):
                       for t, (x, y) in m.fountains().items()],
         "walls": [{"id": w.id, "owner": w.owner.id, "x": _xy(w.x), "y1": _xy(w.y1),
                    "y2": _xy(w.y2), "cx": _xy(w.cx), "cy": _xy(w.cy), "angle": round(w.angle, 3),
-                   "life": _t(w.life)} for w in m.walls],
+                   "life": _t(w.life), "total": _t(getattr(w, "total", w.life)), "h": _xy(getattr(w, "h", 0))}
+                  for w in m.walls],
         "beams": [{"id": b.id, "owner": b.owner.id, "age": _t(b.age), "pts": [[_xy(x), _xy(y)] for x, y in b.path]}
                   for b in m.beams],
-        "ice": [{"id": t.id, "owner": t.owner.id, "x": _xy(t.x), "y": _xy(t.y), "life": _t(t.life)}
+        "ice": [{"id": t.id, "owner": t.owner.id, "x": _xy(t.x), "y": _xy(t.y), "r": _xy(t.r), "life": _t(t.life)}
                 for t in m.ice],
         "water": [{"id": w.id, "owner": w.owner.id, "x": _xy(w.x), "y": _xy(w.y), "r": _xy(w.r),
                    "life": _t(w.life), "earth": bool(w.earth)} for w in m.water],
         "rockets": [_rocket(rk) for rk in m.rockets],
         "fire_trail": [{"id": t.id, "owner": t.owner.id, "x": _xy(t.x), "y": _xy(t.y), "r": t.r,
                         "life": _t(t.life)} for t in m.fire_trail],
-        "holes": [{"id": h.id, "owner": h.owner.id, "x": _xy(h.x), "y": _xy(h.y), "life": _t(h.life), "total": h.total}
-                  for h in m.holes],
-        "hands": [{"id": f.id, "owner": f.owner.id, "x": _xy(f.x), "y": _xy(f.y), "life": _t(f.life), "total": f.total,
+        "holes": [{"id": h.id, "owner": h.owner.id, "x": _xy(h.x), "y": _xy(h.y), "life": _t(h.life), "total": h.total,
+                   "r": _xy(h.r)} for h in m.holes],
+        "hands": [{"id": f.id, "owner": f.owner.id, "x": _xy(f.x), "y": _xy(f.y), "life": _t(f.life), "total": f.total, "r": _xy(f.r),
                    "hands": [[_xy(h["x"]), _xy(h["y"])] + ([_xy(h["held"].x), _xy(h["held"].y), _t(m.match_time - h.get("since", 0.0))]
                                                      if h["held"] is not None else []) for h in f.hands]}
                   for f in m.bone_hands],
+        "lanes": [{"id": w.id, "owner": w.owner.id, "x": _xy(w.x), "y": _xy(w.y), "ang": _t(w.ang),
+                   "len": _xy(w.length), "w": _xy(w.width), "left": _t(w.life), "total": _t(w.total)}
+                  for w in m.lanes],
         "surges": [{"id": s.id, "owner": s.owner.id, "x": _xy(s.x), "y": _xy(s.y), "ang": _t(s.ang)}
                    for s in m.surges if s.delay <= 0],
         "winds": [{"id": w.id, "owner": w.owner.id, "x": _xy(w.x), "y": _xy(w.y), "ang": _t(w.ang),
                    "len": _xy(w.length), "w": _xy(w.width), "life": _t(w.life), "total": w.total} for w in m.winds],
         "smokes": [{"id": sm.id, "owner": sm.owner.id, "x": _xy(sm.x), "y": _xy(sm.y), "r": _xy(sm.r),
-                    "life": _t(sm.life), "total": SMOKE_TIME} for sm in m.smokes],
+                    "life": _t(sm.life), "total": _t(sm.total)} for sm in m.smokes],
         "blasts": [{"id": b.id, "x": _xy(b.x), "y": _xy(b.y), "r": _xy(b.r), "life": _t(b.life),
                     "total": _t(b.total)} for b in m.blasts],
         "acid": [{"id": a.id, "owner": a.owner.id, "x": _xy(a.x), "y": _xy(a.y), "r": _xy(a.r),
-                  "life": _t(a.life)} for a in m.acid],
+                  "life": _t(a.life), "total": _t(a.total)} for a in m.acid],
         "obstacles": [_obstacle(o) for o in m.obstacles],
         "stumps": [{"x": _xy(s["x"]), "y": _xy(s["y"]), "look": s["look"]} for s in m.stumps],
-        "rings": [{"id": r.id, "owner": r.owner.id, "x": _xy(r.x), "y": _xy(r.y), "life": _t(r.life)}
+        "rings": [{"id": r.id, "owner": r.owner.id, "x": _xy(r.x), "y": _xy(r.y), "life": _t(r.life),
+                   "r": _xy(r.r), "total": _t(r.total)}
                   for r in m.rings],
         "summons": [{"id": s.id, "owner": s.owner.id, "kind": s.kind, "x": _xy(s.x), "y": _xy(s.y),
                      "r": _xy(s.radius), "hp": s.hp, "max_hp": s.max_hp, "life": _t(s.life),
                      "behavior": s.behavior, "flash": _t(s.flash), "flying": s.flying,
                      "dest": [_xy(s.dest[0]), _xy(s.dest[1])] if s.dest else None,
-                     "zap": [_t(s.zap[0]), _xy(s.zap[1]), _xy(s.zap[2])] if s.zap and s.zap[0] < 0.35 else None}
+                     "zap": [_t(s.zap[0])] + [_xy(v) for v in s.zap[1:]] if s.zap and s.zap[0] < 0.35 else None}
                     for s in m.summons],
         "clones": [{"id": c.id, "owner": c.owner.id, "x": _xy(c.x), "y": _xy(c.y), "aim": _t(c.aim),
-                    "r": _xy(c.radius), "life": _t(c.life), "hit_flash": _t(c.hit_flash), "heal_fx": _t(c.heal_fx),
+                    "r": _xy(c.radius), "life": _t(c.life), "age": _t(getattr(c, "total", c.life) - c.life),
+                    "hit_flash": _t(c.hit_flash), "heal_fx": _t(c.heal_fx),
                     "effects": _effects(c), "shield_hits": c.shield_hits,
                     "moving": bool(c.moving), "shot": _t(c.shot_flash), "melee_flash": 0.0,
                     "shield_flash": _t(c.shield_flash), "shield_break": _t(c.shield_break),

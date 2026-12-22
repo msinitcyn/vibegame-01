@@ -2,6 +2,8 @@
 
 import math
 
+from .. import scaling
+
 from ..config import (
     PHYSICAL,
     SENTRY_EVERY,
@@ -84,10 +86,11 @@ class Sentry:
         self.life -= dt
         self.flash = max(0.0, self.flash - dt)
         self.shot_timer -= dt
-        if target is None or self.shot_timer > 0 or math.hypot(target.x - self.x, target.y - self.y) > SENTRY_RANGE:
+        reach = scaling.of("SENTRY_RANGE", self.owner)    # по рангу
+        if target is None or self.shot_timer > 0 or math.hypot(target.x - self.x, target.y - self.y) > reach:
             return None
         self.shot_timer = SENTRY_EVERY
-        return MobShot(self.x, self.y - self.radius * 0.6, target, owner=self.owner, reach=SENTRY_RANGE + 20)
+        return MobShot(self.x, self.y - self.radius * 0.6, target, owner=self.owner, reach=reach + 20)
 
     def hurt(self, n=1):
         self.hp -= n

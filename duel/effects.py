@@ -28,10 +28,11 @@ def mul_minus(name):
     return ("minus", name)
 
 
-def _value(spec):
+def _value(spec, rank=1):
     from . import config as c
+    from . import scaling
     op, name = spec
-    v = getattr(c, name) if isinstance(name, str) else name
+    v = scaling.scaled(name, rank) if isinstance(name, str) else name   # сила — по рангу наложившего каста
     if op == "mul":
         return v
     if op == "plus":
@@ -50,7 +51,8 @@ EFFECTS = {
                    flags=("nofire",), duration=10),
     "quickstep": Effect({"speed": mul_plus("SPEEDSTEAL")}, duration=6),
     "sapped": Effect({"speed": mul_minus("SPEEDSTEAL")}, bad=True, duration=6),
-    "chilled": Effect({"speed": mul_minus("WATER_SLOW")}, bad=True, duration=1.0),   # под «Ледяным дождём»
+    "chilled": Effect({"speed": mul_minus("ACID_SLOW")}, bad=True, duration=1.0),   # под «Ледяным дождём»
+    "soaked": Effect({"speed": mul_minus("WAVE_SLOW")}, bad=True, stack="reset", duration=0.15),   # в полосе «Волны»
     "slow": Effect({"speed": mul_minus("WATER_SLOW")}, bad=True, duration=5),
     "triple": Effect(weapon=True, duration="WEAPON_TIME"),
     "wavy": Effect(weapon=True, duration="WEAPON_TIME"),
@@ -68,7 +70,7 @@ EFFECTS = {
     "heal_potion": Effect(stack="reset", duration="POTION_TIME"),   # банка: жизни на время (rules/terrain.py), попадание сбивает
     "mana_potion": Effect(stack="reset", duration="POTION_TIME"),   # банка: мана на время
     "shield": Effect(flags=("shield",), duration=7),
-    "lassoed": Effect(flags=("lassoed",), bad=True, duration=3),
+    "lassoed": Effect(flags=("lassoed",), bad=True, duration=2.5),
     "quake": Effect(bad=True, stack="reset", duration=3.8),
     "landswap": Effect(flags=("landswap",), duration=6),
     "firmground": Effect(flags=("firmground",), duration=8),
@@ -116,7 +118,7 @@ EFFECTS = {
     "wave": Effect(flags=("wave",), duration=1),
     "ebb": Effect(flags=("ebb",), duration=1),
     "anchor": Effect({"speed": mul(0.0)}, bad=True, duration=4),
-    "tethered": Effect(flags=("tethered",), bad=True, duration="TETHER_TIME"),   # «Воздушная петля»: на поводке
+    "tethered": Effect({"speed": mul_minus("TETHER_SLOW")}, flags=("tethered",), bad=True, duration="TETHER_TIME"),   # «Воздушная петля»: на поводке
     "tentacle": Effect(flags=("tentacle",), duration=1),
     "pressure": Effect(flags=("pressure",), bad=True, duration=5),
     "dive": Effect(flags=("invuln", "nofire"), duration=2),
@@ -193,11 +195,12 @@ def mult(u, stat):
     effects = getattr(u, "effects", None)
     if not effects:                       # чаще всего эффектов нет — не перебирать таблицу
         return x
+    ranks = getattr(u, "effect_ranks", None) or {}
     for name, e in EFFECTS.items():
         if name in effects and e.mods:
             spec = e.mods.get(stat)
             if spec is not None:
-                x *= _value(spec)
+                x *= _value(spec, ranks.get(name, 1))
     return x
 
 

@@ -1,38 +1,129 @@
 {
-  "_": "Сервис обучения ИИ (tools/ai_service.py). Конфиг ведёт Claude: после мажорных изменений правил — новое generation (всё учится заново). Пользователь только запускает сервис.",
+  "_": "Сервис обучения ИИ (tools/ai_service.py). Конфиг ведёт Claude: пользователь только запускает и останавливает, любой час работы одинаково ценен. streams — потоки по кругу кусками (minutes): обучение ИИ по учебному плану ppo.plan, сбор данных оценщика, турнир ботов, «цена вещи»; оценщик доучивается вне очереди. Отчёт для разбора — ai_runs/service/<generation>/report.md. После мажорных изменений правил — новое generation.",
   "generation": "g3",
   "workers": "auto",
   "nice": 10,
   "stop_timeout": 900,
   "max_failures": 3,
   "position": {
-    "games": 1500,
+    "games": 5000,
     "retrain_growth": 0.03,
-    "data_minutes": 60,
     "max_time": 900,
     "args": [],
     "train_args": [],
-    "publish": "position-v1"
+    "publish": "position-v1",
+    "min_games": 1500
   },
   "ppo": {
-    "slice_minutes": 60,
     "args": [
       "--eval-minutes",
-      "1000",
-      "--eval-games",
-      "4"
+      "60"
     ],
-    "heroes": [
+    "plan": [
       {
+        "name": "fire-frost-fixed",
+        "title": "огонь против льда, арты фиксированы",
         "hero": "fire",
-        "publish": "ai-fire",
-        "args": []
+        "foe": "frost",
+        "casts": {
+          "fire": [
+            "rapid",
+            "triple",
+            "firewings"
+          ],
+          "frost": [
+            "shield",
+            "icewalk",
+            "foe_freeze"
+          ]
+        },
+        "eval_games": 60,
+        "goal": 0.6,
+        "stuck": 10,
+        "publish": "ai-fire"
       },
       {
+        "name": "fire-frost",
+        "title": "огонь против льда",
+        "hero": "fire",
+        "foe": "frost",
+        "eval_games": 60,
+        "goal": 0.6,
+        "stuck": 10,
+        "publish": "ai-fire"
+      },
+      {
+        "name": "fire-all",
+        "title": "огонь против всех",
+        "hero": "fire",
+        "eval_games": 12,
+        "goal": 0.6,
+        "stuck": 10,
+        "publish": "ai-fire"
+      },
+      {
+        "name": "frost-all",
+        "title": "лёд против всех",
         "hero": "frost",
-        "publish": "ai-frost",
-        "args": []
+        "eval_games": 12,
+        "goal": 0.6,
+        "stuck": 10,
+        "publish": "ai-frost"
+      },
+      {
+        "name": "light-all",
+        "title": "свет против всех",
+        "hero": "light",
+        "eval_games": 12,
+        "goal": 0.6,
+        "stuck": 10,
+        "publish": "ai-light"
+      },
+      {
+        "name": "wind-all",
+        "title": "ветер против всех",
+        "hero": "wind",
+        "eval_games": 12,
+        "goal": 0.6,
+        "stuck": 10,
+        "publish": "ai-wind"
+      },
+      {
+        "name": "dark-all",
+        "title": "тьма против всех",
+        "hero": "dark",
+        "eval_games": 12,
+        "goal": 0.6,
+        "stuck": 10,
+        "publish": "ai-dark"
+      },
+      {
+        "name": "earth-all",
+        "title": "земля против всех",
+        "hero": "earth",
+        "eval_games": 12,
+        "goal": 0.6,
+        "stuck": 10,
+        "publish": "ai-earth"
       }
     ]
-  }
+  },
+  "streams": [
+    {
+      "kind": "ppo",
+      "minutes": 30
+    },
+    {
+      "kind": "data",
+      "minutes": 20
+    },
+    {
+      "kind": "tournament",
+      "minutes": 15
+    },
+    {
+      "kind": "item",
+      "minutes": 25
+    }
+  ]
 }

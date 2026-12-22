@@ -302,11 +302,12 @@ func hawk(ci: CanvasItem, glow, sm: Dictionary, time: float) -> void:
 	var zap = sm.get("zap")
 	if zap is Array and zap.size() >= 3:
 		var age := float(zap[0])
-		var target := Vector2(zap[1], zap[2])
-		if age < 0.22:                            # молния — из орла
-			var ep: Array = eagle_pos(sm, time)
-			fx._bolt(ci, ep[0], target, HAWK_BOLT, int(time * 30) + int(sm["x"]), 7, 9, 3)
-		fx.halo(glow, target, 14 + 30 * age, HAWK_BOLT, 0.35 * maxf(0.0, 1 - age / 0.35), 2)
+		for i in range(1, zap.size() - 1, 2):       # [возраст, x1, y1, x2, y2…]: ранг — несколько целей
+			var target := Vector2(zap[i], zap[i + 1])
+			if age < 0.22:                            # молния — из орла
+				var ep: Array = eagle_pos(sm, time)
+				fx._bolt(ci, ep[0], target, HAWK_BOLT, int(time * 30) + int(sm["x"]) + i, 7, 9, 3)
+			fx.halo(glow, target, 14 + 30 * age, HAWK_BOLT, 0.35 * maxf(0.0, 1 - age / 0.35), 2)
 
 
 func _icon(item: String):

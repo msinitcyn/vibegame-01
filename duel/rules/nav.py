@@ -46,7 +46,7 @@ class NavGrid:
                 if o.gap(cx, cy) < pad:
                     self.blocked.add((i, j))
         for w in walls:
-            half = WALL_H / 2 + WALL_W + pad                 # стена может стоять наискось — габарит с запасом
+            half = getattr(w, "h", WALL_H) / 2 + WALL_W + pad                 # стена может стоять наискось — габарит с запасом
             for i, j in self._cells_in(w.cx - half, w.cy - half, w.cx + half, w.cy + half):
                 cx, cy = self.center(i, j)
                 if w.blocks(cx, cy, pad):

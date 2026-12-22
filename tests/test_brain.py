@@ -286,3 +286,18 @@ def test_bot_retreats_from_mobs_when_low():
     m.blue.hp = 5
     assert bot.reflex(m.blue, (m.red.x, m.red.y), [])
     assert bot.goal == "retreat"
+
+
+def test_wind_bot_prefers_hawk_and_keeps_range():
+    """Бот-ветер: ястреб и телепорт в магазине важнее «Глушилки»; держит край дальности, в клатч не лезет."""
+    from types import SimpleNamespace
+    from duel.match import Match
+    m = Match(None, 3, {"blue": "wind", "red": "fire"})
+    bot = SmartBot(m, "blue", "hard", 1)
+    me = m.player("blue")
+    shop = SimpleNamespace(kind=me.team)
+    value = lambda k: bot.buy_value(me, shop, k)                     # noqa: E731
+    assert value("hawk") > value("teleport") > value("foe_nofire")
+    assert value("hawk") > value("gust") + 0.5
+    st = bot.style(me)
+    assert st["range"] > STYLES["fire"]["range"] and st["aggro"] < STYLES["fire"]["aggro"] and st["steal"] > 1

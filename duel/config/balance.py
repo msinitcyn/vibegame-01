@@ -237,7 +237,7 @@ HERO_STATS.update({
 BEAR_REACH = 45                  # на сколько дальше ближний удар, пикс
 BEAR_MELEE_DAMAGE = 6 * HP_UNIT  # сила ближнего удара медведя
 # «Огненный круг» (Огонь)
-FIRE_RING_R = 95                 # радиус кольца вокруг соперника, пикс
+FIRE_RING_R = 140                # радиус кольца, пикс (с рангом — теснее, см. CAST_RANKS)
 FIRE_RING_RANGE = 380            # кольцо ставится на ближайшего героя (соперник или его двойник) не дальше этого
 LASSO_R = 60                     # радиус области, куда падает «Огненное лассо» (меньше кольца)
 LASSO_RANGE = FIRE_RING_RANGE    # лассо бросается так же далеко, как ставится огненный круг
@@ -305,8 +305,12 @@ TELEPORT_DIST = 360              # «Телепорт»: перенос по п�
 
 # Касты с зарядами: применяются подряд без пауз, пока есть заряды; каждый потраченный заряд возвращается
 # сам через CHARGE_COOLDOWN секунд (у каждого — свой отсчёт). Зарядов нет — каст ждёт ближайший.
-CHARGE_ITEMS = {"watertrio": WATER_SHOTS, "sentries": SENTRY_COUNT, "walls": WALL_PACK_COUNT}
-CHARGE_COOLDOWN = {"watertrio": 6.0, "sentries": 15.0, "walls": 10.0}
+CHARGE_ITEMS = {"watertrio": WATER_SHOTS, "sentries": SENTRY_COUNT, "walls": WALL_PACK_COUNT,
+                # касты, у которых ранг даёт заряды (CAST_RANKS "CHARGE_ITEMS.каст"); на ранге I — один заряд
+                "teleport": 1, "rocket": 1, "trial": 1, "wall": 1, "rewind": 1, "firewings": 1}
+CHARGE_COOLDOWN = {"watertrio": 6.0, "sentries": 15.0, "walls": 10.0,
+                   # заряд копится столько, сколько у каста была перезарядка
+                   "teleport": 5.0, "rocket": 4.0, "trial": 5.0, "wall": 4.0, "rewind": 18.0, "firewings": 4.8}
 # Уровни артефактов 1..4: чем выше, тем реже и только из толстых мобов
 ITEM_LEVEL = {
     "bear": 4, "firering": 4,
@@ -755,15 +759,16 @@ CAST_BOUND = ()                  # виды, чьё действие обрыв�
 TAILWIND_LENGTH = 520            # «Попутный ветер»: поток от мага по прицелу — длина, пикс
 TAILWIND_WIDTH = 100             # …ширина
 TAILWIND_TIME = 6                # …сколько дует
-TAILWIND_BOOST = 0.5             # по ветру всё (маги, мобы, пули) быстрее на эту долю, против — медленнее на неё же
-TAILWIND_BEND = 1400             # …пули в потоке сносит по ветру (ускорение вбок, пикс/с²) — летят дугой
-TAILWIND_CARRY = 40              # …магов и мобов в потоке сносит по ветру, пикс/с
+TAILWIND_BOOST = 0.8             # чужие против ветра медленнее на эту долю (почти стоят); хозяин и его пули — без эффекта
+TAILWIND_WITH = 0.3              # …по ветру чужие быстрее на эту долю
+TAILWIND_BEND = 2600             # …чужие пули в потоке сносит по ветру (ускорение вбок, пикс/с²) — не попасть
+TAILWIND_CARRY = 20              # …чужих магов и мобов сносит по ветру, пикс/с (растёт с рангом: на V — выталкивает)
 HAWK_RANGE = 500                 # «Ястреб»: встаёт в точку курсора, не дальше этого
 HAWK_TIME = 12                   # …сколько висит
 HAWK_R = 140                     # …бьёт молнией врагов (магов, двойников, мобов) в этом радиусе под собой
 HAWK_EVERY = 1.5                 # …раз в столько секунд
-HAWK_DAMAGE = 4.5 * HP_UNIT      # …урон молнии (растёт с уровнем — CAST_GROWTH)
-HAWK_SPEED = 280                 # …скорость перелёта в новую точку (щелчок по ястребу, потом — куда лететь)
+HAWK_DAMAGE = 4.5 * HP_UNIT      # …урон молнии (растёт с рангом — CAST_RANKS)
+HAWK_SPEED = 160                 # …скорость перелёта в новую точку (щелчок по ястребу, потом — куда лететь); чуть быстрее мага — «на привязи»
 VAMP_SHARE = 0.4                # «Вампиризм»: такая доля нанесённого урона (пули, удары, зомби) — жизнями себе
 HOLE_RANGE = 450                # «Чёрная дыра»: в точке у курсора не дальше этого
 HOLE_R = 170                    # …радиус притяжения
@@ -836,19 +841,12 @@ NATIVE_CASTS = False             # True — первый каст набора �
 # Растёт только сила (урон, лечение, запас щита); дальность, радиус, длительность — нет.
 # Уровни (ранги) артефактов: I … V. Повторная покупка каста в своём магазине поднимает его ранг; ранг N
 # продаётся герою не ниже CAST_RANK_LEVELS[N-1] уровня и стоит цена каста × N. Ранг I любого каста — сразу.
-# Сила каста (урон, лечение, запас щита, жизни двойника) растёт только с рангом: + CAST_RANK_POWER базы
-# за каждый ранг после I (V — ×5); от уровня героя каст не растёт. Деньги к концу партии — на ранги.
+# Что даёт ранг — у каждого каста своё (CAST_RANKS ниже): заряды, число целей, радиус, длительность, доля…
+# Общих скидок за ранг нет (ручки оставлены — 0): мана и перезарядка — как у ранга I.
 CAST_RANK_LEVELS = (1, 5, 10, 15, 20)
 CAST_RANK_MAX = len(CAST_RANK_LEVELS)
-CAST_RANK_POWER = 1.0
-CAST_RANK_MANA = 0.1             # каждый ранг после I — каст дешевле на столько базы (V — −40 %)
-CAST_RANK_COOLDOWN = 0.1         # …и перезарядка короче на столько (V — −40 %): ранг улучшает любой каст
-CAST_POWER = (                   # какие числа — «сила» каста (урон, лечение, запас щита, жизни двойника)
-    "ROCKET_DAMAGE", "BEAM_DAMAGE", "TRIAL_DAMAGE", "CHAIN_DAMAGE", "WAVE_DAMAGE", "ACID_DAMAGE", "STATIC_DAMAGE",
-    "SENTRY_DAMAGE", "FIRE_RING_DPS", "HOLY_DPS", "JUDGEMENT_DPS", "SHIELD_HP", "HAWK_DAMAGE", "GUST_DAMAGE",
-    "SPLASH_DAMAGE", "HOLE_DPS", "CLONE_HP",
-)
-CAST_GROWTH = {name: {"add": round(globals()[name] * CAST_RANK_POWER, 3)} for name in CAST_POWER}   # за ранг
+CAST_RANK_MANA = 0.0             # каждый ранг после I — каст дешевле на столько базы (0 — не дешевле)
+CAST_RANK_COOLDOWN = 0.0         # …и перезарядка короче на столько (0 — не короче; где нужно — в CAST_RANKS)
 CAST_STATS = {
     # огонь
     "rapid": (("time", "DURATION.rapid"),),
@@ -915,6 +913,124 @@ CAST_STATS = {
     "bear": (("time", "DURATION.bear"), ("speed", "BEAR_SPEED")),
     "druze": (("hp", "SUMMONS.druze.hp"), ("time", "SUMMONS.druze.time")),
     "shards": (("count", "SHARDS_COUNT"), ("time", "DURATION.shards")),
+}
+
+
+def _lin(first, last, n=5):
+    """Ровный рост от ранга I до ранга V (целые остаются целыми, если шаг целый)."""
+    step = (last - first) / (n - 1)
+    vals = [first + step * i for i in range(n)]
+    return tuple(int(v) if float(v).is_integer() and isinstance(first, int) and isinstance(last, int) else round(v, 3)
+                 for v in vals)
+
+
+# Новые числа, которые двигает ранг (на ранге I — как раньше, «выключено»):
+FAN_COUNT = 3                    # «Веер»: пуль в веере (на ±45°)
+LASSO_STUN = 0.0                 # «Огненное лассо»: дотянуло — оглушение, сек (ранг V)
+ASH_BLAST_DAMAGE = 0             # «Из пепла»: встал — взрыв вокруг, урон врагам (ранг V)
+ASH_BLAST_R = 120                # …радиус взрыва
+BEAM_BOUNCES = 2                 # «Луч света»: рикошетов от стенок поля
+STATIC_STUN_GAP = 0.3            # «Статика»: между микростанами стрелку — не меньше столько свободы
+JUDGEMENT_CAST = 0               # «Суд»: 1 — жжёт и пока колдует (ранг V)
+MOBPEACE_TURN = 0                # «Мир с мобами»: 1 — успокоенные идут на соперника (ранг V)
+NULLIFY_COUNT = 1                # «Обнуление»: сколько кастов подряд гасит
+MIRAGE_KEEP = 0                  # «Мираж»: столько кастов его не снимают
+MIRAGE_COPIES = 1                # «Мираж»: копий (2 — вторая отражает первую по горизонтали через мага)
+HAWK_TARGETS = 1                 # «Ястреб»: целей у одной молнии
+VORTEX_FEED = 1                  # «Вихрь пуль»: столько пуль на орбиту даёт каждая выпущенная
+VORTEX_MAX = 10                  # …добавок не сверх стольких пуль мага в полёте
+JAM_MELEE = 0                    # «Глушащий шквал»: 1 — глушит и меч (ранг V)
+STEAL_RANK = 0                   # «Воровство»: 1 — краденый каст рангом соперника
+STEAL_COUNT = 1                  # «Воровство»: 2 — и предпоследний каст (в свободную ячейку)
+TETHER_SLOW = 0.0                # «Воздушная петля»: пойманный ещё и медленнее на эту долю
+WAVE_LANE_SPEED = 1000           # «Волна»: полоса воды простилается с такой скоростью, пикс/с
+WAVE_LANE_LEAD = 0.4             # …первая волна — через столько после каста (полоса уже впереди)
+WAVE_SLOW = 0.4                  # …чужие в воде медленнее на эту долю
+ICE_TRAIL_SLOW = 0.0             # «Ледяная тропа»: соперник на следе ещё и вязнет на эту долю
+ACID_SLOW = WATER_SLOW           # «Ледяной дождь»: под тучей шаг медленнее на эту долю
+SHIELD_FREEZE = 0.0              # «Щит»: лопнул от пули — стрелявший замерзает на столько, сек
+REWIND_MANA = 0                  # «Откат»: 1 — возвращает и ману
+MISS_REFLECT = 0                 # «Промахи»: 1 — промахнувшаяся пуля летит обратно, уже твоя
+WALL_REFLECT = 1.0               # «Зеркальная стена»: отражённая пуля бьёт во столько раз сильнее
+INVIS_AMBUSH = 1.0               # «Невидимость»: первый выстрел из неё — во столько раз сильнее
+IMMUNE_RETURN = 0                # «Дубовая кора»: 1 — снятые проклятия уходят сопернику
+IMMUNE_KEEP = ("lassoed", "tethered", "gripped", "soaked", "chilled")   # …эти не возвращаются (держатся за место)
+LANDSWAP_CD_MINE = 2.0           # «Смена земель»: откат «Жжения» своей команды во столько раз быстрее
+LANDSWAP_CD_FOE = 0.5            # …у соперников — во столько раз медленнее
+
+_FW = lambda d: d / FIREWINGS_SPEED + 0.05      # полёт «Крыльев» кончается по дистанции
+
+# Уровни (ранги) кастов: что растёт у каждого — {каст: {константа: (I, II, III, IV, V)}} (duel/scaling.py).
+# Значение ранга I — то же, что сама константа. "DURATION.эффект" — длительность эффекта,
+# "CHARGE_ITEMS.каст" — заряды, "CHARGE_COOLDOWN.каст" — сколько копится заряд. Чего нет — не растёт.
+CAST_RANKS = {
+    # огонь
+    "rapid": {"DURATION.rapid": (6.0, 7.5, 9.0, 10.5, 12.0)},
+    "firering": {"FIRE_RING_R": (140, 125, 110, 100, 90),              # чем меньше круг — тем хуже из него выйти
+                 "FIRE_RING_TIME": _lin(6.0, 8.0), "FIRE_RING_DPS": _lin(4.0, 6.0)},
+    "triple": {"FAN_COUNT": (3, 3, 4, 4, 5), "DURATION.triple": _lin(6.0, 8.0)},
+    "lasso": {"LASSO_R": _lin(60, 100), "LASSO_RANGE": _lin(380, 460), "LASSO_STUN": (0.0, 0.0, 0.0, 0.0, 0.5)},
+    "rocket": {"CHARGE_ITEMS.rocket": (1, 1, 2, 2, 3), "ROCKET_DAMAGE": _lin(ROCKET_DAMAGE, 12 * HP_UNIT),
+               "ROCKET_R": _lin(110, 130)},
+    "ash": {"ASH_TIME": _lin(4, 8), "ASH_HP_SHARE": _lin(0.3, 0.7), "ASH_BLAST_DAMAGE": (0, 0, 0, 0, 8 * HP_UNIT)},
+    "firewings": {"FIREWINGS_DIST": _lin(260, 420), "DURATION.firewings": tuple(_FW(d) for d in _lin(260, 420)),
+                  "FIRE_TRAIL_LIFE": _lin(3.0, 5.0), "CHARGE_ITEMS.firewings": (1, 1, 1, 1, 2)},
+    "smoke": {"SMOKE_R": _lin(120, 200), "SMOKE_TIME": _lin(5.0, 8.0)},
+    # свет
+    "beam": {"BEAM_BOUNCES": (2, 3, 4, 5, 6), "BEAM_DAMAGE": _lin(BEAM_DAMAGE, 34)},
+    "static": {"DURATION.static": _lin(4.0, 7.0), "STATIC_STUN": (0.12, 0.18, 0.25, 0.32, 0.4)},
+    "holy_ground": {"HOLY_R": _lin(180, 240), "HOLY_TIME": _lin(5.0, 8.0), "HOLY_DPS": _lin(HOLY_DPS, HOLY_DPS * 1.8)},
+    "judgement": {"DURATION.judgement": (4.0, 5.0, 5.5, 6.0, 7.0), "JUDGEMENT_DPS": _lin(JUDGEMENT_DPS, 17),
+                  "JUDGEMENT_CAST": (0, 0, 0, 0, 1)},
+    "mobpeace": {"DURATION.mobpeace": _lin(8.0, 16.0), "MOBPEACE_TURN": (0, 0, 0, 0, 1)},
+    "trial": {"TRIAL_RANGE": (300, 340, 380, 420, 450), "TRIAL_DAMAGE": _lin(TRIAL_DAMAGE, 42),
+              "CHARGE_ITEMS.trial": (1, 1, 1, 2, 2)},
+    "foe_noitems": {"NULLIFY_COUNT": (1, 1, 2, 2, 3), "DURATION.nullified": _lin(8.0, 14.0)},
+    "mirage": {"DURATION.mirage": (8.0, 10.0, 11.0, 12.0, 14.0), "MIRAGE_KEEP": (0, 0, 0, 1, 1),
+               "MIRAGE_COPIES": (1, 1, 1, 1, 2)},
+    # ветер
+    "teleport": {"CHARGE_ITEMS.teleport": (1, 2, 2, 3, 3), "TELEPORT_DIST": _lin(360, 480)},
+    "hawk": {"HAWK_TARGETS": (1, 1, 2, 2, 3), "HAWK_TIME": _lin(12.0, 14.0), "HAWK_DAMAGE": _lin(HAWK_DAMAGE, 6.5 * HP_UNIT)},
+    "bulletvortex": {"VORTEX_FEED": (1, 1, 2, 2, 3), "VORTEX_MAX": _lin(10, 50), "VORTEX_R": _lin(60, 100)},
+    "gust": {"GUST_R": _lin(180, 260), "GUST_FORCE": _lin(100, 160), "GUST_DAMAGE": _lin(GUST_DAMAGE, 7 * HP_UNIT)},
+    "foe_nofire": {"DURATION.nofire": _lin(2.0, 4.0), "JAM_MELEE": (0, 0, 0, 0, 1)},
+    "haze": {"TAILWIND_LENGTH": _lin(520, 800), "TAILWIND_TIME": _lin(6.0, 10.0), "TAILWIND_CARRY": (20, 35, 50, 70, 90)},
+    "spellsteal": {"STEAL_TIME": _lin(20, 40), "STEAL_RANK": (0, 0, 1, 1, 1), "STEAL_COUNT": (1, 1, 1, 1, 2)},
+    "anchor": {"TETHER_R": _lin(220, 300), "TETHER_TIME": _lin(3.0, 5.0), "DURATION.tethered": _lin(3.0, 5.0),
+               "TETHER_SLOW": (0.0, 0.0, 0.0, 0.0, 0.3)},
+    # мороз
+    "wave": {"WAVE_COUNT": (3, 4, 5, 5, 6), "WAVE_GAP": (1.1, 1.0, 0.9, 0.8, 0.7), "WAVE_DAMAGE": _lin(WAVE_DAMAGE, 9 * HP_UNIT)},
+    "icewalk": {"ICE_R": _lin(22.0, 44.0), "DURATION.icewalk": _lin(8.0, 14.0), "ICE_TRAIL_SLOW": (0.0, 0.0, 0.0, 0.0, 0.3)},
+    "splash": {"SPLASH_DROPS": (8, 9, 10, 11, 12), "DURATION.splash": _lin(8.0, 12.0)},
+    "shield": {"SHIELD_HP": _lin(SHIELD_HP, 30 * HP_UNIT), "DURATION.shield": _lin(7.0, 10.0),
+               "SHIELD_FREEZE": (0.0, 0.0, 0.0, 0.0, 1.0)},
+    "foe_freeze": {"DURATION.freeze": (3.0, 3.4, 3.8, 4.2, 4.5), "FREEZE_BREAK_DAMAGE": _lin(FREEZE_BREAK_DAMAGE, 12 * HP_UNIT)},
+    "acidrain": {"ACID_R": _lin(90, 140), "ACID_TIME": _lin(5.0, 8.0), "ACID_SLOW": _lin(ACID_SLOW, ACID_SLOW + 0.15)},
+    "rewind": {"REWIND_BACK": (2.5, 3.0, 3.5, 4.0, 5.0), "REWIND_MANA": (0, 0, 0, 1, 1), "CHARGE_ITEMS.rewind": (1, 1, 1, 1, 2)},
+    "evasion": {"MISS_CHANCE": _lin(0.5, 0.7), "DURATION.evasion": _lin(6.0, 9.0), "MISS_REFLECT": (0, 0, 0, 0, 1)},
+    # тьма
+    "zombies": {"ZOMBIE_MAX": (2, 3, 3, 4, 5), "ZOMBIE_RADIUS": _lin(140, 220), "ZOMBIE_TIME": _lin(40.0, 60.0)},
+    "clones": {"CLONE_COUNT": (2, 2, 3, 3, 4), "CLONE_HP": _lin(CLONE_HP, CLONE_HP * 3), "CLONE_TIME": _lin(15.0, 20.0)},
+    "wall": {"WALL_H": _lin(180, 260), "WALL_TIME": _lin(8.0, 14.0), "CHARGE_ITEMS.wall": (1, 1, 2, 2, 2),
+             "WALL_REFLECT": (1.0, 1.0, 1.0, 1.0, 1.5)},
+    "vampirism": {"VAMP_SHARE": _lin(0.4, 0.7), "DURATION.vampire": _lin(8.0, 12.0)},
+    "blackhole": {"HOLE_R": _lin(170, 230), "HOLE_TIME": _lin(4.0, 6.0), "HOLE_DPS": _lin(HOLE_DPS, 17)},
+    "hex": {"HEX_TAKEN": (1.5, 1.6, 1.7, 1.85, 2.0), "DURATION.hexed": _lin(5.0, 8.0)},
+    "bone_cage": {"HANDS_COUNT": (7, 9, 11, 13, 15), "HANDS_R": _lin(130, 190), "HANDS_TIME": _lin(6.0, 9.0)},
+    "invisible": {"DURATION.invisible": _lin(6.0, 12.0), "INVIS_AMBUSH": (1.0, 1.0, 1.0, 1.0, 1.5)},
+    # земля
+    "sentries": {"CHARGE_ITEMS.sentries": (3, 3, 4, 4, 5), "CHARGE_COOLDOWN.sentries": (15.0, 13.0, 11.0, 9.0, 7.0),
+                 "SENTRY_DAMAGE": _lin(SENTRY_DAMAGE, 4 * HP_UNIT), "SENTRY_RANGE": _lin(260, 340)},
+    "speedsteal": {"SPEEDSTEAL": _lin(0.15, 0.35), "DURATION.sapped": _lin(6.0, 10.0), "DURATION.quickstep": _lin(6.0, 10.0)},
+    "trees": {"TREE_LENGTH": _lin(750, 1100), "TREE_TIME": _lin(8.0, 14.0)},
+    "landswap": {"DURATION.landswap": _lin(6.0, 12.0), "LANDSWAP_CD_MINE": _lin(2.0, 4.0),
+                 "LANDSWAP_CD_FOE": (0.5, 0.4, 0.3, 0.2, 0.1)},
+    "quake": {"QUAKE_PULSES": (3, 3, 4, 4, 5), "QUAKE_STUN": (1.0, 1.05, 1.1, 1.15, 1.2),
+              "DURATION.quake": tuple(round((n - 1) * QUAKE_EVERY + st, 3) for n, st in
+                                      zip((3, 3, 4, 4, 5), (1.0, 1.05, 1.1, 1.15, 1.2)))},
+    "immune": {"DURATION.immune": _lin(6.0, 10.0), "IMMUNE_RETURN": (0, 0, 0, 0, 1)},
+    "bear": {"DURATION.bear": _lin(10.0, 16.0), "BEAR_MELEE_DAMAGE": _lin(BEAR_MELEE_DAMAGE, 10 * HP_UNIT)},
+    "manadrain": {"DRAIN_MANA": _lin(20, 60), "DRAIN_RANGE": _lin(350, 450)},
 }
 HERO_CASTS = {
     "fire": ("rapid", "firering", "triple", "lasso", "rocket", "ash", "firewings", "smoke"),

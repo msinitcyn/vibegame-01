@@ -2,6 +2,8 @@
 
 import math
 
+from .. import scaling
+
 from ..config import (
     ACID_R,
     ACID_TICK,
@@ -85,8 +87,9 @@ class FireRing:
         self.id = None
         self.owner = owner
         self.x, self.y = at
-        self.life = FIRE_RING_TIME
-        self.inside = {p for p in players if math.hypot(p.x - self.x, p.y - self.y) < FIRE_RING_R}
+        self.r = scaling.of("FIRE_RING_R", owner)      # с рангом круг теснее, горит дольше (CAST_RANKS)
+        self.life = self.total = scaling.of("FIRE_RING_TIME", owner)
+        self.inside = {p for p in players if math.hypot(p.x - self.x, p.y - self.y) < self.r}
 
     def keep(self, p):
         """Удержать мага по свою сторону стены. Огненный маг проходит сквозь неё свободно."""
@@ -97,18 +100,18 @@ class FireRing:
         if d == 0:
             return
         r = p.radius
-        lim = FIRE_RING_R - r if p in self.inside else FIRE_RING_R + r
+        lim = self.r - r if p in self.inside else self.r + r
         if (p in self.inside and d > lim) or (p not in self.inside and d < lim):
             lim = max(0.0, lim)
             p.x, p.y = self.x + dx / d * lim, self.y + dy / d * lim
 
     def near_wall(self, p):
         d = math.hypot(p.x - self.x, p.y - self.y)
-        return abs(d - FIRE_RING_R) - p.radius < FIRE_RING_HEAT
+        return abs(d - self.r) - p.radius < FIRE_RING_HEAT
 
     def stops(self, x0, y0, x1, y1):
         """Снаряд перелетел изнутри наружу."""
-        return (math.hypot(x0 - self.x, y0 - self.y) < FIRE_RING_R
+        return (math.hypot(x0 - self.x, y0 - self.y) < self.r
                 <= math.hypot(x1 - self.x, y1 - self.y))
 
 
@@ -117,13 +120,14 @@ class IceTrail:
 
     def __init__(self, x, y, owner):
         self.id = None
-        self.x = max(F().left + ICE_R, min(F().right - ICE_R, x))
+        self.r = scaling.of("ICE_R", owner)          # с рангом след шире
+        self.x = max(F().left + self.r, min(F().right - self.r, x))
         self.y = y
         self.owner = owner
         self.life = ICE_LIFE
 
     def under(self, x, y):
-        return math.hypot(x - self.x, y - self.y) < ICE_R
+        return math.hypot(x - self.x, y - self.y) < self.r
 
 
 class WaterPuddle:
@@ -148,10 +152,10 @@ class AcidRain:
     def __init__(self, owner, x, y):
         self.id = None
         self.owner = owner
-        self.x = max(F().left + ACID_R, min(F().right - ACID_R, x))
-        self.y = max(TOP + ACID_R, min(F().bottom - ACID_R, y))
-        self.r = ACID_R
-        self.life = ACID_TIME
+        self.r = scaling.of("ACID_R", owner)          # туча и время — по рангу
+        self.x = max(F().left + self.r, min(F().right - self.r, x))
+        self.y = max(TOP + self.r, min(F().bottom - self.r, y))
+        self.life = self.total = scaling.of("ACID_TIME", owner)
         self.tick = ACID_TICK
 
     def under(self, x, y, r=0.0):
@@ -167,7 +171,7 @@ class Rocket:
         self.x0, self.y0, self.tx, self.ty = x, y, tx, ty
         self.t = 0.0
         self.flight = ROCKET_FLIGHT
-        self.r = ROCKET_R
+        self.r = scaling.of("ROCKET_R", owner)
 
     @property
     def share(self):
@@ -191,7 +195,7 @@ class FireTrail:
         self.owner = owner
         self.x, self.y = x, y
         self.r = FIRE_TRAIL_R
-        self.life = FIRE_TRAIL_LIFE
+        self.life = scaling.of("FIRE_TRAIL_LIFE", owner)      # с рангом след горит дольше
 
     def under(self, x, y):
         return math.hypot(x - self.x, y - self.y) <= self.r
@@ -201,25 +205,29 @@ class BlackHole:
     """«Чёрная дыра» Тьмы: тянет врагов, мобов и чужие пули к центру; в ядре горят."""
 
     def __init__(self, owner, x, y):
-        from ..config import HOLE_TIME
         self.id = None
         self.owner = owner
         self.x, self.y = x, y
-        self.life = self.total = HOLE_TIME
+        self.r = scaling.of("HOLE_R", owner)          # радиус и время — по рангу
+        self.life = self.total = scaling.of("HOLE_TIME", owner)
 
 
 class BoneHands:
     """«Костяные руки»: в круге торчат руки; рука хватает мага рядом, держит HANDS_HOLD и отпускает навсегда."""
 
     def __init__(self, owner, x, y):
-        from ..config import HANDS_COUNT, HANDS_R, HANDS_TIME
         self.id = None
         self.owner = owner
         self.x, self.y = x, y
-        self.life = self.total = HANDS_TIME
-        n = max(1, HANDS_COUNT - 1)
-        spots = [(x, y)] + [(x + math.cos(i * 2 * math.pi / n + 0.4) * HANDS_R * 0.68,
-                             y + math.sin(i * 2 * math.pi / n + 0.4) * HANDS_R * 0.68) for i in range(n)]
+        self.r = R = scaling.of("HANDS_R", owner)     # поле, число рук и время — по рангу
+        self.life = self.total = scaling.of("HANDS_TIME", owner)
+        count = int(scaling.of("HANDS_COUNT", owner))
+        inner = min(count - 1, 6)                     # до 6 рук — по кругу ближе к центру, остальные — внешним кольцом
+        spots = [(x, y)]
+        for ring, (n, k) in enumerate(((inner, 0.55 if count > 7 else 0.68), (count - 1 - inner, 0.9))):
+            for i in range(n):
+                a = i * 2 * math.pi / max(1, n) + 0.4 + ring * 0.5
+                spots.append((x + math.cos(a) * R * k, y + math.sin(a) * R * k))
         self.hands = [{"x": hx, "y": hy, "held": None, "until": 0.0, "used": set()} for hx, hy in spots]
 
 
@@ -254,16 +262,24 @@ class Surge:
 
 
 class Wind:
-    """«Попутный ветер»: полоса от точки (x, y) по направлению ang — по ветру всё быстрее, против — медленнее."""
+    """«Попутный ветер»: стена ветра от точки (x, y) по направлению ang. Хозяин и его команда её не замечают
+    (ходят и стреляют сквозь без эффекта); остальных против ветра почти не пускает, а сносит по ветру
+    (TAILWIND_CARRY по рангу: на ранге I едва продвинуться, на V — выталкивает), чужие пули разворачивает."""
 
     def __init__(self, owner, x, y, ang):
-        from ..config import TAILWIND_LENGTH, TAILWIND_TIME, TAILWIND_WIDTH
+        from ..config import TAILWIND_WIDTH
         self.id = None
         self.owner = owner
+        self.team = getattr(owner, "team", None)
         self.x, self.y, self.ang = x, y, ang
         self.dx, self.dy = math.cos(ang), math.sin(ang)
-        self.length, self.width = TAILWIND_LENGTH, TAILWIND_WIDTH
-        self.life = self.total = TAILWIND_TIME
+        self.length, self.width = scaling.of("TAILWIND_LENGTH", owner), TAILWIND_WIDTH
+        self.carry = scaling.of("TAILWIND_CARRY", owner)
+        self.life = self.total = scaling.of("TAILWIND_TIME", owner)
+
+    def ignores(self, team):
+        """Свои (хозяин, его команда, их пули) ветра не замечают."""
+        return team is not None and team == self.team
 
     def under(self, x, y):
         along = (x - self.x) * self.dx + (y - self.y) * self.dy
@@ -279,12 +295,14 @@ class Wind:
         return nx * k, ny * k
 
     def factor(self, x, y, vx, vy):
-        """Множитель скорости движения (vx, vy) в точке: по ветру 1 + BOOST, против — 1 − BOOST, поперёк — 1."""
-        from ..config import TAILWIND_BOOST
+        """Множитель скорости движения (vx, vy) в точке: против ветра — 1 − TAILWIND_BOOST (почти стоит),
+        по ветру — 1 + TAILWIND_WITH, поперёк — 1."""
+        from ..config import TAILWIND_BOOST, TAILWIND_WITH
         speed = math.hypot(vx, vy)
         if speed < 1e-6 or not self.under(x, y):
             return 1.0
-        return 1.0 + TAILWIND_BOOST * (vx * self.dx + vy * self.dy) / speed
+        cos = (vx * self.dx + vy * self.dy) / speed
+        return 1.0 + (TAILWIND_WITH if cos > 0 else TAILWIND_BOOST) * cos
 
 
 class Smoke:
@@ -293,8 +311,8 @@ class Smoke:
     def __init__(self, owner, x, y):
         self.id = None
         self.owner = owner
-        self.x, self.y, self.r = x, y, SMOKE_R
-        self.life = SMOKE_TIME
+        self.x, self.y, self.r = x, y, scaling.of("SMOKE_R", owner)
+        self.life = self.total = scaling.of("SMOKE_TIME", owner)
 
     def under(self, x, y):
         return math.hypot(x - self.x, y - self.y) <= self.r
@@ -319,7 +337,7 @@ def tree_line(owner):
     cos, sin = math.cos(angle), math.sin(angle)
     x = max(F().left + TREE_W / 2, min(F().right - TREE_W / 2, owner.x + cos * gap))
     y = max(TOP + TREE_W / 2, min(F().bottom - TREE_W / 2, owner.y + sin * gap))
-    length = TREE_LENGTH
+    length = scaling.of("TREE_LENGTH", owner)     # по рангу
     if cos > 1e-9:
         length = min(length, (F().right - TREE_W / 2 - x) / cos)
     elif cos < -1e-9:
@@ -349,13 +367,15 @@ class Wall:
             dx, dy, d = float(owner.dir), 0.0, 1.0
         self.nx, self.ny = dx / d, dy / d          # лицо — от хозяина
         self.tx, self.ty = -self.ny, self.nx       # вдоль стены
-        half = WALL_H / 2
+        self.h = scaling.of("WALL_H", owner)       # длина зеркала — по рангу
+        self.reflect = scaling.of("WALL_REFLECT", owner)   # ранг V: отражённая пуля бьёт сильнее
+        half = self.h / 2
         ex, ey = abs(self.tx) * half, abs(self.ty) * half      # не выходить за поле
         self.cx = max(F().left + ex, min(F().right - ex, at[0]))
         self.cy = max(TOP + ey, min(F().bottom - ey, at[1]))
         self.x = self.cx
         self.y1, self.y2 = self.cy - ey - WALL_W / 2, self.cy + ey + WALL_W / 2
-        self.life = WALL_TIME
+        self.life = self.total = scaling.of("WALL_TIME", owner)
 
     @property
     def angle(self):
@@ -371,7 +391,7 @@ class Wall:
 
     def crossed(self, x0, y0, x, y, r):
         """Пересёк ли за кадр зеркало с лицевой стороны (свои выстрелы — с тыла — пролетают насквозь)."""
-        if abs(self.along(x, y)) > WALL_H / 2 + r:
+        if abs(self.along(x, y)) > self.h / 2 + r:
             return False
         return self.face_dist(x0, y0) >= 0 > self.face_dist(x, y)
 
@@ -389,6 +409,7 @@ class Wall:
             b.x, b.y = self.mirror_point(b.x, b.y)
             b.vx, b.vy = self.mirror_vec(b.vx, b.vy)
             b.owner = self.owner                  # теперь это наша пуля
+            b.damage *= self.reflect
             b.bounces = 0                         # зеркало — путь пули начинается заново
             b.travelled = 0.0
             return True
@@ -401,10 +422,12 @@ class Wall:
         s.alive = False
         x, y = self.mirror_point(s.x, s.y)
         vx, vy = self.mirror_vec(s.dx * BULLET_SPEED, s.dy * BULLET_SPEED)
-        return Bullet(x, y, vx, vy, self.owner)
+        b = Bullet(x, y, vx, vy, self.owner)
+        b.damage *= self.reflect
+        return b
 
     def blocks(self, x, y, r):
         """Пересекает ли круг (x, y, r) стену — для мобов, которым сквозь неё нельзя."""
-        a = max(-WALL_H / 2, min(WALL_H / 2, self.along(x, y)))
+        a = max(-self.h / 2, min(self.h / 2, self.along(x, y)))
         px, py = self.cx + self.tx * a, self.cy + self.ty * a
         return math.hypot(x - px, y - py) < WALL_W / 2 + r

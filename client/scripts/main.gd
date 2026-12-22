@@ -799,7 +799,7 @@ func _on_message(msg: Dictionary) -> void:
 		"replay_error", "scenario_error":               # не молча назад: почему не открылось — там, куда вернули
 			var why := str(msg.get("error", msg.get("why", "")))
 			var text: String = ERRORS.get(why, "Could not open it (%s)" % why)
-			session.leave_room()
+			session.room_refused()
 			show_error(text)
 		"hint":
 			play_screen.show_hint(str(msg.get("key", "")), msg.get("args"))

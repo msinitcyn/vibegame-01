@@ -14,7 +14,7 @@
 """
 from .. import i18n, testcmd
 from ..config import AMMO_PACK, XP_LEVELS
-from ..items import ITEMS, item_name
+from ..items import item_name
 
 COMMANDS = {
     "help": ("help", "?"),
@@ -72,11 +72,11 @@ def run(room, pid, line):
         return [tr("cmd.help_test"), tr("cmd.target_help")] + ([] if allowed(room) else [tr("cmd.test_off")])
     if cmd == "items":
         out, cur = [], ""
-        for kind in sorted(ITEMS):            # коды — по нескольку в строку
-            if len(cur) + len(kind) > 90:
+        for code in sorted(testcmd.item_code(k) for k in testcmd.game_items()):   # что есть в игре — по нескольку в строку
+            if len(cur) + len(code) > 90:
                 out.append(cur.rstrip(", "))
                 cur = ""
-            cur += kind + ", "
+            cur += code + ", "
         return out + [cur.rstrip(", ")]
     if cmd == "test":
         if args and args[0] in ("on", "off"):

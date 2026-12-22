@@ -77,11 +77,12 @@ class MatchFlow:
                 p.dead_at = m.match_time
                 if getattr(p, "ash_until", 0) > m.match_time:
                     p.ash_until = 0.0
-                    p.hp = max(1, int(p.max_hp * ASH_HP_SHARE))
+                    p.hp = max(1, int(p.max_hp * getattr(p, "ash_hp_share", ASH_HP_SHARE)))
                     p.mana = max(p.mana, p.max_mana * ASH_MANA_SHARE)   # и с маной — есть чем отбиваться
                     p.dead_at = None
                     p.ash_rise_at = m.match_time      # для анимации возрождения
                     m.give(p, "rebirth")              # секунду в огне: неуязвим, не действует, потом встаёт
+                    m.ash_blast(p)                    # ранг V — взрыв вокруг
                     m.emit("ash", p.id)
                     continue
                 p.lives -= 1

@@ -38,7 +38,7 @@ def value(spec, level=1):
         return 1.0 / v if v else 0.0
     head, _, rest = spec.partition(".")
     if head == "DURATION":
-        return float(config.DURATION[rest])
+        return float(scaling.scaled(spec, level))
     if head == "SUMMONS":
         name, _, field = rest.partition(".")
         return float(config.SUMMONS[name][field])

@@ -18,7 +18,7 @@ const FieldBg = preload("res://scripts/render/field_bg.gd")
 # Виды снимка со своей отрисовкой; остальные пока — простыми фигурами (KINDS).
 const DRAWN := ["players", "obstacles", "mobs", "shops", "fountains", "bullets", "hits", "money", "ammo_packs",
 	"artifacts", "supply", "mob_shots", "smokes", "rockets", "blasts", "rings", "fire_trail", "winds", "summons",
-	"ice", "water", "acid", "surges", "holes", "hands", "sentries", "clones", "walls", "beams", "zones",
+	"ice", "water", "acid", "lanes", "surges", "holes", "hands", "sentries", "clones", "walls", "beams", "zones",
 	"pulls", "stumps"]
 const TREE_SEE_THROUGH := 110.0 / 255.0   # крона над кем-то — полупрозрачная
 const SHOP_SIZE := 40.0                   # SHOP_SPRITE_SIZE
@@ -263,7 +263,7 @@ func _draw_all() -> void:
 			draw_circle(p, o["r"], Color(0.5, 0.47, 0.42))
 	for piece in state.get("ice", []):      # льдинки «Ледяной тропы» — под магами
 		water.ice_piece(self, piece["x"], piece["y"], float(piece["life"]), int(piece.get("id") or 0),
-			_owner_color(piece.get("owner")), float(fx.cfg("ICE_LIFE", 6)), float(fx.cfg("ICE_R", 22)))
+			_owner_color(piece.get("owner")), float(fx.cfg("ICE_LIFE", 6)), float(piece.get("r", fx.cfg("ICE_R", 22))))
 	for w in state.get("water", []):       # лужи: вода и земля после обмена
 		water.puddle(self, w, now)
 	for z in state.get("zones", []):       # области на земле: святая земля, котёл, огонь
@@ -414,6 +414,8 @@ func _draw_all() -> void:
 				float(f.get("age", 0)))
 	for a in state.get("acid", []):        # «Ледяной дождь»: наледь, градины, туча
 		water.acid(self, a, now)
+	for ln in state.get("lanes", []):      # «Волна» — полоса воды под фронтами
+		water.lane(self, ln, now)
 	for sw in state.get("surges", []):     # «Волна» — катящиеся фронты
 		water.surge(self, sw, now)
 	for w in state.get("winds", []):       # «Попутный ветер» — полоса потока
@@ -686,7 +688,7 @@ func _draw_mob(m: Dictionary, t: float, now: float) -> void:
 	var pos := Vector2(m["x"], m["y"])
 	var tint := Color8(140, 235, 120) if zombie else Color.WHITE
 	var rise := float(fx.cfg("ZOMBIE_RISE", 0.9))
-	var since := float(fx.cfg("ZOMBIE_TIME", 40.0)) - float(m.get("zombie_life", 0)) if zombie else 99.0
+	var since := float(m.get("zombie_age", float(fx.cfg("ZOMBIE_TIME", 40.0)) - float(m.get("zombie_life", 0)))) if zombie else 99.0
 	if zombie and since < rise:            # превращение: руны, туман, корчится и зеленеет
 		var k := maxf(0.0, since / rise)
 		dark.zombie_rise(self, pos, float(m["r"]), k, _owner_color(zombie))
@@ -928,7 +930,7 @@ func _draw_clone(c: Dictionary, players: Array, t: float, now: float) -> void:
 	fx.hp_bar(self, pos.x, top, float(owner.get("hp", 0)), float(owner.get("max_hp", 1)),
 		int(owner.get("shield_hits", 0)), ccol, float(c.get("hit_flash", 0)) > 0, font)
 	var life := float(c.get("life", fx.cfg("CLONE_TIME", 15)))
-	var since := float(fx.cfg("CLONE_TIME", 15)) - life
+	var since := float(c.get("age", float(fx.cfg("CLONE_TIME", 15)) - life))
 	var T := float(fx.cfg("DURATION", {}).get("cloning", 0.6))
 	if since >= 0 and since < T:          # магический шум — двойники появились
 		fx.clone_noise(self, pos, r, since / T, now, int(c.get("id") or 0))
@@ -952,6 +954,14 @@ func _draw_mirage(p: Dictionary, name: String, pos: Vector2, r: float, t: float,
 		fx.mirage_link(self, pos, copy, now)
 		var frame: String = units.mage_frame(name, p, t)
 		units.draw_unit_hazed(self, name, copy, r, frame, 125 + 18 * sin(now * 6), t, 2.0, true)
+	var twin = p.get("mirage_twin")             # ранг V: вторая копия — отражение первой по горизонтали через мага
+	if twin is Array and twin.size() >= 2 and p.get("mirage_fade") == null:
+		var tc := Vector2(twin[0], twin[1])
+		var tframe: String = units.mage_frame(name, p, t)
+		if sees:
+			units.draw_unit_hazed(self, name, tc, r, tframe, 125 + 18 * sin(now * 6), t, 2.0, true)
+		else:
+			units.draw_unit_hazed(self, name, tc, r, tframe, 255, t, 0.0, true)
 	var fade = p.get("mirage_fade")
 	if fade is Array and fade.size() >= 3:
 		var c := Vector2(fade[0], fade[1])

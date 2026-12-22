@@ -41,7 +41,11 @@ class EconomyRules:
         """Товары магазина: боковые — артефакты земли своего героя, нейтральные — общие
         (поделены между двумя), арена — снаряжение мобов."""
         if shop.kind in ("blue", "red"):
-            return shop_items(self.player(shop.kind).hero)["land"]
+            items = shop_items(self.player(shop.kind).hero)["land"]
+            pool = (self.cast_pool or {}).get(shop.kind)
+            if pool is not None:              # фиксированные арты: касты — только из набора, банки — как всегда
+                items = tuple(k for k in items if k in pool or not is_cast(k))
+            return items
         return shop_items(self.blue.hero)["mob"]
 
     def pick_artifacts(self, dt):

@@ -163,3 +163,29 @@ def test_press_survives_later_messages_until_tick():
     for _ in range(3):
         c = decode_command({"type": "cmd", "fire": False, "melee": False, "move": [0, 1]}, c)
     assert c.fire is True and c.melee is False and c.move == (0, 1)
+
+
+def test_summon_orders_one_or_several():
+    """Приказ призванным — один ([x, y[, кому]]) или до трёх разом (выделение рамкой), по одному на группу."""
+    dec = lambda v: wire.decode_command({"summon_to": v}).summon_to                     # noqa: E731
+    assert dec([10, 20]) == (10.0, 20.0)
+    assert dec([10, 20, 1]) == (10.0, 20.0, 1)
+    assert dec([[10, 20], [10, 20, 1], [10, 20, 2]]) == ((10.0, 20.0), (10.0, 20.0, 1), (10.0, 20.0, 2))
+    assert dec([[10, 20, 1], [5, 5, 1]]) is None                 # одной группе — два приказа: не принимаем
+    assert dec([[10, 20], [1, 2], [3, 4], [5, 6]]) is None
+    assert dec([[10, "x"]]) is None
+
+
+def test_several_summon_orders_reach_hawk_and_zombies():
+    m = Match(None, 7, {"blue": "wind", "red": "fire"})
+    blue = m.player("blue")
+    while not any(x.alive for x in m.mobs):          # дождаться первых мобов
+        m.step(STEP, {})
+    m.use_hawk(blue, m.player("red"))
+    mob = next(x for x in m.mobs if x.alive)
+    mob.zombie_of, mob.zombie_life, mob.order = blue, 30.0, None
+    m.step(STEP, {"blue": Command(summon_to=((300.0, 300.0), (320.0, 310.0, 1)))})
+    hawk = next(s for s in m.summons if s.kind == "hawk" and s.owner is blue)
+    assert hawk.dest == (300.0, 300.0)
+    assert mob.order is not None and mob.order[0] == "hold"
+

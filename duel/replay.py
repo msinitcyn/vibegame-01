@@ -72,13 +72,25 @@ def config_snapshot():
     return out
 
 
+def match_knobs():
+    """Имена чисел конфига, от которых зависит ход партии: поле и баланс (с производными таблицами эффектов).
+    Боты (их команды записаны), сеть, пути, картинки и обучение ИИ на повтор не влияют — их правка
+    старые записи не ломает."""
+    from . import config
+    from .config import balance, field
+    return set(field.__all__) | set(balance.__all__) | (set(config.__all__) - {
+        n for m in config._EXPORTS for n in getattr(m, "__all__", ())})
+
+
 def config_overrides(snapshot):
-    """Что подменить, чтобы конфиг стал как в записи: {имя: значение} — только отличающиеся."""
+    """Что подменить, чтобы конфиг стал как в записи: {имя: значение} — только отличающиеся и только те,
+    от которых зависит ход партии (match_knobs)."""
     import ast
     from . import config
     out = {}
+    knobs = match_knobs()
     for k, r in (snapshot or {}).items():
-        if hasattr(config, k) and repr(getattr(config, k)) != r:
+        if k in knobs and hasattr(config, k) and repr(getattr(config, k)) != r:
             try:
                 v = ast.literal_eval(r)
             except (ValueError, SyntaxError):
@@ -99,6 +111,8 @@ class Recorder:
             self.head["lives"] = match.lives
         if match.mode != "1v1":
             self.head["team"] = match.mode          # 2×2 (нет поля — 1×1, как в старых записях)
+        if getattr(match, "cast_pool", None):
+            self.head["casts"] = {t: sorted(k) for t, k in match.cast_pool.items()}   # фиксированные арты
         self.ticks, self.actions = [], []
         self.n = 0                    # тактов записано (номер следующего)
         self.last = {}
@@ -258,6 +272,8 @@ class Player:
         hp = d.get("hp", 10)                  # None — жизни героев (новые записи)
         self.match = Match(None if hp is None else int(hp), int(d["seed"]), d.get("heroes"), d.get("team", "1v1"),
                            lives=int(d.get("lives", 1)))
+        if d.get("casts"):
+            self.match.cast_pool = {t: set(k) for t, k in d["casts"].items()}
         self.n = 0
         self.ti = self.ai = 0
         self.held = {}                # текущая «держащаяся» команда игрока (движение и прицел)

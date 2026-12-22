@@ -53,7 +53,26 @@ BOT_TARGET_WORDS = ("bots", "боты", "бот", "bot")
 
 
 def _norm(text):
-    return text.lower().replace("ё", "е").strip()
+    return " ".join(text.lower().replace("ё", "е").replace("_", " ").replace("-", " ").split())
+
+
+def item_code(kind):
+    """Код вещи для консоли — из её английского названия, как в игре: «Bone Hands» → bone_hands."""
+    import re
+    from .i18n import TEXTS
+    name = TEXTS["en"].get(f"item.{kind}", kind)
+    return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_") or kind
+
+
+def game_items():
+    """Вещи, что есть в игре: в магазинах игровых героев (свои и нейтральные, снаряжение, банки)."""
+    from .heroes import PLAYABLE_HEROES
+    from .rules.economy import shop_items
+    out = set()
+    for h in PLAYABLE_HEROES:
+        for kinds in shop_items(h).values():
+            out |= set(kinds)
+    return out
 
 
 def parse_targets(tokens, pids, bot_pids, me):
@@ -89,8 +108,12 @@ def find_item(text):
     word = _norm(text)
     if not word:
         return None
-    if word in ITEMS:
-        return word
+    raw = text.lower().strip()
+    if raw in ITEMS:                                     # внутренний код (старые команды, повторы)
+        return raw
+    codes = {_norm(item_code(k)): k for k in ITEMS}      # код из английского названия (как в /items)
+    if word in codes:
+        return codes[word]
     names = {k: _norm(item_name(k)) for k in ITEMS}
     exact = [k for k, n in names.items() if n == word]
     if exact:

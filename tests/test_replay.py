@@ -125,10 +125,26 @@ def test_local_game_records(game):
         game.start()
 
 
-def test_config_overrides_ignore_set_order():
-    """Множество в записи — тот же набор в другом порядке (порядок в тексте зависит от запуска) — не подмена."""
-    from duel import config
+def test_config_overrides_ignore_set_order(monkeypatch):
+    """Множество в записи — тот же набор в другом порядке (порядок в тексте зависит от запуска) — не подмена.
+    Множеств среди чисел партии сейчас нет — берём множество ботов, как будто оно влияет на партию."""
+    from duel import config, replay
     from duel.replay import config_overrides
+    monkeypatch.setattr(replay, "match_knobs", lambda: {"SELF_COMBAT"})
     shuffled = "{" + ", ".join(repr(k) for k in sorted(config.SELF_COMBAT, reverse=True)) + "}"
     assert config_overrides({"SELF_COMBAT": shuffled}) == {}
     assert config_overrides({"SELF_COMBAT": "{'triple'}"}) == {"SELF_COMBAT": {"triple"}}
+
+
+def test_only_match_knobs_block_old_replays():
+    """Правка чисел ботов, сети или обучения ИИ старые повторы не ломает; правка баланса — да."""
+    from duel.replay import config_overrides, config_snapshot, match_knobs
+    knobs = match_knobs()
+    assert "MAX_HP" in knobs and "DURATION" in knobs
+    assert "POSITION_HIDDEN" not in knobs and "SLOW_LAG" not in knobs and "BOT_HP" not in knobs
+    snap = config_snapshot()
+    snap["POSITION_HIDDEN"] = "(256, 128)"
+    snap["PING_EVERY"] = "5.0"
+    assert config_overrides(snap) == {}
+    snap["MAX_HP"] = "999"
+    assert config_overrides(snap) == {"MAX_HP": 999}

@@ -17,7 +17,7 @@ from collections import deque
 from .config import CELL_COLS
 from .config.bots import (  # noqa: F401 — LEVELS, STYLES, STRATEGIES… берут отсюда и другие модули
     AMBUSH_FOE_AMMO, AMMO_PLENTY, ARENA_LOOT_RANGE, BOT_CAST, BOT_DIST, BOT_HP, BOT_MANA_RESERVE, BOT_MOVE, BOT_ODDS,
-    BOT_SCORE, BOT_SHOP, BURN_RETURN, CAMP_MARGIN, CAST_DANGER, CELL_DOOR, DEFAULT_STYLE, ESCAPE_REACH, FARM_AMMO,
+    BOT_CAST_PREFER, BOT_SCORE, BOT_SHOP, BURN_RETURN, CAMP_MARGIN, CAST_DANGER, CELL_DOOR, DEFAULT_STYLE, ESCAPE_REACH, FARM_AMMO,
     FIRE_DIST, FIRE_DIST_LOW, FIRE_PER_AMMO, FOE_SHOT_GAP, FOE_SHOT_NEAR, FOE_TARGETED, HAWK_ORDER_EVERY,
     LAND_TOLERATE, LEVEL_NAMES, LEVELS, LOW_AMMO, MOB_CASTS, MOB_DEPTH_MAX, MOB_LAND_KEEP, MOB_LAND_LINGER,
     MOB_LAND_SPEND, PUNISH_DIST, SELF_COMBAT, STEAL_DEPTH, STEAL_HP, STICK, STRATEGIES, STYLES,
@@ -297,7 +297,8 @@ class SmartBot:
             d = math.hypot(shop.x - me.x, shop.y - me.y)
             options.append((BOT_SCORE["shop"] + min(BOT_SCORE["shop_value_max"], value * BOT_SCORE["shop_value"]) - d / BOT_SCORE["shop_fade"], "shop", (shop, value)))
         if steal is not None:                         # пачка у самой границы на чужой земле — украсть
-            options.append((BOT_SCORE["steal"] + BOT_SCORE["steal_need"] * need + (STICK if stealing else 0.0), "steal", steal))
+            options.append(((BOT_SCORE["steal"] + BOT_SCORE["steal_need"] * need) * st.get("steal", 1.0)
+                            + (STICK if stealing else 0.0), "steal", steal))
         if firm_loot := self.arena_loot(me):          # «Твёрдая почва» действует — бегом за лутом в арену
             options.append((BOT_SCORE["firm_loot"], "pickup", firm_loot))
         angry = [x for x in m.mobs if x.alive and x.zombie_of is None and x.target is me]
@@ -658,7 +659,7 @@ class SmartBot:
             taste = self._taste = {}
         if kind not in taste:
             taste[kind] = self.rng.random() * BOT_SHOP["taste"] if is_cast(kind) else 0.0
-        return self.item_value(me, shop, kind) + taste[kind]
+        return self.item_value(me, shop, kind) + taste[kind] + BOT_CAST_PREFER.get(me.hero, {}).get(kind, 0.0)
 
     def steal_target(self, me, foe):
         """Пачка на чужой земле у самой границы (не глубже STEAL_DEPTH), путь — не через арену, соперник не рядом,

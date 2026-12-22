@@ -102,11 +102,14 @@ def _decode_value(name, value):
             return (float(value[0]), float(value[1]))
         return _INVALID
     if name == "summon_to":
-        if isinstance(value, (list, tuple)) and len(value) == 2 and all(_finite_number(v) for v in value):
-            return (float(value[0]), float(value[1]))
-        if isinstance(value, (list, tuple)) and len(value) == 3 and all(_finite_number(v) for v in value[:2]) \
-                and value[2] in (0, 1, 2) and not isinstance(value[2], bool):     # 1 — зомби, 2 — лесные стражи
-            return (float(value[0]), float(value[1]), int(value[2]))
+        one = _summon_order(value)
+        if one is not None:
+            return one
+        if isinstance(value, (list, tuple)) and 1 <= len(value) <= 3 \
+                and all(isinstance(v, (list, tuple)) for v in value):   # выделение рамкой: приказы всем группам разом
+            orders = tuple(_summon_order(v) for v in value)
+            if all(o is not None for o in orders) and len({o[2] if len(o) > 2 else 0 for o in orders}) == len(orders):
+                return orders
         return _INVALID
     if name == "pick":
         if isinstance(value, str) and value in PLAYABLE_HEROES:
@@ -139,6 +142,16 @@ def encode_command(command, only=None):
 # Нажатия (выстрел, удар, жжение): клиент шлёт команду чаще, чем идут такты (каждый кадр), и в
 # сообщениях после клика уже false. Нажатие копится до ближайшего такта, иначе клики теряются.
 PRESS_FIELDS = ("fire", "melee", "burn")
+
+
+def _summon_order(value):
+    """Приказ призванным: [x, y] — ястребу; [x, y, 1] — зомби; [x, y, 2] — лесным стражам. Иначе None."""
+    if isinstance(value, (list, tuple)) and len(value) == 2 and all(_finite_number(v) for v in value):
+        return (float(value[0]), float(value[1]))
+    if isinstance(value, (list, tuple)) and len(value) == 3 and all(_finite_number(v) for v in value[:2]) \
+            and value[2] in (0, 1, 2) and not isinstance(value[2], bool):     # 1 — зомби, 2 — лесные стражи
+        return (float(value[0]), float(value[1]), int(value[2]))
+    return None
 
 
 def decode_command(data, base=None, cls=None, only=None):

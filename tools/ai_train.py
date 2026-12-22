@@ -25,6 +25,7 @@ import argparse
 import json
 import math
 import os
+import pickle
 import signal
 import sys
 import time
@@ -44,6 +45,7 @@ from duel import ai_runs, config, tuning  # noqa: E402
 from duel.ai_env import N_ITEMS, Env, input_names  # noqa: E402
 from duel.ai_policy import AI_DIR, FORMAT, Policy  # noqa: E402
 from duel.config import DECIDE_EVERY, ELO_ANCHOR, HEROES, HORIZON_S, OPTION_MAX, PLATEAU_EVALS  # noqa: E402
+from duel.config.bots import CKPT_EVERY, FINAL_EVAL_AFTER, PPO_BC_HALF, PPO_BC_WEIGHT, PPO_VALUE_WARMUP  # noqa: E402
 from duel.heroes import PLAYABLE_HEROES  # noqa: E402
 
 RUNS = ROOT / "ai_runs"
@@ -198,10 +200,20 @@ class Recorder:
         self.buf = []
 
 
-def worker(conn, n_envs, seed, hero, reward="weights", position="default", record=None):
+def parse_casts(text):
+    """«fire=rapid,triple;frost=shield» → {"fire": ["rapid", "triple"], "frost": ["shield"]}; пусто — None."""
+    out = {}
+    for part in filter(None, (x.strip() for x in (text or "").split(";"))):
+        hero, _, kinds = part.partition("=")
+        out[hero.strip()] = [k.strip() for k in kinds.split(",") if k.strip()]
+    return out or None
+
+
+def worker(conn, n_envs, seed, hero, reward="weights", position="default", record=None, foe=None, casts=None):
     signal.signal(signal.SIGINT, signal.SIG_IGN)   # Ctrl+C — главному процессу: он сам остановит рабочих
     torch.set_num_threads(1)
-    envs = [Env(seed=seed * 1000 + k * 17, hero=hero, reward=reward, position=position) for k in range(n_envs)]
+    envs = [Env(seed=seed * 1000 + k * 17, hero=hero, foe_hero=foe, reward=reward, position=position, casts=casts)
+            for k in range(n_envs)]
     rec = Recorder(record, seed) if record else None
     for env in envs:
         env.record = config.EVAL_SNAPSHOT_EVERY if rec else 0.0
@@ -266,11 +278,13 @@ def worker(conn, n_envs, seed, hero, reward="weights", position="default", recor
 
 
 class Pool:
-    def __init__(self, workers, n_envs, hero, seed, reward="weights", position="default", record=None):
+    def __init__(self, workers, n_envs, hero, seed, reward="weights", position="default", record=None, foe=None,
+                 casts=None):
         self.conns, self.procs = [], []
         for w in range(workers):
             a, b = Pipe()
-            p = Process(target=worker, args=(b, n_envs, seed + w, hero, reward, position, record), daemon=True)
+            p = Process(target=worker, args=(b, n_envs, seed + w, hero, reward, position, record, foe, casts),
+                        daemon=True)
             p.start()
             self.conns.append(a)
             self.procs.append(p)
@@ -302,16 +316,30 @@ class Pool:
 
 # ------------------------------------------------------------------ обучение
 
-def imitate(net, opt, pool, n, n_opt, progress=lambda share: None, stop=lambda: False, epochs=6):
-    """Подражание: сеть учится выбирать тот же вариант (ближайший к делу сложного бота) и ячейку."""
+def imitate(net, opt, pool, n, n_opt, progress=lambda share: None, stop=lambda: False, epochs=6, keep=None):
+    """Подражание: сеть учится выбирать тот же вариант (ближайший к делу сложного бота) и ячейку.
+    keep — папка, куда складываются собранные решения кусками: остановили посередине — следующий запуск
+    дособирает остаток, а не начинает заново. Вернёт True, если подражание закончено (сеть обучена)."""
     t0 = time.time()
     chunk = 2000 * len(pool.conns)
     data = []
-    while len(data) < n and not stop():
-        data += pool.call("imitate", max(1, min(chunk, n - len(data)) // len(pool.conns)))
+    parts = sorted(keep.glob("imitate-*.pkl")) if keep else []
+    for p in parts:
+        data += pickle.loads(p.read_bytes())
+    if data:
+        print(f"подражание: продолжаю, уже собрано {len(data)} решений", flush=True)
         progress(min(1.0, len(data) / n))
-    if not data:
-        return
+    while len(data) < n and not stop():
+        got = pool.call("imitate", max(1, min(chunk, n - len(data)) // len(pool.conns)))
+        data += got
+        if keep:
+            tmp = keep / "imitate.tmp"
+            tmp.write_bytes(pickle.dumps(got, protocol=5))
+            tmp.replace(keep / f"imitate-{len(parts):04d}.pkl")
+            parts.append(keep / f"imitate-{len(parts):04d}.pkl")
+        progress(min(1.0, len(data) / n))
+    if len(data) < n:                         # остановили — доучимся в следующий раз
+        return False
     print(f"подражание: {len(data)} решений бота на правилах за {time.time() - t0:.0f} с", flush=True)
     ce = nn.CrossEntropyLoss()
     for epoch in range(epochs):
@@ -331,6 +359,9 @@ def imitate(net, opt, pool, n, n_opt, progress=lambda share: None, stop=lambda: 
             right += float((sl.argmax(-1) == label).sum())
         print(f"  эпоха {epoch + 1}: потеря {total / len(data):.3f}, вариант как у правил {100 * right / len(data):.0f}%",
               flush=True)
+    for p in parts:                           # сеть обучена — куски больше не нужны
+        p.unlink(missing_ok=True)
+    return True
 
 
 def wilson(score, n, z=1.96):
@@ -393,6 +424,13 @@ def main(argv=None):
     ap.add_argument("--vs", choices=("mix", "self", "bot"), default="mix",
                     help="после сложного: mix — пополам бот и свои снимки, self — только снимки, bot — только бот")
     ap.add_argument("--set", action="append", default=[], help="подменить число на весь прогон: ИМЯ=знач")
+    ap.add_argument("--wall", action="store_true",
+                    help="--minutes — на весь запуск, с подражанием и проверками (сервис: кусок не растягивается)")
+    ap.add_argument("--no-final-eval", action="store_true",
+                    help="без итоговой проверки в конце (сервис: проверки идут по расписанию через все запуски)")
+    ap.add_argument("--init", default=None, help="ckpt.pt прошлого задания: начать с этой сети, без подражания")
+    ap.add_argument("--foe", choices=HEROES, default=None, help="соперник всегда этот герой (учебный план)")
+    ap.add_argument("--casts", default="", help="фиксированные арты: герой=каст,каст;герой=… (лавка продаёт только их)")
     ap.add_argument("--eval-minutes", type=float, default=60, help="проверка раз в столько минут")
     ap.add_argument("--record-position", default=None,
                     help="папка данных оценщика (ai_runs/position/<поколение>): партии ИИ-бота — туда, оценщику")
@@ -415,6 +453,7 @@ def main(argv=None):
     ap.add_argument("--position", default=None,
                     help="файл оценщика положения (по умолчанию assets/ai/<POSITION_FILE>.json)")
     a = ap.parse_args(argv)
+    casts = parse_casts(a.casts)
     from duel.ai_env import POSITION_DIR
     if a.position is None:                   # не указан: по награде position — файл по умолчанию (обязателен),
         a.position = str(POSITION_DIR / f"{config.POSITION_FILE}.json") if a.reward == "position" else "default"
@@ -462,7 +501,7 @@ def main(argv=None):
     print(f"входов: общих {n_common}, у варианта {n_opt}; весов в сети {sum(p.numel() for p in net.parameters()):,}",
           flush=True)
     state = {"updates": 0, "decisions": 0, "games": 0, "seconds": 0.0, "snapshots": [], "selfplay": False,
-             "best_lb": -1.0, "plateau": 0, "evals": 0,
+             "best_lb": -1.0, "plateau": 0, "evals": 0, "imitated": False, "eval_seconds": 0.0,
              "vs": {lv: {"win": 0, "loss": 0} for lv in LEVELS}}
     if a.resume and (run / "ckpt.pt").exists():
         ck = torch.load(run / "ckpt.pt", weights_only=False)
@@ -476,6 +515,18 @@ def main(argv=None):
         state.update(ck["state"])
         print(f"продолжаю: обновлений {state['updates']}, решений {state['decisions']}"
               + (", самоигра" if state["selfplay"] else ""), flush=True)
+    elif a.init and Path(a.init).exists():    # новое задание учебного плана — с сети прошлого, без подражания
+        ck = torch.load(a.init, weights_only=False)
+        old = ck.get("names", names)
+        remap_inputs(ck["net"], "trunk.0.weight", old[0], names[0])
+        remap_inputs(ck["net"], "enc.0.weight", old[1], names[1])
+        remap_inputs(ck["net"], "linear.weight", old[1], names[1])
+        net.load_state_dict(ck["net"])
+        state["imitated"] = True               # подражания не будет; критик всё равно сначала доучится
+        torch.save({"net": net.state_dict(), "names": names}, run / "imitation.pt")   # якорь — прошлое задание
+        torch.save({"net": net.state_dict(), "opt": opt.state_dict(), "names": names, "state": state},
+                   run / "ckpt.pt")
+        print(f"начинаю с сети {a.init}", flush=True)
     record = None
     if a.record_position:                     # партии ИИ — в данные оценщика, если входы те же
         from duel.position import input_names as position_names
@@ -487,7 +538,7 @@ def main(argv=None):
             folder.mkdir(parents=True, exist_ok=True)
             names_file.write_text(json.dumps(position_names()), encoding="utf-8")
             record = str(folder)
-    pool = Pool(a.workers, a.envs, a.hero, a.seed + state["updates"], a.reward, a.position, record)
+    pool = Pool(a.workers, a.envs, a.hero, a.seed + state["updates"], a.reward, a.position, record, a.foe, casts)
     recent = deque(maxlen=300)            # итоги последних партий: (итог, у кого)
     log = open(run / "log.csv", "a", encoding="utf-8")
     if log.tell() == 0:
@@ -513,17 +564,29 @@ def main(argv=None):
 
     pool.call("opponents", opponents())
     obs_list = pool.call("reset")
-    if a.imitate and not state["updates"]:
+    t_wall = time.time() + a.minutes * 60      # --wall: весь запуск (подражание и проверки тоже) — не дольше этого
+    if a.imitate and not state["updates"] and not state["imitated"]:
         phase("подражание боту", 0.0)
         t_im = time.time()
 
         def im_progress(share):
             left = (time.time() - t_im) * (1 - share) / max(share, 1e-6)
             phase(f"подражание боту, осталось ~{left / 60:.0f} мин", share)
-        imitate(net, opt, pool, a.imitate, n_opt, im_progress, lambda: ai_runs.stop_requested(a.name))
+        state["imitated"] = imitate(net, opt, pool, a.imitate, n_opt, im_progress,
+                                    lambda: ai_runs.stop_requested(a.name) or (a.wall and time.time() > t_wall),
+                                    keep=run)
+        if not state["imitated"] and a.wall:  # время куска вышло посреди подражания: собранное — на диске, дальше потом
+            print("время куска вышло во время подражания — продолжу в следующий раз", flush=True)
+            pool.close()
+            log.close()
+            return 0
+        if state["imitated"]:                 # сразу на диск: оборвётся дальше — подражание не повторять
+            torch.save({"net": net.state_dict(), "opt": opt.state_dict(), "names": names, "state": state},
+                       run / "ckpt.pt")
+            torch.save({"net": net.state_dict(), "names": names}, run / "imitation.pt")   # якорь для KL
         pool.call("opponents", opponents())
         obs_list = pool.call("reset")
-    t_end = [time.time() + a.minutes * 60]    # --minutes — время обучения: проверки сдвигают срок (evaluate)
+    t_end = [t_wall if a.wall else time.time() + a.minutes * 60]   # без --wall проверки сдвигают срок (evaluate)
     t0 = time.time()
     last = {"win": 0.0}
     prev_params = [flat_params(net)]
@@ -551,7 +614,7 @@ def main(argv=None):
             print(f"  проверка упала (подробности — {run / 'errors.log'}), обучение продолжается", flush=True)
             return None
         finally:
-            if not final:
+            if not final and not a.wall:
                 t_end[0] += time.time() - started   # время проверки — не за счёт обучения
 
     def run_eval(final=False):
@@ -570,7 +633,7 @@ def main(argv=None):
         jobs, k = [], 0
         best_path = AI_DIR / f"{a.name}-best.json"
         for h in heroes:
-            for f in PLAYABLE_HEROES:
+            for f in ([a.foe] if a.foe else PLAYABLE_HEROES):
                 if f == h:
                     continue
                 for g in range(a.eval_games):
@@ -578,14 +641,15 @@ def main(argv=None):
                     jobs.append({"run": a.name, "update": state["updates"], "net": str(net_copy), "position": a.position, "hero": h, "foe": f,
                                  # стороны — по очереди (и при одной партии на соперника)
                                  "side": "blue" if k % 2 == 0 else "red", "seed": 900000 + k, "level": a.eval_level,
-                                 "set": a.set, "save_dir": None, "max_time": a.max_time})
+                                 "set": a.set, "save_dir": None, "max_time": a.max_time, "casts": casts})
         if a.eval_self and best_path.exists():
             for g in range(a.eval_self):
                 h = heroes[g % len(heroes)]
                 f = [x for x in PLAYABLE_HEROES if x != h][g % (len(PLAYABLE_HEROES) - 1)]
                 jobs.append({"run": a.name, "update": state["updates"], "net": str(net_copy), "position": a.position, "hero": h, "foe": f,
                              "side": "blue" if g % 2 == 0 else "red", "seed": 950000 + g,
-                             "level": f"net:{best_path}", "set": a.set, "save_dir": None, "max_time": a.max_time})
+                             "level": f"net:{best_path}", "set": a.set, "save_dir": None, "max_time": a.max_time,
+                             "casts": casts})
         if save:
             saved_at[0] = time.time()
             step = max(1, len(jobs) // a.save_games)
@@ -636,14 +700,27 @@ def main(argv=None):
         return summary
 
     status("running")
-    last_eval = [time.time()]
+    anchor = None                             # сеть сразу после подражания: возле неё держимся первое время (KL)
+    if (run / "imitation.pt").exists():
+        ck_im = torch.load(run / "imitation.pt", weights_only=False)
+        if ck_im.get("names") == names:
+            anchor = Net(n_common, n_opt, *sizes)
+            anchor.load_state_dict(ck_im["net"])
+            anchor.eval()
+            for prm in anchor.parameters():
+                prm.requires_grad_(False)
+
+    def trained():
+        """Секунды обучения за все запуски — по ним, а не по часам этого запуска, назначаются проверки:
+        короткие запуски вперемешку с остановками тоже доходят до проверки."""
+        return time.time() - t0 + state["seconds"]
 
     def eval_due():
-        return bool(a.eval_minutes) and time.time() - last_eval[0] >= a.eval_minutes * 60
+        return bool(a.eval_minutes) and trained() - state["eval_seconds"] >= a.eval_minutes * 60
 
     if a.eval_minutes and not state["updates"] and not ai_runs.stop_requested(a.name):
         evaluate()                            # нулевая проверка: с чего начали (после подражания)
-        last_eval[0] = time.time()            # следующая — через eval_minutes после конца этой (проверка бывает долгой)
+        state["eval_seconds"] = trained()     # следующая — через eval_minutes после конца этой (проверка бывает долгой)
         status("running")
     plateau_stop = False
     try:
@@ -699,6 +776,11 @@ def main(argv=None):
             n = adv_f.shape[0]
             ent_sum = vloss_sum = 0.0
             steps = 0
+            warm = state["imitated"] and state["updates"] < PPO_VALUE_WARMUP   # учим только критика
+            bc = PPO_BC_WEIGHT * 0.5 ** (state["updates"] / PPO_BC_HALF) if anchor is not None else 0.0
+            if warm and state["updates"] == 0:
+                print(f"  первые {PPO_VALUE_WARMUP} обновлений — только оценка ценности (выбор стоит на месте)",
+                      flush=True)
             for _ in range(a.epochs):
                 perm = torch.randperm(n)
                 for s in range(0, n, a.batch):
@@ -711,7 +793,17 @@ def main(argv=None):
                     pg = -torch.min(ratio * adv_f[idx], torch.clamp(ratio, 1 - a.clip, 1 + a.clip) * adv_f[idx]).mean()
                     vloss = ((v - ret_f[idx]) ** 2).mean()
                     ent = (da.entropy() + di.entropy()).mean()
-                    loss = pg + 0.5 * vloss - a.entropy * ent
+                    if warm:
+                        loss = 0.5 * vloss
+                    else:
+                        loss = pg + 0.5 * vloss - a.entropy * ent
+                        if bc > 0.01:             # держаться возле подражания: KL(якорь ‖ сеть) по выбору и ячейке
+                            with torch.no_grad():
+                                rsl, ril, _ = anchor(flat["common"][idx], flat["opts"][idx], flat["mask"][idx])
+                            ra = torch.distributions.Categorical(logits=rsl)
+                            ri = torch.distributions.Categorical(logits=masked(ril, flat["im"][idx]))
+                            kl = torch.distributions.kl_divergence(ra, da) + torch.distributions.kl_divergence(ri, di)
+                            loss = loss + bc * kl.mean()
                     opt.zero_grad()
                     loss.backward()
                     nn.utils.clip_grad_norm_(net.parameters(), 0.5)
@@ -747,10 +839,13 @@ def main(argv=None):
                 print("  → побед над сложным больше порога: дальше половина партий — против своих снимков", flush=True)
             if eval_due():
                 evaluate()
-                last_eval[0] = time.time()        # отсчёт — от конца проверки: долгая проверка не тянет за собой следующую
+                state["eval_seconds"] = trained()  # отсчёт — от конца проверки: долгая проверка не тянет за собой следующую
                 if a.stop_on_plateau and state["plateau"] >= PLATEAU_EVALS:
                     print(f"  плато: {PLATEAU_EVALS} проверок без улучшения — останавливаюсь", flush=True)
                     plateau_stop = True
+            if state["updates"] % CKPT_EVERY == 0:   # часто на диск: выключили компьютер — потеряно немного
+                torch.save({"net": net.state_dict(), "opt": opt.state_dict(), "names": names,
+                            "state": {**state, "seconds": trained()}}, run / "ckpt.pt")
             if state["updates"] % a.snapshot == 0:
                 info = {k: state[k] for k in ("updates", "decisions", "games")}
                 info.update(hero=a.hero, win_vs_rule=round(win, 3))
@@ -776,7 +871,9 @@ def main(argv=None):
         log.close()
         stopped = ai_runs.stop_requested(a.name)
         try:
-            if state["updates"] and a.eval_minutes and time.time() - last_eval[0] > 60:
+            # итоговая — только если с прошлой проверки обучались заметно: короткий запуск не ждёт её зря
+            if state["updates"] and a.eval_minutes and not a.no_final_eval \
+                    and minutes * 60 - state["eval_seconds"] > FINAL_EVAL_AFTER:
                 evaluate(final=True)
         except KeyboardInterrupt:
             print("итоговая проверка пропущена", flush=True)

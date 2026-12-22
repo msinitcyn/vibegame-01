@@ -12,6 +12,7 @@ from collections.abc import Iterator, MutableMapping
 from dataclasses import dataclass
 
 from .config import CAST_RANK_COOLDOWN, CHARGE_COOLDOWN, CHARGE_ITEMS, INVENTORY_SIZE, POTIONS
+from . import scaling
 
 
 @dataclass
@@ -60,11 +61,12 @@ class Inventory:
         s = self.slots[slot]
         if s.charges is not None:
             return s.charges
-        return CHARGE_ITEMS.get(s.kind, 0)
+        return self.max_charges(s.kind)
 
     def charges(self):
-        """Заряды по ячейкам — данные снимка."""
-        return [self.charge(i) for i in range(len(self.slots))]
+        """Заряды по ячейкам — данные снимка (запас в один заряд не показываем: это обычная перезарядка)."""
+        return [0 if self.slots[i].kind in CHARGE_ITEMS and self.max_charges(self.slots[i].kind) == 1 else self.charge(i)
+                for i in range(len(self.slots))]
 
     def set_charge(self, slot, left):
         """Запомнить, сколько зарядов осталось (0 — пачка кончилась)."""
@@ -108,7 +110,7 @@ class Inventory:
         kind = s.kind
         if s.count > 1:
             s.count -= 1
-            s.charges = CHARGE_ITEMS.get(kind)      # новая штука из стопки — с полным запасом
+            s.charges = CHARGE_ITEMS.get(kind) and self.max_charges(kind)   # новая штука из стопки — с полным запасом
             return kind
         nxt = self.queue.pop(0) if self.queue else None
         s.kind = nxt
@@ -142,6 +144,18 @@ class Inventory:
         self.clear()
         return kinds
 
+    def max_charges(self, kind):
+        """Полный запас зарядов вида: у каста — по его рангу (CAST_RANKS "CHARGE_ITEMS.каст"), иначе CHARGE_ITEMS."""
+        if kind not in CHARGE_ITEMS:
+            return 0
+        return int(scaling.scaled("CHARGE_ITEMS." + kind, self.rank(kind)))
+
+    def charge_time(self, kind):
+        """Через сколько секунд возвращается заряд (CAST_RANKS "CHARGE_COOLDOWN.каст" по рангу)."""
+        if kind not in CHARGE_COOLDOWN:
+            return 0.0
+        return float(scaling.scaled("CHARGE_COOLDOWN." + kind, self.rank(kind)))
+
     def spend_charge(self, slot):
         """Потратить заряд каста (CHARGE_ITEMS): заряд вернётся через CHARGE_COOLDOWN. False — зарядов нет."""
         kind = self.slots[slot].kind
@@ -149,7 +163,7 @@ class Inventory:
         if left <= 0:
             return False
         self.slots[slot].charges = left - 1
-        self.recharge.setdefault(kind, []).append(float(CHARGE_COOLDOWN.get(kind, 0.0)))
+        self.recharge.setdefault(kind, []).append(float(self.charge_time(kind)))
         self._charge_cooldown(kind)
         return True
 
@@ -195,7 +209,7 @@ class Inventory:
                 del self.recharge[kind]
                 continue
             if back:
-                full = CHARGE_ITEMS.get(kind, 0)
+                full = self.max_charges(kind)
                 left = min(full, self.charge(idx) + back)
                 self.slots[idx].charges = None if left >= full else left
             if timers:

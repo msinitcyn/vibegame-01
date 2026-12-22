@@ -48,9 +48,21 @@ from ..config import (
     MOB_SWING_TIME,
     TOP,
 )
-from ..entities import AcidRain, Beam, Rocket, Smoke, Clone, FireRing, Mob, Player, BlackHole, BoneHands, PullZone, Sentry, Summon, Surge, Wall, Wind, in_arena, zone_at
+from ..entities import AcidRain, Blast, Beam, Rocket, Smoke, Clone, FireRing, Mob, Player, BlackHole, BoneHands, PullZone, Sentry, Summon, Surge, Wall, WaterLane, Wind, in_arena, zone_at
 from ..entities.zones import tree_line
 from ..items import ARTIFACTS, BAD_EFFECTS, ITEM_RANGE, cast_spec, is_cast, mana_of
+
+
+def _effect_kind(effect):
+    """Каст, чьим рангом меряется эффект, когда его длительность в CAST_RANKS не растёт: сначала по константам
+    силы эффекта (EFFECTS: "hexed" — HEX_TAKEN — «Порча»), иначе — одноимённый каст."""
+    from ..effects import EFFECTS
+    e = EFFECTS.get(effect)
+    for spec in (e.mods or {}).values() if e else ():
+        kind = scaling.kind_of(spec[1])
+        if kind:
+            return kind
+    return effect if effect in _config.CAST_RANKS else None
 
 RANGED_FOE = ("foe_freeze", "manadrain")      # целевые касты по врагу: цель под курсором и на дальность
 
@@ -111,8 +123,11 @@ class ItemsRules:
             if charged and (inv.charge(slot) <= 0 or (kind == "watertrio" and p.cooldown > 0)):
                 return
             p.mana -= cost
-            if kind != "mirage":
-                p.effects.pop("mirage", None)     # каст выдаёт «Мираж»: копия пропадает, маг снова виден
+            if kind != "mirage" and "mirage" in p.effects:
+                if getattr(p, "mirage_keep", 0) > 0:
+                    p.mirage_keep -= 1            # ранг IV+: этот каст «Мираж» не снимает
+                else:
+                    p.effects.pop("mirage", None)     # каст выдаёт «Мираж»: копия пропадает, маг снова виден
             if "nullified" in p.effects:          # «Обнуление»: этот каст — впустую (мана сгорела, полная перезарядка)
                 self.fizzle(p, kind)
                 return
@@ -126,6 +141,8 @@ class ItemsRules:
                 self.begin_cast(p, kind)
                 inv.set_cooldown(kind, max(inv.cooldown(kind), CAST_COOLDOWN + DURATION.get(kind, 0.0)))
             if kind != "spellsteal":
+                if getattr(p, "last_cast", None) != kind:
+                    p.prev_cast = getattr(p, "last_cast", None)   # «Воровство» ранга V берёт и предпоследний
                 p.last_cast = kind                # «Воровство» соперника берёт последний каст
             used = self.stats[p.id]["used"]
             used[kind] = used.get(kind, 0) + 1
@@ -157,7 +174,9 @@ class ItemsRules:
 
     def fizzle(self, p, kind):
         """Каст под «Обнулением»: метка снята, мана потрачена, перезарядка — как после настоящего каста."""
-        del p.effects["nullified"]
+        p.null_left = getattr(p, "null_left", 1) - 1    # ранг «Обнуления»: гасит несколько кастов подряд
+        if p.null_left <= 0:
+            del p.effects["nullified"]
         cooldown = cast_spec(kind)[2]
         p.inventory.set_cooldown(kind, max(p.inventory.cooldown(kind), cooldown, CAST_COOLDOWN + DURATION.get(kind, 0.0)))
         p.fire_fx = {"kind": "nullified", "t": 0.0, "x": p.x, "y": p.y, "item": kind}
@@ -245,12 +264,24 @@ class ItemsRules:
     def clones_of(self, p):
         return [c for c in self.clones if c.owner is p]
 
-    def give(self, p, effect):
-        """Эффект игроку и, если положено, его двойникам."""
-        p.apply(effect)
+    def give(self, p, effect, by=None):
+        """Эффект игроку и, если положено, его двойникам. by — кто наложил: длительность и сила эффекта — по
+        рангу его каста (CAST_RANKS: "DURATION.эффект" и константы силы в EFFECTS); нет — как на ранге I."""
+        seconds, rank = None, 1
+        if by is not None:
+            name = "DURATION." + effect
+            kind = scaling.kind_of(name) or _effect_kind(effect)
+            if kind:
+                rank = scaling.rank_of(kind, by)
+                seconds = scaling.scaled(name, rank) if scaling.rule(name) else None
+        p.apply(effect, seconds, rank)
+        if effect == "invisible":             # первый выстрел из новой невидимости ещё не сделан
+            p.ambush_used = False
+        if effect == "nullified":             # «Обнуление»: сколько кастов погасит — по рангу
+            p.null_left = scaling.scaled("NULLIFY_COUNT", rank)
         if effect in CLONE_EFFECTS:
             for c in self.clones_of(p):
-                c.apply(effect)
+                c.apply(effect, seconds, rank)
 
     def take_gear(self, p, kind):
         """Снаряжение — в свою ячейку до конца партии, складывается до GEAR_STACK раз; больше — ничего
@@ -315,7 +346,7 @@ class ItemsRules:
         self._step_owner = p
         kind = step[0]
         if kind == "give":
-            self.give(p if step[1] == "self" else foe, step[2])
+            self.give(p if step[1] == "self" else foe, step[2], by=p)
         elif kind == "custom":
             getattr(self, "use_" + step[1])(p, foe)
         elif kind == "damage":
@@ -346,8 +377,8 @@ class ItemsRules:
                     elif not u.shield_absorb(n):
                         self.hurt_unit(u, n)
         elif kind == "steal":
-            self.give(p, step[1])
-            self.give(foe, step[2])
+            self.give(p, step[1], by=p)
+            self.give(foe, step[2], by=p)
         elif kind == "steal_ammo":
             n = min(foe.ammo, self._num(step[1]))
             foe.ammo -= n
@@ -382,8 +413,9 @@ class ItemsRules:
                 x = foe.x - foe.dir * (foe.radius + p.radius + 12)
                 y = foe.y
             elif step[1] == "aim":
-                x = p.x + math.cos(p.aim) * _config.TELEPORT_DIST
-                y = p.y + math.sin(p.aim) * _config.TELEPORT_DIST
+                dist = scaling.of("TELEPORT_DIST", p)       # по рангу
+                x = p.x + math.cos(p.aim) * dist
+                y = p.y + math.sin(p.aim) * dist
             else:
                 x, y = foe.x, foe.y
             p.x, p.y = self.safe_spot(x, y, p.radius)
@@ -433,7 +465,7 @@ class ItemsRules:
         self.release_lasso(p)
         p.wings_dir = p.aim
         p.wings_run = 0.0
-        p.wings_left = _config.FIREWINGS_DIST         # сколько ещё лететь (скорость — FIREWINGS_SPEED)
+        p.wings_left = scaling.of("FIREWINGS_DIST", p)   # сколько ещё лететь (по рангу) (скорость — FIREWINGS_SPEED)
 
     def release_lasso(self, p):
         """Хозяин лассо рванул (рывок, телепорт, полёт) — лассо рвётся: пойманные свободны."""
@@ -492,9 +524,11 @@ class ItemsRules:
 
     def use_clones(self, p, foe):         # повтор: новые двойники до лимита, а живущим — ещё столько же жизни
         mine = self.clones_of(p)
+        time = scaling.of("CLONE_TIME", p)           # число, жизни и срок — по рангу
         for c in mine:
-            c.life += CLONE_TIME
-        born = [Clone(p) for _ in range(max(0, min(CLONE_COUNT, MAX_CLONES - len(mine))))]
+            c.life += time
+            c.total = getattr(c, "total", c.life - time) + time
+        born = [Clone(p) for _ in range(max(0, min(int(scaling.of("CLONE_COUNT", p)), MAX_CLONES - len(mine))))]
         if born:
             self.clone_cluster(p, born)
             self.clones.extend(born)
@@ -505,22 +539,23 @@ class ItemsRules:
         return [m for m in self.mobs if m.target in mine]
 
     def use_invisible(self, p, foe):      # мобы, что шли на тебя (и двойников), теряют тебя из виду
-        self.give(p, "invisible")
+        self.give(p, "invisible", by=p)
         for m in self.chasers_of(p):
             m.target = None
 
     def use_mobpeace(self, p, foe):       # мобы, что шли на тебя (и двойников), успокаиваются
-        self.give(p, "mobpeace")
+        self.give(p, "mobpeace", by=p)
+        turn = scaling.of("MOBPEACE_TURN", p) and foe is not None and foe.dead_at is None
         for m in self.chasers_of(p):
-            m.target = None
+            m.target = foe if turn else None  # ранг V: успокоенные идут на соперника
             m.peace = PEACE_FX                # белый флажок над мобом
 
     def use_speedsteal(self, p, foe):     # «Кража скорости»: соперник медленнее, Земля быстрее
-        self.give(p, "quickstep")
-        self.give(foe, "sapped")
+        self.give(p, "quickstep", by=p)
+        self.give(foe, "sapped", by=p)
 
     def use_quake(self, p, foe):          # «Толчки»: соперник трижды замирает
-        self.give(foe, "quake")
+        self.give(foe, "quake", by=p)
 
     def use_mobswap(self, p, foe):        # мобы, что шли на тебя (и двойников), — на соперника
         for m in self.chasers_of(p):
@@ -530,7 +565,7 @@ class ItemsRules:
         if p.bear_saved is None:
             p.bear_saved = p.hp
         p.hp = p.max_hp                   # медведь — с полными жизнями мага (растут с уровнем)
-        self.give(p, "bear")
+        self.give(p, "bear", by=p)
 
     def drop_bad_effects(self, p):
         """Снять дебаффы с мага и его двойников."""
@@ -539,8 +574,15 @@ class ItemsRules:
                 u.effects.pop(e, None)
 
     def use_immune(self, p, foe):         # дубовая кора: долой дебаффы, артефакты соперника не действуют
+        bad = {e: p.effects[e] for e in BAD_EFFECTS if e in p.effects and e not in _config.IMMUNE_KEEP}
         self.drop_bad_effects(p)
-        self.give(p, "immune")
+        self.give(p, "immune", by=p)
+        if scaling.of("IMMUNE_RETURN", p) and foe is not None and foe.dead_at is None \
+                and "immune" not in foe.effects:      # ранг V: снятое проклятие уходит обратно сопернику
+            for e, left in bad.items():
+                foe.apply(e, left, p.effect_ranks.get(e, 1))
+                if e == "nullified":
+                    foe.null_left = getattr(p, "null_left", 1)
 
     def use_cleanse(self, p, foe):
         p.cleanse_fx = CLEANSE_FX             # анимация очищения
@@ -557,18 +599,21 @@ class ItemsRules:
 
     def use_trees(self, p, foe):          # стена деревьев по прицелу
         x, y, angle, length = tree_line(p)
-        self.add_obstacle("trees", x, y, angle, length, owner=p)
+        o = self.add_obstacle("trees", x, y, angle, length, owner=p)
+        o.life = o.time = scaling.of("TREE_TIME", p)   # стоит дольше — по рангу
 
     def use_lasso(self, p, foe):          # огненное лассо — в область: все враги в ней
         x, y = self.lasso_spot(p)
+        r = scaling.of("LASSO_R", p)
         for enemy in self.enemies(p):
             if enemy.dead_at is not None or getattr(enemy, "out", False):
                 continue
-            if math.hypot(enemy.x - x, enemy.y - y) <= LASSO_R + enemy.radius:
-                self.give(enemy, "lassoed")
+            if math.hypot(enemy.x - x, enemy.y - y) <= r + enemy.radius:
+                self.give(enemy, "lassoed", by=p)
                 enemy.lasso_by = p
+                enemy.lasso_stun = scaling.of("LASSO_STUN", p)   # ранг V: дотянуло — оглушён
             for clone in self.clones_of(enemy):
-                if math.hypot(clone.x - x, clone.y - y) <= LASSO_R + clone.radius:
+                if math.hypot(clone.x - x, clone.y - y) <= r + clone.radius:
                     clone.apply("lassoed")
                     clone.lasso_by = p
 
@@ -584,13 +629,13 @@ class ItemsRules:
             if not w.earth:
                 w.earth = True
                 w.owner = p
-        self.give(p, "landswap")
+        self.give(p, "landswap", by=p)
 
     def use_beam(self, p, foe):           # летящий луч по прицелу
         self.beams.append(Beam(p))
 
     def use_foe_grow(self, p, foe):
-        self.give(foe, "grow2")
+        self.give(foe, "grow2", by=p)
 
     def zombies_of(self, p):
         return [m for m in self.mobs if m.alive and m.zombie_of is p]
@@ -651,17 +696,19 @@ class ItemsRules:
         for c, (x, y) in zip(born, spots[1:]):
             c.x, c.y = x, y
             c.turn_timer = CLONE_SCATTER          # сначала стоят кучкой, потом разбредаются
-        self.give(p, "cloning")
+        self.give(p, "cloning", by=p)
 
     def raise_zombies(self, p):
         """«Восставшие мертвецы»: до ZOMBIE_MAX ближайших мобов в радиусе — зомби мага p."""
-        self.give(p, "raising")
+        self.give(p, "raising", by=p)
+        reach = scaling.of("ZOMBIE_RADIUS", p)          # радиус, число и срок — по рангу
         near = [m for m in self.mobs if m.alive and m.zombie_of is None
-                and math.hypot(m.x - p.x, m.y - p.y) <= ZOMBIE_RADIUS + m.radius]
+                and math.hypot(m.x - p.x, m.y - p.y) <= reach + m.radius]
         near.sort(key=lambda m: math.hypot(m.x - p.x, m.y - p.y))
-        room = max(0, ZOMBIE_MAX - len(self.zombies_of(p)))     # больше ZOMBIE_MAX зомби разом не бывает
+        room = max(0, int(scaling.of("ZOMBIE_MAX", p)) - len(self.zombies_of(p)))   # больше разом не бывает
         for m in near[:room]:
-            m.zombie_of, m.zombie_life = p, ZOMBIE_TIME
+            m.zombie_of = p
+            m.zombie_life = m.zombie_total = scaling.of("ZOMBIE_TIME", p)
             m.target, m.windup, m.detour = None, 0.0, None
             m.order = None                    # без приказа — охраняет хозяина
 
@@ -754,7 +801,7 @@ class ItemsRules:
         if m.zombie_life <= 0:
             m.alive = False
             return
-        if ZOMBIE_TIME - m.zombie_life < ZOMBIE_RISE:   # ещё встаёт из-под земли
+        if getattr(m, "zombie_total", ZOMBIE_TIME) - m.zombie_life < ZOMBIE_RISE:   # ещё встаёт из-под земли
             return
         owner = m.zombie_of
         target = self.zombie_order_target(m)
@@ -799,19 +846,32 @@ class ItemsRules:
 
     # --- уникальные обработчики из закрытого списка design.md faction-artifacts ---
     def use_ash(self, p, foe):
-        p.ash_until = self.match_time + _config.ASH_TIME
-        p.ash_hp_share = _config.ASH_HP_SHARE
+        p.ash_until = self.match_time + scaling.of("ASH_TIME", p)      # окно и жизни при возрождении — по рангу
+        p.ash_hp_share = scaling.of("ASH_HP_SHARE", p)
+        p.ash_blast = scaling.of("ASH_BLAST_DAMAGE", p)                  # ранг V: встал — взрыв вокруг
+
+    def ash_blast(self, p):
+        """«Из пепла» ранга V: возрождение взрывается — урон врагам вокруг и огонь, как после ракеты."""
+        dmg = getattr(p, "ash_blast", 0)
+        if dmg <= 0:
+            return
+        self.apply_step(p, self.other(p), ("damage_area", "foes", "self", _config.ASH_BLAST_R, dmg))
+        self.blasts.append(Blast(p, p.x, p.y, _config.ASH_BLAST_R))
 
     def use_redemption(self, p, foe):
         p.redemption_damage = 0
 
-    def steal_kind(self, p):
-        """Что украдёт «Воровство»: последний каст ближайшего соперника, который колдовал (или None)."""
+    def steal_victim(self, p):
+        """У кого крадёт «Воровство»: ближайший соперник, который уже колдовал (или None)."""
         foes = [q for q in self.enemies(p) if getattr(q, "last_cast", None)]
         if not foes:
             return None
-        q = min(foes, key=lambda q: math.hypot(q.x - p.x, q.y - p.y))
-        return q.last_cast
+        return min(foes, key=lambda q: math.hypot(q.x - p.x, q.y - p.y))
+
+    def steal_kind(self, p):
+        """Что украдёт «Воровство»: последний каст ближайшего соперника, который колдовал (или None)."""
+        q = self.steal_victim(p)
+        return q.last_cast if q is not None else None
 
     def use_spellsteal(self, p, foe):
         """«Воровство»: последний каст соперника ложится в ячейку «Воровства» на STEAL_TIME — колдуй сколько хватит маны."""
@@ -819,10 +879,28 @@ class ItemsRules:
         slot = getattr(p, "steal_slot", None)
         if kind is None or slot is None or p.inventory.slots[slot].kind != "spellsteal":
             return
+        q = self.steal_victim(p)
         p.inventory.set_kind(slot, kind)
         p.stolen = kind
-        p.stolen_until = self.match_time + _config.STEAL_TIME
+        p.stolen_until = self.match_time + scaling.of("STEAL_TIME", p)
+        p.stolen_ranks = {}                       # ранги, что были у вора до кражи (вернуть, когда истечёт)
+        p.stolen2_slot = None
+        if scaling.of("STEAL_RANK", p):           # ранг III+: краденый каст — рангом соперника
+            self._steal_rank(p, kind, q.inventory.rank(kind))
+        second = getattr(q, "prev_cast", None)
+        if scaling.of("STEAL_COUNT", p) > 1 and second and second != kind and is_cast(second) \
+                and second not in p.inventory.kinds():   # ранг V: и предпоследний — в свободную ячейку
+            free = next((i for i, k in enumerate(p.inventory.kinds()) if k is None), None)
+            if free is not None:
+                p.inventory.set_kind(free, second)
+                p.stolen2_slot, p.stolen2 = free, second
+                if scaling.of("STEAL_RANK", p):
+                    self._steal_rank(p, second, q.inventory.rank(second))
         self.emit("stolen", p.id, kind)
+
+    def _steal_rank(self, p, kind, rank):
+        p.stolen_ranks[kind] = p.inventory.ranks.get(kind)
+        p.inventory.ranks[kind] = rank
 
     def expire_steal(self, p):
         """Украденный каст держится STEAL_TIME: потом пропадает — ячейка снова «Воровство»."""
@@ -832,6 +910,16 @@ class ItemsRules:
         slot = getattr(p, "steal_slot", None)
         if slot is not None and p.inventory.slots[slot].kind == kind:
             p.inventory.set_kind(slot, "spellsteal")
+        free = getattr(p, "stolen2_slot", None)
+        if free is not None and p.inventory.slots[free].kind == getattr(p, "stolen2", None):
+            p.inventory.set_kind(free, None)
+        p.stolen2_slot = None
+        for k, old in (getattr(p, "stolen_ranks", None) or {}).items():   # ранги — как были до кражи
+            if old is None:
+                p.inventory.ranks.pop(k, None)
+            else:
+                p.inventory.ranks[k] = old
+        p.stolen_ranks = {}
         p.stolen = None
 
     # --- Ветер ---
@@ -855,7 +943,8 @@ class ItemsRules:
             owner = getattr(by, "owner", None)
         if owner is None or n <= 0 or "vampire" not in owner.effects or owner.dead_at is not None:
             return
-        owner.hp = min(owner.max_hp, owner.hp + n * _config.VAMP_SHARE)
+        share = scaling.scaled("VAMP_SHARE", owner.effect_ranks.get("vampire", 1))   # доля — по рангу
+        owner.hp = min(owner.max_hp, owner.hp + n * share)
 
     def use_blackhole(self, p, foe):
         x, y = self.cursor_at(p, _config.HOLE_RANGE)
@@ -876,10 +965,10 @@ class ItemsRules:
                 h.tick -= 0.5
             for u in units:
                 d = math.hypot(u.x - h.x, u.y - h.y)
-                if d >= c.HOLE_R:
+                if d >= h.r:
                     continue
                 if d > 1:                         # тянет к центру и закручивает — пойманные кружат у ядра
-                    v = c.HOLE_EDGE + (c.HOLE_CENTER - c.HOLE_EDGE) * (1 - d / c.HOLE_R) ** 2
+                    v = c.HOLE_EDGE + (c.HOLE_CENTER - c.HOLE_EDGE) * (1 - d / h.r) ** 2
                     pull = min(v * dt, max(0.0, d - c.HOLE_CORE * 0.5))
                     ux, uy = (h.x - u.x) / d, (h.y - u.y) / d
                     spin = v * 0.6 * dt
@@ -900,7 +989,7 @@ class ItemsRules:
                     continue
                 dx, dy = h.x - b.x, h.y - b.y
                 d = math.hypot(dx, dy)
-                if d >= c.HOLE_R:
+                if d >= h.r:
                     continue
                 if d < c.HOLE_CORE * 0.6:
                     b.alive = False
@@ -937,7 +1026,7 @@ class ItemsRules:
                     if math.hypot(q.x - hand["x"], q.y - hand["y"]) <= c.HANDS_REACH + q.radius:
                         hand["held"], hand["until"] = q, self.match_time + c.HANDS_HOLD
                         hand["since"] = self.match_time
-                        self.give(q, "gripped")
+                        self.give(q, "gripped", by=f.owner)
                         self.emit("grip", q.id)
                         break
         self.bone_hands = [f for f in self.bone_hands if f.life > 0 or any(h["held"] for h in f.hands)]
@@ -949,14 +1038,14 @@ class ItemsRules:
         if hist is None:
             hist = p.past = []
         if not hist or self.match_time - hist[-1][0] >= 0.1:
-            hist.append((self.match_time, p.x, p.y, p.hp))
-            while hist and self.match_time - hist[0][0] > _config.REWIND_BACK + 0.5:
+            hist.append((self.match_time, p.x, p.y, p.hp, p.mana))
+            while hist and self.match_time - hist[0][0] > scaling.of("REWIND_BACK", p) + 0.5:
                 hist.pop(0)
 
     def past_of(self, p):
         """Где и с какими жизнями маг был REWIND_BACK назад (или самое раннее, что помним)."""
-        hist = getattr(p, "past", None) or [(self.match_time, p.x, p.y, p.hp)]
-        want = self.match_time - _config.REWIND_BACK
+        hist = getattr(p, "past", None) or [(self.match_time, p.x, p.y, p.hp, p.mana)]
+        want = self.match_time - scaling.of("REWIND_BACK", p)     # по рангу — дальше в прошлое
         best = hist[0]
         for e in hist:
             if e[0] <= want:
@@ -964,10 +1053,12 @@ class ItemsRules:
         return best
 
     def use_rewind(self, p, foe):
-        _, x, y, hp = self.past_of(p)
+        _, x, y, hp, mana = self.past_of(p)[:5]
         self.emit("rewind", p.id, p.x, p.y)
         p.x, p.y = x, y
         p.hp = max(p.hp, min(p.max_hp, hp))
+        if scaling.of("REWIND_MANA", p):          # ранг IV+: и ману — как была
+            p.mana = max(p.mana, min(p.max_mana, mana))
         self.constrain(p)
         p.past = []
 
@@ -977,7 +1068,7 @@ class ItemsRules:
         u = self.ranged_target(p, "manadrain")
         if not isinstance(u, Player) or u.dead_at is not None:
             return
-        n = min(u.mana, _config.DRAIN_MANA)
+        n = min(u.mana, scaling.of("DRAIN_MANA", p))      # по рангу
         u.mana -= n
         p.mana = min(p.max_mana, p.mana + n)
 
@@ -987,9 +1078,27 @@ class ItemsRules:
         self.pull_zones.append(PullZone(p, x, y, self._num("PULL_RADIUS"), self._num("PULL_FORCE")))
 
     def use_surge(self, p, foe):
-        """«Волна»: WAVE_COUNT фронтов от места каста по прицелу, через WAVE_GAP — маг может уходить."""
-        for i in range(_config.WAVE_COUNT):
-            self.surges.append(Surge(p, p.x, p.y, p.aim, i * _config.WAVE_GAP))
+        """«Волна»: от мага по прицелу простилается полоса воды (чужие в ней вязнут), потом по ней одна за другой
+        катятся волны — WAVE_COUNT через WAVE_GAP (по рангу); маг может уходить."""
+        count, gap = int(scaling.of("WAVE_COUNT", p)), scaling.of("WAVE_GAP", p)
+        lay = _config.WAVE_LENGTH / _config.WAVE_LANE_SPEED          # полоса простилается за столько
+        start = min(lay, _config.WAVE_LANE_LEAD)                     # первая волна — когда полоса уже впереди
+        life = start + (count - 1) * gap + _config.WAVE_LENGTH / _config.WAVE_SPEED
+        self.lanes.append(WaterLane(p, p.x, p.y, p.aim, life))
+        for i in range(count):
+            self.surges.append(Surge(p, p.x, p.y, p.aim, start + i * gap))
+
+    def update_lanes(self, dt):
+        """Полосы «Волны»: растут, чужих в воде замедляют (эффект «soaked» — пока в воде), истекают."""
+        for lane in self.lanes:
+            lane.grow(dt)
+            for q in list(self.players) + list(self.clones):
+                if getattr(q, "dead_at", None) is not None or not getattr(q, "alive", True):
+                    continue
+                team = getattr(q, "team", None) or getattr(getattr(q, "owner", None), "team", None)
+                if team != lane.team and lane.under(q.x, q.y, q.radius):
+                    q.apply("soaked")
+        self.lanes = [lane for lane in self.lanes if lane.life > 0]
 
     def update_surges(self, dt):
         """Фронты катятся сквозь всё; задетого (раз за волну) ранят и толкают по ходу."""
@@ -1022,10 +1131,12 @@ class ItemsRules:
         """«Попутный ветер»: полоса от мага по прицелу."""
         self.winds.append(Wind(p, p.x, p.y, p.aim))
 
-    def wind_factor(self, x, y, vx, vy):
+    def wind_factor(self, x, y, vx, vy, team=None):
+        """Множитель скорости в потоках ветра; team — чья пуля/кто идёт: свои ветер не замечают."""
         k = 1.0
         for w in self.winds:
-            k *= w.factor(x, y, vx, vy)
+            if not w.ignores(team):
+                k *= w.factor(x, y, vx, vy)
         return k
 
     def wind_drift(self, before, dt):
@@ -1033,15 +1144,16 @@ class ItemsRules:
         for u, (x0, y0) in before.items():
             if not getattr(u, "alive", True) or getattr(u, "dead_at", None) is not None:
                 continue
+            team = getattr(u, "team", None) or getattr(getattr(u, "zombie_of", None), "team", None)
             dx, dy = u.x - x0, u.y - y0
             if dx or dy:
-                k = self.wind_factor(x0, y0, dx, dy)
+                k = self.wind_factor(x0, y0, dx, dy, team)
                 u.x += dx * (k - 1.0)
                 u.y += dy * (k - 1.0)
             for w in self.winds:
-                if w.under(u.x, u.y):
-                    u.x += w.dx * _config.TAILWIND_CARRY * dt
-                    u.y += w.dy * _config.TAILWIND_CARRY * dt
+                if w.under(u.x, u.y) and not w.ignores(team):     # чужих сносит по ветру (по рангу)
+                    u.x += w.dx * w.carry * dt
+                    u.y += w.dy * w.carry * dt
             if (u.x, u.y) == (x0 + dx, y0 + dy):
                 continue
             if u in self.players:
@@ -1055,18 +1167,20 @@ class ItemsRules:
         """Кого поймает «Воздушная петля»: врагов в TETHER_R от точки у курсора."""
         x, y = self.cursor_at(p, _config.TETHER_RANGE)
         return [q for q in self.enemies(p) if q.dead_at is None and not q.offstage
-                and math.hypot(q.x - x, q.y - y) <= _config.TETHER_R]
+                and math.hypot(q.x - x, q.y - y) <= scaling.of("TETHER_R", p)]
 
     def use_tether(self, p, foe):
         x, y = self.cursor_at(p, _config.TETHER_RANGE)
         for q in self.tether_targets(p):
             q.tether = (x, y, self.match_time)
-            self.give(q, "tethered")
+            q.tether_size = (scaling.of("TETHER_R", p), scaling.of("TETHER_TIME", p))   # круг и время — по рангу
+            self.give(q, "tethered", by=p)
 
     def tether_radius(self, q):
         x, y, t0 = q.tether
-        k = min(1.0, (self.match_time - t0) / max(0.01, _config.TETHER_TIME))
-        return _config.TETHER_R - (_config.TETHER_R - _config.TETHER_MIN) * k
+        r0, time = getattr(q, "tether_size", (_config.TETHER_R, _config.TETHER_TIME))
+        k = min(1.0, (self.match_time - t0) / max(0.01, time))
+        return r0 - (r0 - _config.TETHER_MIN) * k
 
     def hold_tether(self, q):
         """Поводок «Воздушной петли»: дальше сжимающегося радиуса от точки не уйти — тянет к ней."""
@@ -1083,7 +1197,11 @@ class ItemsRules:
     def ranged_target(self, p, kind):
         """Цель целевого каста kind под курсором (ITEM_TARGETS), не дальше его ITEM_RANGE; нет — None."""
         u = self.find_target(p, kind)
-        if u is None or isinstance(u, tuple) or math.hypot(u.x - p.x, u.y - p.y) > ITEM_RANGE[kind] + u.radius:
+        reach = ITEM_RANGE[kind]
+        for name in _config.CAST_RANKS.get(kind, {}):        # дальность растёт с рангом — если она в CAST_RANKS
+            if name.endswith("_RANGE") and scaling.base(name) == reach:
+                reach = scaling.of(name, p)
+        if u is None or isinstance(u, tuple) or math.hypot(u.x - p.x, u.y - p.y) > reach + u.radius:
             return None
         return u
 
@@ -1097,10 +1215,10 @@ class ItemsRules:
         if u is None:
             return
         if isinstance(u, Mob):
-            u.frozen = max(u.frozen, _config.DURATION["freeze"])
+            u.frozen = max(u.frozen, scaling.of("DURATION.freeze", p))
             u.windup = 0.0
         else:                                    # кору («Дубовая кора») проверил apply_item
-            u.apply("freeze")
+            u.apply("freeze", scaling.of("DURATION.freeze", p), scaling.rank_of("foe_freeze", p))
 
     def use_hawk(self, p, foe):
         """«Ястреб»: встаёт в точку у курсора (свой прежний улетает); бьёт молнией врагов под собой."""
@@ -1109,7 +1227,7 @@ class ItemsRules:
                 s.alive = False
         x, y = self.cursor_at(p, _config.HAWK_RANGE)
         s = Summon(p, "hawk", x, y, "hawk")
-        s.life = _config.HAWK_TIME
+        s.life = scaling.of("HAWK_TIME", p)
         s.every = _config.HAWK_EVERY
         s.cooldown = 0.6
         self.summons.append(s)
@@ -1145,7 +1263,9 @@ class ItemsRules:
         p.mirage_s = [-1.0, -1.0]                 # знак по осям: −1 — зеркально; отскок от препятствия меняет
         p.mirage_reveal = -1.0
         p.mirage_start = self.match_time
-        self.give(p, "mirage")
+        p.mirage_keep = scaling.of("MIRAGE_KEEP", p)        # ранг IV+: столько кастов «Мираж» не снимают
+        p.mirage_twins = scaling.of("MIRAGE_COPIES", p) > 1  # ранг V: вторая копия — отражение первой по горизонтали через мага
+        self.give(p, "mirage", by=p)
 
     def move_mirage(self, p, dx, dy):
         """Копия «Миража» за такт: шаг мага зеркально; упёрлась (край, камень) — по этой оси отскок."""
@@ -1172,7 +1292,7 @@ class ItemsRules:
         """«Испытание»: цель под курсором (маг, двойник, моб соперника — как у целевых артефактов, ITEM_TARGETS),
         не дальше TRIAL_RANGE; нет — None."""
         u = self.find_target(p, "trial")
-        if u is None or isinstance(u, tuple) or math.hypot(u.x - p.x, u.y - p.y) > TRIAL_RANGE + u.radius:
+        if u is None or isinstance(u, tuple) or math.hypot(u.x - p.x, u.y - p.y) > scaling.of("TRIAL_RANGE", p) + u.radius:
             return None
         return u
 
@@ -1189,7 +1309,7 @@ class ItemsRules:
         p.x, p.y = self.safe_spot(p.x + dx / d * stop, p.y + dy / d * stop, p.radius)
         p.aim = math.atan2(u.y - p.y, u.x - p.x)
         p.trial_from = (x0, y0)
-        self.give(p, "trial")
+        self.give(p, "trial", by=p)
         if isinstance(u, Mob):
             u.hurt(p, scaling.of("TRIAL_DAMAGE", p))
             self.hit_at(u, "mob", u, p)

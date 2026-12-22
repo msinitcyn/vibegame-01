@@ -10,6 +10,7 @@ from .projectiles import Beam, Bullet, _Point, make_bullets
 from .obstacles import Obstacle
 from .summons import Sentry, Summon
 from .units import Clone, Player, Unit
+from .lanes import WaterLane
 from .zones import AcidRain, Blast, FireRing, FireTrail, IceTrail, BlackHole, BoneHands, PullZone, Rocket, Smoke, Surge, Wall, WaterPuddle, Wind, Zone
 
 __all__ = [
@@ -32,6 +33,7 @@ __all__ = [
     "WaterPuddle",
     "AcidRain",
     "Blast",
+    "WaterLane",
     "FireTrail",
     "Rocket",
     "Smoke",

@@ -275,6 +275,15 @@ class AiBot(SmartBot):
         return None, None
 
 
+def set_casts(m, casts):
+    """Фиксированные арты: каждому магу его лавка продаёт только касты из casts[герой]. Героя нет в casts —
+    у него всё как обычно. casts пустой — ничего не меняем."""
+    if not casts:
+        return
+    pool = {p.team: set(casts[p.hero]) for p in m.players if p.hero in casts}
+    m.cast_pool = pool or None
+
+
 class Env:
     """Среда: ИИ-бот (learner) против соперника (бот на правилах или ИИ с готовой сетью).
     reset() -> наблюдение; step((вариант, ячейка)) -> (наблюдение, награда, конец, итог).
@@ -283,8 +292,9 @@ class Env:
     итог; "weights" — прежний перевес с весами REWARD_* (potential)."""
 
     def __init__(self, seed=0, hero=None, foe_hero=None, opponent=("normal", "hero"), level="normal",
-                 position="default", reward="weights"):
+                 position="default", reward="weights", casts=None):
         self.position, self.reward = position, reward
+        self.casts = casts                    # {герой: [касты]} — фиксированные арты (учебный план); None — свободно
         if reward == "position" and load_position(position) is None:
             raise FileNotFoundError("награда по оценщику положения, а оценщика нет: tools/position_data.py, "
                                     "затем tools/position_train.py (или --reward weights)")
@@ -307,6 +317,7 @@ class Env:
             self.rng.choice([h for h in PLAYABLE_HEROES if h != hero])
         other = "red" if side == "blue" else "blue"
         self.match = m = Match(seed=self.seed, heroes={side: hero, other: foe_hero})
+        set_casts(m, self.casts)
         self.side, self.other = side, other
         self.bot = AiBot(m, side, self.level, self.seed * 7 + 1, position=self.position)
         kind, arg = self.opponent

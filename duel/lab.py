@@ -40,7 +40,7 @@ from multiprocessing import get_context
 from pathlib import Path
 
 
-from . import config, tuning
+from . import config, testcmd, tuning
 from .brain import LEVELS, STRATEGIES, SmartBot
 from .config import HEROES
 from .match import STEP, Match
@@ -76,7 +76,11 @@ def play(job, record=False):
         if record or job.get("save_dir"):
             names = {pid: f"{job[pid][0]} · {job[pid][1]}" for pid in ("blue", "red")}
             rec = Recorder(m, "lab", players=names, tuning=list(job.get("set") or []))
+        grant = job.get("grant")                     # опыт «цена вещи»: в момент at стороне to — подарок
+        gift = None                                  # как вручён: {"at", "how": new — новая вещь, rank — ранг каста выше}
         for tick in range(int(job["limit"] / STEP)):
+            if grant and gift is None and m.match_time >= grant["at"]:
+                gift = {"at": round(m.match_time, 1), "how": give(m, rec, grant)}
             commands = {pid: compact(command_from_args(b.act())) for pid, b in bots.items()}
             for p in m.players:
                 if m.flow.is_picking(p):
@@ -120,10 +124,40 @@ def play(job, record=False):
                 "money": {p.id: p.money for p in m.players},
                 "gear": {p.id: len(p.inventory.gear) for p in m.players}, "tag": job.get("tag"),
                 "hp": {p.id: max(0, p.hp) for p in m.players},
-                "set": list(job.get("set") or []), "limit": job["limit"],
+                "set": list(job.get("set") or []), "limit": job["limit"], "grant": job.get("grant"),
+                "gift": gift,
                 **({"recorder": rec, "match": m} if record else {})}
     finally:
         undo()
+
+
+def give(m, rec, grant):
+    """Вручить подарок. Каст, который у мага уже есть, — ранг выше (как повторная покупка; ранг V — max)."""
+    from .items import is_cast
+    p = m.player(grant["to"])
+    kind = grant.get("kind")
+    if grant["do"] == "give" and is_cast(kind) and kind in p.inventory.kinds():
+        rank = p.inventory.rank(kind)
+        if rank >= config.CAST_RANK_MAX:
+            return "max"
+        p.inventory.ranks[kind] = rank + 1
+        return "rank"
+    msg = grant_message(m, grant)
+    if rec:
+        rec.action(grant["to"], msg)
+    testcmd.run(m, None, grant["to"], msg)
+    return "new"
+
+
+def grant_message(m, grant):
+    """Тестовая команда подарка: {"do": "money", "n": 100} — деньги; {"do": "level_up"} — следующий уровень;
+    {"do": "give", "kind": "boots"} — вещь (как подобранная)."""
+    if grant["do"] == "level_up":
+        from .config import XP_LEVELS
+        return {"do": "level", "n": min(len(XP_LEVELS), m.player(grant["to"]).level + 1), "targets": [grant["to"]]}
+    if grant["do"] == "give":
+        return {"do": "give", "kind": grant["kind"], "targets": [grant["to"]]}
+    return {"do": grant["do"], "n": grant["n"], "targets": [grant["to"]]}
 
 
 def compact(c):
@@ -361,11 +395,12 @@ def report(rs, title):
             pair_w[(h, o)] += r["winner"] == pid
     for h in sorted(hero_n, key=lambda h: -hero_w[h] / hero_n[h]):
         say(f"  {h:7} {rate(hero_w[h], hero_n[h])}")
+    seen = [h for h in HEROES if hero_n[h]]          # только герои, что играли в этих партиях
     say("\nпары (строка против столбца, % побед строки):")
-    say("         " + "".join(f"{h:>8}" for h in HEROES))
-    for a in HEROES:
+    say("         " + "".join(f"{h:>8}" for h in seen))
+    for a in seen:
         cells = []
-        for b in HEROES:
+        for b in seen:
             n = pair_n[(a, b)]
             if a == b or not n:
                 cells.append(f"{'·':>8}")
@@ -380,8 +415,8 @@ def report(rs, title):
     for r in d:
         side_n[tuple(r["heroes"])] += 1
         side_w[tuple(r["heroes"])] += r["winner"] == "blue"
-    for a in HEROES:
-        for b in HEROES:
+    for a in seen:
+        for b in seen:
             if a == b:
                 continue
             x, y = (a, b), (b, a)

@@ -23,9 +23,11 @@ def test_all_scenarios_valid():
 def test_lasso_pulls_runner_back():
     d = demos.Demo(demos.load("lasso"))
     start = d.match.red.x
+    caught = False
     while d.t < 3.5:
         d.update(1 / 60)
-    assert "lassoed" in d.match.red.effects or d.t > 3.9
+        caught = caught or "lassoed" in d.match.red.effects
+    assert caught
     assert d.match.red.x < start - 100                     # бежал вправо, а оказался левее
     assert HERO_ONLY_ITEMS["lasso"] == d.match.blue.hero
 

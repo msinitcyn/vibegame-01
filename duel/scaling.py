@@ -1,69 +1,79 @@
-"""Рост чисел кастов с рангом каста (I … V) у хозяина — прозрачно, по правилам из config.CAST_GROWTH.
+"""Рост чисел кастов с рангом каста (I … V) у хозяина — по таблице config.CAST_RANKS.
 
-Правило задаётся у константы баланса (ROCKET_DAMAGE, HOLY_DPS…): одно и то же число растёт одинаково, где бы
-его ни применяли, и экран выбора показывает и само число, и его рост. Два вида:
-  {"add": 0.5}            — линейно: +0.5 за каждый уровень после 1-го;
-  {"pct": 5}              — экспонента: ×1.05 за уровень;
-  "every": N              — прибавка не каждый уровень, а раз в N уровней;
-  "max": M                — потолок: и линия, и экспонента выходят на плато.
-Чего нет в CAST_GROWTH — с уровнем не меняется.
+У каждого каста — свои числа, которые растут с рангом: {каст: {константа: (I, II, III, IV, V)}}. Константа —
+имя из баланса (FIRE_RING_R, HAWK_TARGETS…) или "СЛОВАРЬ.ключ": "DURATION.эффект" (длительность эффекта),
+"CHARGE_ITEMS.каст" (заряды), "CHARGE_COOLDOWN.каст" (заряд копится столько секунд). Значение ранга I —
+то же, что сама константа (так и без хозяина, в справке и у сцен, число верное). Чего нет в таблице — с рангом
+не меняется.
 """
 from . import config
 
+_INDEX = {}                       # константа -> (каст, значения по рангам); строится по CAST_RANKS один раз
+_SRC = None
+
+
+def _index():
+    global _SRC
+    if _SRC is not config.CAST_RANKS:          # лаборатория могла подменить таблицу — перестроить
+        _INDEX.clear()
+        for kind, table in config.CAST_RANKS.items():
+            for name, values in table.items():
+                _INDEX[name] = (kind, tuple(values))
+        _SRC = config.CAST_RANKS
+    return _INDEX
+
+
+def base(name):
+    """Значение константы без ранга: имя из баланса или "СЛОВАРЬ.ключ" (DURATION.rapid, CHARGE_ITEMS.teleport)."""
+    head, _, rest = name.partition(".")
+    if rest:
+        return getattr(config, head)[rest]
+    return getattr(config, name)
+
 
 def rule(name):
-    return config.CAST_GROWTH.get(name) if isinstance(name, str) else None
-
-
-def steps(spec, level):
-    """Сколько раз уже сработал прирост на этом уровне."""
-    return max(0, int(level) - 1) // max(1, spec.get("every", 1))
-
-
-def scaled(name, level=1):
-    """Число константы name на уровне level (с ростом и потолком)."""
-    base = getattr(config, name)
-    spec = rule(name)
-    if not spec:
-        return base
-    k = steps(spec, level)
-    v = base + spec["add"] * k if "add" in spec else base * (1 + spec.get("pct", 0) / 100) ** k
-    if "max" in spec:
-        v = min(v, spec["max"])
-    return round(v, 2)
-
-
-_KIND = {}                        # константа силы -> каст, чья она (из CAST_STATS)
+    """Значения по рангам (I … V) или None — не растёт."""
+    if not isinstance(name, str):
+        return None
+    hit = _index().get(name)
+    return hit[1] if hit else None
 
 
 def kind_of(name):
-    if not _KIND:
-        for kind, stats in config.CAST_STATS.items():
-            for _, src in stats:
-                if isinstance(src, str) and src in config.CAST_GROWTH:
-                    _KIND.setdefault(src, kind)
-    return _KIND.get(name)
+    """Каст, чей ранг двигает константу."""
+    hit = _index().get(name) if isinstance(name, str) else None
+    return hit[0] if hit else None
+
+
+def scaled(name, rank=1):
+    """Число константы на ранге rank (1 … CAST_RANK_MAX; выше — как на последнем)."""
+    values = rule(name)
+    if not values:
+        return base(name)
+    return values[max(1, min(int(rank), len(values))) - 1]
+
+
+def rank_of(kind, owner):
+    """Ранг каста kind у хозяина owner (маг, двойник, призыв — по рангу у мага); нет мага — I."""
+    p = owner if hasattr(owner, "inventory") else getattr(owner, "owner", None)
+    inv = getattr(p, "inventory", None)
+    return inv.rank(kind) if kind and inv is not None else 1
 
 
 def of(name, owner):
     """Число константы для каста хозяина owner (маг, двойник, призыв — по рангу этого каста у мага)."""
-    p = owner if hasattr(owner, "inventory") else getattr(owner, "owner", None)
     kind = kind_of(name)
-    rank = p.inventory.rank(kind) if kind and hasattr(p, "inventory") else 1
-    return scaled(name, rank)
+    return scaled(name, rank_of(kind, owner) if kind else 1)
+
+
+def _num(v):
+    v = round(float(v), 2)
+    return f"{v:g}"
 
 
 def growth_text(name, per="rank"):
-    """Как растёт: «+0.5/lvl, max 20», «+1 / 5 lvl», «+5%/lvl, max 12» — пусто, если не растёт."""
-    spec = rule(name)
-    if not spec:
+    """Как растёт: «→ 20 (V)» — пусто, если не растёт."""
+    values = rule(name)
+    if not values or len(set(values)) == 1:
         return ""
-    every = spec.get("every", 1)
-    step = f"/{per}" if every == 1 else f" / {every} {per}"
-    if "add" in spec:
-        text = f"+{spec['add']:g}{step}"
-    else:
-        text = f"+{spec['pct']:g}%{step}"
-    if "max" in spec:
-        text += f", max {spec['max']:g}"
-    return text
+    return f"→ {_num(values[-1])} (V)"

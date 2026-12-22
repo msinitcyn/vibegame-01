@@ -42,8 +42,8 @@ class TerrainRules:
         земле (медленнее, и жжёт — см. danger); с действующей тропой или на своём следе чужая земля не
         замедляет. «Твёрдая почва» Земли снимает замедление чужой земли (и чужой тропы) и арены мобов. Иначе арена замедляет всегда."""
         firm = "firmground" in p.effects
-        if self.on_trail(p, self.other(p)):
-            return 1.0 if firm else self.land_slow(p)
+        if self.on_trail(p, self.other(p)):           # ранг V тропы: ещё и вязнет (ICE_TRAIL_SLOW)
+            return 1.0 if firm else self.land_slow(p) * (1.0 - scaling.of("ICE_TRAIL_SLOW", self.other(p)))
         water = self.water_at(p)
         if water is not None:
             if water.owner.team == p.team:
@@ -94,7 +94,17 @@ class TerrainRules:
                 p.land_burn = 0.0
                 p.land_burn_cd = LAND_BURN_COOLDOWN
         elif p.land_burn_cd > 0:
-            p.land_burn_cd = max(0.0, p.land_burn_cd - dt)
+            p.land_burn_cd = max(0.0, p.land_burn_cd - dt * self.land_burn_rate(p))
+
+    def land_burn_rate(self, p):
+        """Как быстро у мага откатывается «Жжение земли»: «Смена земель» (по рангу) ускоряет откат своей команде
+        (LANDSWAP_CD_MINE) и замедляет соперникам (LANDSWAP_CD_FOE)."""
+        k = 1.0
+        for q in self.players:
+            if "landswap" in q.effects and q.dead_at is None:
+                rank = q.effect_ranks.get("landswap", 1)
+                k *= scaling.scaled("LANDSWAP_CD_MINE" if q.team == p.team else "LANDSWAP_CD_FOE", rank)
+        return k
 
     def fountains(self):
         """{команда: (x, y)} — свой фонтан: синий в левом верхнем углу поля, красный — поворот на 180°."""
@@ -336,7 +346,7 @@ class TerrainRules:
                 if not q.shield_absorb(dmg):
                     self.hurt_unit(q, dmg)
                     if q in self.players:
-                        self.give(q, "chilled")          # град студит — шаг медленнее, пока под тучей
+                        self.give(q, "chilled", by=rain.owner)          # град студит — шаг медленнее, пока под тучей
         for m in self.mobs:
             if m.zombie_of is not None and m.zombie_of.team == team:
                 continue
@@ -411,6 +421,7 @@ class TerrainRules:
         for w in self.winds:
             w.life -= dt
         self.winds = [w for w in self.winds if w.life > 0]
+        self.update_lanes(dt)
         self.update_surges(dt)
         self.update_holes(dt)
         self.update_hands(dt)

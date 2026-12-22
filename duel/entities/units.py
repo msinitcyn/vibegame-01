@@ -2,7 +2,7 @@
 
 import math
 
-from .. import scaling
+from .. import rank_rules, scaling
 from ..config import (
     MANA_START,
     REGEN_EFFECT,
@@ -14,20 +14,15 @@ from ..config import (
     CLONE_RADIUS,
     CLONE_SHOT_EVERY,
     CLONE_SPEED,
-    CLONE_TIME,
     CLONE_TURN_EVERY,
     DURATION,
     EXPOSE_SHOT,
     MOB_NOTICE,
     FOE_LAND_SLOW,
-    FREEZE_BREAK_DAMAGE,
     GEAR_FIRE,
     GEAR_SPEED,
     MIN_SHOT_COOLDOWN,
     PRESSURE_HP,
-    QUAKE_EVERY,
-    QUAKE_PULSES,
-    QUAKE_STUN,
     RAPID_FACTOR,
     REVEAL_TIME,
     SHIELD_FLASH,
@@ -63,6 +58,7 @@ class Unit:
 
     def reset_effects(self):
         self.effects = {}             # имя эффекта -> оставшееся время
+        self.effect_ranks = {}        # имя эффекта -> ранг каста, которым его наложили (сила эффекта по CAST_RANKS)
         self.shield_hits = 0
         self.shield_flash = 0.0       # для анимации: щит только что погасил удар
         self.shield_break = 0.0       # для анимации: щит только что лопнул
@@ -97,8 +93,7 @@ class Unit:
         left = self.effects.get("quake")
         if left is None:
             return False
-        since = DURATION["quake"] - left
-        return since >= 0 and since % QUAKE_EVERY < QUAKE_STUN and since < QUAKE_PULSES * QUAKE_EVERY
+        return rank_rules.quake_stunned(self, left)
 
     @property
     def frozen(self):
@@ -108,8 +103,11 @@ class Unit:
     def can_fire(self):
         return not has_flag(self, "nofire") and not self.stunned   # «не стреляет» и медведь — флаг таблицы
 
-    def apply(self, effect):
+    def apply(self, effect, seconds=None, rank=1):
         """Эффекты складываются: разные действуют одновременно, повтор того же добавляет время.
+
+        seconds — длительность (по рангу каста наложившего, см. Match.give), иначе DURATION; rank — ранг того
+        каста: от него сила эффекта (замедление, «урон по нему»…), см. effects.mult.
 
         Разных улучшений оружия одновременно не больше WEAPON_MAX.
         """
@@ -118,10 +116,12 @@ class Unit:
             if effect not in active and len(active) >= WEAPON_MAX:
                 # новое улучшение вытесняет то, у которого меньше всего времени
                 del self.effects[min(active, key=self.effects.get)]
+        seconds = DURATION[effect] if seconds is None else seconds
         if EFFECTS[effect].stack == "reset":  # толчки не копятся — начинаются заново
-            self.effects[effect] = DURATION[effect]
+            self.effects[effect] = seconds
         else:
-            self.effects[effect] = self.effects.get(effect, 0) + DURATION[effect]
+            self.effects[effect] = self.effects.get(effect, 0) + seconds
+        self.effect_ranks[effect] = rank
         if effect == "pressure":
             base = getattr(self, "_pressure_base", self.max_hp)
             if base is None:                     # сцена/клон без героя: не роняем партию
@@ -140,7 +140,7 @@ class Unit:
         if "freeze" not in self.effects:
             return
         self.freeze_hits = getattr(self, "freeze_hits", 0) + n
-        if self.freeze_hits >= FREEZE_BREAK_DAMAGE:
+        if self.freeze_hits >= scaling.scaled("FREEZE_BREAK_DAMAGE", self.effect_ranks.get("freeze", 1)):
             del self.effects["freeze"]
             self.freeze_hits = 0
 
@@ -168,9 +168,9 @@ class Unit:
             self.shield_hits = 0
 
     def shot_offsets(self):
-        """Смещения пуль от прицела: веер — три пули через 45°."""
+        """Смещения пуль от прицела: веер — FAN_COUNT пуль (по рангу «Веера») на ±45°."""
         if "triple" in self.effects:
-            return (-math.pi / 4, 0.0, math.pi / 4)
+            return rank_rules.fan_offsets(self)
         return (0.0,)
 
     def shield_blocks(self, b):
@@ -179,7 +179,9 @@ class Unit:
             return False
         if math.hypot(b.x - self.x, b.y - self.y) >= self.radius + SHIELD_GAP + BULLET_R:
             return False
-        return self.shield_absorb(b.damage)
+        absorbed = self.shield_absorb(b.damage)
+        rank_rules.shield_freeze(self, b, absorbed)     # ранг V: лопнувший щит морозит стрелявшего
+        return absorbed
 
     def shield_absorb(self, n=1):
         """Щит гасит удар целиком и тратит на него n из запаса (SHIELD_HP). Возвращает True, если щит был."""
@@ -399,8 +401,8 @@ class Player(Unit):
         self.shot_flash = SHOT_FLASH
         # пуля летит по прицелу; движение на направление не влияет; в «Мираже» — из копии
         x, y = (self.mirage_x, self.mirage_y) if "mirage" in self.effects else (self.x, self.y)
-        return make_bullets(self, x, y, self.aim, self.radius,
-                            self.shot_offsets(), "wavy" in self.effects, reach=getattr(self, "reach", None))
+        return rank_rules.ambush(self, make_bullets(self, x, y, self.aim, self.radius, self.shot_offsets(),
+                                                    "wavy" in self.effects, reach=getattr(self, "reach", None)))
 
 
 class Clone(Unit):
@@ -432,7 +434,7 @@ class Clone(Unit):
         self.moving = 0                   # 1 — идёт по heading, 0 — стоит
         self.turn_timer = 0.0             # сразу выберет направление
         self.shot_timer = owner.rng.uniform(*CLONE_SHOT_EVERY)
-        self.life = CLONE_TIME
+        self.life = self.total = scaling.of("CLONE_TIME", owner)
         self.alive = True
 
     def turn(self):

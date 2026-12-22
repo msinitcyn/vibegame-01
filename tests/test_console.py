@@ -38,7 +38,10 @@ def test_bot_mode_and_errors():
     assert "/nope" in console.run(room, "blue", "/nope")[0]
     assert console.run(room, "blue", "/money")[0].startswith("/money")      # без числа — подсказка
     assert len(console.run(room, "blue", "/help")) >= 2
-    assert any("lasso" in line for line in console.run(room, "blue", "/items"))
+    lines = console.run(room, "blue", "/items")
+    text = " ".join(lines)
+    assert "fire_lasso" in text and "bone_hands" in text and "storm_eagle" in text   # коды — из названий в игре
+    assert "bone_cage" not in text and "napalm" not in text                         # ни внутренних, ни несуществующих
 
 
 def test_without_bot_needs_own_room_or_test_mode():

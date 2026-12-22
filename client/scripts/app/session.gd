@@ -392,6 +392,15 @@ func drop_room() -> void:
 	away = false
 
 
+# Сервер не пустил в комнату (повтор или сценка не открылись): мы и не уходили из лобби. «leave» не шлём —
+# в лобби он значит «уйти с сервера»; только забыть ожидаемую комнату и вернуться, откуда пришли.
+func room_refused() -> void:
+	_forget_room()
+	if local:
+		away = true
+	left_room.emit("")
+
+
 func open_scenario(name: String) -> void:
 	_enter_watch_room()
 	send({"type": "scenario_open", "name": name})

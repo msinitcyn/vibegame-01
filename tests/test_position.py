@@ -184,3 +184,24 @@ def test_env_reward_position_uses_evaluator():
     env.bot.position_net = net
     p = env.potential()
     assert 0.0 < p < 1.0
+
+
+def test_td_targets_mix_outcome_with_next_estimate():
+    """TD(λ): последний снимок партии — исход, раньше — смесь оценки следующего и цели следующего; партии не смешиваются."""
+    import importlib.util
+    import sys
+    from pathlib import Path
+    pytest.importorskip("torch")
+    root = Path(__file__).resolve().parents[1]
+    sys.path.insert(0, str(root / "tools"))
+    spec = importlib.util.spec_from_file_location("position_train", root / "tools" / "position_train.py")
+    pt = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(pt)
+    data = {"game": np.array([1, 1, 1, 2, 2]), "t": np.array([10.0, 0.0, 5.0, 0.0, 5.0]),
+            "y": np.array([1, 1, 1, 0, 0])}
+    p = np.array([0.9, 0.2, 0.6, 0.5, 0.3], dtype=np.float32)
+    out = pt.td_targets(data, p, 0.5)
+    assert out[0] == 1.0 and out[4] == 0.0                     # последние снимки — исход
+    assert abs(out[2] - (0.5 * 0.9 + 0.5 * 1.0)) < 1e-6        # t=5: смесь p(t=10) и цели t=10
+    assert abs(out[1] - (0.5 * 0.6 + 0.5 * out[2])) < 1e-6     # t=0: от t=5
+    assert abs(out[3] - (0.5 * 0.3 + 0.5 * 0.0)) < 1e-6        # вторая партия — своя

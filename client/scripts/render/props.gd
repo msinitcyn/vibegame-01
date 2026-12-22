@@ -21,9 +21,11 @@ static func _poly(ci: CanvasItem, pts, col: Color) -> void:
 func wall(ci: CanvasItem, w: Dictionary, color: Color, time: float) -> void:
 	var P: Dictionary = fx.params("mirror")
 	var life := float(w["life"])
-	var total := float(fx.cfg("WALL_TIME", 6))
+	var total := float(w.get("total", fx.cfg("WALL_TIME", 6)))          # срок и длина — по рангу (из снимка)
 	var width := float(fx.cfg("WALL_W", 18))
-	var half_h := float(fx.cfg("WALL_H", 70)) / 2.0
+	var half_h := float(w.get("h", 0)) / 2.0
+	if half_h <= 0:
+		half_h = float(fx.cfg("WALL_H", 70)) / 2.0
 	var since := total - life
 	var grow := minf(1.0, since / maxf(0.01, float(P.get("grow_time", 0.35))))
 	var crack_t := float(P.get("crack_time", 0.8))

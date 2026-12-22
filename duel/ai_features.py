@@ -83,7 +83,8 @@ def item_desc(fs, prefix, kind, owner, kinds=True):
     cd = owner.inventory.cooldown(kind) if has and owner is not None else 0.0
     fs.add(f"{prefix}.cd", clip(cd / 10, 0.0))
     fs.add(f"{prefix}.ready", 1.0 if has and cd <= 0 else 0.0)
-    full = CHARGE_ITEMS.get(kind, 0) if has else 0
+    full_of = getattr(getattr(owner, "inventory", None), "max_charges", None)
+    full = (full_of(kind) if full_of else CHARGE_ITEMS.get(kind, 0)) if has else 0
     if owner is not None and full:
         idx = next((i for i, k in enumerate(owner.inventory.kinds()) if k == kind), None)
         left = owner.inventory.charge(idx) if idx is not None else 0

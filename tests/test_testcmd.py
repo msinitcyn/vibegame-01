@@ -15,6 +15,8 @@ def test_find_item_by_code_and_name():
     set_lang("en")
     assert testcmd.find_item("lasso") == "lasso"
     assert testcmd.find_item("LASSO") == "lasso"           # часть названия, без учёта регистра
+    assert testcmd.find_item("bone_hands") == testcmd.find_item("Bone Hands") == "bone_cage"   # код из /items
+    assert testcmd.find_item("storm_eagle") == "hawk"
     assert testcmd.find_item("абракадабра") is None
     assert testcmd.find_item("") is None
 

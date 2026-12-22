@@ -148,6 +148,7 @@ class Match(CombatRules, ItemsRules, TerrainRules, MobLandRules, VisionRules, Ec
         self.smokes = []              # «Дым»: облака (кто внутри — не виден снаружи)
         self.winds = []               # «Попутный ветер»: полосы потока
         self.surges = []              # «Волна»: катящиеся фронты
+        self.lanes = []               # «Волна»: полосы воды, по которым они катятся
         self.holes = []               # «Чёрная дыра»
         self.bone_hands = []          # «Костяные руки»
         self.fire_trail = []          # горящий след «Огненных крыльев»
@@ -176,6 +177,9 @@ class Match(CombatRules, ItemsRules, TerrainRules, MobLandRules, VisionRules, Ec
         self.winner = None                    # маг или "draw" (погибли оба)
         self.end_at = None                    # погиб маг: когда кончится анимация и будет итог
         self.drops = True             # мобы роняют артефакты (тестовая команда /drops off выключает)
+        # касты, которые своя лавка продаёт команде: {команда: набор}; None — всё как обычно. Обучение ИИ
+        # (учебный план) фиксирует арты обоих, чтобы учиться позиционной игре без выбора покупок
+        self.cast_pool = None
         # статистика партии для баланса (logs/matches.jsonl, tools/balance.py): только счётчики, без случайностей
         self.stats = {p.id: {"picked": {}, "used": {}, "bought": {}, "spent": 0, "earned": 0,
                              "shots": 0, "damage_taken": 0} for p in self.players}
@@ -231,7 +235,7 @@ class Match(CombatRules, ItemsRules, TerrainRules, MobLandRules, VisionRules, Ec
         """Все объекты поля, кроме магов."""
         return (self.bullets + self.mobs + self.mob_shots + self.artifacts + self.ammo_packs + self.money
                 + self.walls + self.clones + self.beams + self.ice + self.rings + self.sentries
-                + self.water + self.acid + self.rockets + self.blasts + self.smokes + self.winds + self.surges + self.holes + self.bone_hands + self.fire_trail + self.summons + self.obstacles + self.shops
+                + self.water + self.acid + self.rockets + self.blasts + self.smokes + self.winds + self.lanes + self.surges + self.holes + self.bone_hands + self.fire_trail + self.summons + self.obstacles + self.shops
                 + self.zones + self.pull_zones)
 
     def number_new(self):
@@ -285,8 +289,9 @@ class Match(CombatRules, ItemsRules, TerrainRules, MobLandRules, VisionRules, Ec
                     self.toggle_land_burn(p)
                 if c.swap:
                     p.inventory.swap(*c.swap)
-                if c.summon_to:
-                    self.send_summon(p, c.summon_to)
+                if c.summon_to:           # один приказ (x, y[, кому]) или несколько разом (выделение рамкой)
+                    for order in (c.summon_to if isinstance(c.summon_to[0], (tuple, list)) else (c.summon_to,)):
+                        self.send_summon(p, order)
                 if c.use_slot is not None:
                     self.use_item(p, c.use_slot)
                 if c.buy:                 # покупка в магазине (проверяет buy: ассортимент, цена, место)
@@ -444,6 +449,9 @@ class Match(CombatRules, ItemsRules, TerrainRules, MobLandRules, VisionRules, Ec
                 step = min(LASSO_SPEED * dt, room)
                 p.x += dx / d * step
                 p.y += dy / d * step
+            elif getattr(p, "lasso_stun", 0) > 0:     # ранг V лассо: дотянуло — короткое оглушение
+                p.apply("shocked", p.lasso_stun)
+                p.lasso_stun = 0
         self.constrain(p, flying)
         if "mirage" in p.effects:             # «Мираж»: копия повторяет шаг зеркально
             self.move_mirage(p, p.x - x0, p.y - y0)
@@ -525,8 +533,10 @@ class Match(CombatRules, ItemsRules, TerrainRules, MobLandRules, VisionRules, Ec
                 continue
             old = getattr(p, "_judge_pos", None)
             if "judgement" in p.effects:
-                if old is not None and math.hypot(p.x - old[0], p.y - old[1]) > 0.5:
-                    dps = scaling.of("JUDGEMENT_DPS", self.other(p))
+                rank = p.effect_ranks.get("judgement", 1)            # сила — по рангу наложившего
+                moving = old is not None and math.hypot(p.x - old[0], p.y - old[1]) > 0.5
+                if moving or (p.casting and scaling.scaled("JUDGEMENT_CAST", rank)):   # ранг V — и пока колдует
+                    dps = scaling.scaled("JUDGEMENT_DPS", rank)
                     if not p.shield_absorb(dps * dt):
                         self.hurt_player(p, dps * dt)
             p._judge_pos = (p.x, p.y)

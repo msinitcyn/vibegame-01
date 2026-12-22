@@ -488,13 +488,13 @@ def cast_stats_raw(kind):
     from . import scaling
     rows = [("price", str(item_price(kind)), "")]
     if is_cast(kind):
-        rows.append(("mana", str(mana_cost(kind)), f"−{round(config.CAST_RANK_MANA * 100)}%/rank"))
+        rows.append(("mana", str(mana_cost(kind)), f"−{round(config.CAST_RANK_MANA * 100)}%/rank" if config.CAST_RANK_MANA else ""))
     cast, _, cooldown, _, _ = cast_spec(kind)
     if is_cast(kind):                         # перезарядка — как в игре: не меньше CAST_COOLDOWN + время эффекта
         cooldown = max(cooldown, config.CAST_COOLDOWN + config.DURATION.get(kind, 0.0))
     if cooldown > 0:
         rows.append(("cooldown", _num_text(round(cooldown, 1)),
-                     f"−{round(config.CAST_RANK_COOLDOWN * 100)}%/rank" if is_cast(kind) else ""))
+                     f"−{round(config.CAST_RANK_COOLDOWN * 100)}%/rank" if is_cast(kind) and config.CAST_RANK_COOLDOWN else ""))
     if cast > 0:
         rows.append(("cast", _num_text(cast), ""))
     for what, src in config.CAST_STATS.get(kind, ()):

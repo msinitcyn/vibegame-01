@@ -65,7 +65,7 @@ func acid(ci: CanvasItem, a: Dictionary, time: float) -> void:
 	var c := Vector2(a["x"], a["y"])
 	var r := float(a.get("r", 90))
 	var left := float(a.get("life", 1))
-	var total := float(fx.cfg("ACID_TIME", 5))
+	var total := float(a.get("total", fx.cfg("ACID_TIME", 5)))
 	var tick := float(fx.cfg("ACID_TICK", 0.8))
 	var age := total - left
 	var fade := minf(1.0, minf(age / 0.4, left / 0.5))
@@ -117,29 +117,99 @@ func acid(ci: CanvasItem, a: Dictionary, time: float) -> void:
 
 
 # «Волна»: выгнутый гребень с пеной и полоса воды позади.
+# Полоса воды «Волны»: простилается от мага, по ней катятся фронты; к концу тает.
+func lane(ci: CanvasItem, ln: Dictionary, time: float) -> void:
+	var o := Vector2(ln["x"], ln["y"])
+	var a := float(ln["ang"])
+	var dir := Vector2(cos(a), sin(a))
+	var nrm := Vector2(-dir.y, dir.x)
+	var length := float(ln["len"])
+	var half := float(ln["w"]) / 2.0
+	var k := clampf(float(ln["left"]) / 0.5, 0.0, 1.0)      # последние полсекунды — тает
+	if length <= 1.0:
+		return
+	var poly := PackedVector2Array([o + nrm * half, o + nrm * half + dir * length,
+		o - nrm * half + dir * length, o - nrm * half])
+	ci.draw_colored_polygon(poly, Fx.with_a(SURGE_COL, 70 * k))
+	for side in [-1.0, 1.0]:                               # берега полосы
+		ci.draw_line(o + nrm * half * side, o + nrm * half * side + dir * length, Fx.with_a(SURGE_FOAM, 120 * k), 2)
+	var step := 46.0
+	var shift := fmod(time * 60.0, step)
+	var d := shift
+	while d < length:                                      # рябь поперёк течения
+		var c := o + dir * d
+		var wob := sin(time * 4 + d * 0.05) * 6
+		ci.draw_line(c - nrm * (half - 12) + dir * wob, c + nrm * (half - 12) + dir * wob, Fx.with_a(SURGE_FOAM, 55 * k), 1)
+		d += step
+
+
 func surge(ci: CanvasItem, s: Dictionary, time: float) -> void:
+	# Фронт «Волны» — катящийся валик из воды, пены и льда (вид сверху, катится по dir): сзади тёмная ложбина
+	# и хвост пены, сам валик — цилиндр в оттенках от глубокой воды к светлой, гребень — бурлящая пена,
+	# по валику кувыркаются льдинки, впереди — брызги и ледяная крошка.
 	var pos := Vector2(s["x"], s["y"])
 	var a := float(s["ang"])
 	var dir := Vector2(cos(a), sin(a))
 	var nrm := Vector2(-dir.y, dir.x)
 	var half := float(fx.cfg("WAVE_WIDTH", 200)) / 2.0
-	var pt := func(across: float, back: float) -> Vector2:
-		var bend := (1 - pow(across / half, 2)) * 10
-		return pos + nrm * across - dir * (back - bend)
-	for back in [[26.0, 60.0, 10.0], [16.0, 110.0, 8.0], [7.0, 170.0, 6.0]]:
+	var seed := int(s.get("id", 0)) * 7919
+	var R := 16.0                                         # «радиус» валика
+	var pt := func(across: float, along: float) -> Vector2:
+		var bend := (1 - pow(across / half, 2)) * 10      # середина чуть впереди — дугой
+		return pos + nrm * across + dir * (along + bend)
+	var line := func(along: float, wob: float, phase: float) -> PackedVector2Array:
 		var pts := PackedVector2Array()
-		for i in 13:
-			pts.append(pt.call(-half + i * (half * 2) / 12.0, back[0]))
-		ci.draw_polyline(pts, Fx.with_a(SURGE_COL, back[1]), back[2])
-	var crest := PackedVector2Array()
-	for i in 13:
-		crest.append(pt.call(-half + i * (half * 2) / 12.0, 0.0))
-	ci.draw_polyline(crest, Fx.with_a(SURGE_COL, 230), 5)
-	ci.draw_polyline(crest, Fx.with_a(SURGE_FOAM, 240), 2)
-	for i in 7:                                       # брызги пены на гребне
-		var across := -half + (i + 0.5) / 7.0 * half * 2
-		var wob := sin(time * 9 + i * 1.7) * 3
-		ci.draw_circle(pt.call(across, -3 + wob), 2, Fx.with_a(SURGE_FOAM, 200))
+		for i in 25:
+			var across := -half + i * (half * 2) / 24.0
+			pts.append(pt.call(across, along + sin(time * 5 + i * 0.9 + phase) * wob))
+		return pts
+	# ложбина и хвост пены за валиком
+	var trough := PackedVector2Array()
+	trough.append_array(line.call(-R, 0.0, 0.0))
+	var back: PackedVector2Array = line.call(-R - 46, 4.0, 1.3)
+	back.reverse()
+	trough.append_array(back)
+	ci.draw_colored_polygon(trough, Fx.with_a(Color8(20, 70, 130), 110))
+	for k in 3:                                           # полосы пены, отстающие от валика
+		ci.draw_polyline(line.call(-R - 12 - k * 13, 3.0, k * 2.1), Fx.with_a(SURGE_FOAM, 120 - k * 35), 2)
+	# тело валика: от тёмной задней стороны к светлой передней
+	var shades := [Color8(30, 95, 165), Color8(50, 135, 205), Color8(80, 175, 235), Color8(140, 215, 250), Color8(195, 238, 255)]
+	for i in shades.size():
+		var along := -R + (i + 0.5) * (2 * R) / shades.size()
+		var shade: Color = shades[i]
+		ci.draw_polyline(line.call(along, 1.5, i * 0.7), Fx.with_a(shade, 235), 2 * R / shades.size() + 1.5)
+	# кувыркающиеся льдинки: по кругу через верх валика (видны ярче, когда сверху)
+	for i in 9:
+		var across := -half + (i + 0.5 + 0.3 * sin(seed + i)) / 9.0 * half * 2
+		var th := time * 7.0 + i * 2.3 + seed
+		var along := -cos(th) * R * 0.9
+		var up := (sin(th) + 1.0) * 0.5
+		var c: Vector2 = pt.call(across, along)
+		var sz := 3.0 + 2.5 * up
+		var rot := th * 1.3
+		var shard := PackedVector2Array()
+		for j in 4:                                       # ромбик льда
+			var ang := rot + j * PI / 2
+			var rr := sz * (1.0 if j % 2 == 0 else 0.55)
+			shard.append(c + Vector2(cos(ang), sin(ang)) * rr)
+		ci.draw_colored_polygon(shard, Fx.with_a(Color8(225, 248, 255), 120 + 120 * up))
+		_outline(ci, shard, Fx.with_a(Color8(120, 190, 235), 160 * up), 1)
+	# гребень: бурлящая пена — валики пузырей вдоль переднего края
+	var crest: PackedVector2Array = line.call(R * 0.55, 2.0, 0.4)
+	ci.draw_polyline(crest, Fx.with_a(SURGE_FOAM, 245), 6)
+	for i in 22:
+		var across := -half + (i + 0.5) / 22.0 * half * 2
+		var churn := sin(time * 11 + i * 1.9 + seed)
+		var c: Vector2 = pt.call(across, R * 0.55 + churn * 4)
+		ci.draw_circle(c, 3.5 + 2.0 * absf(sin(time * 6 + i)), Fx.with_a(Color.WHITE, 225))
+		ci.draw_circle(c - dir * 3, 2.0, Fx.with_a(Color8(170, 220, 245), 160))
+	# брызги и ледяная крошка впереди
+	for i in 12:
+		var across := -half + fmod(i * 37.0 + seed, half * 2)
+		var t := fmod(time * 1.7 + i * 0.37, 1.0)
+		var c: Vector2 = pt.call(across, R + 4 + t * 22)
+		var col := Color8(240, 252, 255) if i % 3 else Color8(190, 230, 255)
+		ci.draw_circle(c, 2.2 * (1 - t) + 0.6, Fx.with_a(col, 220 * (1 - t)))
 
 
 # «Промахи»: вокруг мага бегут водяные кольца; видно недолго после уклонения.

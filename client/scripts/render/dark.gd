@@ -26,7 +26,7 @@ func hole(ci: CanvasItem, h: Dictionary, time: float) -> void:
 	var left := float(h["life"])
 	var total := float(h.get("total", left))
 	var fade := clampf(minf((total - left) / 0.3, left / 0.4), 0.0, 1.0)
-	var hole_r := float(fx.cfg("HOLE_R", 120))
+	var hole_r := float(h.get("r", fx.cfg("HOLE_R", 120)))     # радиус — по рангу (из снимка)
 	var size := int(2 * hole_r * 1.1 * (0.6 + 0.4 * fade))
 	var frame := int(time * HOLE_FPS) % HOLE_FRAMES
 	var tex = Sheets.of(assets).texture("blackhole") if assets != null else null
@@ -111,7 +111,7 @@ func hands(ci: CanvasItem, f: Dictionary, time: float) -> void:
 	var total := float(f.get("total", left))
 	var k := minf(1.0, minf((total - left) / 0.35, maxf(0.0, left) / 0.3))
 	var c := Vector2(f["x"], f["y"])
-	var hands_r := float(fx.cfg("HANDS_R", 90))
+	var hands_r := float(f.get("r", fx.cfg("HANDS_R", 90)))
 	ci.draw_circle(c, hands_r, Color(40.0 / 255, 30.0 / 255, 20.0 / 255, 60.0 / 255 * k))
 	Fx._ring(ci, c, hands_r, Fx.with_a(BONE_DARK, 120 * k), 2)
 	for i in f.get("hands", []).size():

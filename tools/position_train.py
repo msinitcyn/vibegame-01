@@ -24,6 +24,7 @@ import torch  # noqa: E402
 import torch.nn as nn  # noqa: E402
 
 from duel.config import LAND_BURN_COOLDOWN, POSITION_AI_WEIGHT, POSITION_DECAY, POSITION_HIDDEN  # noqa: E402
+from duel.config import POSITION_TD_LAMBDA, POSITION_TD_ROUNDS  # noqa: E402
 from duel.position import input_names  # noqa: E402
 from duel.position_net import PositionNet  # noqa: E402
 
@@ -114,6 +115,52 @@ def train(data, names, epochs, batch, lr, hidden, log, decay=1e-5, ai_weight=1.0
     if best_state is not None:
         g.load_state_dict(best_state)
     return g, val
+
+
+def td_targets(data, p, lam):
+    """Цели TD(λ): с конца партии назад G_t = (1−λ)·p(t+1) + λ·G_{t+1}, в последнем снимке — исход.
+    Исход одной партии — монетка с перекосом; оценка следующего снимка усредняет похожие положения
+    многих партий, поэтому смесь даёт меньше шума (опыт на g3: потери проверки 0.658 → 0.640)."""
+    G, T, y = data["game"], data["t"], data["y"].astype(np.float32)
+    order = np.lexsort((T, G))
+    out = y.copy()
+    for k in range(len(order) - 2, -1, -1):
+        i, j = order[k], order[k + 1]
+        if G[i] == G[j]:
+            out[i] = (1 - lam) * p[j] + lam * out[j]
+    return out
+
+
+def train_td(data, names, epochs, batch, lr, hidden, log, decay, ai_weight, lam=POSITION_TD_LAMBDA,
+             rounds=POSITION_TD_ROUNDS):
+    """Обучение: сначала на исходе, потом rounds кругов на целях TD(λ) от предыдущей сети."""
+    g, val = train(data, names, epochs, batch, lr, hidden, log, decay, ai_weight)
+    A, B = torch.tensor(data["a"].astype(np.float32)), torch.tensor(data["b"].astype(np.float32))
+    for r in range(rounds):
+        g.eval()
+        with torch.no_grad():
+            p = torch.sigmoid(g(A, B)).numpy()
+        log(f"круг TD(λ={lam:g}) {r + 1} из {rounds}")
+        g, val = train({**data, "y": td_targets(data, p, lam)}, names, epochs, batch, lr, hidden, log, decay, ai_weight)
+    return g, val
+
+
+def by_end(net, data, val, log):
+    """Точность по времени ДО КОНЦА партии: честнее, чем по минутам от начала (партии разной длины)."""
+    G, T = data["game"], data["t"]
+    end = {}
+    for g, t in zip(G, T):
+        end[g] = max(end.get(g, 0.0), float(t))
+    left = np.array([end[g] - t for g, t in zip(G, T)])[val]
+    a, b, y = data["a"][val].astype(np.float32), data["b"][val].astype(np.float32), data["y"][val]
+    if not len(y):
+        return
+    p = net.win(a, b)
+    log("до конца, с  снимков  угадано")
+    for lo, hi in ((0, 30), (30, 60), (60, 120), (120, 180), (180, 300), (300, 480), (480, 10 ** 6)):
+        sel = (left >= lo) & (left < hi)
+        if sel.sum() >= 5:
+            log(f"{lo:4d}–{hi if hi < 10 ** 6 else '':<5} {int(sel.sum()):7d}  {float(((p[sel] > 0.5) == (y[sel] == 1)).mean()):7.0%}")
 
 
 def by_minute(net, data, val, log):
@@ -230,6 +277,8 @@ def main():
     ap.add_argument("--hidden", default=",".join(str(h) for h in POSITION_HIDDEN))
     ap.add_argument("--decay", type=float, default=POSITION_DECAY, help="затухание весов (против переобучения)")
     ap.add_argument("--ai-weight", type=float, default=POSITION_AI_WEIGHT, help="вес снимков из партий ИИ-бота")
+    ap.add_argument("--td-lambda", type=float, default=POSITION_TD_LAMBDA, help="TD(λ): доля исхода в цели")
+    ap.add_argument("--td-rounds", type=int, default=POSITION_TD_ROUNDS, help="кругов TD (0 — учиться на исходе)")
     ap.add_argument("--report-only", action="store_true", help="не учить, только отчёт по готовому оценщику")
     a = ap.parse_args()
     torch.set_num_threads(max(1, (os.cpu_count() or 2) - 1))
@@ -255,12 +304,14 @@ def main():
     else:
         t0 = time.time()
         hidden = tuple(int(x) for x in a.hidden.split(","))
-        g, val = train(data, names, a.epochs, a.batch, a.lr, hidden, log, a.decay, a.ai_weight)
+        g, val = train_td(data, names, a.epochs, a.batch, a.lr, hidden, log, a.decay, a.ai_weight, a.td_lambda,
+                          a.td_rounds)
         net = g.export(names, {"data": a.data, "games": games, "ai_games": ai_games, "snapshots": int(len(data["y"])),
                                "hidden": list(hidden), "trained": time.strftime("%Y-%m-%d %H:%M")})
         net.save(path)
         log(f"оценщик → {path} ({(time.time() - t0) / 60:.1f} мин)")
     by_minute(net, data, val, log)
+    by_end(net, data, val, log)
     report(net, rep, log)
     (rep / "report.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"отчёт → {rep}")

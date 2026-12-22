@@ -962,10 +962,10 @@ func rapid(ci: CanvasItem, pos: Vector2, r: float, facing: int, since: float, ti
 func fire_ring(ci: CanvasItem, ring: Dictionary, time: float) -> void:
 	var P := params("firering")
 	var c := Vector2(ring["x"], ring["y"])
-	var R := float(cfg("FIRE_RING_R", 90))
+	var R := float(ring.get("r", cfg("FIRE_RING_R", 90)))      # радиус и время — по рангу (из снимка)
 	var heat := int(cfg("FIRE_RING_HEAT", 20))
 	var life := float(ring["life"])
-	var since := float(cfg("FIRE_RING_TIME", 6)) - life
+	var since := float(ring.get("total", cfg("FIRE_RING_TIME", 6))) - life
 	var ignite := minf(1.0, since / maxf(0.01, float(P.get("ignite_time", 0.45))))
 	var fade := minf(1.0, life)
 	var char_c := rgb(P.get("char_color"), Color8(42, 12, 6))

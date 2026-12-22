@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 from duel import entities
-from duel.entities import common, mobs, obstacles, pickups, projectiles, summons, units, zones
+from duel.entities import common, lanes, mobs, obstacles, pickups, projectiles, summons, units, zones
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -17,11 +17,11 @@ CLASS_NAMES = [
     "Summon", "Sentry", "Obstacle",
     "Zone", "PullZone", "FireRing",
     "IceTrail", "WaterPuddle", "AcidRain", "Wall", "Rocket", "Blast", "Smoke", "FireTrail",
-    "Wind", "Surge", "BlackHole", "BoneHands",
+    "Wind", "Surge", "WaterLane", "BlackHole", "BoneHands",
     "Artifact", "AmmoPack", "SupplyPoint", "Money", "Shop",
 ]
 HELPER_NAMES = ["make_bullets", "zone_at", "in_arena", "push_out_of_arena", "dist_to_segment"]
-MODULES = [common, mobs, obstacles, pickups, projectiles, summons, units, zones]
+MODULES = [common, lanes, mobs, obstacles, pickups, projectiles, summons, units, zones]
 
 
 def test_all_old_names_are_available_from_duel_entities():

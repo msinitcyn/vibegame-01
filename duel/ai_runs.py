@@ -193,7 +193,7 @@ def play_eval(job):
     """Проверочная партия: ИИ (сеть из job["net"], без случайности) против бота на правилах job["level"].
     Итог — статистика за ИИ и за бота; повтор — в job["save_dir"]. Всё, что знаем о партии, — из событий матча."""
     from . import tuning
-    from .ai_env import AiBot, MAX_TIME, outcome
+    from .ai_env import AiBot, MAX_TIME, outcome, set_casts
     from .ai_policy import load
     from .brain import SmartBot
     from .commands import Command
@@ -206,6 +206,7 @@ def play_eval(job):
         hero, foe_hero, side = job["hero"], job["foe"], job["side"]
         other = "red" if side == "blue" else "blue"
         m = Match(seed=job["seed"], heroes={side: hero, other: foe_hero})
+        set_casts(m, job.get("casts"))
         ai = AiBot(m, side, "normal", job["seed"] * 7 + 1, policy=fast_policy(job["net"], load),
                    position=job.get("position", "default"))
         level = str(job.get("level", "hard"))

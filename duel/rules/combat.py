@@ -40,6 +40,7 @@ from ..config import (
     GEAR_REACH,
     MOB_SHOT_R,
     STATIC_STUN_EVERY,
+    STATIC_STUN_GAP,
     STOP_BULLET_FACTOR,
     TOP,
     VORTEX_R,
@@ -71,6 +72,24 @@ class CombatRules:
             p.expose(EXPOSE_SHOT)             # невидимку выдаёт выстрел — ненадолго
             self.emit("shot", p.id)
             self.bullets.extend(shots)
+            if "vortex" in p.effects:         # «Вихрь пуль» по рангу: каждая пуля добавляет в вихрь ещё
+                self.feed_vortex(p, shots)
+
+    def feed_vortex(self, p, shots):
+        """Каждая выпущенная в «Вихре» пуля даёт VORTEX_FEED пуль на орбите (по рангу), но всего — не больше
+        VORTEX_MAX; добавки — копии пули, разнесённые по кругу."""
+        import copy
+        feed = int(scaling.of("VORTEX_FEED", p))
+        room = int(scaling.of("VORTEX_MAX", p)) - sum(1 for b in self.bullets if b.alive and b.owner is p)
+        for b in shots:
+            for k in range(1, feed):
+                if room <= 0:
+                    return
+                extra = copy.copy(b)
+                extra.id = None
+                extra.t = b.t + k * (2 * math.pi / 3) / feed     # угол на орбите — t × 3
+                self.bullets.append(extra)
+                room -= 1
 
     def water_fire(self, p):
         """ЛКМ в «Водяном залпе»: водяной выстрел к курсору, без патронов и без отскока."""
@@ -105,6 +124,8 @@ class CombatRules:
         «не стреляет», запретом артефактов."""
         if p.melee_cd > 0 or p.stunned:
             return
+        if "nofire" in p.effects and scaling.scaled("JAM_MELEE", p.effect_ranks.get("nofire", 1)):
+            return                            # «Глушащий шквал» ранга V глушит и меч
         p.melee_cd = stat_of(p, "melee_cd")
         p.melee_flash = MELEE_FLASH
         p.expose(EXPOSE_SHOT)
@@ -112,7 +133,7 @@ class CombatRules:
         bear = "bear" in p.effects            # медведь бьёт дальше и сильнее
         reach = stat_of(p, "melee_range") + (BEAR_REACH if bear else 0) + GEAR_REACH * p.inventory.gear.count("sword")
         swords = max(0, p.inventory.gear.count("sword") - GEAR_SWORD_FROM + 1) * GEAR_SWORD_DAMAGE   # меч: урон за стак
-        damage = BEAR_MELEE_DAMAGE if bear else stat_of(p, "melee_damage") + swords
+        damage = scaling.of("BEAR_MELEE_DAMAGE", p) if bear else stat_of(p, "melee_damage") + swords
         if "backstab" in p.effects:
             damage *= BACKSTAB_FACTOR
             del p.effects["backstab"]
@@ -175,7 +196,7 @@ class CombatRules:
 
     def splash_drops(self, p, struck=()):
         """«Брызги»: веер капель по прицелу — летят и бьют как пули, но короткие и слабые."""
-        n = _config.SPLASH_DROPS
+        n = int(scaling.of("SPLASH_DROPS", p))          # по рангу
         offs = [(i - (n - 1) / 2) * _config.SPLASH_SPREAD / max(1, n - 1) for i in range(n)]
         for b in make_bullets(p, p.x, p.y, p.aim, p.radius, offs):
             b.damage = scaling.of("SPLASH_DAMAGE", p)
@@ -199,8 +220,9 @@ class CombatRules:
             if "vortex" in b.owner.effects:   # «Вихрь пуль»: кружат вокруг мага и сбивают чужие пули
                 b.orbit = True
                 a = (b.t * 3.0) % (2 * math.pi)
-                b.x = b.owner.x + math.cos(a) * VORTEX_R
-                b.y = b.owner.y + math.sin(a) * VORTEX_R
+                vr = scaling.of("VORTEX_R", b.owner)          # радиус орбиты — по рангу
+                b.x = b.owner.x + math.cos(a) * vr
+                b.y = b.owner.y + math.sin(a) * vr
                 b.px, b.py = prev_x, b.y
                 b.t += dt
                 self.vortex_knock(b)
@@ -241,9 +263,10 @@ class CombatRules:
             # если у цели «пули соперника медленнее» — эта пуля тормозит; в потоке ветра — по ветру/против
             k = self.bullet_speed(b.owner)
             if self.winds:
-                k *= self.wind_factor(b.x, b.y, b.vx, b.vy)
-                for w in self.winds:          # поперёк потока пулю сносит по ветру — летит дугой
-                    if w.under(b.x, b.y):
+                team = getattr(b.owner, "team", None)
+                k *= self.wind_factor(b.x, b.y, b.vx, b.vy, team)
+                for w in self.winds:          # чужую пулю в потоке сносит по ветру; свои летят как летели
+                    if w.under(b.x, b.y) and not w.ignores(team):
                         b.vx, b.vy = w.bend(b.vx, b.vy, dt)
             b.update(dt * k)
             wall = self.shot_vs_obstacles(b, b.px, b.py, BULLET_R, b.damage)
@@ -359,9 +382,17 @@ class CombatRules:
             return True
         if math.hypot(b.x - target.x, b.y - target.y) < target.radius + BULLET_R:
             b.alive = False
-            if "evasion" in target.effects and target.rng.random() < MISS_CHANCE:
+            rank = target.effect_ranks.get("evasion", 1)
+            if "evasion" in target.effects and target.rng.random() < scaling.scaled("MISS_CHANCE", rank):
                 target.evade_flash = 0.45     # «Промахи»: пуля дошла, но урона нет
                 self.hit_at(b, "miss", target)
+                if scaling.scaled("MISS_REFLECT", rank):      # ранг V: промахнувшаяся пуля летит обратно — уже его
+                    d = math.hypot(b.vx, b.vy) or BULLET_SPEED
+                    b.vx, b.vy = -b.vx, -b.vy
+                    b.x = target.x + b.vx / d * (target.radius + BULLET_R + 2)
+                    b.y = target.y + b.vy / d * (target.radius + BULLET_R + 2)
+                    b.owner = b.shooter = target
+                    b.travelled, b.seek, b.alive = 0.0, None, True
             else:
                 b.owner.attack_target = target        # зомби без приказа — за магом (rules/items.py)
                 self.hurt_player(target, b.damage)
@@ -399,8 +430,9 @@ class CombatRules:
             if not source.shield_absorb(dmg):
                 self.hurt_player(source, dmg)
             if self.match_time >= getattr(source, "static_next", 0.0):
-                source.static_next = self.match_time + STATIC_STUN_EVERY
-                source.apply("shocked")
+                stun = scaling.of("STATIC_STUN", victim)          # по рангу «Статики»
+                source.static_next = self.match_time + max(STATIC_STUN_EVERY, stun + STATIC_STUN_GAP)
+                source.apply("shocked", stun)
         else:                                          # моб
             source.hurt(victim, dmg, anger=False)
         source.zap_at, source.zap_from = self.match_time, (victim.x, victim.y)
@@ -492,13 +524,15 @@ class CombatRules:
         """Куда встанет огненное кольцо мага p: по прицелу, под курсор — центр кольца там, где курсор; курсор
         дальше FIRE_RING_RANGE (или его нет — стик, бот) — на всю дальность. Не за краем поля."""
         d = FIRE_RING_RANGE if p.reach is None else min(FIRE_RING_RANGE, p.reach)
-        x = max(F().left + FIRE_RING_R, min(F().right - FIRE_RING_R, p.x + math.cos(p.aim) * d))
-        y = max(TOP + FIRE_RING_R, min(F().bottom - FIRE_RING_R, p.y + math.sin(p.aim) * d))
+        r = scaling.of("FIRE_RING_R", p)
+        x = max(F().left + r, min(F().right - r, p.x + math.cos(p.aim) * d))
+        y = max(TOP + r, min(F().bottom - r, p.y + math.sin(p.aim) * d))
         return x, y
 
     def lasso_spot(self, p):
         """Куда падает лассо: по прицелу/курсору, не дальше LASSO_RANGE; центр не у края поля.
         Без курсора (стик, бот) — в ближайшего врага, чтобы зона вообще кого-то накрыла."""
+        R, reach = scaling.of("LASSO_R", p), scaling.of("LASSO_RANGE", p)   # по рангу
         if p.reach is None:
             foes = [q for q in self.enemies(p) if q.dead_at is None and not getattr(q, "out", False)]
             if foes:
@@ -506,11 +540,11 @@ class CombatRules:
                     a = math.atan2(u.y - p.y, u.x - p.x) - p.aim
                     return abs((a + math.pi) % (2 * math.pi) - math.pi)
                 u = min(foes, key=off)
-                return (max(F().left + LASSO_R, min(F().right - LASSO_R, u.x)),
-                        max(TOP + LASSO_R, min(F().bottom - LASSO_R, u.y)))
-        d = LASSO_RANGE if p.reach is None else min(LASSO_RANGE, p.reach)
-        x = max(F().left + LASSO_R, min(F().right - LASSO_R, p.x + math.cos(p.aim) * d))
-        y = max(TOP + LASSO_R, min(F().bottom - LASSO_R, p.y + math.sin(p.aim) * d))
+                return (max(F().left + R, min(F().right - R, u.x)),
+                        max(TOP + R, min(F().bottom - R, u.y)))
+        d = reach if p.reach is None else min(reach, p.reach)
+        x = max(F().left + R, min(F().right - R, p.x + math.cos(p.aim) * d))
+        y = max(TOP + R, min(F().bottom - R, p.y + math.sin(p.aim) * d))
         return x, y
 
     def sentry_spot(self, p):
@@ -523,8 +557,9 @@ class CombatRules:
     def acid_spot(self, p):
         """Куда падает кислотный дождь: по прицелу/курсору, не дальше ACID_RANGE; центр не у края."""
         d = ACID_RANGE if p.reach is None else min(ACID_RANGE, p.reach)
-        x = max(F().left + ACID_R, min(F().right - ACID_R, p.x + math.cos(p.aim) * d))
-        y = max(TOP + ACID_R, min(F().bottom - ACID_R, p.y + math.sin(p.aim) * d))
+        r = scaling.of("ACID_R", p)
+        x = max(F().left + r, min(F().right - r, p.x + math.cos(p.aim) * d))
+        y = max(TOP + r, min(F().bottom - r, p.y + math.sin(p.aim) * d))
         return x, y
 
     def land_water(self, b):
@@ -544,7 +579,7 @@ class CombatRules:
     def vortex_catch(self, o):
         """Чужая пуля дошла до орбиты «Вихря» врага: ближайшая кружащая пуля перехватывает её — обе гаснут."""
         for q in self.enemies(o.owner):
-            if "vortex" not in q.effects or math.hypot(o.x - q.x, o.y - q.y) > VORTEX_R + BULLET_R + 4:
+            if "vortex" not in q.effects or math.hypot(o.x - q.x, o.y - q.y) > scaling.of("VORTEX_R", q) + BULLET_R + 4:
                 continue
             guards = [g for g in self.bullets if g.alive and g.owner is q and getattr(g, "orbit", False)]
             if not guards:

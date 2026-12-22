@@ -1,31 +1,37 @@
-"""Рост с уровнем: правила CAST_GROWTH (линейно, процент, раз в N уровней, потолок), земля и кривая опыта."""
+"""Рост с рангом каста: таблица CAST_RANKS (у каждого каста — свои числа по рангам I … V), земля и кривая опыта."""
 from duel import config, scaling
 from duel.match import Match
 
 
-def test_linear_percent_every_and_cap(monkeypatch):
-    monkeypatch.setattr(config, "CAST_GROWTH", {
-        "ROCKET_DAMAGE": {"add": 0.5, "max": 30},
-        "BEAM_DAMAGE": {"pct": 10},
-        "ACID_DAMAGE": {"add": 1, "every": 5},
+def test_rank_table_values_and_text(monkeypatch):
+    monkeypatch.setattr(config, "CAST_RANKS", {
+        "rocket": {"ROCKET_DAMAGE": (config.ROCKET_DAMAGE, 30, 31, 32, 40)},
+        "rapid": {"DURATION.rapid": (config.DURATION["rapid"], 7, 8, 9, 12)},
     })
     assert scaling.scaled("ROCKET_DAMAGE", 1) == config.ROCKET_DAMAGE
-    assert scaling.scaled("ROCKET_DAMAGE", 3) == config.ROCKET_DAMAGE + 1
-    assert scaling.scaled("ROCKET_DAMAGE", 25) == 30                       # плато
-    assert scaling.scaled("BEAM_DAMAGE", 3) == round(config.BEAM_DAMAGE * 1.1 ** 2, 2)
-    assert scaling.scaled("ACID_DAMAGE", 5) == config.ACID_DAMAGE         # ещё не 5 уровней прироста
-    assert scaling.scaled("ACID_DAMAGE", 6) == config.ACID_DAMAGE + 1
-    assert scaling.scaled("HOLY_R", 25) == config.HOLY_R                  # не в таблице — не растёт
-    assert scaling.growth_text("ROCKET_DAMAGE") == "+0.5/rank, max 30"
-    assert scaling.growth_text("BEAM_DAMAGE") == "+10%/rank"
-    assert scaling.growth_text("ACID_DAMAGE") == "+1 / 5 rank"
+    assert scaling.scaled("ROCKET_DAMAGE", 2) == 30
+    assert scaling.scaled("ROCKET_DAMAGE", 9) == 40                        # выше V — как на V
+    assert scaling.scaled("DURATION.rapid", 5) == 12                        # длительность эффекта
+    assert scaling.kind_of("DURATION.rapid") == "rapid"
+    assert scaling.scaled("HOLY_R", 5) == config.HOLY_R                    # не в таблице — не растёт
+    assert scaling.growth_text("ROCKET_DAMAGE") == "→ 40 (V)"
     assert scaling.growth_text("HOLY_R") == ""
 
 
-def test_growth_rules_point_at_real_constants():
-    for name, spec in config.CAST_GROWTH.items():
-        assert isinstance(getattr(config, name), (int, float)), name
-        assert ("add" in spec) != ("pct" in spec), name
+def test_rank_table_covers_all_casts_and_starts_at_base():
+    """У каждого каста героев что-то растёт; значение ранга I — сама константа; имя — у одного каста."""
+    from duel.heroes import PLAYABLE_HEROES
+    from duel.items import is_cast
+    from duel.rules.economy import shop_items
+    casts = {k for h in PLAYABLE_HEROES for k in shop_items(h)["land"] if is_cast(k)}
+    assert casts <= set(config.CAST_RANKS)
+    seen = set()
+    for kind, table in config.CAST_RANKS.items():
+        for name, values in table.items():
+            assert len(values) == config.CAST_RANK_MAX, (kind, name)
+            assert abs(float(values[0]) - float(scaling.base(name))) < 1e-9, (kind, name)
+            assert name not in seen, name
+            seen.add(name)
 
 
 def test_foe_land_fades_with_level():
@@ -44,7 +50,7 @@ def test_xp_curve_has_25_rising_levels():
 
 def test_cast_ranks_buy_price_level_power_and_sell():
     """Ранги кастов: повторная покупка в своём магазине поднимает ранг (цена × номер, уровень героя — по
-    CAST_RANK_LEVELS), сила растёт только с рангом, продажа возвращает долю всех рангов."""
+    CAST_RANK_LEVELS), числа растут по CAST_RANKS, продажа возвращает долю всех рангов."""
     from duel.items import item_price
     m = Match(seed=1, heroes={"blue": "fire", "red": "frost"})
     p = m.players[0]
@@ -62,16 +68,14 @@ def test_cast_ranks_buy_price_level_power_and_sell():
     money = p.money
     assert m.buy(p, kind) and p.inventory.rank(kind) == 2
     assert money - p.money == item_price(kind) * 2
-    assert scaling.of("ROCKET_DAMAGE", p) == round(config.ROCKET_DAMAGE * (1 + config.CAST_RANK_POWER), 2)
+    assert scaling.of("ROCKET_DAMAGE", p) == config.CAST_RANKS["rocket"]["ROCKET_DAMAGE"][1]   # ранг — по таблице
     p.level = 25
     while p.inventory.rank(kind) < config.CAST_RANK_MAX:
         assert m.buy(p, kind)
     assert not m.buy(p, kind)                               # выше V — некуда
     from duel.items import mana_cost, mana_of
-    k = 1 - config.CAST_RANK_MANA * (config.CAST_RANK_MAX - 1)
-    assert mana_of(p, kind) == mana_cost(kind, config.CAST_RANK_MAX) <= round(mana_cost(kind) * k) + 1 < mana_cost(kind)   # дешевле…
-    p.inventory.set_cooldown(kind, 10.0)
-    assert p.inventory.cooldown(kind) < 10.0                                     # …и перезарядка короче
+    assert mana_of(p, kind) == mana_cost(kind, config.CAST_RANK_MAX)            # общей скидки за ранг нет (CAST_RANK_MANA)
+    assert p.inventory.max_charges(kind) == config.CAST_RANKS["rocket"]["CHARGE_ITEMS.rocket"][-1]   # ранг V — залп
     slot = p.inventory.kinds().index(kind)
     spent = sum(item_price(kind) * r for r in range(1, config.CAST_RANK_MAX + 1))
     assert m.sell_price(p, kind) == int(spent * config.CAST_SELL_SHARE)

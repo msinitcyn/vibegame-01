@@ -147,3 +147,16 @@ def test_lives_of_splits_by_deaths():
     r = {"winner": "red", "length": 300, "timing": {"deaths": [["blue", 100], ["red", 150], ["blue", 250]]}}
     assert lab.lives_of(r, "blue") == [100, 150]
     assert lab.lives_of(r, "red") == [150, 150]
+
+
+def test_gift_gives_item_or_raises_cast_rank():
+    """«Цена вещи»: подарок — новая вещь в сумку; каст, который уже есть, — ранг выше; ранг V — без изменений."""
+    from duel import config, lab
+    from duel.match import Match
+    m = Match()
+    blue = m.player("blue")
+    assert lab.give(m, None, {"to": "blue", "do": "give", "kind": "boots"}) == "new" and "boots" in blue.inventory.gear
+    assert lab.give(m, None, {"to": "blue", "do": "give", "kind": "lasso"}) == "new" and "lasso" in blue.inventory.kinds()
+    assert lab.give(m, None, {"to": "blue", "do": "give", "kind": "lasso"}) == "rank" and blue.inventory.rank("lasso") == 2
+    blue.inventory.ranks["lasso"] = config.CAST_RANK_MAX
+    assert lab.give(m, None, {"to": "blue", "do": "give", "kind": "lasso"}) == "max"
