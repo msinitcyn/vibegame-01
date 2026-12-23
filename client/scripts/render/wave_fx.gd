@@ -11,6 +11,7 @@ const FOAM := Color8(158, 204, 222)
 const SPRAY := Color8(232, 246, 250)
 const FLOW := 34.0                                # течение полосы, пикс/с (льдины плывут по ходу волн)
 const FLOE_AREA := 95.0 * 95.0                    # одна льдина на такую площадь — воды больше, чем льда
+const FLOES_IN_RIVER := false                     # льдины поверх реки из трещин (выключены на пробу)
 
 var floes: Texture2D                              # лист льдин 16×16 в ряд
 var crest: Texture2D                              # пенный гребень (вдоль — поперёк полосы, пена сверху)
@@ -27,7 +28,8 @@ func _snap(v: Vector2) -> Vector2:
 
 
 # Полоса: вдоль — x, поперёк — y (локально); растёт от мага, течёт, к концу тает.
-func lane(ci: CanvasItem, ln: Dictionary, time: float) -> void:
+# river — саму воду уже нарисовал фон (река из трещин земли, field_bg.gd): здесь только рябь, льдины, иней.
+func lane(ci: CanvasItem, ln: Dictionary, time: float, river := false) -> void:
 	var length := float(ln["len"])
 	if length <= 1.0:
 		return
@@ -36,7 +38,9 @@ func lane(ci: CanvasItem, ln: Dictionary, time: float) -> void:
 	var k := clampf(float(ln["left"]) / 0.6, 0.0, 1.0)            # последние 0.6 с — тает
 	var id := int(ln.get("id", 1))
 	ci.draw_set_transform(Vector2(ln["x"], ln["y"]), float(ln["ang"]))
-	ci.draw_rect(Rect2(0, -half, length, half * 2), Color(DEEP, 0.92 * k))
+	if not river:
+		ci.draw_rect(Rect2(0, -half, length, half * 2), Color(DEEP, 0.92 * k))
+	var ripple := Color(1, 1, 1, 0.22 * k) if river else Color(MID, k)
 	# рябь: короткие штрихи по течению
 	var step := Vector2(14, 6) * PX
 	var shift := fmod(time * FLOW, step.x)
@@ -48,11 +52,11 @@ func lane(ci: CanvasItem, ln: Dictionary, time: float) -> void:
 			if _h(n, 1) > 0.45:
 				continue
 			var p := Vector2(c * step.x + shift + _h(n, 2) * step.x * 0.6 - step.x, -half + (r + 0.5) * step.y)
-			if p.x < 0 or p.x + 4 * PX > length:
+			if p.x < 0 or p.x + 4 * PX > length or (river and absf(p.y) > half * 0.7):
 				continue
-			ci.draw_rect(Rect2(_snap(p), Vector2((2 + int(_h(n, 3) * 3)) * PX, PX)), Color(MID, k))
+			ci.draw_rect(Rect2(_snap(p), Vector2((2 + int(_h(n, 3) * 3)) * PX, PX)), ripple)
 	# льдины плывут по течению; на ещё не простеленной части их нет
-	var n_floes := int(full * half * 2 / FLOE_AREA)
+	var n_floes := int(full * half * 2 / FLOE_AREA) if FLOES_IN_RIVER or not river else 0
 	for i in n_floes:
 		var u := fposmod(_h(i + id, 4) * full + time * FLOW * (0.8 + _h(i, 5) * 0.4), full)
 		var v := (_h(i + id, 6) - 0.5) * (half * 2 - 16 * PX) + sin(time * 1.3 + i) * PX
@@ -62,8 +66,8 @@ func lane(ci: CanvasItem, ln: Dictionary, time: float) -> void:
 		var src := Rect2(idx * 16, 0, 16, 16)
 		ci.draw_texture_rect_region(floes, Rect2(_snap(Vector2(u, v) - Vector2(8, 8) * PX), Vector2(16, 16) * PX),
 			src, Color(1, 1, 1, k))
-	# берега: тонкая ледяная кромка с наплывами
-	for side: float in [-1.0, 1.0]:
+	# берега: тонкая ледяная кромка с наплывами (у реки из трещин берегов нет — земля сама расходится)
+	for side: float in ([] if river else [-1.0, 1.0]):
 		ci.draw_rect(Rect2(0, side * half - (PX if side > 0 else 0.0), length, PX), Color(ICE, k))
 		var seg := 0.0
 		var j := 0
@@ -104,7 +108,8 @@ func surge(ci: CanvasItem, s: Dictionary, time: float, width: float = 200.0) -> 
 	ci.draw_set_transform(Vector2.ZERO)
 	var dir := Vector2(cos(ang), sin(ang))
 	var across := Vector2(-dir.y, dir.x)
-	var lift := Vector2(0, -WALL * PX)
+	var wall := roundf(WALL * (0.4 + 0.6 * absf(dir.y)))     # вбок стенку видно сбоку — ниже; на камеру — вся
+	var lift := Vector2(0, -wall * PX)
 	# стенка вала: столбики от воды вверх, дальние — первыми (ближние к камере их перекрывают)
 	var posts := []
 	var n_posts := int(width / (2 * PX))
@@ -118,7 +123,7 @@ func surge(ci: CanvasItem, s: Dictionary, time: float, width: float = 200.0) -> 
 		var g: Vector2 = post[2]
 		var col := fposmod(post[1] * 2.0 + time * 6.0 + id * 11.0, face.get_width() - 1.0)
 		var bob := roundf(sin(time * 8.0 + post[1] * 0.9) * 1.2)
-		ci.draw_texture_rect_region(face, Rect2(_snap(g + lift - Vector2(wide / 2.0, bob * PX)), Vector2(wide, WALL * PX + bob * PX)),
+		ci.draw_texture_rect_region(face, Rect2(_snap(g + lift - Vector2(wide / 2.0, bob * PX)), Vector2(wide, wall * PX + bob * PX)),
 			Rect2(int(col), 0, 1, WALL))
 	pos += lift                                   # пена, брызги и лёд — наверху вала
 	# гребень столбиками: каждый подпрыгивает по-своему, пена «течёт» вдоль гребня (сдвиг окна в спрайте)

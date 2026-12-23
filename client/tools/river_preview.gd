@@ -1,0 +1,63 @@
+# Сценка «Волны» на настоящем фоне поля: река из трещин земли (field_bg.gd + sprites/river_<земля>.png), рябь,
+# льдины и валы (wave_fx.gd). Пакет — собранный из репозитория:
+#   .venv/bin/python -c "from duel import content_pack; content_pack.build('build/preview_pack')"
+#   flatpak run --command=godot org.godotengine.Godot --path client tools/river_preview.tscn -- \
+#       --pack ../build/preview_pack --out ../build/river_preview
+# Снимки: <out>/river_<синие>_<красные>.png — по паре героев (у каждой своя пара земель).
+extends Node2D
+
+const Assets = preload("res://scripts/content/assets.gd")
+const FieldView = preload("res://scripts/render/field_view.gd")
+const PAIRS := [["frost", "fire"], ["earth", "dark"], ["wind", "light"]]
+
+
+func _arg(name: String, def: String) -> String:
+	var args := OS.get_cmdline_user_args()
+	var i := args.find(name)
+	return args[i + 1] if i >= 0 and i + 1 < args.size() else def
+
+
+func _ready() -> void:
+	var root := ProjectSettings.globalize_path("res://")
+	var pack := root.path_join(_arg("--pack", "../build/preview_pack"))
+	var out := root.path_join(_arg("--out", "../build/river_preview"))
+	DirAccess.make_dir_recursive_absolute(out)
+	var content = JSON.parse_string(FileAccess.get_file_as_string(pack.path_join("content.json")))
+	if not content is Dictionary:
+		print("нет пакета: ", pack)
+		get_tree().quit(1)
+		return
+	var view := FieldView.new()
+	view.assets = Assets.new(pack.path_join("files") + "/", content)
+	view.me = null
+	add_child(view)
+	for pair in PAIRS:
+		view.state = _state(pair[0], pair[1])
+		view.queue_redraw()
+		for i in 16:                          # фон печётся несколько кадров; поле — как в игре, каждый кадр
+			view.queue_redraw()
+			await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(out.path_join("river_%s_%s.png" % pair))
+	get_tree().quit()
+
+
+func _mage(id: String, hero: String, x: float, y: float) -> Dictionary:
+	return {"id": id, "team": id, "hero": hero, "x": x, "y": y, "r": 14.0, "hp": 80.0, "max_hp": 100.0,
+		"mana": 40, "max_mana": 100, "aim": 0.0, "reach": 22, "effects": {}, "shield_hits": 0, "hit_flash": 0.0,
+		"melee_flash": 0.0, "shot": 0.0, "burn": null, "dead": null, "moving": false, "mx": 0.0, "my": 0.0}
+
+
+func _state(blue: String, red: String) -> Dictionary:
+	# две полосы: длинная слева направо через нейтральную полосу в землю красных и косая у синих
+	var lanes := [
+		{"id": 1, "owner": "blue", "x": 230.0, "y": 300.0, "ang": 0.0, "len": 800.0, "w": 200.0,
+			"left": 3.0, "total": 5.0, "full": 800.0},
+		{"id": 2, "owner": "blue", "x": 80.0, "y": 690.0, "ang": -0.6, "len": 560.0, "w": 200.0,
+			"left": 3.0, "total": 5.0, "full": 800.0},
+	]
+	var surges := [{"id": 1, "x": 640.0, "y": 300.0, "ang": 0.0}, {"id": 2, "x": 330.0, "y": 517.0, "ang": -0.6}]
+	return {"time": 3.0, "mode": "1v1", "field": [1200, 640], "heroes": {"blue": blue, "red": red},
+		"players": [_mage("blue", blue, 210.0, 300.0), _mage("red", red, 900.0, 330.0)],
+		"lanes": lanes, "surges": surges, "wave": 1, "next_wave": 5.0,
+		"mobland": {"blobs": [[780.0, 320.0, 70.0, 3]]}}             # земля мобов под полосой

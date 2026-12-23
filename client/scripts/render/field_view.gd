@@ -127,6 +127,7 @@ func _draw_background() -> bool:
 	bg.swap = _landswap_alpha()
 	var ml = state.get("mobland")
 	bg.set_mob_land(ml.get("blobs", []) if ml is Dictionary else [])
+	bg.set_lanes(state.get("lanes", []) if wave != null else [])   # «Волна»: река из трещин земли
 	bg.margin = margin
 	bg.visible = true
 	return true
@@ -298,7 +299,7 @@ func _draw_all() -> void:
 		water.puddle(self, w, now)
 	for ln in state.get("lanes", []):      # «Волна» — полоса воды под всеми, кто в ней стоит
 		if wave != null:
-			wave.lane(self, ln, now)
+			wave.lane(self, ln, now, bg != null and bg.visible)
 		else:
 			water.lane(self, ln, now)
 	for z in state.get("zones", []):       # области на земле: святая земля, котёл, огонь

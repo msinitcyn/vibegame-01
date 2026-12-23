@@ -708,10 +708,10 @@ SPLASH_DROPS = 8                # «Брызги»: удар, который п�
 SPLASH_SPREAD = 1.0             # …ширина веера, рад (~57°)
 SPLASH_DAMAGE = 1 * HP_UNIT     # …урон капли (летит как пуля)
 SPLASH_RANGE = 230              # …дальность капли, пикс
-WAVE_LENGTH = 800               # «Волна»: сколько пролетает, пикс (сквозь стены и колонны)
+WAVE_LENGTH = 560               # «Волна»: сколько пролетает, пикс (сквозь стены и колонны)
 WAVE_WIDTH = 200                # …ширина фронта
-WAVE_DAMAGE = 5 * HP_UNIT       # …урон каждой волны (каждого задевает раз за волну)
-WAVE_SPEED = 240                # …скорость, пикс/с
+WAVE_DAMAGE = 4 * HP_UNIT       # …урон каждой волны (каждого задевает раз за волну)
+WAVE_SPEED = 170                # …скорость, пикс/с
 WAVE_COUNT = 3                  # …волн за каст: от точки каста по прицелу, одна за другой
 WAVE_GAP = 1.1                  # …через столько секунд следующая
 EBB_AMMO = 6
@@ -1000,7 +1000,7 @@ CAST_RANKS = {
     "anchor": {"TETHER_R": _lin(220, 300), "TETHER_TIME": _lin(3.0, 5.0), "DURATION.tethered": _lin(3.0, 5.0),
                "TETHER_SLOW": (0.0, 0.0, 0.0, 0.0, 0.3)},
     # мороз
-    "wave": {"WAVE_COUNT": (3, 4, 5, 5, 6), "WAVE_GAP": (1.1, 1.0, 0.9, 0.8, 0.7), "WAVE_DAMAGE": _lin(WAVE_DAMAGE, 9 * HP_UNIT)},
+    "wave": {"WAVE_COUNT": (3, 4, 5, 5, 6), "WAVE_GAP": (1.1, 1.0, 0.9, 0.8, 0.7), "WAVE_DAMAGE": _lin(WAVE_DAMAGE, 7 * HP_UNIT)},
     "icewalk": {"ICE_R": _lin(22.0, 44.0), "DURATION.icewalk": _lin(8.0, 14.0), "ICE_TRAIL_SLOW": (0.0, 0.0, 0.0, 0.0, 0.3)},
     "splash": {"SPLASH_DROPS": (8, 9, 10, 11, 12), "DURATION.splash": _lin(8.0, 12.0)},
     "shield": {"SHIELD_HP": _lin(SHIELD_HP, 30 * HP_UNIT), "DURATION.shield": _lin(7.0, 10.0),
