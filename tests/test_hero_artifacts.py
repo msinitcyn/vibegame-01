@@ -811,9 +811,10 @@ def test_sentry_order_by_click_and_reset():
 
 
 def test_static_strikes_back_ranged_hits_only():
-    """«Статика»: молния — в ответ на урон издалека: пуля соперника и снаряд дальнобойного моба.
-    Просто выстрел мимо — не бьёт; моба молния ранит, но злости на мага не прибавляет."""
-    from duel.config import STATIC_DAMAGE
+    """«Статика»: в ответ на урон издалека — пуля соперника и снаряд дальнобойного моба — доля урона STATIC_SHARE
+    уходит молнией стрелку, магу — остальное. Просто выстрел мимо — не бьёт; моба молния ранит, но злости на мага
+    не прибавляет."""
+    from duel.config import STATIC_SHARE
     m = new_match()
     b, r = m.blue, m.red
     m.apply_item(b, "static")
@@ -828,10 +829,28 @@ def test_static_strikes_back_ranged_hits_only():
     assert s is not None and s.shooter is mob           # снаряд помнит стрелка
     s.x = b.x + 30                                      # долетит сразу
     m.mob_shots.append(s)
-    hp_b = b.hp
+    hp_b, dmg = b.hp, s.damage
     for _ in range(20):
         m.update_mob_shots(DT)
-    assert b.hp < hp_b and mob.hp == pytest.approx(50 - STATIC_DAMAGE)
+    assert b.hp == pytest.approx(hp_b - dmg * (1 - STATIC_SHARE))
+    assert mob.hp == pytest.approx(50 - dmg * STATIC_SHARE)
+
+
+def test_static_splits_bullet_damage_by_rank():
+    """«Статика» ранга V: пуля соперника — магу половина урона, вторая половина — молнией стрелявшему."""
+    from duel import scaling
+    from duel.entities import Bullet
+    m = new_match()
+    b, r = m.blue, m.red
+    m.give(b, "static", by=b)
+    b.effect_ranks["static"] = 5
+    share = scaling.scaled("STATIC_SHARE", 5)
+    assert share == pytest.approx(0.5)
+    hp_b, hp_r = b.hp, r.hp
+    bl = Bullet(b.x, b.y, 0.0, 0.0, r)
+    m.bullet_hits_mage(bl, b)
+    assert b.hp == pytest.approx(hp_b - bl.damage * (1 - share))
+    assert r.hp == pytest.approx(hp_r - bl.damage * share)
 
 
 def test_gust_damages_enemies_and_mobs_not_self():

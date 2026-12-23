@@ -435,9 +435,10 @@ class MobsRules:
                         break
                     dmg = scaling.of("SENTRY_DAMAGE", s.owner) if s.owner is not None else s.damage   # семя стража — заклинание, снаряд крипа — свой урон
                     if not p.shield_absorb(dmg):
-                        self.hurt_unit(p, dmg)
-                        if p in self.players and s.owner is None:
-                            self.static_strike(p, getattr(s, "shooter", None))   # «Статика»: молния в стрелка
+                        back = self.static_share(p, dmg) if p in self.players and s.owner is None else 0.0
+                        self.hurt_unit(p, dmg - back)
+                        if back:
+                            self.static_strike(p, getattr(s, "shooter", None), back)   # «Статика»: доля урона — в стрелка
                     break
             if s.alive and s.owner is None:       # снаряд моба — и в зомби (мобы на них злятся)
                 for z in self.mobs:

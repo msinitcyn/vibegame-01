@@ -71,9 +71,9 @@ def _num(v):
     return f"{v:g}"
 
 
-def growth_text(name, per="rank"):
-    """Как растёт: «→ 20 (V)» — пусто, если не растёт."""
+def growth_text(name, per="rank", k=1):
+    """Как растёт: «→ 20 (V)» — пусто, если не растёт. k — множитель показа (доли в процентах — 100)."""
     values = rule(name)
     if not values or len(set(values)) == 1:
         return ""
-    return f"→ {_num(values[-1])} (V)"
+    return f"→ {_num(round(values[-1] * k, 2) if k != 1 else values[-1])} (V)"

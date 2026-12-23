@@ -395,8 +395,9 @@ class CombatRules:
                     b.travelled, b.seek, b.alive = 0.0, None, True
             else:
                 b.owner.attack_target = target        # зомби без приказа — за магом (rules/items.py)
-                self.hurt_player(target, b.damage)
-                self.static_strike(target, b.owner)       # «Статика»: попал издалека — молния в ответ
+                back = self.static_share(target, b.damage)   # «Статика»: доля урона — молнией стрелку
+                self.hurt_player(target, b.damage - back)
+                self.static_strike(target, b.owner, back)
                 self.vamp(b.owner, b.damage)
                 reflect = mult(target, "reflect")
                 if reflect != 1.0 and not b.owner.shield_absorb(b.damage * (reflect - 1.0)):
@@ -419,13 +420,19 @@ class CombatRules:
                 return True
         return False
 
-    def static_strike(self, victim, source):
+    def static_share(self, victim, dmg):
+        """Сколько из урона dmg издалека «Статика» victim отдаёт молнией стрелку (STATIC_SHARE по рангу); нет её — 0."""
+        if "static" not in getattr(victim, "effects", {}):
+            return 0.0
+        return dmg * scaling.scaled("STATIC_SHARE", victim.effect_ranks.get("static", 1))
+
+    def static_strike(self, victim, source, dmg):
         """«Статика» у victim: его ранили издалека (пуля мага, снаряд моба) — молния в того, кто стрелял:
-        урон STATIC_DAMAGE; магу ещё микростан (не чаще STATIC_STUN_EVERY), мобу — без злости на victim."""
+        урон dmg (доля пришедшего, см. static_share); магу ещё микростан (не чаще STATIC_STUN_EVERY),
+        мобу — без злости на victim. Молния — не пуля: зеркала её не отражают, «Промахи» не спасают."""
         if "static" not in victim.effects or source is None or not getattr(source, "alive", True) \
                 or getattr(source, "dead_at", None) is not None:
             return
-        dmg = scaling.of("STATIC_DAMAGE", victim)
         if hasattr(source, "shield_absorb"):          # маг
             if not source.shield_absorb(dmg):
                 self.hurt_player(source, dmg)

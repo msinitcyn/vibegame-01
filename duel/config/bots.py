@@ -325,11 +325,12 @@ TTK_MAX = 99.0                    # время на убийство «нико�
 #   ("control", секунды[, сколько раз[, доля]]) — цель не уйдёт (заморозка, лассо): см. CONTROL_HIT_BONUS
 #   ("amp", множитель, время)              — цель получает больше урона («Порча»)
 #   ("absorb", жизни)                      — щит: защитный, прибавляется к запасу жизней хозяина
+STATIC_BOT_HIT = 3 * HP_UNIT      # «Статика» для оценки бота: столько урона молния возвращает за попадание (доля урона — STATIC_SHARE)
 CAST_BURST = {
     "rocket": ("once", "ROCKET_DAMAGE"),
     "firering": ("dps", "FIRE_RING_DPS", "FIRE_RING_TIME"),
     "beam": ("once", "BEAM_DAMAGE"),
-    "static": ("every", "STATIC_DAMAGE", "STATIC_STUN_EVERY", "STATIC_TIME"),
+    "static": ("every", "STATIC_BOT_HIT", "STATIC_STUN_EVERY", "STATIC_TIME"),
     "holy_ground": ("dps", "HOLY_DPS", "HOLY_TIME"),
     "judgement": ("dps", "JUDGEMENT_DPS", "DURATION.judgement"),
     "trial": ("once", "TRIAL_DAMAGE"),

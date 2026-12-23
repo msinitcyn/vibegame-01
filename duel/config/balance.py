@@ -798,7 +798,7 @@ MIRAGE_REVEAL = 0.3              # попали в настоящего мага
 ASH_HP_SHARE = 0.3
 ASH_MANA_SHARE = 1.0             # «Из пепла»: встал — с такой долей маны (защитный каст — чтобы было чем отбиваться)
 REDEMPTION_TIME = 4
-STATIC_DAMAGE = 1 * HP_UNIT      # «Статика»: попали издалека (пуля мага, снаряд моба) — молния в стрелка, урон
+STATIC_SHARE = 0.3               # «Статика»: попали издалека (пуля мага, снаряд моба) — такая доля урона уходит молнией в стрелка, магу — остальное
 STATIC_TIME = 4                  # сколько длится
 STATIC_STUN = 0.12               # магу-стрелку — микростан (ни ходить, ни стрелять); мобу — только урон
 STATIC_STUN_EVERY = 0.4          # не чаще раза в столько секунд — иначе быстрая стрельба = станлок
@@ -859,7 +859,7 @@ CAST_STATS = {
     "smoke": (("radius", "SMOKE_R"), ("range", "SMOKE_RANGE"), ("time", "SMOKE_TIME")),
     # свет
     "beam": (("damage", "BEAM_DAMAGE"), ("length", "BEAM_LENGTH")),
-    "static": (("damage", "STATIC_DAMAGE"), ("stun", "STATIC_STUN"), ("time", "STATIC_TIME")),
+    "static": (("share", "STATIC_SHARE"), ("stun", "STATIC_STUN"), ("time", "DURATION.static")),
     "holy_ground": (("dps", "HOLY_DPS"), ("heal", "HOLY_DPS"), ("radius", "HOLY_R"), ("time", "HOLY_TIME")),
     "judgement": (("dps", "JUDGEMENT_DPS"), ("time", "DURATION.judgement")),
     "mobpeace": (("time", "DURATION.mobpeace"),),
@@ -978,7 +978,8 @@ CAST_RANKS = {
     "smoke": {"SMOKE_R": _lin(120, 200), "SMOKE_TIME": _lin(5.0, 8.0)},
     # свет
     "beam": {"BEAM_BOUNCES": (2, 3, 4, 5, 6), "BEAM_DAMAGE": _lin(BEAM_DAMAGE, 34)},
-    "static": {"DURATION.static": _lin(4.0, 7.0), "STATIC_STUN": (0.12, 0.18, 0.25, 0.32, 0.4)},
+    "static": {"DURATION.static": _lin(4.0, 7.0), "STATIC_STUN": (0.12, 0.18, 0.25, 0.32, 0.4),
+               "STATIC_SHARE": _lin(STATIC_SHARE, 0.5)},
     "holy_ground": {"HOLY_R": _lin(180, 240), "HOLY_TIME": _lin(5.0, 8.0), "HOLY_DPS": _lin(HOLY_DPS, HOLY_DPS * 1.8)},
     "judgement": {"DURATION.judgement": (4.0, 5.0, 5.5, 6.0, 7.0), "JUDGEMENT_DPS": _lin(JUDGEMENT_DPS, 17),
                   "JUDGEMENT_CAST": (0, 0, 0, 0, 1)},

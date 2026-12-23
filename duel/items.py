@@ -452,7 +452,7 @@ def item_help(kind, tail=True):
         landswap=f"{d['landswap']:g}", firmground=f"{d['firmground']:g}", steal=round(SPEEDSTEAL * 100),
         speedsteal=f"{d['sapped']:g}", quakes=QUAKE_PULSES, rocket_range=ROCKET_RANGE, rocket_damage=ROCKET_DAMAGE, rocket_r=ROCKET_R, smoke_range=SMOKE_RANGE, smoke_r=SMOKE_R, smoke_time=f"{SMOKE_TIME:g}", ash_time=f"{_cfg_ash()[0]:g}", ash_hp=_cfg_ash()[1], quake_every=f"{QUAKE_EVERY:g}".replace(".", t("decimal")),
         quake_stun=f"{QUAKE_STUN:g}".replace(".", t("decimal")),
-        static_dmg=_config.STATIC_DAMAGE, static_time=f"{d['static']:g}",
+        static_share=round(_config.STATIC_SHARE * 100), static_time=f"{d['static']:g}",
         static_stun=f"{_config.STATIC_STUN:g}".replace(".", t("decimal")),
         static_every=f"{_config.STATIC_STUN_EVERY:g}".replace(".", t("decimal")),
         trial_range=_config.TRIAL_RANGE, trial_dmg=_config.TRIAL_DAMAGE,
@@ -478,7 +478,7 @@ def _num_text(v):
 
 
 STAT_UNIT = {"cooldown": " s", "cast": " s", "time": " s", "stun": " s", "range": " px", "radius": " px",
-             "length": " px", "dps": "/s", "heal": "/s", "miss": "%", "slow": "%", "taken": "%", "boost": "%", "vamp": "%"}
+             "length": " px", "dps": "/s", "heal": "/s", "miss": "%", "slow": "%", "taken": "%", "boost": "%", "vamp": "%", "share": "%"}
 
 
 def cast_stats_raw(kind):
@@ -499,7 +499,7 @@ def cast_stats_raw(kind):
         rows.append(("cast", _num_text(cast), ""))
     for what, src in config.CAST_STATS.get(kind, ()):
         v = _stat_value(src)
-        if what in ("miss", "slow", "boost", "vamp"):
+        if what in ("miss", "slow", "boost", "vamp", "share"):
             v = round(v * 100)
         elif what == "taken":
             v = round((v - 1) * 100)
@@ -507,7 +507,7 @@ def cast_stats_raw(kind):
             v = round(v, 2)
         text = _num_text(v)
         rows.append((what, ("×" + text) if what == "count" else ("+" + text) if what == "taken" else text,
-                     scaling.growth_text(src)))
+                     scaling.growth_text(src, k=100 if what in ("miss", "slow", "boost", "vamp", "share") else 1)))
     return rows
 
 
