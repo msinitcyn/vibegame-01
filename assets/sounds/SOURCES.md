@@ -33,3 +33,5 @@
 | steps.mp3 | freesound_community-footsteps_grass_1-6810.mp3 | 6810 |
 | tailwind.mp3 | dragon-studio-air-spell-425463.mp3 | 425463 |
 | tree-wall.mp3 | mollyroselee-falling-tree-ai-generated-431321.mp3 | 431321 |
+| wave-splash.mp3 | koiroylers-water-splash-2-355957.mp3 | 355957 |
+| wave-start.mp3 | rescopicsound-elemental-magic-spell-impact-outgoing-228342.mp3 | 228342 |

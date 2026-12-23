@@ -1,6 +1,6 @@
 # Звуки партии по событиям снимка (задача 2.5) — как duel/audio.py и duel/game.py (event_sounds, loop_keys).
 # Таблицы — из content.json (config: ITEM_SOUNDS, LOOP_SOUNDS, HIT_SOUND, DEATH_SOUND, BUY_SOUND, ROCKET_BLAST_SOUND,
-# SHOOT_VOLUME, SFX_VOLUME),
+# WAVE_SOUND, SHOOT_VOLUME, SFX_VOLUME),
 # правки звуков — sounds/edits.json пакета: start/end — что играть, gain — громче, cuts+every — шаги кусочками.
 # Затухание в конце куска (fade_out) — есть; плавное нарастание (fade_in) пока не повторяем.
 #
@@ -126,6 +126,10 @@ func events(evs: Array) -> void:
 				var r = cfg.get("ROCKET_BLAST_SOUND")
 				if r is Array:
 					play_file(r[0], r[1])
+			"surge":                            # «Волна»: всплеск на каждую волну
+				var w = cfg.get("WAVE_SOUND")
+				if w is Array:
+					play_file(w[0], w[1])
 
 
 # Звуки-циклы этого кадра: кто идёт — шаги, кто горит на чужой земле, на ком «Ледяная тропа».

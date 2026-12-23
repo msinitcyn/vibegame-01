@@ -1105,6 +1105,8 @@ class ItemsRules:
         for s in self.surges:
             if s.delay > 0:
                 s.delay -= dt
+                if s.delay <= 0:
+                    self.emit("surge", s.owner.id)               # волна покатилась — всплеск (WAVE_SOUND)
                 continue
             s.dist += _config.WAVE_SPEED * dt
             n = scaling.of("WAVE_DAMAGE", s.owner)
