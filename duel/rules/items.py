@@ -4,6 +4,7 @@
 import math
 from .. import scaling
 from ..field import F
+from ..commands import REACH_FAR
 from .. import config as _config
 from ..config import (
     SMOKE_RANGE,
@@ -64,7 +65,9 @@ def _effect_kind(effect):
             return kind
     return effect if effect in _config.CAST_RANKS else None
 
-RANGED_FOE = ("foe_freeze", "manadrain")      # целевые касты по врагу: цель под курсором и на дальность
+RANGED_FOE = ("foe_freeze", "manadrain", "hex", "judgement", "quake", "speedsteal")   # целевые по врагу: цель под
+                                                # курсором и на дальность; нет — каст не колдуется (мана цела)
+FOE_ONLY = ("hex", "judgement", "quake", "speedsteal")   # …из них — только по магу (не по двойнику и мобу)
 
 FIRE_FX_TIME = 0.8                # сколько живёт метка срабатывания артефакта (анимация)
 
@@ -110,6 +113,14 @@ class ItemsRules:
             return
         if (kind == "heal_potion" and p.hp >= p.max_hp) or (kind == "mana_potion" and p.mana >= p.max_mana):
             self.emit("full", p.id, kind)         # банка впустую не пьётся: и так полон — остаётся в ячейке
+            return
+        if kind == "lasso" and p.reach is not None and p.reach < REACH_FAR \
+                and p.reach > scaling.of("LASSO_RANGE", p) + scaling.of("LASSO_R", p):
+            self.emit("no_target", p.id, kind)    # «Лассо»: курсор дальше дальности — не бросается, мана цела
+            return
+        if kind in RANGED_FOE and (self.ranged_target(p, kind) is None
+                                   or (kind in FOE_ONLY and not isinstance(self.ranged_target(p, kind), Player))):
+            self.emit("no_target", p.id, kind)    # целевой каст: под курсором на дальности никого — не тратится
             return
         if kind == "spellsteal" and self.steal_kind(p) is None:
             self.emit("no_target", p.id, kind)    # «Воровство»: соперник ещё ничего не колдовал
@@ -413,7 +424,9 @@ class ItemsRules:
                 x = foe.x - foe.dir * (foe.radius + p.radius + 12)
                 y = foe.y
             elif step[1] == "aim":
-                dist = scaling.of("TELEPORT_DIST", p)       # по рангу
+                dist = scaling.of("TELEPORT_DIST", p)       # по рангу; курсор ближе — к курсору
+                if p.reach is not None:
+                    dist = min(dist, p.reach)
                 x = p.x + math.cos(p.aim) * dist
                 y = p.y + math.sin(p.aim) * dist
             else:
@@ -456,7 +469,10 @@ class ItemsRules:
                     m.hurt(p, n)
         elif kind == "summon":
             behavior = step[2] if len(step) > 2 else "chase"
-            x, y = self.safe_spot(p.x + math.cos(p.aim) * 50, p.y + math.sin(p.aim) * 50, 16)
+            if step[1] == "cloud":                # тучу — под курсор, не дальше CLOUD_RANGE (дальше — на границе)
+                x, y = self.safe_spot(*self.cursor_at(p, _config.CLOUD_RANGE), 16)
+            else:
+                x, y = self.safe_spot(p.x + math.cos(p.aim) * 50, p.y + math.sin(p.aim) * 50, 16)
             self.summons.append(Summon(p, step[1], x, y, behavior))
 
     # ------------------------------------------------------------------ обработчики артефактов (ITEM_HANDLERS)
@@ -564,7 +580,10 @@ class ItemsRules:
     def use_bear(self, p, foe):           # маг — медведь; жизни мага сохраняются
         if p.bear_saved is None:
             p.bear_saved = p.hp
-        p.hp = p.max_hp                   # медведь — с полными жизнями мага (растут с уровнем)
+        if not p.bear_bonus:                  # медведь — BEAR_HP_SHARE максимальных жизней мага (растут с уровнем)
+            p.bear_bonus = round(p.max_hp * (_config.BEAR_HP_SHARE - 1))
+            p.max_hp += p.bear_bonus
+        p.hp = p.max_hp
         self.give(p, "bear", by=p)
 
     def drop_bad_effects(self, p):
@@ -643,7 +662,9 @@ class ItemsRules:
     def end_bear(self, p):
         """Конец превращения — по времени или медведя убили: маг там, где кончился медведь, с жизнями, что были
         до него (лишний урон по медведю магу не переходит)."""
-        p.hp = p.bear_saved
+        p.max_hp -= p.bear_bonus   # прибавка медведя к максимуму — обратно
+        p.bear_bonus = 0
+        p.hp = min(p.bear_saved, p.max_hp)
         p.bear_saved = None
         p.effects.pop("bear", None)
         self.emit("bear_end", p.id)

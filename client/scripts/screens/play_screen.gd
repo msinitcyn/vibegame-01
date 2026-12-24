@@ -66,12 +66,12 @@ var replay_speed := 1.0
 var hint_left := 0.0
 var play_time := 0.0
 var _death_key := ""
-# Выбранные свои призванные: группы "hawk" | "zombies" | "sentries" — щелчком ЛКМ по своему или рамкой (ПКМ,
-# тянуть). Выбор держится: каждый щелчок ЛКМ по полю — приказ всем выбранным разом (summon_to — список: ястреб
-# летит в точку; зомби и стражи — на цель под щелчком, мимо — сами), а маг стреляет туда же. Esc, щелчок ПКМ
-# без рамки — сброс. Удар мечом — F или «Автоудар» (настройка).
+# Выбранные свои призванные: группы "hawk" | "zombies" | "sentries" — щелчком ЛКМ по своему или рамкой (Ctrl+ЛКМ —
+# настройка [mouse] select, тянуть). Выбор держится: каждый щелчок ЛКМ по полю — приказ всем выбранным разом (summon_to — список: ястреб
+# летит в точку; зомби и стражи — на цель под щелчком, мимо — сами), а маг стреляет туда же. Esc, щелчок рамки
+# без рамки — сброс. Удар посохом — ПКМ или F; «Автоудар» (настройка, по умолчанию выключен).
 var _sel: Array = []
-var _box_from = null                      # Vector2 — откуда тянут рамку (ПКМ), иначе null
+var _box_from = null                      # Vector2 — откуда тянут рамку (Ctrl+ЛКМ), иначе null
 const BOX_MIN := 6.0                      # рамка меньше стольких пикс — это щелчок: сброс выбора
 var sel_marks: Node2D
 
@@ -377,7 +377,7 @@ func _physics_process(_dt: float) -> void:
 	for side in _my_sides():
 		var who := player_by(side)
 		var cmd: Dictionary = _controls_for(side).command(who, field.get_local_mouse_position(), _nearest_foe(who))
-		if bool(Settings.get_value("game", "auto_melee", true)) and _melee_target_near(who):
+		if bool(Settings.get_value("game", "auto_melee", false)) and _melee_target_near(who):
 			cmd["melee"] = true                  # «Автоудар»: враг в радиусе меча — удар сам (перезарядку держит сервер)
 		cmd["seat"] = side
 		send(cmd)
@@ -431,19 +431,23 @@ func _unhandled_input(event: InputEvent) -> void:
 		_box_from = null
 		get_viewport().set_input_as_handled()
 		return
-	if _box_from != null and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT \
-			and not event.pressed:
+	if not _sel.is_empty() and event.is_action_pressed("g_self") and not event.is_echo():
+		_sel = []                                # клавиша «выбрать себя» (настройки) — снова управляю только магом
+		get_viewport().set_input_as_handled()
+		return
+	if _box_from != null and event is InputEventMouseButton and not event.pressed \
+			and Controls.is_select(event, false):
 		var to := field.get_local_mouse_position()
 		if _box_from.distance_to(to) < BOX_MIN:
-			_sel = []                            # щелчок ПКМ без рамки — сброс
+			_sel = []                            # Ctrl+щелчок без рамки — сброс
 		else:
 			_box_select(_box_from, to)
 		_box_from = null
 		get_viewport().set_input_as_handled()
 		return
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT \
+	if event is InputEventMouseButton and event.pressed and Controls.is_select(event, true) \
 			and _can_act() and _over_field():
-		_box_from = field.get_local_mouse_position()     # рамка выбора своих
+		_box_from = field.get_local_mouse_position()     # рамка выбора своих — кнопка из настроек (Ctrl+ЛКМ)
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE \

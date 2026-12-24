@@ -16,7 +16,7 @@ from .config import (
     BEAM_DAMAGE,
     BEAM_LENGTH,
     ICE_LIFE,
-    BEAR_HP,
+    BEAR_HP_SHARE,
     SENTRY_COUNT,
     SENTRY_HP,
     SENTRY_RANGE,
@@ -155,8 +155,10 @@ ARTIFACTS = {
     "firering": _art("foe", (255, 110, 40), 4, "fire", steps=(_custom("firering"),), bot="fight"),
     "landswap": _art("self", (196, 150, 84), 4, "earth", steps=(_custom("landswap"),)),
     "firmground": _art("self", (170, 140, 100), 2, "earth", steps=(_give("self", "firmground"),)),
-    "speedsteal": _art("foe", (120, 205, 110), 2, "earth", steps=(_custom("speedsteal"),), bot="fight"),
-    "quake": _art("foe", (214, 150, 70), 3, "earth", steps=(_give("foe", "quake"),), bot="fight"),
+    "speedsteal": Art("foe", (120, 205, 110), 2, "earth", steps=(_custom("speedsteal"),), bot="fight",   # цель — кликом
+                      targets=frozenset({"foe"}), range=_config.SPEEDSTEAL_RANGE),
+    "quake": Art("foe", (214, 150, 70), 3, "earth", steps=(_give("foe", "quake"),), bot="fight",
+                 targets=frozenset({"foe"}), range=_config.QUAKE_RANGE),
     "foe_grow": _art("foe", (190, 120, 255), steps=(_give("foe", "grow2"),), bot="fight"),
     "foe_freeze": Art("foe", (170, 220, 255), 2, "frost", steps=(_custom("freeze"),), bot="fight",    # цель — кликом
                       targets=frozenset({"foe", "mob"}), range=_config.FREEZE_RANGE),
@@ -168,7 +170,8 @@ ARTIFACTS = {
     "evasion": _art("self", (150, 230, 255), 2, "water", steps=(_give("self", "evasion"),), bot="escape"),
     "foe_slow": _art("foe", (90, 170, 210), 2, "water", steps=(_give("foe", "slow"),), bot="fight"),
     # пилотные артефакты новых героев
-    "hex": _art("foe", (150, 90, 200), 2, "witch", steps=(_give("foe", "hexed"),), bot="fight"),
+    "hex": Art("foe", (150, 90, 200), 2, "witch", steps=(_give("foe", "hexed"),), bot="fight",
+               targets=frozenset({"foe"}), range=_config.HEX_RANGE),
     "ratesteal": _art("foe", (255, 190, 80), 3, "shadow", steps=(("steal", "rapid", "slowshot"),), bot="fight"),
     "shadowstep": _art("self", (90, 70, 130), 4, "shadow", steps=(("teleport", "behind"),), bot="escape"),
     "whirlpool": Art("foe", (70, 170, 210), 3, "tide", steps=(_custom("whirlpool"),), bot="fight",   # воронка у курсора
@@ -206,7 +209,8 @@ ARTIFACTS = {
     "guard_aura": _art("self", (200, 220, 190), 3, "warden", steps=(_give("self", "guard"),), bot="support"),
     "oath": _art("self", (240, 220, 170), 2, "warden", steps=(_give("self", "oath"),), bot="fight"),
     "wrath": _art("self", (240, 100, 70), 3, "paladin", steps=(_give("self", "wrath"),), bot="fight"),
-    "judgement": _art("foe", (230, 200, 90), 2, "paladin", steps=(_give("foe", "judgement"),), bot="fight"),
+    "judgement": Art("foe", (230, 200, 90), 2, "paladin", steps=(_give("foe", "judgement"),), bot="fight",
+                     targets=frozenset({"foe"}), range=_config.JUDGEMENT_RANGE),
     "blessed_blade": _art("self", (250, 235, 150), 3, "paladin", steps=(_give("self", "blessed"),), bot="fight"),
     "trial": Art("self", (240, 210, 100), 4, "paladin", steps=(_custom("trial"),), bot="fight",   # цель — кликом
                  targets=frozenset({"foe", "mob"}), range=_config.TRIAL_RANGE),
@@ -432,7 +436,7 @@ def item_help(kind, tail=True):
         beam_len=BEAM_LENGTH, beam_dmg=BEAM_DAMAGE,
         icewalk=f"{d['icewalk']:g}", ice_life=f"{ICE_LIFE:g}", trees=f"{TREE_TIME:g}", tree_len=TREE_LENGTH,
         lasso=f"{d['lassoed']:g}", lasso_r=LASSO_R, lasso_range=LASSO_RANGE,
-        bear=f"{d['bear']:g}", bear_hp=BEAR_HP, immune=f"{d['immune']:g}",
+        bear=f"{d['bear']:g}", bear_hp=round(BEAR_HP_SHARE * 100), immune=f"{d['immune']:g}",
         sentries=SENTRY_COUNT, sentry_time=f"{SENTRY_TIME:g}", sentry_range=SENTRY_RANGE, sentry_hp=SENTRY_HP,
         ring_r=FIRE_RING_R, ring_range=FIRE_RING_RANGE, ring_time=f"{FIRE_RING_TIME:g}", ring_dps=FIRE_RING_DPS, zmax=ZOMBIE_MAX, zr=ZOMBIE_RADIUS, zleash=ZOMBIE_LEASH, ztime=f"{ZOMBIE_TIME:g}", fast=f"{FAST_BULLET_FACTOR:g}".replace(".", t("decimal")),
         water_shots=WATER_SHOTS, water_r=WATER_R, water_time=f"{WATER_TIME:g}", water_dps=WATER_DPS,

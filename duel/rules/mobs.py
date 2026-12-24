@@ -7,6 +7,20 @@ from .. import field
 from ..field import F
 from ..config import (
     XP_MOB,
+    MOB_BALL_DAMAGE,
+    MOB_BALL_HP,
+    MOB_BALL_SIZE,
+    MOB_BALL_SPEED,
+    MOB_ROLL_EVERY,
+    MOB_ROLL_FROM,
+    MOB_BOMB_DAMAGE,
+    MOB_BOMB_FUSE,
+    MOB_BOMB_HP,
+    MOB_BOMB_R,
+    MOB_BOMB_SIZE,
+    MOB_POISON_DPS,
+    MOB_POISON_R,
+    MOB_POISON_TIME,
     FAST_BULLET_FACTOR,
     MONEY_DROP,
     MOB_EVERY,
@@ -45,10 +59,14 @@ class MobsRules:
         """Погибшие мобы: обычный оставляет деньги, зомби — нет; мёртвые и пули — с поля."""
         for m in self.mobs:
             if not m.alive:
+                if m.bomb:
+                    self.bomb_burst(m)
                 for p in self.players:
                     if "harvest" in p.effects and math.hypot(m.x - p.x, m.y - p.y) <= 260:
                         p.hp = min(p.max_hp, p.hp + HARVEST_HEAL)
-                if m.zombie_of is None:
+                if m.blame is not None:
+                    pass                              # взорвался сам — ни денег, ни опыта
+                elif m.zombie_of is None:
                     self.drop_money(m)
                     killer = getattr(m, "last_attacker", None)
                     if killer in self.players:          # опыт — магу, добившему моба (двойник — хозяину)
@@ -246,6 +264,45 @@ class MobsRules:
                     mate.returning = False
                     mate.seen_at = m.seen_at
 
+    def bomb_burst(self, m):
+        """Красный колобок взорвался (убит или догнал цель): урон магам в MOB_BOMB_R (мобам — нет) и капли яда в
+        MOB_POISON_R от имени виновника — убийцы или, если взорвался сам, того, за кем гнался. Яд травит мобов
+        (кроме зомби команды виновника) и магов его соперника; отравленные мобы злятся на виновника сами."""
+        for p in self.players:
+            if p.dead_at is None and math.hypot(p.x - m.x, p.y - m.y) <= MOB_BOMB_R + p.radius:
+                self.hurt_player(p, max(1, round(m.damage * MOB_BOMB_DAMAGE)))
+        killer = m.blame if m.blame is not None else getattr(m, "last_attacker", None)
+        killer = getattr(killer, "owner", killer)             # двойник — от имени хозяина
+        if killer not in self.players:
+            killer = None
+        self.emit("mob_bomb", round(m.x), round(m.y), MOB_POISON_R, MOB_BOMB_R)
+        if killer is None:
+            return
+        for u in self.mobs:
+            if u is m or not u.alive or math.hypot(u.x - m.x, u.y - m.y) > MOB_POISON_R + u.radius:
+                continue
+            if u.zombie_of is not None and u.zombie_of.team == killer.team:
+                continue
+            u.poison, u.poison_by = MOB_POISON_TIME, killer
+        for p in self.players:
+            if p.team != killer.team and p.dead_at is None and math.hypot(p.x - m.x, p.y - m.y) <= MOB_POISON_R + p.radius:
+                p.poison, p.poison_by = MOB_POISON_TIME, killer
+
+    def tick_poison(self, u, dt):
+        """Яд: урон MOB_POISON_DPS в секунду (целыми); моб от урона злится на отравителя, как от удара."""
+        if getattr(u, "poison", 0.0) <= 0:
+            return
+        u.poison = max(0.0, u.poison - dt)
+        u.poison_acc = getattr(u, "poison_acc", 0.0) + MOB_POISON_DPS * dt
+        n = int(u.poison_acc)
+        if n <= 0:
+            return
+        u.poison_acc -= n
+        if u in self.players:
+            self.hurt_player(u, n, hit=False)
+        elif u.alive:
+            u.hurt(u.poison_by, n)
+
     def update_mobs(self, dt):
         """Мобы: волнами в середину поля, идут на обидчика, бьют при касании."""
         self.camp_pack_aggro()
@@ -259,10 +316,13 @@ class MobsRules:
         if self.match_time >= self.next_wave:
             self.spawn_mob_wave()
             self.next_wave += MOB_EVERY if F().arena_on else self.mob_pace(self.next_wave)[0]      # дальше — чаще
+        for p in self.players:                # яд красного колобка на магах
+            self.tick_poison(p, dt)
         for m in self.mobs:
             if not m.alive:
                 continue                      # добит ударом между тактами — уберётся ниже
             self.ring_burn(m, dt)
+            self.tick_poison(m, dt)
             if m.frozen > 0:                  # «Заморозка»: стоит во льду — ни шагу, ни удара, ни выстрела
                 m.frozen = max(0.0, m.frozen - dt)
                 m.flash = max(0.0, m.flash - dt)
@@ -308,6 +368,9 @@ class MobsRules:
                 if m.target is None:
                     self.mob_go_home(m, dt)
                 m.nav = None
+            if m.bomb and m.fuse >= MOB_BOMB_FUSE and m.alive:   # фитиль догорел — взрыв (bury_mobs: bomb_burst)
+                m.blame, m.alive = m.target, False
+                continue
             self.mob_bash(m, self.push_body(m), dt)   # сквозь препятствия не пройти; упёрся в стенку — бьёт её
             m.x = max(F().left + m.radius, min(F().right - m.radius, m.x))   # за край поля не уходит (стрелок пятится)
             m.y = max(TOP + m.radius, min(F().bottom - m.radius, m.y))
@@ -504,6 +567,9 @@ class MobsRules:
         Перенаправленный Тьмой («Перевод стрелок») и моб без своего места — по-старому: теряют цель, только когда
         её не видно вовсе."""
         chk, m.aggro_check = m.aggro_check, None
+        if m.poison > 0 and m.target is not None and m.target is m.poison_by and not self.mob_hidden(m.target):
+            m.lost_t = 0.0                    # отравлен красным колобком — чует отравителя, где бы тот ни был
+            return
         if m.home is None:                    # моб без своего места (сцены, старая арена): возвращаться некуда —
             if m.target is not None and self.mob_hidden(m.target):   # гонится, пока цель не скроется вовсе
                 m.target = None
@@ -654,15 +720,23 @@ class MobsRules:
         data["hp"] = round(data["hp"] * hp)
         data["damage"] = round(data["damage"] * damage)
         spawned = 0
+        if self.next_wave < MOB_ROLL_FROM:            # колобки — не с начала партии
+            self.roll_waves = 0
+            roll = False
+        else:                                         # с MOB_ROLL_FROM: первая волна — колобки, дальше через MOB_ROLL_EVERY
+            n = self.roll_waves
+            self.roll_waves = n + 1
+            roll = MOB_ROLL_EVERY > 0 and n % MOB_ROLL_EVERY == 0
         for cell, _ in self.mob_next:
             self.grow_mob_blob(cell)
-            spawned += self.spawn_cell_mobs(cell, tier, data)
+            spawned += self.spawn_cell_mobs(cell, tier, data, roll)
         self.mob_next = []
         self.emit("wave", k + 1, spawned, data["hp"], data["hp"])
         return spawned
 
-    def spawn_cell_mobs(self, cell, tier, data):
-        """Пачка мобов на клетке: места CAMP_SLOTS от её середины (у красных — поворот); место занято — рядом."""
+    def spawn_cell_mobs(self, cell, tier, data, roll=False):
+        """Пачка мобов на клетке: места CAMP_SLOTS от её середины (у красных — поворот); место занято — рядом.
+        roll — лагерь колобков: на местах ближних — маленькие колобки, на месте стрелка — красный «крипер»."""
         cx, cy = F().cell_point(cell)
         sign = 1 if cx < F().arena[0] else -1
         for j, (ox, oy) in enumerate(CAMP_SLOTS):
@@ -670,10 +744,20 @@ class MobsRules:
             near = [(x, y)] + [(x + sign * d * math.cos(a), y + sign * d * math.sin(a))
                                for d in (14, 28, 42) for a in (i * math.pi / 4 for i in range(8))]
             x, y = next((q for q in near if F().cell_at(*q) == cell and self.free_spot(*q, MOB_RADIUS + 4)), (x, y))
-            ranged = j == len(CAMP_SLOTS) - 1
-            hp = max(1, round(data["hp"] * MOB_RANGED_HP)) if ranged else data["hp"]
-            m = Mob(x, y, hp=hp, ranged=ranged, tier=tier, money=max(1, round(MONEY_DROP * data["money_mult"])),
-                    damage=data["damage"])
+            last = j == len(CAMP_SLOTS) - 1
+            money = max(1, round(MONEY_DROP * data["money_mult"]))
+            if roll:
+                hp = max(1, round(data["hp"] * (MOB_BOMB_HP if last else MOB_BALL_HP)))
+                damage = data["damage"] if last else max(1, round(data["damage"] * MOB_BALL_DAMAGE))
+                m = Mob(x, y, hp=hp, ranged=False, tier=tier, money=money, damage=damage)
+                m.roll = True
+                if last:
+                    m.bomb, m.radius = True, MOB_RADIUS * MOB_BOMB_SIZE
+                else:
+                    m.speed_k, m.radius = MOB_BALL_SPEED, MOB_RADIUS * MOB_BALL_SIZE
+            else:
+                hp = max(1, round(data["hp"] * MOB_RANGED_HP)) if last else data["hp"]
+                m = Mob(x, y, hp=hp, ranged=last, tier=tier, money=money, damage=data["damage"])
             m.ring, m.slot = "camp", (cell, j)
             m.home = (x, y)
             self.mobs.append(m)

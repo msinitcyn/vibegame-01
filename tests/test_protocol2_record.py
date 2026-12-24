@@ -5,7 +5,7 @@ import pygame
 import pytest
 
 from duel.protocol2.record import FPS, RecordPlayer, read
-from tools import record_scene
+from duel import scene_records as record_scene
 
 
 @pytest.fixture(autouse=True)

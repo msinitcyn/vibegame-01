@@ -3,12 +3,14 @@
 import math
 
 from ..config import (
+    MISSILE,
     PHYSICAL,
     MOBSWAP_FX,
     MOB_AGGRO_R,
     MOB_AGGRO_R_RANGED,
     MOB_AGGRO_TIME,
     MOB_BEHAVIORS,
+    MOB_BOMB_TRIGGER,
     MOB_CHASE_SLACK,
     MOB_FIGHT_PAD,
     MOB_FIGHT_PAD_RANGED,
@@ -97,6 +99,14 @@ class Mob:
         self.shot_cd = 0.0               # первый выстрел — сразу, как разозлился
         self.detour = None            # обход стены: (стена, высота торца, куда проходить)
         self.radius = MOB_RADIUS
+        self.roll = False                # колобок (лагерь колобков): катится, лист mob_roll
+        self.bomb = False                # красный колобок-«крипер»: не бьёт, у цели взрывается (rules/mobs.py: bomb_burst)
+        self.fuse = -1.0                 # …фитиль: сколько горит (−1 — не подожжён)
+        self.blame = None                # …взорвался сам — от чьего имени яд (за кем гнался)
+        self.speed_k = 1.0               # своя скорость (маленькие колобки быстрее)
+        self.poison = 0.0                # отравлен: сколько ещё секунд
+        self.poison_by = None            # …кем (маг, добивший красного колобка)
+        self.poison_acc = 0.0            # …накопленный урон яда (отнимается целыми)
         self.target = None            # игрок, на которого злится
         self.hit_cd = 0.0
         self.windup = 0.0             # замах: сколько секунд до удара (0 — не замахивается)
@@ -178,12 +188,16 @@ class Mob:
         """Двигается к цели (speed — множитель скорости от «быстрых пуль»/«замедления»).
         Ближний моб, дойдя до мага, замахивается и бьёт. Возвращает игрока, которого ударил
         в этом кадре, иначе None (промах виден по swing и swing_hit)."""
+        speed *= self.speed_k
         self.flash = max(0.0, self.flash - dt)
         self.hit_ago += dt
         self.hit_cd = max(0.0, self.hit_cd - dt)
         self.swing = max(0.0, self.swing - dt)
         self.swap = max(0.0, self.swap - dt)
         self.peace = max(0.0, self.peace - dt)
+        if self.fuse >= 0:                    # красный колобок: фитиль горит — стоит, раздувается (взрыв — в правилах)
+            self.fuse += dt
+            return None
         p = self.target
         if p is None:
             self.windup = 0.0
@@ -236,6 +250,10 @@ class Mob:
             self.move_around(dx / norm * step, dy / norm * step, walls)
         self.facing = 1 if p.x >= self.x else -1      # лицом к цели
         # дальнобойный вблизи не бьёт; ближний, дойдя до мага, начинает замах
+        if self.bomb:                         # красный не бьёт: у цели поджигает фитиль
+            if not self.blind and math.hypot(p.x - self.x, p.y - self.y) <= reach + MOB_BOMB_TRIGGER:
+                self.fuse = 0.0
+            return None
         if not self.ranged and not self.blind and math.hypot(p.x - self.x, p.y - self.y) <= reach + 1 \
                 and self.hit_cd == 0:
             self.windup = MOB_WINDUP
@@ -312,7 +330,7 @@ class Mob:
 class MobShot:
     """Снаряд дальнобойного моба: летит прямо в точку, где была цель в момент выстрела,
     исчезает, пролетев MOB_RANGE или у края поля. Препятствия его держат (duel/rules/obstacles.py)."""
-    nature = PHYSICAL                 # природа тела: что его держит (duel/rules/obstacles.py)
+    nature = PHYSICAL | MISSILE                 # природа тела: что его держит (duel/rules/obstacles.py)
 
     def __init__(self, x, y, target, owner=None, damage=MOB_DAMAGE, reach=None):
         self.id = None

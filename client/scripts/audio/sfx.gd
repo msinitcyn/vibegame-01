@@ -106,7 +106,13 @@ func events(evs: Array) -> void:
 		match ev[0]:
 			"shot":
 				play_file("shoot02.mp3" if str(ev[1]).begins_with("red") else "shoot01.mp3", cfg.get("SHOOT_VOLUME", 0.6))
-			"melee", "mob_swing":
+			"melee":                            # удар посохом мага (MELEE_SOUND)
+				var ms = cfg.get("MELEE_SOUND")
+				if ms is Array:
+					play_file(ms[0], ms[1])
+				else:
+					play_file("shoot03.mp3", cfg.get("SHOOT_VOLUME", 0.6))
+			"mob_swing":
 				play_file("shoot03.mp3", cfg.get("SHOOT_VOLUME", 0.6))
 			"hit_mage":
 				var h: Array = cfg.get("HIT_SOUND", ["hit-into-body.mp3", 0.6])

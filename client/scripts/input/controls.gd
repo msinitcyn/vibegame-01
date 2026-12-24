@@ -13,9 +13,10 @@ const MOUSE := {"left": MOUSE_BUTTON_LEFT, "right": MOUSE_BUTTON_RIGHT, "middle"
 # действие -> клавиши (физические) и кнопки мыши
 const DEFAULTS := {
 	"up": [KEY_W], "down": [KEY_S], "left": [KEY_A], "right": [KEY_D],
-	"fire": [KEY_SPACE, "left"], "melee": [KEY_F], "burn": [KEY_Q], "shop": [KEY_E],
+	"fire": [KEY_SPACE, "left"], "melee": [KEY_F, "right"], "burn": [KEY_Q], "shop": [KEY_E],
 	"item1": [KEY_1], "item2": [KEY_2], "item3": [KEY_3], "item4": [KEY_4],
 	"potion1": [KEY_5], "potion2": [KEY_6],       # банки лечения и маны — свои ячейки 4 и 5
+	"self": [KEY_C],                              # выбрать себя: снять выбор призванных (щелчки — снова только магу)
 }
 
 # Правая раскладка за одним компьютером: стрелки, Enter, RShift, RCtrl, 9/0/-/= — без мыши.
@@ -37,6 +38,7 @@ var move_aim := false         # прицел по движению (раскла
 
 # Раскладка с сохранёнными клавишами: в DEFAULTS первая клавиша действия — физическая, её и меняем;
 # мышь (строки "left"/"right") остаётся.
+# Кнопка мыши действия — своя настройка [mouse] действие = "left" | "right" | "middle" | "none" (нет — как в DEFAULTS).
 static func load_bindings() -> Dictionary:
 	var out := {}
 	for action in DEFAULTS:
@@ -44,8 +46,45 @@ static func load_bindings() -> Dictionary:
 		var saved = Settings.get_value("keys", action, -1)
 		if (saved is int or saved is float) and int(saved) > 0:
 			keys[0] = int(saved)
+		var m := str(Settings.get_value("mouse", action, ""))
+		if m != "":
+			keys = keys.filter(func(k): return not k is String)
+			if MOUSE.has(m):
+				keys.append(m)
 		out[action] = keys
 	return out
+
+
+# Кнопка мыши действия сейчас ("" — нет).
+static func mouse_of(action: String) -> String:
+	for k in load_bindings().get(action, []):
+		if k is String:
+			return k
+	return ""
+
+
+# Рамка выбора своих призванных (настройка [mouse] select): модификатор + кнопка.
+const SELECT_CHOICES := ["ctrl+left", "shift+left", "alt+left", "right", "middle"]
+const SELECT_DEFAULT := "ctrl+left"
+
+
+static func select_binding() -> String:
+	var s := str(Settings.get_value("mouse", "select", SELECT_DEFAULT))
+	return s if s in SELECT_CHOICES else SELECT_DEFAULT
+
+
+# Нажатие/отпускание кнопки рамки? (для отпускания модификатор не нужен — его могли уже отпустить)
+static func is_select(e: InputEventMouseButton, press: bool) -> bool:
+	var parts := select_binding().split("+")
+	if e.button_index != MOUSE[parts[-1]]:
+		return false
+	if not press or parts.size() == 1:
+		return true
+	match parts[0]:
+		"ctrl": return e.ctrl_pressed
+		"shift": return e.shift_pressed
+		"alt": return e.alt_pressed
+	return false
 
 
 static func setup(prefix := "g_", bindings: Dictionary = DEFAULTS) -> void:

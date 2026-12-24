@@ -18,13 +18,13 @@ const MODEL := "mage3d"                     # общая модель мага: 
 const UNIT_EDGE := Color8(12, 12, 18)       # контур мага (sprites.UNIT_EDGE); у иных героев свой — SPRITE_GLOW
 const EDGE_ALPHA := 200
 const MOBS := ["mob_weak_melee", "mob_weak_ranged", "mob_medium_melee", "mob_medium_ranged",
-	"mob_strong_melee", "mob_strong_ranged"]
+	"mob_strong_melee", "mob_strong_ranged", "mob_roll", "mob_bomb"]
 const GROUNDS := ["air", "ash", "grass", "ice", "lava", "light", "neutral"]
 const TREE_SATURATION := 0.85              # деревья и камни приглушены (sprites.TREE_SATURATION, TREE_BRIGHTNESS)
 const TREE_BRIGHTNESS := 0.95
 const SHOP_AWNING := "#983e34"             # навес магазина в shop_building.png — перекрашивается в цвет героя
 const SHOP_NEUTRAL := "#6a6a76"
-const SINGLES := ["eagle", "blackhole", "treant"]
+const SINGLES := ["eagle", "blackhole", "treant", "treant_throw", "treant_rock"]
 
 var _assets_ref: WeakRef                    # пакет держит листы (метаданные) — листы держат его слабо, без круга ссылок
 var assets:
@@ -79,6 +79,7 @@ func _init(a) -> void:
 	for s in SINGLES:
 		_single(s, {"kind": "plain", "file": s})
 	_single("treant_white", {"kind": "plain", "file": "treant", "white": true})
+	_single("treant_throw_white", {"kind": "plain", "file": "treant_throw", "white": true})
 	for ground in GROUNDS:
 		for prefix in ["tree", "tree2", "rock"]:
 			var file := "%s_%s" % [prefix, ground]

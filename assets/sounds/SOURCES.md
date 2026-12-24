@@ -29,6 +29,7 @@
 | oak-bark.mp3 | dragon-studio-wood-creaking-636725.mp3 | 636725 |
 | rocket-blast.mp3 | свой (сгенерирован автором игры) | — |
 | rocket-flight.mp3 | свой (сгенерирован автором игры) | — |
+| slash.mp3 | freesound_community-slash1-94367.mp3 | 94367 |
 | static.mp3 | yodguard-light-magic-2-378662.mp3 | 378662 |
 | steps.mp3 | freesound_community-footsteps_grass_1-6810.mp3 | 6810 |
 | tailwind.mp3 | dragon-studio-air-spell-425463.mp3 | 425463 |

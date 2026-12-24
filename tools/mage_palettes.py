@@ -84,7 +84,9 @@ def main(argv=None):
     pygame.init()
     sheet = pygame.image.load(os.path.join(ROOT, "assets", "sprites", "mage3d.png"))
     with open(os.path.join(ROOT, "assets", "sprites", "mage3d.json"), encoding="utf-8") as f:
-        heads = set(json.load(f).get("staff_head", []))
+        meta = json.load(f)
+    heads = set(meta.get("staff_head", []))
+    bolt = meta.get("bolt", {})                         # молния каста: цвет -> core | mid | dark (в цвет отделки)
     colors = {tuple(sheet.get_at((x, y))[:3]) for y in range(sheet.get_height()) for x in range(sheet.get_width())
               if sheet.get_at((x, y))[3]}
     out = {}
@@ -92,7 +94,7 @@ def main(argv=None):
         pal = {}
         for c in colors:
             key = "#%02x%02x%02x" % c
-            kind = "head" if key in heads else part(c)
+            kind = "head" if key in heads else ("bolt_" + bolt[key] if key in bolt else part(c))
             v = colorsys.rgb_to_hsv(*(x / 255 for x in c))[2]
             if kind == "robe":
                 pal[key] = rgb_hex(colorsys.hsv_to_rgb(robe[0], robe[1], min(1.0, v * robe[2])))
@@ -100,6 +102,12 @@ def main(argv=None):
                 pal[key] = rgb_hex(colorsys.hsv_to_rgb(shirt[0], shirt[1], min(1.0, v * shirt[2])))
             elif kind == "trim":
                 pal[key] = rgb_hex(colorsys.hsv_to_rgb(trim[0], trim[1], min(1.0, v)))
+            elif kind == "bolt_core":                  # сердцевина молнии — почти белая с оттенком отделки
+                pal[key] = rgb_hex(colorsys.hsv_to_rgb(trim[0], trim[1] * 0.25, 1.0))
+            elif kind == "bolt_mid":
+                pal[key] = rgb_hex(colorsys.hsv_to_rgb(trim[0], min(1.0, trim[1] + 0.1), 0.92))
+            elif kind == "bolt_dark":
+                pal[key] = rgb_hex(colorsys.hsv_to_rgb(trim[0], min(1.0, trim[1] + 0.15), 0.72))
             elif kind == "head":                       # навершие — акцент, светлые чуть насыщеннее
                 pal[key] = rgb_hex(colorsys.hsv_to_rgb(trim[0], max(trim[1], 0.45), min(1.0, v)))
             elif kind in ("beard_hi", "beard_lo"):

@@ -19,14 +19,22 @@ TYPES = {".json": "application/json", ".png": "image/png", ".ogg": "audio/ogg", 
 
 def serve(folder, host="127.0.0.1", port=0):
     """Запустить раздачу папки пакета; вернуть (httpd, порт)."""
-    folder = Path(folder).resolve()
-    manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
-    allowed = {"manifest.json", "core.zip"} | {"files/" + p for p in manifest["files"]}
+    folder = Path(folder).absolute()          # не resolve: пакет может подмениться целиком (Server.refresh_records)
+    seen = {"mtime": None, "allowed": set()}
+
+    def allowed():                            # список файлов — из манифеста; манифест сменился — перечитать
+        mtime = (folder / "manifest.json").stat().st_mtime_ns
+        if mtime != seen["mtime"]:
+            manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+            seen["allowed"] = {"manifest.json", "core.zip"} | {"files/" + p for p in manifest["files"]}
+            seen["mtime"] = mtime
+        return seen["allowed"]
+    allowed()
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             rel = unquote(self.path.split("?", 1)[0]).lstrip("/")
-            if rel not in allowed:
+            if rel not in allowed():
                 self.send_error(404)
                 return
             data = (folder / rel).read_bytes()

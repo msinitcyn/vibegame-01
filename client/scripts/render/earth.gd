@@ -255,6 +255,31 @@ func thorns(ci: CanvasItem, t: Dictionary, time: float) -> void:
 
 
 # Лесной страж — трент, вросший корнями: кольцо хозяина, дыхание кроны, точки жизни, мигание перед концом.
+const THROW_CELL := 64
+# Кадр броска по времени выстрела (снимок: since — с прошлого броска, armed — цель на дальности): 0 — стоит,
+# 1 — замах (цель есть, бросок вот-вот), 2 — камень полетел, 3–4 — рука досылает и возвращается.
+const THROW_AFTER := [0.12, 0.26, 0.42]
+func throw_frame(st: Dictionary) -> int:
+	var since := float(st.get("since", 1.0))
+	for i in THROW_AFTER.size():
+		if since < THROW_AFTER[i]:
+			return 2 + i
+	var every := float(fx.cfg("SENTRY_EVERY", 0.8))
+	return 1 if st.get("armed") and since > every - 0.22 else 0
+
+
+# Камень трента в полёте: крутится, с тенью.
+func rock(ci: CanvasItem, pos: Vector2, id: int, time: float) -> void:
+	var tex = Sheets.of(assets).texture("treant_rock") if assets != null else null
+	if tex == null:
+		ci.draw_circle(pos, 4, SEED)
+		return
+	var s := Vector2(tex.get_width(), tex.get_height())
+	ci.draw_set_transform(pos, time * 14.0 + id, Vector2.ONE)
+	ci.draw_texture_rect(tex, Rect2(-s / 2, s), false)
+	ci.draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+
+
 func sentry(ci: CanvasItem, st: Dictionary, color: Color, time: float) -> void:
 	var life := float(st.get("life", 1))
 	if life < 1 and int(life * 8) % 2 == 0:
@@ -264,12 +289,13 @@ func sentry(ci: CanvasItem, st: Dictionary, color: Color, time: float) -> void:
 	var white: bool = float(st.get("flash", 0)) > 0
 	_ellipse_fill(ci, c + Vector2(0, r * 0.5), r, r * 0.35, Color8(16, 12, 20))
 	Fx._ellipse_ring(ci, c + Vector2(0, r * 0.5), r + 2, r * 0.35 + 2, color, 3)
-	var spit := float(st.get("spit", 0)) / 0.25
-	var h := r * 3.0 * (1 + 0.03 * sin(time * 2.5 + c.x) + 0.08 * spit)
-	var w := r * 3.0 * (1 - 0.05 * spit)
-	var name := "treant_white" if white else "treant"
-	var tex = Sheets.of(assets).texture(name) if assets != null else null
-	if tex != null:
-		ci.draw_texture_rect(tex, Rect2(c.x - w / 2, c.y + r * 0.95 - h, w, h), false)
+	var h := r * 3.0 * (1 + 0.03 * sin(time * 2.5 + c.x))
+	var w := r * 3.0
+	var tex = Sheets.of(assets).texture("treant_throw_white" if white else "treant_throw") if assets != null else null
+	if tex != null:                         # бросок камня: кадры листа treant_throw (смотрит вправо — зеркалим на цель)
+		var frame := throw_frame(st)
+		var face := -1.0 if int(st.get("face", 1)) < 0 else 1.0
+		var dst := Rect2(c.x - w / 2 * face, c.y + r * 0.95 - h, w * face, h)
+		ci.draw_texture_rect_region(tex, dst, Rect2(frame * THROW_CELL, 0, THROW_CELL, THROW_CELL))
 	for i in int(st.get("hp", 0)):
 		ci.draw_circle(Vector2(c.x - 8 + i * 8, c.y - r * 2.1 - 6), 3, SEED)

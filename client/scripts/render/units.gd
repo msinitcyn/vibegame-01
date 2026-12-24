@@ -4,6 +4,9 @@ extends RefCounted
 const Sheets = preload("res://scripts/render/sheets.gd")
 const SPRITE_TO_HITBOX := 1.15        # спрайт чуть больше круга попадания (sprites.SPRITE_TO_HITBOX)
 const AIM_HOLD := 0.5                 # после выстрела/удара маг ещё столько секунд смотрит к прицелу
+const CAST_FRAMES := 4               # кадров каста у мага (dirN_cast1…4), крутятся, пока идёт каст
+const CAST_FPS := 8.0
+const MELEE_FRAMES := 4              # кадров удара посохом у мага (dirN_melee1…4 в mage3d.json)
 const DIR_WALK_FPS := 5.0             # шаг мага: два кадра по очереди
 const MOB_STILL := 0.2                # моб не двигался дольше — стоит
 const MOB_TURN := 1.25                # смена оси моба — только если по новой оси заметно больше
@@ -193,9 +196,13 @@ func mage_frame(name: String, p: Dictionary, time: float) -> String:
 	var pid := str(p["id"])
 	var ang := 0.0
 	var aim = p.get("aim")
-	if aim != null and (float(p.get("shot", 0)) > 0 or float(p.get("melee_flash", 0)) > 0):
+	var melee := float(p.get("melee_flash", 0))
+	if aim != null and (float(p.get("shot", 0)) > 0 or melee > 0):
 		ang = fposmod(rad_to_deg(aim), 360.0)
 		_aim_until[pid] = [time + AIM_HOLD, ang]
+		if melee > 0 and _frame_exists(name, _dir(ang) + "_melee1"):     # удар посохом: кадры dirN_melee1…4
+			var k := 1.0 - melee / float(cfg("MELEE_FLASH", 0.25))
+			return side_frame(p, "%s_melee%d" % [_dir(ang), clampi(int(k * MELEE_FRAMES) + 1, 1, MELEE_FRAMES)])
 		return _with_walk(name, p, _dir(ang), time)
 	var held: Array = _aim_until.get(pid, [-1.0, 0.0])
 	if time < held[0] - AIM_HOLD - 0.01:
@@ -222,6 +229,8 @@ func _dir(ang: float) -> String:
 
 
 func _with_walk(name: String, p: Dictionary, frame: String, time: float) -> String:
+	if p.get("cast") is Dictionary and _frame_exists(name, frame + "_cast1"):   # кастует — кадры каста по кругу
+		return side_frame(p, "%s_cast%d" % [frame, int(time * CAST_FPS) % CAST_FRAMES + 1])
 	if p.get("moving") and _frame_exists(name, frame + "_walk1"):
 		frame = "%s_walk%d" % [frame, int(time * DIR_WALK_FPS) % 2 + 1]
 	return side_frame(p, frame)

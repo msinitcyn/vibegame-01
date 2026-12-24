@@ -52,6 +52,134 @@
   "idle": [
    0,
    0
+  ],
+  "dir0_melee1": [
+   12,
+   0
+  ],
+  "dir0_melee2": [
+   13,
+   0
+  ],
+  "dir0_melee3": [
+   14,
+   0
+  ],
+  "dir0_melee4": [
+   15,
+   0
+  ],
+  "dir1_melee1": [
+   16,
+   0
+  ],
+  "dir1_melee2": [
+   17,
+   0
+  ],
+  "dir1_melee3": [
+   18,
+   0
+  ],
+  "dir1_melee4": [
+   19,
+   0
+  ],
+  "dir2_melee1": [
+   20,
+   0
+  ],
+  "dir2_melee2": [
+   21,
+   0
+  ],
+  "dir2_melee3": [
+   22,
+   0
+  ],
+  "dir2_melee4": [
+   23,
+   0
+  ],
+  "dir3_melee1": [
+   24,
+   0
+  ],
+  "dir3_melee2": [
+   25,
+   0
+  ],
+  "dir3_melee3": [
+   26,
+   0
+  ],
+  "dir3_melee4": [
+   27,
+   0
+  ],
+  "dir0_cast1": [
+   28,
+   0
+  ],
+  "dir0_cast2": [
+   29,
+   0
+  ],
+  "dir0_cast3": [
+   30,
+   0
+  ],
+  "dir0_cast4": [
+   31,
+   0
+  ],
+  "dir1_cast1": [
+   32,
+   0
+  ],
+  "dir1_cast2": [
+   33,
+   0
+  ],
+  "dir1_cast3": [
+   34,
+   0
+  ],
+  "dir1_cast4": [
+   35,
+   0
+  ],
+  "dir2_cast1": [
+   36,
+   0
+  ],
+  "dir2_cast2": [
+   37,
+   0
+  ],
+  "dir2_cast3": [
+   38,
+   0
+  ],
+  "dir2_cast4": [
+   39,
+   0
+  ],
+  "dir3_cast1": [
+   40,
+   0
+  ],
+  "dir3_cast2": [
+   41,
+   0
+  ],
+  "dir3_cast3": [
+   42,
+   0
+  ],
+  "dir3_cast4": [
+   43,
+   0
   ]
  },
  "scale": 1.3,
@@ -59,5 +187,10 @@
   "#a3a6aa",
   "#b7bcc7",
   "#fbfbf9"
- ]
+ ],
+ "bolt": {
+  "#f6fffd": "core",
+  "#2eeaf5": "mid",
+  "#1ccdee": "dark"
+ }
 }

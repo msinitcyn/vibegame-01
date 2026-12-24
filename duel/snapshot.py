@@ -164,6 +164,7 @@ def _snapshot(match):
             "potions": [p.inventory.potions.get(k, 0) for k in config.POTIONS],     # банки: лечение, мана
             "ranks": {k: r for k, r in p.inventory.ranks.items() if r > 1},          # ранги кастов выше I
             "hit_flash": _t(p.hit_flash), "melee_flash": _t(p.melee_flash), "heal_fx": _t(p.heal_fx),
+            "poison": _t(getattr(p, "poison", 0.0)),
             "charge_fx": _t(getattr(p, "charge_fx", 0.0)),
             "dead": None if p.dead_at is None else _t(m.match_time - p.dead_at),
             "evil_eye": bool(getattr(p, "evil_eye", False)),
@@ -199,6 +200,8 @@ def _snapshot(match):
             "id": x.id, "x": _xy(x.x), "y": _xy(x.y), "r": _xy(x.radius), "hp": x.hp,
             "max_hp": x.max_hp, "ranged": x.ranged, "tier": getattr(x, "tier", "weak"),
             "facing": x.facing, "flash": _t(x.flash), "burning": bool(getattr(x, "burning", False)),
+            "roll": bool(getattr(x, "roll", False)), "bomb": bool(getattr(x, "bomb", False)), "poison": _t(getattr(x, "poison", 0.0)),
+            "fuse": _t(max(0.0, getattr(x, "fuse", -1.0)) / config.MOB_BOMB_FUSE) if getattr(x, "fuse", -1.0) >= 0 else 0.0,
             "aim": None if getattr(x, "aim", None) is None else _t(x.aim),
             "windup": _t(x.windup), "swing": _t(x.swing), "swing_dir": _t(x.swing_dir), "swing_hit": x.swing_hit,
             "zombie": _pid(x.zombie_of), "zombie_life": _t(x.zombie_life),
@@ -213,10 +216,13 @@ def _snapshot(match):
             and not x.unleashed else None,                              # сколько ещё злится, с (для радиусов агра)
             "behavior": getattr(x, "behavior", "default"),
         } for x in m.mobs],
-        "mob_shots": [{"id": s.id, "x": _xy(s.x), "y": _xy(s.y), "owner": _pid(s.owner)} for s in m.mob_shots],
+        "mob_shots": [{"id": s.id, "x": _xy(s.x), "y": _xy(s.y), "owner": _pid(s.owner),
+                       **({"look": s.look} if getattr(s, "look", None) else {})} for s in m.mob_shots],
         "sentries": [{"id": st.id, "owner": st.owner.id, "x": _xy(st.x), "y": _xy(st.y), "hp": st.hp,
                       "life": _t(st.life), "flash": _t(st.flash),
-                      "spit": _t(max(0.0, st.shot_timer - (SENTRY_EVERY - 0.25)))} for st in m.sentries],
+                      "spit": _t(max(0.0, st.shot_timer - (SENTRY_EVERY - 0.25))),
+                      "since": _t(min(1.0, SENTRY_EVERY - st.shot_timer)), "face": st.face,
+                      "armed": st.armed} for st in m.sentries],
         "artifacts": [{"id": a.id, "kind": a.kind, "x": _xy(a.x), "y": _xy(a.y), "life": _t(a.life)}
                       for a in m.artifacts],
         "ammo_packs": [{"id": a.id, "x": _xy(a.x), "y": _xy(a.y), "life": _t(min(a.life, 999.0)),

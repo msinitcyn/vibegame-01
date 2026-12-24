@@ -5,6 +5,7 @@ import math
 from .. import scaling
 
 from ..config import (
+    MISSILE,
     PHYSICAL,
     BEAM_LENGTH,
     BEAM_SPEED,
@@ -84,7 +85,7 @@ def make_bullets(owner, x, y, angle, radius, offsets, wavy=False, reach=None):
 
 
 class Bullet:
-    nature = PHYSICAL                 # природа тела: что его держит (duel/rules/obstacles.py)
+    nature = PHYSICAL | MISSILE                 # природа тела: что его держит (duel/rules/obstacles.py)
 
     def __init__(self, x, y, vx, vy, owner):
         self.id = None

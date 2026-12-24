@@ -267,7 +267,7 @@ class CombatRules:
                 k *= self.wind_factor(b.x, b.y, b.vx, b.vy, team)
                 for w in self.winds:          # чужую пулю в потоке сносит по ветру; свои летят как летели
                     if w.under(b.x, b.y) and not w.ignores(team):
-                        b.vx, b.vy = w.bend(b.vx, b.vy, dt)
+                        b.vx, b.vy = w.bend(b.vx, b.vy, dt, b.x, b.y)
             b.update(dt * k)
             wall = self.shot_vs_obstacles(b, b.px, b.py, BULLET_R, b.damage)
             if wall is not None and b.alive:

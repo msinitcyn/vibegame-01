@@ -286,11 +286,17 @@ class Wind:
         across = -(x - self.x) * self.dy + (y - self.y) * self.dx
         return 0 <= along <= self.length and abs(across) <= self.width / 2
 
-    def bend(self, vx, vy, dt):
-        """Снос пули: скорость поворачивает к ветру (модуль тот же), поперёк — сильнее всего."""
+    def bend(self, vx, vy, dt, x=None, y=None):
+        """Снос пули: скорость поворачивает к ветру (модуль тот же), поперёк — сильнее всего. Пуля почти точно
+        против ветра толкается ещё и вбок (в ту сторону от оси, где она летит), иначе так и ползла бы по оси к магу."""
         from ..config import TAILWIND_BEND
         speed = math.hypot(vx, vy)
-        nx, ny = vx + self.dx * TAILWIND_BEND * dt, vy + self.dy * TAILWIND_BEND * dt
+        ax, ay = self.dx, self.dy
+        if vx * self.dx + vy * self.dy < 0 and abs(vx * self.dy - vy * self.dx) < 0.2 * speed:
+            across = 0.0 if x is None else -(x - self.x) * self.dy + (y - self.y) * self.dx
+            side = 1.0 if across >= 0 else -1.0
+            ax, ay = ax - self.dy * side, ay + self.dx * side
+        nx, ny = vx + ax * TAILWIND_BEND * dt, vy + ay * TAILWIND_BEND * dt
         k = speed / (math.hypot(nx, ny) or 1.0)
         return nx * k, ny * k
 

@@ -168,6 +168,7 @@ class Match(CombatRules, ItemsRules, TerrainRules, MobLandRules, VisionRules, Ec
         self.mob_wave = 0             # сколько волн мобов уже пришло
         self.reset_mob_land()
         self.next_wave = MOB_DELAY    # когда придёт следующая (секунды партии)
+        self.roll_waves = 0          # волн колобков с MOB_ROLL_FROM (каждая MOB_ROLL_EVERY-я — колобки)
         self.start_at = MOB_DELAY     # старт: первая волна и заряды посоха (до него — только деньги)
         self.started = False
         for p in self.players:        # до старта — без зарядов, с деньгами
@@ -430,6 +431,8 @@ class Match(CombatRules, ItemsRules, TerrainRules, MobLandRules, VisionRules, Ec
         if p.dead_at is not None:             # погиб — лежит, пока улетает дух
             return
         p.ground_slow = self.ground_slow(p)
+        if self.thicket_of(p) is not None:     # во вражеской «Стене деревьев» — еле ползёт
+            p.ground_slow *= config.TREE_SLOW
         flying = getattr(p, "wings_dir", None) is not None and (  # полёт; кончился над камнем — долетает до земли
             "firewings" in p.effects or self.blocked(p.x, p.y, p.radius))
         if not flying:
@@ -477,6 +480,32 @@ class Match(CombatRules, ItemsRules, TerrainRules, MobLandRules, VisionRules, Ec
                 self.hurt_player(p, LAND_DAMAGE, hit=False)
         else:
             p.ring_t = 0.0
+        wall = self.thicket_of(p)             # вражеская «Стена деревьев» колет, пока маг в ней
+        if wall is None:
+            p.thorn_acc = 0.0
+        else:
+            p.thorn_acc = getattr(p, "thorn_acc", 0.0) + self.thorn_dps(p, wall) * dt
+            n = int(p.thorn_acc)
+            if n > 0:
+                p.thorn_acc -= n
+                self.hurt_player(p, n, hit=False)
+
+    def thicket_of(self, p):
+        """Вражеская «Стена деревьев», в которой стоит маг p (или None)."""
+        for o in self.obstacles:
+            if o.kind == "trees" and o.owner is not None and o.owner.team != p.team and o.overlaps(p.x, p.y, p.radius):
+                return o
+        return None
+
+    def thorn_dps(self, p, wall):
+        """Урон стены в секунду: проход насквозь (толщина + маг, на TREE_SLOW скорости) — TREE_CROSS жизней
+        мага того уровня, что под ранг стены (TREE_RANK_LEVEL)."""
+        from .heroes import stat_at
+        rank = max(1, min(len(config.TREE_RANK_LEVEL), scaling.rank_of("trees", wall.owner)))
+        hero, level = getattr(p, "hero", None), config.TREE_RANK_LEVEL[rank - 1]
+        hp, speed = stat_at(hero, "hp", level), stat_at(hero, "speed", level)
+        cross = (config.TREE_W + 2 * p.radius) / (speed * config.TREE_SLOW)
+        return config.TREE_CROSS * hp / cross
 
     def fly(self, p, dt):
         """«Огненные крылья»: летит по прицелу каста — над камнями и сквозь врагов; край поля — стоп;

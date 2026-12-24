@@ -20,6 +20,7 @@ import json
 import os
 import re
 import select
+import shutil
 import socket
 import sys
 import threading
@@ -100,7 +101,7 @@ class Server(LobbyMixin, TransportMixin):
     def __init__(self, port=PORT, bot=False, host="0.0.0.0", proto=PROTO, log=print,
                  discovery_port=discovery.DISCOVERY_PORT, clock=time.monotonic, name=None, db=":memory:",
                  dump_dir=None, records=None, ws_port=None, max_per_ip=None, msg_rate=None,
-                 bots_dir=None, admin_password=None, content_dir=None, content_port=0, content_url=None,
+                 bots_dir=None, admin_password=None, content_dir=None, content_port=0, content_url=None, refresh_records=False,
                  lab_replays=None):
         from ..logs import version
         self.version = version()      # версия игры сервера — клиентам в hello и в ответ на поиск
@@ -127,6 +128,8 @@ class Server(LobbyMixin, TransportMixin):
             if content_url is None:
                 from .content_http import serve
                 self.content_httpd, self.content_port = serve(content_dir, host, content_port)
+            if refresh_records:               # сценки «Обучения» — под нынешние правила; старт не ждёт
+                threading.Thread(target=self.refresh_records, args=(Path(content_dir),), daemon=True).start()
         self.accounts = Accounts(db)  # аккаунты этого сервера (файл SQLite; тесты — в памяти)
         self.id = self.accounts.server_id
         self.bots_dir = Path(bots_dir) if bots_dir else (Path(dump_dir) / "bots" if dump_dir else None)
@@ -166,6 +169,25 @@ class Server(LobbyMixin, TransportMixin):
         self.running = True
 
     # ------------------------------------------------------------------ комнаты
+
+    def refresh_records(self, content_dir):
+        """Фоном: сценки «Обучения» устарели (поменялись правила) — перезаписать и пересобрать пакет содержимого.
+        Новый пакет собирается рядом и подменяет старый целиком; клиенты получат его при следующем входе."""
+        from ..scene_records import fresh
+        try:
+            if not fresh(self.log):
+                return
+            from ..content_pack import build
+            new, old = content_dir.with_name(content_dir.name + ".new"), content_dir.with_name(content_dir.name + ".old")
+            version = build(new)
+            shutil.rmtree(old, ignore_errors=True)
+            content_dir.rename(old)
+            new.rename(content_dir)
+            shutil.rmtree(old, ignore_errors=True)
+            self.content = version
+            self.log("пакет содержимого пересобран со свежими сценками")
+        except Exception:
+            self.log("сценки не перезаписались:\n" + traceback.format_exc())
 
     @property
     def room(self):
@@ -1005,7 +1027,7 @@ def main(argv=None):
                      admin_password=args.admin_password,
                      content_dir=folder / "content" if args.content_port or args.content_url else None,
                      content_port=args.content_port, content_url=args.content_url,
-                     lab_replays=args.lab_replays)
+                     lab_replays=args.lab_replays, refresh_records=True)
     except OSError as e:
         if role == "lan":                         # один сервер для сети на компьютер: порт занят — он уже работает
             raise SystemExit(f"сервер для сети уже работает на этом компьютере (порт {args.port} занят) — "

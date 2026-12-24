@@ -73,10 +73,17 @@ def test_trees_grow_and_block_mage():
     assert t.length == TREE_LENGTH
     assert t.x + t.length + TREE_W / 2 <= FIELD_RIGHT + 0.01   # не выходит за поле
     r = m.red
-    r.x, r.y = 400, t.y - 60                             # над стеной, идёт вниз
-    r.hp = 1000
+    r.x, r.y = 400, t.y - 60                             # над стеной, идёт вниз: сквозь проходит, но ползёт и колется
+    hp = r.hp = r.max_hp
     walk(m, "red", (0, 1), 1.0)
-    assert r.y < t.y and abs(r.y - t.y) >= r.radius + TREE_W / 2 - 0.5
+    assert r.y < t.y                                     # за секунду не прошёл
+    assert r.hp < hp                                     # и уже исколот
+    from duel.config import TREE_CROSS
+    r.hp = r.max_hp
+    walk(m, "red", (0, 1), 8.0)
+    assert r.y > t.y + r.radius + TREE_W / 2             # прополз насквозь
+    lost = (r.max_hp - r.hp) / r.max_hp
+    assert TREE_CROSS * 0.7 < lost < TREE_CROSS * 1.2    # маг 1-го уровня сквозь стену I — около TREE_CROSS жизней
 
 
 def test_trees_stop_bullets_shots_and_mobs():
@@ -212,33 +219,36 @@ def test_zombie_goes_for_foe_and_expires_without_drop():
 # ------------------------------------------------------------------ медведь
 
 def test_bear_is_big_fast_melee_and_returns_old_hp():
-    from duel.config import BASE_RADIUS, BEAR_HP, BEAR_SIZE, BEAR_SPEED, DURATION, HP_UNIT
+    from duel.config import BASE_RADIUS, BEAR_HP_SHARE, BEAR_SIZE, BEAR_SPEED, DURATION
     m = new_match()
     b = m.blue
     b.hp = 6
+    max0 = b.max_hp
+    BEAR_HP = round(max0 * BEAR_HP_SHARE)
     speed0 = b.speed
     spot = (b.x, b.y)
     m.apply_item(b, "bear")
     assert b.hp == BEAR_HP and b.radius == BASE_RADIUS * BEAR_SIZE
     assert b.speed == pytest.approx(speed0 * BEAR_SPEED) and BEAR_SPEED > 1 and not b.can_fire   # быстрее мага
-    assert BEAR_HP == 30 * HP_UNIT
+    assert BEAR_HP_SHARE == 1.3
     m.hurt_player(b, 10)
     assert b.hp == BEAR_HP - 10
     for _ in range(round(2 / DT)):                       # медведь ушёл
         m.step(DT, {"blue": Command(move=(0, 1))})
     assert b.y > spot[1] + 50
     step(m, DURATION["bear"])
-    assert b.hp == 6 and "bear" not in b.effects and b.bear_saved is None
+    assert b.hp == 6 and "bear" not in b.effects and b.bear_saved is None and b.max_hp == max0
     assert b.y > spot[1] + 50                            # маг — там, где кончился медведь, а не где превратился
 
 
 def test_bear_defeated_mage_returns_alive():
     """Медведя убили — маг не погибает: остаётся там, где кончился медведь, с прежними жизнями."""
-    from duel.config import BEAR_HP, DEATH_TIME
+    from duel.config import DEATH_TIME
     m = new_match()
     b = m.blue
     b.hp = 3
     m.apply_item(b, "bear")
+    BEAR_HP = b.hp
     b.y += 80
     spot = (b.x, b.y)                                    # где медведя убили
     m.hurt_player(b, BEAR_HP + 5)
@@ -330,6 +340,8 @@ def test_hero_items_have_sounds(game, instant):
     played = []
     game.app.audio.item = played.append
     m = game.match
+    m.red.x, m.red.y = m.blue.x + 120, m.blue.y          # целевые касты («Заморозка») — соперник под прицелом
+    m.blue.aim, m.blue.reach = 0.0, 120.0
     for kind in ITEM_SOUNDS:
         m.blue.items[0] = kind
         game.handle_events(m.step(DT, {"blue": Command(use_slot=0)}))
@@ -353,14 +365,15 @@ def test_zombie_stays_near_owner():
     assert math.hypot(z.x - b.x, z.y - b.y) < 120 and r.hp == MAX_HP
 
 
-def test_own_trees_block_their_mage_too():
-    """Одна физика для всех: сквозь свои деревья хозяин тоже не проходит."""
+def test_own_trees_let_their_mage_pass_freely():
+    """Сквозь свою «Стену деревьев» хозяин проходит свободно: без замедления и урона."""
     m = new_match()
     t = nature(m, aim=0.0)
     b = m.blue
     b.x, b.y = 400, t.y - 60
+    hp = b.hp
     walk(m, "blue", (0, 1), 1.2)
-    assert b.y < t.y and abs(b.y - t.y) >= b.radius + TREE_W / 2 - 0.5
+    assert b.y > t.y + b.radius + TREE_W / 2 and b.hp == hp
 
 
 # ------------------------------------------------------------------ дубовая кора
@@ -446,7 +459,7 @@ def test_sentry_seed_does_not_hurt_nature_and_bullets_chop_it():
     hp = b.hp
     step(m, 0.3)
     assert b.hp == hp
-    for _ in range(3):
+    for _ in range(5):                                   # дерево держит пять пуль (SENTRY_HP)
         m.bullets = [Bullet(st.x - 60, st.y, 520, 0, r)]
         step(m, 0.2)
     assert st not in m.sentries

@@ -10,6 +10,7 @@ const Auras = preload("res://scripts/render/auras.gd")
 const Wind = preload("res://scripts/render/wind.gd")
 const Water = preload("res://scripts/render/water.gd")
 const WaveFx = preload("res://scripts/render/wave_fx.gd")
+const MeleeFx = preload("res://scripts/render/melee_fx.gd")
 const Dark = preload("res://scripts/render/dark.gd")
 const Earth = preload("res://scripts/render/earth.gd")
 const Props = preload("res://scripts/render/props.gd")
@@ -73,6 +74,7 @@ var auras                         # ауры эффектов (auras.gd)
 var wind                          # Ветер: касты, потоки, петля, орёл (wind.gd)
 var water                         # Холод и вода: льдинки, лужи, дождь, «Волна» (water.gd)
 var wave                          # «Волна» на спрайтах (wave_fx.gd) или null — тогда water.gd
+var melee_fx                      # свои удары оружием у героев (melee_fx.gd)
 var dark                          # Тьма: дыра, руки, призрак, зомби, обмен мобов (dark.gd)
 var earth                         # Земля: плита, толчки, кража скорости, терновник, часовой (earth.gd)
 var props                         # стены, лучи, зоны, воронки, пни (props.gd)
@@ -226,6 +228,7 @@ func _draw_all() -> void:
 		wind = Wind.new(fx, assets)
 		water = Water.new(fx, assets)
 		wave = _make_wave()
+		melee_fx = MeleeFx.new(fx, assets)
 		dark = Dark.new(fx, assets)
 		earth = Earth.new(fx, assets)
 		props = Props.new(fx, assets)
@@ -322,6 +325,9 @@ func _draw_all() -> void:
 	var shot_r := float(fx.cfg("MOB_SHOT_R", 4))
 	for sh in state.get("mob_shots", []):
 		var c := Vector2(sh["x"], sh["y"])
+		if sh.get("look") == "rock":          # камень трента
+			earth.rock(self, c, int(sh.get("id") if sh.get("id") != null else 0), now)
+			continue
 		draw_circle(c, shot_r + 1, Fx.INK)
 		draw_circle(c, shot_r, Fx.rgb(fx.cfg("SEED_COLOR" if sh.get("owner") else "MOB_SHOT_COLOR"), Color8(170, 230, 90)))
 		draw_circle(c, int(shot_r / 2), Color8(250, 255, 230))
@@ -457,6 +463,9 @@ func _draw_all() -> void:
 			water.surge(self, sw, now)
 	for w in state.get("winds", []):       # «Попутный ветер» — полоса потока
 		wind.draw_wind(self, w, now)
+	for sm in state.get("summons", []):    # орёл ястреба — летает над магами и мобами
+		if sm.get("kind") == "hawk":
+			wind.hawk_air(self, glow.rec, sm, now)
 	for b in state.get("blasts", []):      # взрыв ракеты
 		fx.blast(self, b, now)
 	for rk in state.get("rockets", []):    # ракета в полёте — над всеми
@@ -467,6 +476,7 @@ func _draw_all() -> void:
 		fx.hit(self, glow.rec, h["x"], h["y"], by_id.get(str(h.get("owner"))), str(h.get("on", "")), float(h.get("age", 0)))
 	for c in coins:                        # монета за добивание: взлетает с моба и тает ([x, y, сколько, осталось])
 		_draw_coin_popup(c)
+	_draw_bombs()
 	_draw_ranges()
 	_draw_shop_hint()
 
@@ -474,15 +484,54 @@ func _draw_all() -> void:
 # Монеты за добивание. Партия (play_screen.gd) и ролики (scene_player.gd) отдают сюда события снимков —
 # по событию «bounty» [x, y, сколько] монета появляется и живёт COIN_POPUP_TIME (как duel/scene.py и партия).
 var coins: Array = []
+var bombs: Array = []                      # взрывы красных колобков: [x, y, радиус яда, сколько прошло, радиус взрыва]
+const BOMB_FX := 0.9
+const POISON := Color8(120, 220, 70)
+
+
+# Взрыв красного колобка: вспышка до радиуса взрыва (урон магам) и капли яда, разлетающиеся до радиуса яда;
+# пузырьки на отравленных — _poison.
+func _draw_bombs() -> void:
+	for b in bombs:
+		var k: float = b[3] / BOMB_FX
+		var o := Vector2(b[0], b[1])
+		var a := 1.0 - k
+		var kb := minf(1.0, k * 3.0)                    # вспышка — быстро
+		var rb: float = float(b[4]) * (1.0 - pow(1.0 - kb, 2.0))
+		draw_circle(o, rb, Fx.with_a(Color8(255, 150, 60), 150 * (1.0 - kb)))
+		draw_arc(o, rb, 0, TAU, 48, Fx.with_a(Color8(220, 50, 40), 230 * (1.0 - kb)), 4)
+		for i in 26:                                    # капли яда летят наружу и падают
+			var h := fposmod(sin(i * 12.9 + float(b[1])) * 43758.5, 1.0)
+			var ang: float = TAU * i / 26.0 + h * 0.4
+			var d: float = float(b[2]) * (0.35 + 0.65 * h) * (1.0 - pow(1.0 - minf(1.0, k * 1.4), 2.0))
+			var up: float = sin(minf(1.0, k * 1.4) * PI) * (14.0 + 10.0 * h)
+			var at := o + Vector2(cos(ang), sin(ang)) * d - Vector2(0, up)
+			draw_rect(Rect2(at - Vector2(2, 2), Vector2(4, 4)), Fx.with_a(POISON, 240 * a))
+			if k > 0.7:                                 # упала — пятнышко
+				draw_circle(o + Vector2(cos(ang), sin(ang)) * d, 4, Fx.with_a(POISON, 120 * a))
+
+
+func _poison(pos: Vector2, r: float, now: float, id: int) -> void:
+	for i in 3:
+		var ph := fposmod(now * 0.9 + i / 3.0 + id * 0.37, 1.0)       # пузырёк всплывает и лопается
+		var x := pos.x + (fposmod(sin(id * 3.1 + i * 7.7 + floor(now * 0.9 + i / 3.0)) * 917.0, 1.0) - 0.5) * r * 1.4
+		var y := pos.y - r * 0.3 - ph * r * 1.2
+		var s := 2.0 + ph * 2.0
+		draw_rect(Rect2(Vector2(x, y) - Vector2(s, s) / 2, Vector2(s, s)), Fx.with_a(POISON, 220 * (1.0 - ph)))
 
 
 func on_events(evs: Array) -> void:
 	for ev in evs:
+		if ev is Array and ev.size() >= 5 and ev[0] == "mob_bomb":     # взрыв красного колобка [x, y, яд, взрыв]
+			bombs.append([float(ev[1]), float(ev[2]), float(ev[3]), 0.0, float(ev[4])])
 		if ev is Array and ev.size() >= 4 and ev[0] == "bounty":
 			coins.append([float(ev[1]), float(ev[2]), int(ev[3]), float(fx.cfg("COIN_POPUP_TIME", 0.9)) if fx != null else 0.9])
 
 
 func tick(dt: float) -> void:
+	for b in bombs:
+		b[3] += dt
+	bombs = bombs.filter(func(b): return b[3] < BOMB_FX)
 	for c in coins:
 		c[3] -= dt
 	coins = coins.filter(func(c): return c[3] > 0)
@@ -721,6 +770,10 @@ func _draw_shop(ci: CanvasItem, shop: Dictionary) -> void:
 
 func _draw_mob(m: Dictionary, t: float, now: float) -> void:
 	var name := "mob_%s_%s" % [m.get("tier", "weak"), "ranged" if m.get("ranged") else "melee"]
+	if m.get("roll"):                       # лагерь колобков: маленькие — mob_roll, красный — mob_bomb
+		name = "mob_bomb" if m.get("bomb") else "mob_roll"
+	if not units.has(name):
+		name = "mob_%s_melee" % m.get("tier", "weak")
 	var zombie = m.get("zombie")
 	var pos := Vector2(m["x"], m["y"])
 	var tint := Color8(140, 235, 120) if zombie else Color.WHITE
@@ -741,10 +794,19 @@ func _draw_mob(m: Dictionary, t: float, now: float) -> void:
 			draw_circle(pos, zr + 8, Fx.with_a(Color8(120, 220, 90), float(fx.params("zombie").get("aura_alpha", 60))))
 			draw_arc(pos, zr + 8, 0, TAU, 32, _owner_color(zombie), 3)
 		var wet := _wet(pos)
-		units.draw_unit(self, name, pos, m["r"], units.mob_frame(name, m, t), float(m.get("flash", 0)) > 0,
+		var mr := float(m["r"])
+		var fuse := float(m.get("fuse", 0))
+		var blink := false
+		if fuse > 0:                         # красный колобок: фитиль — раздувается, трясётся, мигает всё чаще
+			mr *= 1.0 + 0.35 * fuse
+			pos += Vector2(sin(now * 70.0) * 2.5 * fuse, cos(now * 53.0) * 1.5 * fuse)
+			blink = sin(now * (10.0 + 40.0 * fuse)) > 0.3
+		units.draw_unit(self, name, pos, mr, units.mob_frame(name, m, t), float(m.get("flash", 0)) > 0 or blink,
 			false, false, tint, wet)
 		if wet:
 			_wade(pos, float(m["r"]), now, int(m.get("id") if m.get("id") != null else 0))
+	if float(m.get("poison", 0)) > 0:      # яд красного колобка — зелёные пузырьки
+		_poison(pos, float(m["r"]), now, int(m.get("id") if m.get("id") != null else 0))
 	if float(m.get("frozen", 0)) > 0:      # «Заморозка» и на мобов
 		fx.freeze(self, pos, float(m["r"]), fx.since_start("freeze", float(m["frozen"])), float(m["frozen"]), now)
 	if float(m.get("peace", 0)) > 0:       # «Мир с мобами»: белый флажок
@@ -1094,7 +1156,10 @@ func _draw_player(p: Dictionary, players: Array, t: float, now: float) -> void:
 		if ice_since >= 0 and ice_since < ice_t:
 			water.icewalk_cast(self, pos, r, ice_since / ice_t)
 	var melee := float(p.get("melee_flash", 0))
-	if melee > 0:                         # докуда достаёт удар — бледное кольцо (у медведя — дальше и ярче)
+	var own_melee: bool = not bear and melee_fx != null and melee_fx.owns(p)   # свой удар героя (melee_fx.gd)
+	if own_melee:
+		melee_fx.back(self, p, pos, r, now)
+	elif melee > 0:                       # докуда достаёт удар — бледное кольцо (у медведя — дальше и ярче)
 		fx.reach_ring(self, pos, r, p, c, float(fx.cfg("BEAR_REACH", 45)) if bear else 0.0,
 			220.0 if bear else -1.0)
 	var heal := float(p.get("heal_fx", 0))
@@ -1122,8 +1187,11 @@ func _draw_player(p: Dictionary, players: Array, t: float, now: float) -> void:
 				Color.WHITE, wet)
 			if wet:
 				_wade(pos, r, now, str(p["id"]).hash() % 97)
+	if own_melee:
+		melee_fx.front(self, p, pos, r, now)
 	if melee > 0 and not bear:             # удар оружием — дуга и вспышка (у медведя свой кадр удара)
-		fx.bash(self, pos, r, p.get("aim"), 1 - melee / float(fx.cfg("MELEE_FLASH", 0.25)))
+		if not own_melee:
+			fx.bash(self, pos, r, p.get("aim"), 1 - melee / float(fx.cfg("MELEE_FLASH", 0.25)))
 	elif not bear:
 		var shot := float(p.get("shot", 0)) / float(fx.cfg("SHOT_FLASH", 0.1))
 		if effects.has("rapid"):          # скорострельность: раскалённый ствол, огненные дуги
@@ -1134,6 +1202,8 @@ func _draw_player(p: Dictionary, players: Array, t: float, now: float) -> void:
 			fx.muzzle(self, pos, r, shot, p["aim"], units.mirrored(p))
 	if p.get("burn"):                     # горит на чужой земле — стихией хозяина земли
 		fx.burn(self, pos, r, p["burn"], now)
+	if float(p.get("poison", 0)) > 0:      # яд красного колобка
+		_poison(pos, r, now, str(p["id"]).hash() % 997)
 	if effects.has("icewalk"):            # «Ледяная тропа»: снежинки у ног
 		water.snow_at_feet(self, pos, r, now)
 	if effects.has("freeze"):             # заморозка: глыба льда, в конце — осколки

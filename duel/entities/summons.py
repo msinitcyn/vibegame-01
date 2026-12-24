@@ -78,6 +78,8 @@ class Sentry:
         self.life = SENTRY_TIME
         self.shot_timer = owner.rng.uniform(0.2, SENTRY_EVERY)
         self.flash = 0.0
+        self.face = 1                 # куда смотрит (1 — вправо, -1 — влево): на цель — клиент зеркалит трента
+        self.armed = False            # цель на дальности — замахивается (клиент: кадр замаха перед броском)
         self.order = None             # цель по приказу хозяина (щелчок по стражу, потом по цели) или None —
                                       # сам выбирает (rules/mobs.py: sentry_target)
 
@@ -87,10 +89,16 @@ class Sentry:
         self.flash = max(0.0, self.flash - dt)
         self.shot_timer -= dt
         reach = scaling.of("SENTRY_RANGE", self.owner)    # по рангу
-        if target is None or self.shot_timer > 0 or math.hypot(target.x - self.x, target.y - self.y) > reach:
+        self.armed = target is not None and math.hypot(target.x - self.x, target.y - self.y) <= reach
+        if target is not None and abs(target.x - self.x) > 1:
+            self.face = 1 if target.x > self.x else -1
+        if not self.armed or self.shot_timer > 0:
             return None
         self.shot_timer = SENTRY_EVERY
-        return MobShot(self.x, self.y - self.radius * 0.6, target, owner=self.owner, reach=reach + 20)
+        shot = MobShot(self.x + self.face * self.radius * 0.5, self.y - self.radius * 0.9, target, owner=self.owner,
+                       reach=reach + 20)
+        shot.look = "rock"            # клиент рисует камнем
+        return shot
 
     def hurt(self, n=1):
         self.hp -= n

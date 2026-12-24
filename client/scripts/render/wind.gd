@@ -9,6 +9,11 @@ const AIR_DEFAULT := Color8(215, 245, 255)
 const LOOP := Color8(170, 225, 255)
 const HAWK_BOLT := Color8(190, 225, 255)
 const WHITE := Color8(255, 255, 255)
+const GUST_SIZE := 64.0                    # «Попутный ветер»: порыв на поле, пикс (лист — 96)
+const GUST_SPEED := 240.0                  # …летит по ветру, пикс/с
+const GUST_FPS := 14.0                     # …кадров анимации в секунду
+const GUST_ALPHA := 0.75
+const GUST_TILT := 0.5                     # порыв в листе идёт наискосок вверх-вправо — довернуть вдоль ветра, рад
 const EAGLE_SIZE := 54.0                    # орёл на поле, пикс (размах крыльев)
 const EAGLE_ORBIT := 34.0                   # кружит над точкой по кругу такого радиуса
 const EAGLE_PERIOD := 3.2                   # …за столько секунд круг
@@ -182,7 +187,7 @@ func overclock_trail(ci: CanvasItem, pos: Vector2, r: float, time: float, mx: fl
 			_arc(ci, air if i else color, pos + Vector2(0, r * 0.7), r * 0.9, time * 6 + i * PI, 1.6, 1, 150)
 
 
-# Полоса потока: края и бегущие по ветру штрихи-шевроны (по ним видно, куда дует).
+# Полоса потока: края и летящие по ветру порывы (анимированный лист RD) — по ним видно, куда дует.
 func draw_wind(ci: CanvasItem, w: Dictionary, time: float) -> void:
 	var x0 := float(w["x"])
 	var y0 := float(w["y"])
@@ -199,21 +204,26 @@ func draw_wind(ci: CanvasItem, w: Dictionary, time: float) -> void:
 	for side in [-1, 1]:                          # края полосы
 		var s: Vector2 = Vector2(x0, y0) + nrm * width / 2 * side
 		ci.draw_line(s, s + dir * length, edge, 2)
-	var lanes := 5
-	var gap := 70.0
-	for i in lanes:                               # штрихи бегут по ветру
-		var off := (i - (lanes - 1) / 2.0) * width / lanes
-		var t := fmod(time * 260 + i * 23, gap)
-		while t < length:
-			var c := Vector2(x0, y0) + dir * t + nrm * off
-			var k := 1.0 - absf(t / length - 0.5) * 1.4
-			var a := 170 * fade * maxf(0.15, k)
-			var tail := 22.0
-			ci.draw_line(c - dir * tail, c, Fx.with_a(air, a), 2)
-			for s in [-1, 1]:                     # шеврон на конце штриха
-				var h: Vector2 = c - dir * 7 + nrm * 5 * s
-				ci.draw_line(h, c, Fx.with_a(WHITE, a), 2)
+	var gust: Texture2D = assets.texture("sprites/wind_gust.png") if assets != null else null
+	if gust == null:
+		return
+	# порывы (sprites/wind_gust.png, RD: 16 кадров 96×96, 4×4) летят по ветру рядами, каждый крутит свою анимацию
+	var size := GUST_SIZE * minf(1.0, width / 100.0)
+	var lanes := maxi(2, int(width / (size * 0.7)))
+	var gap := size * 1.7
+	for i in lanes:
+		var off := ((i + 0.5) / lanes - 0.5) * (width - size * 0.4)
+		var t := fmod(time * GUST_SPEED + i * gap * 0.37, gap) - size * 0.5
+		var j := 0
+		while t < length + size * 0.2:
+			var k := clampf(minf(t + size * 0.5, length - t + size * 0.2) / (size * 0.8), 0.0, 1.0)   # у концов гаснет
+			var fr := (int(time * GUST_FPS) + i * 5 + j * 7) % 16
+			ci.draw_set_transform(Vector2(x0, y0) + dir * t + nrm * off, ang + GUST_TILT, Vector2(size / 96.0, size / 96.0))
+			ci.draw_texture_rect_region(gust, Rect2(-48, -48, 96, 96), Rect2((fr % 4) * 96, (fr / 4) * 96, 96, 96),
+				Color(1, 1, 1, GUST_ALPHA * fade * k))
 			t += gap
+			j += 1
+	ci.draw_set_transform(Vector2.ZERO)
 
 
 # Поводок от a до b длиной length: прямой, если натянут; иначе провисает дугой (вниз экрана).
@@ -298,6 +308,10 @@ func hawk(ci: CanvasItem, glow, sm: Dictionary, time: float) -> void:
 			var b := pos + (to - pos) * (i + 1) / maxf(1.0, steps)
 			ci.draw_line(a, b, Fx.with_a(WHITE, 170), 2)
 		ci.draw_arc(to, 9, 0, TAU, 20, Fx.with_a(WHITE, 150), 2)
+
+
+# Сам орёл и его молния — над всеми (летает): field_view рисует это после магов и мобов.
+func hawk_air(ci: CanvasItem, glow, sm: Dictionary, time: float) -> void:
 	eagle(ci, sm, time)
 	var zap = sm.get("zap")
 	if zap is Array and zap.size() >= 3:

@@ -51,7 +51,7 @@ func rows() -> Array:
 
 const TOGGLES := {                 # строки «да/нет»: раздел и ключ настроек, по умолчанию
 	"quick_items": ["game", "quick_items", true], "save_replays": ["game", "save_replays", true],
-	"auto_melee": ["game", "auto_melee", true],
+	"auto_melee": ["game", "auto_melee", false],
 	"cast_range": ["view", "cast_range", true], "attack_range": ["view", "attack_range", true],
 	"aggro_range": ["view", "aggro_range", false], "fullscreen": ["video", "fullscreen", false]}
 const TOGGLE_TEXT := {"quick_items": "settings.quick_items", "save_replays": "settings.save_replays",
@@ -308,14 +308,19 @@ class RowList extends Control:
 
 func _keys() -> void:
 	var rows := [UI.label(_t("keys.title", "Keys"), 30, UI.ACCENT)]
-	for action in ["up", "down", "left", "right", "fire", "melee", "burn", "shop", "item1", "item2", "item3", "item4", "potion1", "potion2"]:
+	for action in ["up", "down", "left", "right", "fire", "melee", "burn", "shop", "item1", "item2", "item3", "item4", "potion1", "potion2", "self"]:
 		var label_key: String = "keys.move_" + action if action in ["left", "right"] else "keys." + action
 		var key = bindings[action][0]
 		var shown: String = key if key is String else OS.get_keycode_string(int(key))
 		if waiting == action:
 			shown = _t("keys.press", "press a key…")
+		var mouse := Controls.mouse_of(action)
 		rows.append(UI.hbox([UI.label(_t(label_key, action), 17), UI.button(shown,
-			func(): waiting = action; build(), 17)], 12))
+			func(): waiting = action; build(), 17),
+			UI.button(_mouse_name(mouse), func(): _cycle_mouse(action, mouse), 17)], 12))
+	var sel := Controls.select_binding()                   # рамка выбора призванных: модификатор + кнопка
+	rows.append(UI.hbox([UI.label(_t("keys.select", "Select summons (drag a box)"), 17),
+		UI.button(_select_name(sel), func(): _cycle_select(sel), 17)], 12))
 	rows.append(UI.hbox([
 		UI.button(_t("keys.reset", "Reset to defaults"), func(): _reset(), 17),
 		UI.button(_t("settings.back", "Back"), func(): keys_mode = false; waiting = ""; build(), 17)], 10))
@@ -324,9 +329,37 @@ func _keys() -> void:
 	add_child(box)
 
 
+const MOUSE_CYCLE := ["", "left", "right", "middle"]     # кнопка мыши у действия: щелчок — следующая
+
+
+func _mouse_name(m: String) -> String:
+	return _t("key.mouse_" + m, m.to_upper()) if m != "" else _t("keys.mouse_none", "no mouse")
+
+
+func _select_name(s: String) -> String:
+	var parts := s.split("+")
+	var btn := _mouse_name(parts[-1])
+	return btn if parts.size() == 1 else "%s+%s" % [parts[0].capitalize(), btn]
+
+
+func _cycle_mouse(action: String, cur: String) -> void:
+	var nxt: String = MOUSE_CYCLE[(MOUSE_CYCLE.find(cur) + 1) % MOUSE_CYCLE.size()]
+	Settings.set_value("mouse", action, nxt if nxt != "" else "none")
+	Controls.setup("g_", Controls.load_bindings())
+	build()
+
+
+func _cycle_select(cur: String) -> void:
+	var c := Controls.SELECT_CHOICES
+	Settings.set_value("mouse", "select", c[(c.find(cur) + 1) % c.size()])
+	build()
+
+
 func _reset() -> void:
 	for action in Controls.DEFAULTS:
 		Settings.set_value("keys", action, -1)
+		Settings.set_value("mouse", action, "")
+	Settings.set_value("mouse", "select", Controls.SELECT_DEFAULT)
 	Controls.setup("g_", Controls.load_bindings())
 	waiting = ""
 	build()
