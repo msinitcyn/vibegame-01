@@ -31,6 +31,20 @@ func _ready() -> void:
 	view.assets = Assets.new(pack.path_join("files") + "/", content)
 	view.me = null
 	add_child(view)
+	if "--film" in OS.get_cmdline_user_args():      # кадры для гифки: волны катятся, 1/15 с
+		var n := 0
+		var t := 0.0
+		while t < 3.2:
+			view.state = _state("frost", "fire", t)
+			view.queue_redraw()
+			for i in (16 if n == 0 else 2):
+				await get_tree().process_frame
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png(out.path_join("film_%03d.png" % n))
+			n += 1
+			t += 1.0 / 15.0
+		get_tree().quit()
+		return
 	for pair in PAIRS:
 		view.state = _state(pair[0], pair[1])
 		view.queue_redraw()
@@ -48,7 +62,7 @@ func _mage(id: String, hero: String, x: float, y: float) -> Dictionary:
 		"melee_flash": 0.0, "shot": 0.0, "burn": null, "dead": null, "moving": false, "mx": 0.0, "my": 0.0}
 
 
-func _state(blue: String, red: String) -> Dictionary:
+func _state(blue: String, red: String, t := -1.0) -> Dictionary:
 	# две полосы: длинная слева направо через нейтральную полосу в землю красных и косая у синих
 	var lanes := [
 		{"id": 1, "owner": "blue", "x": 230.0, "y": 300.0, "ang": 0.0, "len": 800.0, "w": 200.0,
@@ -57,7 +71,13 @@ func _state(blue: String, red: String) -> Dictionary:
 			"left": 3.0, "total": 5.0, "full": 800.0},
 	]
 	var surges := [{"id": 1, "x": 640.0, "y": 300.0, "ang": 0.0}, {"id": 2, "x": 330.0, "y": 517.0, "ang": -0.6}]
-	return {"time": 3.0, "mode": "1v1", "field": [1200, 640], "heroes": {"blue": blue, "red": red},
+	var now := 3.0
+	if t >= 0.0:                                  # плёнка: волны едут по полосам со скоростью WAVE_SPEED
+		now = 3.0 + t
+		var d := 60.0 + 170.0 * t
+		surges = [{"id": 1, "x": 230.0 + d, "y": 300.0, "ang": 0.0},
+			{"id": 2, "x": 80.0 + d * cos(-0.6), "y": 690.0 + d * sin(-0.6), "ang": -0.6}]
+	return {"time": now, "mode": "1v1", "field": [1200, 640], "heroes": {"blue": blue, "red": red},
 		"players": [_mage("blue", blue, 210.0, 300.0), _mage("red", red, 900.0, 330.0)],
 		"lanes": lanes, "surges": surges, "wave": 1, "next_wave": 5.0,
 		"mobland": {"blobs": [[780.0, 320.0, 70.0, 3]]}}             # земля мобов под полосой

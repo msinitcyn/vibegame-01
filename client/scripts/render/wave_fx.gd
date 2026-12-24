@@ -126,15 +126,20 @@ func surge(ci: CanvasItem, s: Dictionary, time: float, width: float = 200.0) -> 
 		ci.draw_texture_rect_region(face, Rect2(_snap(g + lift - Vector2(wide / 2.0, bob * PX)), Vector2(wide, wall * PX + bob * PX)),
 			Rect2(int(col), 0, 1, WALL))
 	pos += lift                                   # пена, брызги и лёд — наверху вала
-	# гребень столбиками: каждый подпрыгивает по-своему, пена «течёт» вдоль гребня (сдвиг окна в спрайте)
-	var cols := int(width / (6 * PX))
-	var cw := width / cols
+	# гребень столбиками: каждый подпрыгивает по-своему, пена «течёт» вдоль гребня (сдвиг окна в спрайте).
+	# Ближний к камере конец гребня продлён вниз на высоту стенки: иначе там торчит голый торец стенки
+	# (когда волна идёт вбок — вертикальная палочка под гребнем). Идёт на камеру — продлевать нечего.
+	var ext := wall * PX * absf(across.y)
+	var y0 := -half - (ext if across.y < 0 else 0.0)
+	var y1 := half + (ext if across.y >= 0 else 0.0)
+	var cols := int((y1 - y0) / (6 * PX))
+	var cw := (y1 - y0) / cols
 	var scroll := time * 9.0
 	for i in cols:
 		var bob := roundf(sin(time * 8.0 + i * 1.7) * 1.4 + sin(time * 13.0 + i * 0.6) * 0.8)
 		var sx := fposmod(i * 6.0 + scroll + id * 17.0, crest.get_width() - 6.0)
 		var src := Rect2(int(sx), 0, cw / PX, ch)
-		var y := -half + i * cw
+		var y := y0 + i * cw
 		# спрайт: верх (пена) — вперёд; в своей системе гребня рисуем повёрнутым на 90°
 		var c := pos + across * (y + cw / 2.0) + dir * (bob * PX - ch * PX / 2.0)
 		ci.draw_set_transform(c, ang + PI / 2.0)
