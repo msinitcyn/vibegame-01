@@ -38,7 +38,7 @@ CRACK = {
 DEEP = {"ice": (14, 22, 42), "lava": (250, 150, 40), "ash": (6, 7, 10), "air": (86, 138, 190),
         "light": (255, 150, 20), "grass": (22, 52, 60), "cobble": (24, 40, 56),
         "arena": (130, 62, 205)}
-SEP = {"ice": 3.0, "ash": 9.0, "lava": 8.0, "grass": 9.0, "cobble": 5.0}   # шаг деления больших плит
+SEP = {"ice": 3.0, "ash": 9.0, "lava": 8.0, "grass": 6.0, "cobble": 5.0}   # шаг деления больших плит
 
 
 # --- новые тайлы -------------------------------------------------------------------------------------------
@@ -83,13 +83,13 @@ def _shade(lab, edge, rng, pal, gap, gapw, noise):
 
 def earth_moss():
     rng = random.Random(5)
-    pts = [(rng.random() * 32, rng.random() * 32) for _ in range(7)]
+    pts = [(rng.random() * 32, rng.random() * 32) for _ in range(15)]     # плиты — мелкие, как у других земель
     lab, e = _voronoi(32, pts)
     pal = [(48, 58, 46), (64, 76, 58), (80, 94, 70), (98, 112, 82), (120, 132, 96)]
-    im = _shade(lab, e, rng, pal, (34, 62, 30), 1.6, 0.12)
+    im = _shade(lab, e, rng, pal, (34, 62, 30), 0.8, 0.12)
     for y in range(32):                    # пятна мха на плитах
         for x in range(32):
-            if e[y, x] >= 1.6 and math.sin(x * 0.7 + lab[y, x]) + math.cos(y * 0.9 - lab[y, x]) > 1.3 \
+            if e[y, x] >= 0.8 and math.sin(x * 0.7 + lab[y, x]) + math.cos(y * 0.9 - lab[y, x]) > 1.3 \
                     and rng.random() < 0.6:
                 im[y, x] = (60, 100, 44) if rng.random() < 0.7 else (84, 126, 56)
     return Image.fromarray(im.astype(np.uint8))

@@ -40,6 +40,11 @@ func _ready() -> void:
 			st["surges"] = []
 			st["obstacles"] = [{"kind": "trees", "id": 3, "x": 260.0, "y": 360.0, "angle": 0.35, "len": 600.0,
 				"start": 0.0, "life": life}]
+			var foe := _mage("red", "dark", 448.0, 428.0)            # враг лезет сквозь стену
+			foe["moving"] = true
+			var own := _mage("blue", "earth", 654.0, 503.0)          # свой проходит
+			own["moving"] = true
+			st["players"] = [own, foe]
 			view.state = st
 			view.queue_redraw()
 			for i in (16 if n == 0 else 2):

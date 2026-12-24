@@ -283,7 +283,7 @@ func _draw_all() -> void:
 		if o.get("hidden") or o["kind"] == "tree" or o["kind"] in GroundLayer.KINDS:
 			continue
 		if o["kind"] == "trees":           # терновник Земли
-			earth.thorns(self, o, now)
+			earth.thorns(self, o, now, _thicket_bodies(o))
 			continue
 		if o["kind"] == "wall_block":      # каменная стенка поперёк прицела
 			_draw_wall_block(o)
@@ -842,6 +842,20 @@ func _nearest_foe(p: Dictionary, players: Array):
 				bd = d
 				best = q
 	return best
+
+
+# Кто сейчас у «Стены деревьев» (для тряски кустов): [где, радиус, враг ли хозяину стены, идёт ли].
+# Невидимок нет — кусты их не выдают.
+func _thicket_bodies(o: Dictionary) -> Array:
+	var team := _team_of(o.get("owner"))
+	var out := []
+	for p in state.get("players", []):
+		var eff: Dictionary = p.get("effects", {})
+		if p.get("dead") != null or p.get("hidden") or eff.has("invisible"):
+			continue
+		out.append([Vector2(p["x"], p["y"]), float(p.get("r", 14)), str(p.get("team", p["id"])) != team,
+			bool(p.get("moving"))])
+	return out
 
 
 # Чей это игрок («blue2» — союзник синих) -> сторона.

@@ -211,7 +211,7 @@ func _bush(ci: CanvasItem, seed: int, size: float, colors: Array, base: Vector2,
 
 
 # Стена деревьев: терновник вдоль отрезка; кусты вырастают из земли и вянут от мага к концу.
-func thorns(ci: CanvasItem, t: Dictionary, time: float) -> void:
+func thorns(ci: CanvasItem, t: Dictionary, time: float, bodies: Array = []) -> void:
 	var P: Dictionary = fx.params("thorns")
 	var colors := [fx.rgb(P.get("branch_color"), Color8(42, 26, 20)),
 		fx.rgb(P.get("branch_light"), Color8(74, 48, 34)),
@@ -230,7 +230,7 @@ func thorns(ci: CanvasItem, t: Dictionary, time: float) -> void:
 	var grow_t := maxf(0.01, float(P.get("grow_time", 0.3)))
 	var bush_tex: Texture2D = assets.texture("sprites/thorn_bush.png") if assets != null else null
 	if bush_tex != null:
-		_thorns_sprites(ci, t, time, bush_tex, dirt, tree_w, speed, tree_time, grow_t)
+		_thorns_sprites(ci, t, time, bush_tex, dirt, tree_w, speed, tree_time, grow_t, bodies)
 		return
 	var step := tree_w * float(P.get("spacing", 0.8))
 	var i := 0
@@ -260,14 +260,17 @@ func thorns(ci: CanvasItem, t: Dictionary, time: float) -> void:
 
 # Терновник на спрайтах (sprites/thorn_bush.png — 8 кадров 64×64: 0 — куст целиком, 7 — кучка земли; RD:
 # куст засыхает и уходит в землю). Рост — кадры задом наперёд, увядание — по порядку. Кусты в два ряда
-# вразнобой, ближние (ниже на экране) перекрывают дальние; чуть качаются.
+# в один ряд (клетка — один к одному, рисунок не мылится), ближние перекрывают дальние; чуть качаются. Кто проходит
+# сквозь стену (bodies из field_view) — кусты рядом раздвигаются вдоль стены и отклоняются; враг ещё и колется:
+# летят листья и щепки, на нём мелькают уколы.
 const BUSH_FRAMES := 8
 const BUSH_CELL := 64.0
-const BUSH_SIZE := 2.4                    # клетка куста на экране — во столько толщин стены (сам куст ~2/3 клетки)
+const BUSH_FOOT := 53.0                   # нижний ряд куста в клетке (assets/art_src/thorns/bush_v1_pad.png)
+const BUSH_PART := 12.0                   # насколько кусты раздвигаются перед тем, кто проходит, пикс
 
 
 func _thorns_sprites(ci: CanvasItem, t: Dictionary, time: float, tex: Texture2D, dirt: Color, tree_w: float,
-		speed: float, tree_time: float, grow_t: float) -> void:
+		speed: float, tree_time: float, grow_t: float, bodies: Array = []) -> void:
 	var a := float(t["angle"])
 	var dir := Vector2(cos(a), sin(a))
 	var side := Vector2(-dir.y, dir.x)
@@ -277,6 +280,13 @@ func _thorns_sprites(ci: CanvasItem, t: Dictionary, time: float, tex: Texture2D,
 	var elapsed := tree_time - float(life) if life != null else tree_time
 	var id := int(t.get("id") or 0)
 	var step := tree_w * 0.7
+	var origin := Vector2(t["x"], t["y"])
+	var inside := []                                  # кто в стене: [где, радиус, враг, идёт]
+	for b in bodies:
+		var q: Vector2 = b[0] - origin
+		var along := q.dot(dir)
+		if along > -b[1] and along < length + b[1] and absf(q.dot(side)) < tree_w / 2.0 + float(b[1]):
+			inside.append(b)
 	var bushes := []
 	var i := 0
 	var d := 0.0
@@ -291,26 +301,59 @@ func _thorns_sprites(ci: CanvasItem, t: Dictionary, time: float, tex: Texture2D,
 			g = minf(g, float(life) / 0.6)             # конец — все уходят в землю
 		if g > 0.0:
 			var h := absf(sin(float(id * 131 + i * 17) * 12.9898)) # 0..1 на куст
-			var off := (0.4 if i % 2 == 0 else -0.4) * tree_w + (h - 0.5) * tree_w * 0.2
+			var off := (h - 0.5) * 4.0
 			var at := Vector2(t["x"], t["y"]) + dir * d + side * off
 			bushes.append([at.y, at, g, h, i])
 		d += step
 		i += 1
 	bushes.sort_custom(func(p, q): return p[0] < q[0])
+	# низ куста — на линии ног мага (units.gd waterline: 0.42 размера спрайта ниже центра), а не на его центре
+	var foot := 0.42 * roundf(float(fx.cfg("BASE_RADIUS", 14)) * 2.0 * 1.15)
 	for b in bushes:                                  # земля — под всеми кустами
-		_ellipse_fill(ci, b[1] + Vector2(0, tree_w * 0.35), tree_w * 0.75, tree_w * 0.22, dirt)
+		_ellipse_fill(ci, b[1] + Vector2(0, foot - 1.0), tree_w * 0.75, tree_w * 0.22, dirt)
 	for b in bushes:
 		var at: Vector2 = b[1]
 		var g: float = b[2]
 		var h: float = b[3]
 		var frame := clampi(int(round((1.0 - g) * (BUSH_FRAMES - 1))), 0, BUSH_FRAMES - 1)
-		var size := tree_w * BUSH_SIZE * (0.85 + 0.25 * h)
+		var size := BUSH_CELL
 		var sway := sin(time * 1.7 + float(b[4]) * 0.9) * 0.04 * g
-		var base := at + Vector2(0, tree_w * 0.45)                # куст стоит на земле: низ клетки — здесь
+		var base := at + Vector2(0, foot)                         # куст стоит на земле: его низ — здесь
+		for body in inside:                                       # кто-то продирается рядом
+			var dv: Vector2 = at - body[0]
+			var reach := float(body[1]) + tree_w * 0.8
+			if dv.length() > reach:
+				continue
+			var k := 1.0 - dv.length() / reach
+			var away := 1.0 if dv.dot(dir) >= 0.0 else -1.0       # по какую сторону вдоль стены
+			base += dir * away * BUSH_PART * k                    # раздвигаются, пропуская
+			sway += away * signf(dir.x if absf(dir.x) > 0.2 else 1.0) * 0.3 * k
+			if body[2] and body[3]:                               # враг продирается — куст ещё и дёргается
+				sway += sin(time * 38.0 + float(b[4]) * 2.1) * 0.08 * k
 		ci.draw_set_transform(base, sway, Vector2(-1.0 if h > 0.5 else 1.0, 1.0))
-		ci.draw_texture_rect_region(tex, Rect2(-size / 2.0, -size * 0.86, size, size),
+		ci.draw_texture_rect_region(tex, Rect2(-size / 2.0, -BUSH_FOOT * size / BUSH_CELL, size, size),
 			Rect2(frame * BUSH_CELL, 0, BUSH_CELL, BUSH_CELL))
 	ci.draw_set_transform(Vector2.ZERO)
+	var leaf := Color8(52, 74, 36)
+	var chip := Color8(120, 86, 58)
+	for body in inside:                               # враг в кустах: летят листья и щепки, мелькают уколы
+		if not body[2]:
+			continue
+		var pos: Vector2 = body[0]
+		var r := float(body[1])
+		for n in (7 if body[3] else 3):
+			var ph := fposmod(time * 1.4 + n * 0.37, 1.0)
+			var ang := float(n) * 2.4 + floorf(time * 1.4 + n * 0.37) * 1.3
+			var p := pos + Vector2(cos(ang), -0.6) * r * (0.6 + ph) + Vector2(0, ph * ph * 18.0 - r * 0.4)
+			ci.draw_rect(Rect2(p.round(), Vector2(3, 2)), Color(leaf if n % 3 else chip, 1.0 - ph))
+		var tick := int(time * 10.0)
+		for n in 2:                                   # уколы: короткие светлые черточки с красным
+			var h := absf(sin(float(tick * 7 + n * 13) * 12.9898))
+			var ang := h * TAU
+			var p := pos + Vector2(cos(ang), sin(ang)) * r * 0.7
+			var e := Vector2(cos(ang + 0.8), sin(ang + 0.8)) * 5.0
+			ci.draw_line(p - e, p + e, Color8(235, 225, 200), 1.0)
+			ci.draw_rect(Rect2((p + e).round(), Vector2(2, 2)), Color8(170, 24, 36))
 
 
 # Лесной страж — трент, вросший корнями: кольцо хозяина, дыхание кроны, точки жизни, мигание перед концом.
