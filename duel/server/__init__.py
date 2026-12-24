@@ -172,7 +172,8 @@ class Server(LobbyMixin, TransportMixin):
 
     def refresh_records(self, content_dir):
         """Фоном: сценки «Обучения» устарели (поменялись правила) — перезаписать и пересобрать пакет содержимого.
-        Новый пакет собирается рядом и подменяет старый целиком; клиенты получат его при следующем входе."""
+        Новый пакет собирается рядом и подменяет старый целиком; кто в лобби — получает новую версию сразу
+        (повторный hello: клиент докачивает изменившееся), остальные — при следующем подключении."""
         from ..scene_records import fresh
         try:
             if not fresh(self.log):
@@ -186,6 +187,11 @@ class Server(LobbyMixin, TransportMixin):
             shutil.rmtree(old, ignore_errors=True)
             self.content = version
             self.log("пакет содержимого пересобран со свежими сценками")
+            hello = protocol.hello2(self.name, self.version, self.features(), self.content,
+                                    self.content_url, self.content_port)
+            for conn in list(self.lobby):     # кто в лобби — сразу докачает новый пакет (клиент: повторный hello)
+                if getattr(conn, "proto2", False):
+                    self._bg_done.append((conn, [hello]))
         except Exception:
             self.log("сценки не перезаписались:\n" + traceback.format_exc())
 

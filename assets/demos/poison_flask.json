@@ -1,0 +1,65 @@
+{
+ "heroes": {
+  "blue": "dark",
+  "red": "fire"
+ },
+ "view": [
+  200,
+  90,
+  500,
+  280
+ ],
+ "length": 7.0,
+ "mortal_mobs": true,
+ "setup": {
+  "blue": {
+   "x": 260,
+   "y": 225,
+   "items": [
+    "poison_flask"
+   ]
+  },
+  "red": {
+   "x": 520,
+   "y": 215
+  },
+  "mobs": [
+   {
+    "x": 555,
+    "y": 255,
+    "kind": "weak_melee",
+    "angry": true
+   }
+  ]
+ },
+ "script": [
+  {
+   "t": 0,
+   "do": "aim",
+   "who": "blue",
+   "at": "red"
+  },
+  {
+   "t": 0,
+   "do": "aim",
+   "who": "red",
+   "at": "blue"
+  },
+  {
+   "t": 0.4,
+   "do": "use",
+   "who": "blue",
+   "item": "poison_flask"
+  },
+  {
+   "t": [
+    1.6,
+    4.6
+   ],
+   "do": "walk_to",
+   "who": "red",
+   "x": 640,
+   "y": 160
+  }
+ ]
+}

@@ -241,8 +241,8 @@ class CombatRules:
                 b.seek = self.vortex_target(o)    # враг у курсора (в дальности выстрела) — пуля доводится на него
             seek = getattr(b, "seek", None)
             if seek is not None:              # пуля «Вихря» с целью: доворачивает на неё, пока цель жива
-                if not getattr(seek, "alive", True) or getattr(seek, "dead_at", None) is not None:
-                    b.seek = None
+                if not getattr(seek, "alive", True) or getattr(seek, "dead_at", None) is not None or self.hidden(seek):
+                    b.seek = None                 # погибла или стала невидимой — летит как летела
                 else:
                     want = math.atan2(seek.y - b.y, seek.x - b.x)
                     cur = math.atan2(b.vy, b.vx)
@@ -251,7 +251,7 @@ class CombatRules:
                     speed = math.hypot(b.vx, b.vy)
                     b.vx, b.vy = math.cos(ang) * speed, math.sin(ang) * speed
             if has_flag(b.owner, "homing"):
-                targets = [q for q in self.enemies(b.owner) if q.dead_at is None]
+                targets = [q for q in self.enemies(b.owner) if q.dead_at is None and not self.hidden(q)]   # невидимку не видит
                 if targets:
                     q = min(targets, key=lambda u: math.hypot(u.x - b.x, u.y - b.y))
                     want = math.atan2(q.y - b.y, q.x - b.x)

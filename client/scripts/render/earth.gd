@@ -358,16 +358,18 @@ func _thorns_sprites(ci: CanvasItem, t: Dictionary, time: float, tex: Texture2D,
 
 # Лесной страж — трент, вросший корнями: кольцо хозяина, дыхание кроны, точки жизни, мигание перед концом.
 const THROW_CELL := 64
-# Кадр броска по времени выстрела (снимок: since — с прошлого броска, armed — цель на дальности): 0 — стоит,
-# 1 — замах (цель есть, бросок вот-вот), 2 — камень полетел, 3–4 — рука досылает и возвращается.
-const THROW_AFTER := [0.12, 0.26, 0.42]
+# Кадр броска (лист treant_throw — 6 кадров цикла броска; камень вылетает на кадре THROW_RELEASE). Пока цель на
+# дальности (снимок armed) — цикл целиком за паузу между бросками, привязан к броску (since — с прошлого);
+# цели нет — стоит (кадр 0).
+const THROW_FRAMES := 6
+const THROW_RELEASE := 2
 func throw_frame(st: Dictionary) -> int:
-	var since := float(st.get("since", 1.0))
-	for i in THROW_AFTER.size():
-		if since < THROW_AFTER[i]:
-			return 2 + i
 	var every := float(fx.cfg("SENTRY_EVERY", 0.8))
-	return 1 if st.get("armed") and since > every - 0.22 else 0
+	var since := float(st.get("since", 1.0))
+	if not st.get("armed") and since >= every:
+		return 0
+	var d := every / THROW_FRAMES
+	return (THROW_RELEASE + int(fposmod(since, every) / d)) % THROW_FRAMES
 
 
 # Камень трента в полёте: крутится, с тенью.
@@ -394,10 +396,12 @@ func sentry(ci: CanvasItem, st: Dictionary, color: Color, time: float) -> void:
 	var h := r * 3.0 * (1 + 0.03 * sin(time * 2.5 + c.x))
 	var w := r * 3.0
 	var tex = Sheets.of(assets).texture("treant_throw_white" if white else "treant_throw") if assets != null else null
-	if tex != null:                         # бросок камня: кадры листа treant_throw (смотрит вправо — зеркалим на цель)
+	if tex != null:                         # бросок камня: кадры листа treant_throw (смотрит влево — зеркалим на цель)
 		var frame := throw_frame(st)
-		var face := -1.0 if int(st.get("face", 1)) < 0 else 1.0
-		var dst := Rect2(c.x - w / 2 * face, c.y + r * 0.95 - h, w * face, h)
-		ci.draw_texture_rect_region(tex, dst, Rect2(frame * THROW_CELL, 0, THROW_CELL, THROW_CELL))
+		var flip := 1.0 if int(st.get("face", 1)) < 0 else -1.0          # в листе смотрит влево: враг справа — отражён
+		ci.draw_set_transform(Vector2(c.x, 0), 0, Vector2(flip, 1))
+		ci.draw_texture_rect_region(tex, Rect2(-w / 2, c.y + r * 0.95 - h, w, h),
+			Rect2(frame * THROW_CELL, 0, THROW_CELL, THROW_CELL))
+		ci.draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
 	for i in int(st.get("hp", 0)):
 		ci.draw_circle(Vector2(c.x - 8 + i * 8, c.y - r * 2.1 - 6), 3, SEED)

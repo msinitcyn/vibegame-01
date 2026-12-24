@@ -13,7 +13,7 @@ def test_all_scenarios_valid():
     assert files
     for f in files:
         data = json.loads(f.read_text(encoding="utf-8"))
-        assert f.stem in ITEMS or f.stem in HELP_BASICS, f.name     # имя файла — артефакт или умение мага
+        assert f.stem in ITEMS or f.stem in HELP_BASICS or f.stem.startswith("mob_"), f.name   # артефакт, умение мага или моб
         assert len(data["view"]) == 4 and data["length"] > 0
         d = demos.Demo(data)
         for _ in range(int(data["length"] * 60) + 5):     # круг целиком и начало следующего

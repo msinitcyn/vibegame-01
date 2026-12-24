@@ -424,6 +424,7 @@ class TerrainRules:
         self.update_lanes(dt)
         self.update_surges(dt)
         self.update_holes(dt)
+        self.update_flasks(dt)
         self.update_hands(dt)
         for b in self.blasts:
             b.life -= dt

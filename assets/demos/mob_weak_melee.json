@@ -1,0 +1,49 @@
+{
+ "heroes": {
+  "blue": "frost",
+  "red": "fire"
+ },
+ "view": [
+  170,
+  90,
+  500,
+  260
+ ],
+ "length": 7.0,
+ "mortal_players": true,
+ "mortal_mobs": true,
+ "setup": {
+  "blue": {
+   "x": 300,
+   "y": 215,
+   "hp_lost": 27
+  },
+  "red": {
+   "x": 1100,
+   "y": 300,
+   "offstage": true
+  },
+  "mobs": [
+   {
+    "x": 520,
+    "y": 215,
+    "kind": "weak_melee",
+    "angry": true
+   }
+  ]
+ },
+ "script": [
+  {
+   "t": 0,
+   "do": "aim",
+   "who": "blue",
+   "at": "mob"
+  },
+  {
+   "t": 0.5,
+   "do": "fire",
+   "who": "blue",
+   "at": "mob"
+  }
+ ]
+}

@@ -454,6 +454,9 @@ func open_settings() -> void:
 
 
 func open_help() -> void:
+	help_screen.tab = "about"                 # «Как играть» всегда открывается с первой вкладки
+	help_screen.land = ""
+	help_screen.sel = 0
 	help_screen.build()
 	nav.open_over(help_screen)
 

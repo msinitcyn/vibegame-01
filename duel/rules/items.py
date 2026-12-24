@@ -49,7 +49,7 @@ from ..config import (
     MOB_SWING_TIME,
     TOP,
 )
-from ..entities import AcidRain, Blast, Beam, Rocket, Smoke, Clone, FireRing, Mob, Player, BlackHole, BoneHands, PullZone, Sentry, Summon, Surge, Wall, WaterLane, Wind, in_arena, zone_at
+from ..entities import AcidRain, Blast, Beam, Rocket, Smoke, Clone, FireRing, Mob, Player, BlackHole, BoneHands, Flask, PullZone, Sentry, Summon, Surge, Wall, WaterLane, Wind, in_arena, zone_at
 from ..entities.zones import tree_line
 from ..items import ARTIFACTS, BAD_EFFECTS, ITEM_RANGE, cast_spec, is_cast, mana_of
 
@@ -740,7 +740,7 @@ class ItemsRules:
         if order is None:
             return None
         alive = lambda u: u is not None and getattr(u, "alive", True) and getattr(u, "dead_at", None) is None \
-            and not getattr(u, "offstage", False)                                               # noqa: E731
+            and not getattr(u, "offstage", False) and not self.hidden(u)    # невидимку зомби теряют  # noqa: E731
         if order[0] == "chase":
             if alive(order[1]):
                 return order[1]
@@ -967,6 +967,59 @@ class ItemsRules:
         share = scaling.scaled("VAMP_SHARE", owner.effect_ranks.get("vampire", 1))   # доля — по рангу
         owner.hp = min(owner.max_hp, owner.hp + n * share)
 
+    def use_poison_flask(self, p, foe):
+        x, y = self.cursor_at(p, scaling.of("FLASK_RANGE", p))
+        self.flasks.append(Flask(p, x, y))
+
+    def update_flasks(self, dt):
+        """Склянка летит навесом (стенки и пули ей не мешают); долетела — облако: врагам и мобам удар и яд."""
+        c = _config
+        for f in self.flasks:
+            f.t += dt
+            if f.t < c.FLASK_FLY:
+                continue
+            owner = f.owner
+            self.emit("flask_burst", round(f.x), round(f.y), round(f.r))
+            for q in self.enemies(owner):
+                if q.dead_at is None and not q.offstage and math.hypot(q.x - f.x, q.y - f.y) <= f.r + q.radius:
+                    self.hurt_player(q, f.hit)
+                    self.poison_with(q, owner, f.tick)
+            for m in self.mobs:
+                if not m.alive or math.hypot(m.x - f.x, m.y - f.y) > f.r + m.radius:
+                    continue
+                if m.zombie_of is not None and m.zombie_of.team == owner.team:
+                    continue
+                m.hurt(owner, f.hit)                  # моб злится на кастера, как от удара
+                self.poison_with(m, owner, f.tick)
+        self.flasks = [f for f in self.flasks if f.t < _config.FLASK_FLY]
+
+    @staticmethod
+    def poison_with(u, owner, tick):
+        """Яд склянки: FLASK_TIME, тик раз в FLASK_EVERY; повтор обновляет время, урон тика — больший из двух."""
+        fresh = getattr(u, "venom", 0.0) <= 0
+        u.venom = _config.FLASK_TIME
+        u.venom_by = owner
+        u.venom_tick = tick if fresh else max(tick, getattr(u, "venom_tick", 0.0))
+        if fresh:
+            u.venom_next = _config.FLASK_EVERY
+
+    def tick_venom(self, u, dt):
+        """Тик яда склянки — как попадание: у мага сбивает банку и каст; моб злится на отравителя."""
+        u.venom_fx = max(0.0, getattr(u, "venom_fx", 0.0) - dt)
+        if getattr(u, "venom", 0.0) <= 0:
+            return
+        u.venom = max(0.0, u.venom - dt)
+        u.venom_next -= dt
+        if u.venom_next > 1e-9:
+            return
+        u.venom_next += _config.FLASK_EVERY
+        u.venom_fx = _config.FLASK_FX
+        n = u.venom_tick
+        if u in self.players:
+            self.hurt_player(u, n)
+        elif u.alive:
+            u.hurt(u.venom_by, n)
+
     def use_blackhole(self, p, foe):
         x, y = self.cursor_at(p, _config.HOLE_RANGE)
         self.holes.append(BlackHole(p, x, y))
@@ -1092,6 +1145,7 @@ class ItemsRules:
         n = min(u.mana, scaling.of("DRAIN_MANA", p))      # по рангу
         u.mana -= n
         p.mana = min(p.max_mana, p.mana + n)
+        self.emit("manadrain", u.id, p.id, round(n))      # клиент: струя маны от цели к магу и «+N»
 
     def use_whirlpool(self, p, foe):
         """«Водоворот»: воронка в точке у курсора тянет к центру врагов и мобов вокруг."""

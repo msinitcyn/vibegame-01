@@ -32,6 +32,7 @@ ITEM_PRICES = { 'mana': 15,                 # банка маны (MANA_FLASK) �
  'splash': 20,
  'vampirism': 35,
  'blackhole': 45,
+ 'poison_flask': 40,         # «Склянка с ядом» Тьмы
  'rewind': 40,
  'manadrain': 30,
  'fastshots': 20,
@@ -275,7 +276,7 @@ SENTRY_COUNT = 3                 # сколько деревьев-стрелк�
 SENTRY_TIME = 12.0               # сколько стоят
 SENTRY_RANGE = 320               # стреляют, если соперник не дальше, пикс (семя летит на 20 дальше)
 SENTRY_EVERY = 0.8               # пауза между выстрелами, сек
-SENTRY_HP = round(10 * HP_UNIT * BULLET_SHARE)  # жизней у дерева стража: срубить — пять пуль
+SENTRY_HP = 5                    # сколько попаданий держит трент: любое (пуля, удар) — минус одно, сила не важна
 SENTRY_R = unit(20)              # размер дерева, пикс
 SENTRY_PLACE_RANGE = 700         # докуда природный может поставить стража
 CLOUD_RANGE = 450                # «Грозовая туча»: встаёт под курсор, не дальше (дальше — на границе к курсору)
@@ -318,7 +319,7 @@ TELEPORT_DIST = 360              # «Телепорт»: перенос по п�
 # сам через CHARGE_COOLDOWN секунд (у каждого — свой отсчёт). Зарядов нет — каст ждёт ближайший.
 CHARGE_ITEMS = {"watertrio": WATER_SHOTS, "sentries": SENTRY_COUNT, "walls": WALL_PACK_COUNT,
                 # касты, у которых ранг даёт заряды (CAST_RANKS "CHARGE_ITEMS.каст"); на ранге I — один заряд
-                "teleport": 1, "rocket": 1, "trial": 1, "wall": 1, "rewind": 1, "firewings": 1}
+                "teleport": 1, "rocket": 1, "trial": 1, "wall": 1, "rewind": 1, "firewings": 1, "poison_flask": 1}
 CHARGE_COOLDOWN = {"watertrio": 6.0, "sentries": 15.0, "walls": 10.0,
                    # заряд копится столько, сколько у каста была перезарядка
                    "teleport": 5.0, "rocket": 4.0, "trial": 5.0, "wall": 4.0, "rewind": 18.0, "firewings": 4.8}
@@ -381,6 +382,7 @@ ITEM_LEVEL = {
     "bone_cage": 3,
     "vampirism": 2,
     "blackhole": 4,
+    "poison_flask": 1,
     "rewind": 3,
     "manadrain": 2,
     "raise_mob": 3,
@@ -404,7 +406,7 @@ HERO_ONLY_ITEMS = {"smoke": "fire", "beam": "light", "clearfoe": "light", "mobpe
                    "icewalk": "frost", "foe_freeze": "frost", "shield": "frost", "slowfoe": "frost", "splash": "frost",
                    "trees": "nature", "bear": "nature", "immune": "nature", "sentries": "nature",
                    "lasso": "fire", "firering": "fire", "triple": "fire", "rapid": "fire",
-                   "zombies": "dark", "mobswap": "dark", "vampirism": "dark", "blackhole": "dark", "rewind": "frost", "manadrain": "earth", "clones": "dark", "wall": "dark",
+                   "zombies": "dark", "mobswap": "dark", "vampirism": "dark", "blackhole": "dark", "poison_flask": "dark", "rewind": "frost", "manadrain": "earth", "clones": "dark", "wall": "dark",
                    "landswap": "earth", "firmground": "earth", "speedsteal": "earth", "quake": "earth",
                    "watertrio": "water", "acidrain": "water", "evasion": "water", "foe_slow": "water",
                    "hex": "witch", "ratesteal": "shadow", "shadowstep": "shadow", "whirlpool": "tide",
@@ -510,7 +512,7 @@ MOB_SLOT_CLEAR = MOB_RADIUS * 2 + 6   # ближе этого к слоту мо
 MOB_SPEED = 115                  # пикс/сек, когда идёт на обидчика (маг 120, в ботинках 140)
 MOB_DAMAGE = 1 * HP_UNIT         # урон при касании и снарядом (крипы — урон не удвоен)
 BULLET_DAMAGE = round(2 * HP_UNIT * BULLET_SHARE)   # урон пули мага (и двойника) — всем: магам, мобам, деревьям (колонны отражают пулю)
-SENTRY_DAMAGE = 3 * HP_UNIT      # урон семени лесного стража (заклинание Природы, не крип)
+SENTRY_DAMAGE = round(2.5 * HP_UNIT)   # урон камня лесного стража (заклинание Природы, не крип)
 MOB_HIT_COOLDOWN = 1.0           # пока касается — бьёт раз в столько секунд
 MOB_WINDUP = 0.1                 # замах ближнего моба перед ударом, сек (отойти успевает только быстрый)
 MOB_REACH_EXTRA = 26             # удар достаёт, если маг не дальше касания + столько пикселей (маг 22, с мечом 32)
@@ -536,6 +538,24 @@ MOB_BEHAVIORS = {
 # Дальнобойные мобы: каждый MOB_RANGED_EVERY-й моб волны. Злой дальнобойный подходит к цели
 # на MOB_KEEP_DISTANCE от дальности и стреляет, когда цель не дальше MOB_RANGE.
 MOB_RANGED_EVERY = 3
+# Особенности мобов (вид моба — «тир_ближний|стрелок»; колобки и зомби — свои правила):
+#   dash  — рывок к цели: раз в MOB_DASH_EVERY с, если цель в MOB_DASH_NEAR..MOB_DASH_FAR, MOB_DASH_TIME с бежит ×MOB_DASH_SPEED
+#   burst — очередь: MOB_BURST снарядов подряд через MOB_BURST_GAP с
+#   stun  — каждый MOB_STUN_EVERY-й попавший удар оглушает мага на MOB_STUN_TIME с; сам медленнее (×MOB_STRONG_SPEED)
+#   slow  — снаряд замедляет мага: скорость −MOB_SLOW на MOB_SLOW_TIME с
+MOB_TRAITS = {"medium_melee": "dash", "medium_ranged": "burst", "strong_melee": "stun", "strong_ranged": "slow"}
+MOB_DASH_EVERY = 4.0
+MOB_DASH_TIME = 0.35
+MOB_DASH_SPEED = 3.0
+MOB_DASH_NEAR = 70
+MOB_DASH_FAR = 260
+MOB_BURST = 2
+MOB_BURST_GAP = 0.18
+MOB_STUN_EVERY = 3
+MOB_STUN_TIME = 0.5
+MOB_STRONG_SPEED = 0.85
+MOB_SLOW = 0.35
+MOB_SLOW_TIME = 2.0
 MOB_RANGED_HP = 0.6              # стрелок — хрупче ближнего того же тира (доля жизней)
 # Лагерь колобков (катящиеся грязевые шары, лист mob_roll) — не с начала: с MOB_ROLL_FROM (третья ступень MOB_PACE,
 # сильные мобы) каждой MOB_ROLL_EVERY-й волной вместо обычного:
@@ -548,11 +568,14 @@ MOB_ROLL_EVERY = 2               # …и дальше каждая такая в
 MOB_BALL_HP = 0.6                # маленький колобок: жизней — доля от тира
 MOB_BALL_DAMAGE = 1.5            # …урон — во столько раз больше
 MOB_BALL_SPEED = 1.2             # …быстрее обычного моба во столько раз (маг 120, моб 115)
+MOB_LEAP_RANGE = 80              # маленький колобок бьёт прыжком: прыгает, если до цели (край к краю) не дальше, пикс
+MOB_LEAP_TIME = 0.45             # …прыжок туда и обратно, с (удар — на середине, в касании)
 MOB_BALL_SIZE = 0.7              # …и меньше обычного моба во столько раз (радиус)
 MOB_BOMB_HP = 1.5                # красный: жизней — во столько раз больше, чем у тира
-MOB_BOMB_SIZE = 1.3              # …и во столько раз крупнее (радиус)
-MOB_BOMB_TRIGGER = 10            # …подошёл к цели на касание + столько пикс — поджигает фитиль
-MOB_BOMB_FUSE = 0.9              # …раздувается и трясётся столько секунд, потом взрывается (убили раньше — взрывается сразу)
+MOB_BOMB_SIZE = 1.1              # …и во столько раз крупнее (радиус)
+MOB_BOMB_TRIGGER = 80            # …до цели (край к краю) не дальше стольких пикс — поджигает фитиль
+MOB_BOMB_FUSE = 0.9              # …фитиль: трясётся и раздувается, в конце прыгает в цель и взрывается при приземлении, с
+MOB_BOMB_LEAP = 0.3              # …из них прыжок в цель, с (убили раньше — взрывается сразу)
 MOB_BOMB_R = 90                  # взрыв: урон магам в этом радиусе, пикс
 MOB_BOMB_DAMAGE = 3.0            # …урон — во столько раз больше урона тира
 MOB_POISON_R = 260               # капли яда — в этом радиусе, пикс
@@ -640,7 +663,6 @@ COIN_POPUP_TIME = 0.9            # монета за добивание: взл�
 # Снаряжение — пассивные артефакты: своя ячейка у каждого, действует всю партию, повтор ничего не даёт.
 # Выпадают только в арене мобов (и только они).
 GEAR_ITEMS = ("boots", "armor", "gun", "sword")
-RETIRED_ITEMS = ("speed", "fastshots", "wavy")   # убраны из игры: не выпадают и не в справке (эффект и /give остались)
 # снаряжение складывается до GEAR_STACK раз; каждый стак прибавляет абсолютное значение
 GEAR_STACK = 5
 GEAR_SPEED = 11                  # ботинки: +11 пикс/с за стак (126 -> 137: уже быстрее мобов; 5 — 181)
@@ -766,7 +788,7 @@ CAST_TIME = {                    # вид -> время каста, с (маг �
     # мороз
     "foe_freeze": 0.25, "acidrain": 1.0, "whirlpool": 0.8, "wave": 0.6,
     # тьма
-    "clones": 0.8, "zombies": 0.8, "hex": 0.6, "bone_cage": 0.6, "blackhole": 0.8, "vampirism": 0.3,
+    "clones": 0.8, "zombies": 0.8, "hex": 0.6, "bone_cage": 0.6, "blackhole": 0.8, "vampirism": 0.3, "poison_flask": 0.4,
     # земля
     "landswap": 1.2, "quake": 0.8, "speedsteal": 0.6, "sentries": 0.6, "druze": 0.6, "manadrain": 0.5,
     # вне наборов (dev-герои)
@@ -781,7 +803,7 @@ ITEM_COOLDOWN = {                # вид -> кулдаун у мага, с (с 
     "wavy": 2, "clearfoe": 3, "cleanse": 3, "mobpeace": 4, "invisible": 4, "mobswap": 4, "icewalk": 3,
     "firmground": 3, "overclock": 3, "walls": 0.5,
     "spellsteal": 6, "hawk": 20, "haze": 4, "anchor": 8,
-    "bear": 30, "vampirism": 12, "blackhole": 16, "bone_cage": 12, "rewind": 18, "manadrain": 25,
+    "bear": 30, "vampirism": 12, "blackhole": 16, "poison_flask": 7, "bone_cage": 12, "rewind": 18, "manadrain": 25,
     "heal_potion": 1.5, "mana_potion": 1.5,       # банки: короткая пауза между глотками
 }
 CAST_INTERRUPT = {}              # вид -> чем сбивается: набор из "damage" (попадания), "burn" (горение земли)
@@ -803,6 +825,17 @@ HAWK_EVERY = 1.5                 # …раз в столько секунд
 HAWK_DAMAGE = 4.5 * HP_UNIT      # …урон молнии (растёт с рангом — CAST_RANKS)
 HAWK_SPEED = 160                 # …скорость перелёта в новую точку (щелчок по ястребу, потом — куда лететь); чуть быстрее мага — «на привязи»
 VAMP_SHARE = 0.4                # «Вампиризм»: такая доля нанесённого урона (пули, удары, зомби) — жизнями себе
+# «Склянка с ядом» Тьмы: летит навесом (над стенками и пулями) в точку у курсора, разбивается — мгновенное облако:
+# врагам и мобам в радиусе удар и яд (тик раз в FLASK_EVERY, как попадание — сбивает банку и каст); мобы злятся
+# на кастера. Повторное попадание обновляет время яда, урон не складывается. По рангу — в CAST_RANKS.
+FLASK_RANGE = 300                # дальность, пикс (за ней — на границе, к курсору)
+FLASK_R = 60                     # радиус облака, пикс
+FLASK_FLY = 0.5                  # полёт склянки, с
+FLASK_HIT = 3.0                  # урон удара облака (≈3 % жизней соперника того же уровня)
+FLASK_TICK = 2.25                # урон тика яда (8 тиков ≈ 20 %)
+FLASK_EVERY = 1.0                # тик яда раз в столько секунд
+FLASK_TIME = 8.0                 # яд действует столько секунд
+FLASK_FX = 0.6                   # вспышка пламени на тике, с (клиент)
 HOLE_RANGE = 450                # «Чёрная дыра»: в точке у курсора не дальше этого
 HOLE_R = 170                    # …радиус притяжения
 HOLE_CORE = 40                  # …ядро: кто в нём — горит
@@ -933,6 +966,8 @@ CAST_STATS = {
     "bone_cage": (("count", "HANDS_COUNT"), ("radius", "HANDS_R"), ("range", "HANDS_RANGE"), ("time", "HANDS_TIME")),
     "vampirism": (("vamp", "VAMP_SHARE"), ("time", "DURATION.vampire")),
     "blackhole": (("radius", "HOLE_R"), ("range", "HOLE_RANGE"), ("dps", "HOLE_DPS"), ("time", "HOLE_TIME")),
+    "poison_flask": (("damage", "FLASK_HIT"), ("tick", "FLASK_TICK"), ("time", "FLASK_TIME"), ("radius", "FLASK_R"),
+                     ("range", "FLASK_RANGE")),
     "rewind": (("time", "REWIND_BACK"),),
     "manadrain": (("drain", "DRAIN_MANA"), ("range", "DRAIN_RANGE")),
     "invisible": (("time", "DURATION.invisible"),),
@@ -1048,13 +1083,15 @@ CAST_RANKS = {
     "wall": {"WALL_H": _lin(180, 260), "WALL_TIME": _lin(8.0, 14.0), "CHARGE_ITEMS.wall": (1, 1, 2, 2, 2),
              "WALL_REFLECT": (1.0, 1.0, 1.0, 1.0, 1.5)},
     "vampirism": {"VAMP_SHARE": _lin(0.4, 0.7), "DURATION.vampire": _lin(8.0, 12.0)},
+    "poison_flask": {"FLASK_RANGE": _lin(300, 420), "FLASK_R": _lin(60, 90), "FLASK_HIT": _lin(FLASK_HIT, 13.5),
+                     "FLASK_TICK": _lin(FLASK_TICK, 11.25), "CHARGE_ITEMS.poison_flask": (1, 1, 2, 2, 3)},
     "blackhole": {"HOLE_R": _lin(170, 230), "HOLE_TIME": _lin(4.0, 6.0), "HOLE_DPS": _lin(HOLE_DPS, 17)},
     "hex": {"HEX_TAKEN": (1.5, 1.6, 1.7, 1.85, 2.0), "DURATION.hexed": _lin(5.0, 8.0)},
     "bone_cage": {"HANDS_COUNT": (7, 9, 11, 13, 15), "HANDS_R": _lin(130, 190), "HANDS_TIME": _lin(6.0, 9.0)},
     "invisible": {"DURATION.invisible": _lin(6.0, 12.0), "INVIS_AMBUSH": (1.0, 1.0, 1.0, 1.0, 1.5)},
     # земля
     "sentries": {"CHARGE_ITEMS.sentries": (3, 3, 4, 4, 5), "CHARGE_COOLDOWN.sentries": (15.0, 13.0, 11.0, 9.0, 7.0),
-                 "SENTRY_DAMAGE": _lin(SENTRY_DAMAGE, 5 * HP_UNIT), "SENTRY_RANGE": _lin(320, 400)},
+                 "SENTRY_DAMAGE": _lin(SENTRY_DAMAGE, 4 * HP_UNIT), "SENTRY_RANGE": _lin(320, 400)},
     "speedsteal": {"SPEEDSTEAL": _lin(0.15, 0.35), "DURATION.sapped": _lin(6.0, 10.0), "DURATION.quickstep": _lin(6.0, 10.0)},
     "trees": {"TREE_LENGTH": _lin(750, 1100), "TREE_TIME": _lin(8.0, 14.0)},
     "landswap": {"DURATION.landswap": _lin(6.0, 12.0), "LANDSWAP_CD_MINE": _lin(2.0, 4.0),
@@ -1071,7 +1108,7 @@ HERO_CASTS = {
     "light": ("beam", "static", "holy_ground", "judgement", "mobpeace", "trial", "foe_noitems", "mirage"),
     "wind": ("gust", "teleport", "foe_nofire", "bulletvortex", "haze", "spellsteal", "hawk", "anchor"),
     "frost": ("splash", "shield", "icewalk", "foe_freeze", "acidrain", "rewind", "wave", "evasion"),
-    "dark": ("wall", "clones", "vampirism", "zombies", "blackhole", "hex", "bone_cage", "invisible"),
+    "dark": ("wall", "clones", "vampirism", "zombies", "poison_flask", "hex", "bone_cage", "invisible"),
     "earth": ("trees", "landswap", "quake", "speedsteal", "sentries", "immune", "bear", "manadrain"),
 }
 CAST_PRICE_MULT = 2              # каст навсегда стоит ITEM_PRICES × это
@@ -1110,7 +1147,7 @@ CAST_AIM = {
     "smoke": (SMOKE_RANGE, SMOKE_R), "rocket": (ROCKET_RANGE, ROCKET_R), "sentries": (SENTRY_PLACE_RANGE, SENTRY_R),
     "wall": (WALL_RANGE, None), "watertrio": (WATER_RANGE, None), "firewings": (FIREWINGS_DIST, None),
     "teleport": (TELEPORT_DIST, None), "whirlpool": (WHIRL_RANGE, PULL_RADIUS), "trial": (TRIAL_RANGE, None),
-    "anchor": (TETHER_RANGE, TETHER_R), "bone_cage": (HANDS_RANGE, HANDS_R), "blackhole": (HOLE_RANGE, HOLE_R),
+    "anchor": (TETHER_RANGE, TETHER_R), "bone_cage": (HANDS_RANGE, HANDS_R), "blackhole": (HOLE_RANGE, HOLE_R), "poison_flask": (FLASK_RANGE, FLASK_R),
     "hawk": (HAWK_RANGE, HAWK_R), "cloud": (CLOUD_RANGE, None),
 }
 

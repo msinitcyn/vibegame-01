@@ -40,7 +40,7 @@ func build() -> void:
 # (там одна раскладка) и «Дополнительно» (файлы повторов).
 func rows() -> Array:
 	if page == "advanced":
-		return ["quick_items", "save_replays", "cast_range", "attack_range", "aggro_range", "replay_dir", "back"]
+		return ["quick_items", "save_replays", "cast_range", "attack_range", "aggro_range", "damage_numbers", "replay_dir", "back"]
 	var out := ["lang", "name", "aim_mode", "aim_stick", "auto_melee", "bot_level", "music", "sfx", "fullscreen", "sharp", "keys", "advanced", "back"]
 	if OS.get_name() == "Web":
 		out.erase("aim_mode")
@@ -53,11 +53,11 @@ const TOGGLES := {                 # строки «да/нет»: раздел 
 	"quick_items": ["game", "quick_items", true], "save_replays": ["game", "save_replays", true],
 	"auto_melee": ["game", "auto_melee", false],
 	"cast_range": ["view", "cast_range", true], "attack_range": ["view", "attack_range", true],
-	"aggro_range": ["view", "aggro_range", false], "fullscreen": ["video", "fullscreen", false]}
+	"aggro_range": ["view", "aggro_range", false], "damage_numbers": ["view", "damage_numbers", true], "fullscreen": ["video", "fullscreen", false]}
 const TOGGLE_TEXT := {"quick_items": "settings.quick_items", "save_replays": "settings.save_replays",
 	"auto_melee": "settings.auto_melee",
 	"cast_range": "settings.show_cast_range", "attack_range": "settings.show_attack_range",
-	"aggro_range": "settings.show_aggro_range"}
+	"aggro_range": "settings.show_aggro_range", "damage_numbers": "settings.show_damage_numbers"}
 const NUMBERS := {                 # строки-числа: раздел, ключ, по умолчанию, от, до
 	"aim_stick": ["aim", "stick", 6, 1, 10], "music": ["audio", "music", 5, 0, 10], "sfx": ["audio", "sfx", 5, 0, 10]}
 const LANG_NAMES := {"en": "English", "ru": "Русский", "fi": "Suomi"}

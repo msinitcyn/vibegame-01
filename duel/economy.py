@@ -16,12 +16,13 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from . import config, lab, tuning
-from .config import GEAR_ITEMS, GEAR_STACK, RETIRED_ITEMS
+from .config import GEAR_ITEMS, GEAR_STACK
 
 
 def active_items():
     """Артефакты, которые реально продаются (без retired)."""
-    return [k for k in config.ITEM_PRICES if k not in RETIRED_ITEMS]
+    from .items import SHELVED_ITEMS
+    return [k for k in config.ITEM_PRICES if k not in SHELVED_ITEMS]
 
 
 def evaluate(prices, drop, blue=("normal", "hero"), red=("normal", "hero"), games=200, seed=1,

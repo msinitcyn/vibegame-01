@@ -15,7 +15,11 @@ const ScenePlayer = preload("res://scripts/scene/scene_player.gd")
 const Fx = preload("res://scripts/render/fx.gd")
 const Units = preload("res://scripts/render/units.gd")
 
-const TABS := ["about", "mages", "artifacts", "rules"]
+const TABS := ["about", "mages", "artifacts", "mobs", "rules"]
+# Мобы (вкладка «Мобы»): вид = лист mob_<вид> и сценка demos/mob_<вид>; числа описания — из конфига
+const MOBS := ["mob_weak_melee", "mob_weak_ranged", "mob_medium_melee", "mob_medium_ranged",
+	"mob_strong_melee", "mob_strong_ranged", "mob_roll", "mob_bomb"]
+const MOB_FROM := {"weak": 0, "medium": 1, "strong": 2}      # с какой строки MOB_PACE выходит тир
 const BASICS := ["walk", "shoot", "melee", "foe_land"]
 const LANDS := ["arena", "fire", "light", "wind", "frost", "dark", "earth"]   # центральный магазин и 6 фракций
 const LAND_COLS := 4
@@ -32,7 +36,7 @@ const ROW_SEL := Color8(40, 46, 66)
 const EDGE := Color8(60, 64, 80)
 
 var app
-var tab := "artifacts"
+var tab := "about"
 var land := ""                 # открытая земля «Артефактов» ("" — квадратики)
 var sel := 0                   # строка списка
 var land_index := 0            # выбранный квадратик
@@ -92,6 +96,8 @@ func _process(_dt: float) -> void:
 func kinds() -> Array:
 	if tab == "mages":
 		return BASICS
+	if tab == "mobs":
+		return MOBS
 	if tab == "artifacts" and land != "":
 		return _land_items(land)
 	return []
@@ -166,6 +172,8 @@ func _t(key: String, fallback: String) -> String:
 
 
 func _name(k: String) -> String:
+	if k in MOBS:
+		return _t("mobkind." + k, k.trim_prefix("mob_").capitalize())
 	return _t("basic." + k, k.capitalize()) if k in BASICS else app.assets.item_name(k)
 
 
@@ -179,10 +187,44 @@ func _text(k: String) -> String:
 		_add_num(args, "dps", cfg, "FOE_LAND_DPS")
 		_add_num(args, "arena_dps", cfg, "ARENA_DPS")
 		return _t("basic.%s_help" % k, "").format(args)
+	if k in MOBS:
+		return _t("mobkind.%s_help" % k, "").format(_mob_args(k))
 	return app.assets.item_help(k)
 
 
+# Числа описания моба — из конфига партии (меняются там — меняется и текст): жизни, урон, с какой минуты, особенность.
+func _mob_args(k: String) -> Dictionary:
+	var cfg := _config()
+	var kind := k.trim_prefix("mob_")
+	var roll := kind in ["roll", "bomb"]
+	var tier := "strong" if roll else kind.get_slice("_", 0)
+	var data: Dictionary = cfg.get("MOB_TIERS", {}).get(tier, {})
+	var hp := float(data.get("hp", 0))
+	var dmg := float(data.get("damage", 0))
+	if kind.ends_with("_ranged"):
+		hp *= float(cfg.get("MOB_RANGED_HP", 1))
+	elif kind == "roll":
+		hp *= float(cfg.get("MOB_BALL_HP", 1))
+		dmg *= float(cfg.get("MOB_BALL_DAMAGE", 1))
+	elif kind == "bomb":
+		hp *= float(cfg.get("MOB_BOMB_HP", 1))
+		dmg *= float(cfg.get("MOB_BOMB_DAMAGE", 1))
+	var start := float(cfg.get("MOB_ROLL_FROM", 360)) if roll else 0.0
+	var pace = cfg.get("MOB_PACE", [])
+	if not roll and pace is Array and pace.size() > int(MOB_FROM[tier]):
+		start = float(pace[MOB_FROM[tier]][0])
+	var args := {"hp": str(roundi(hp)), "damage": str(roundi(dmg)), "from": str(roundi(start / 60.0))}
+	for key in ["MOB_DASH_EVERY", "MOB_BURST", "MOB_STUN_EVERY", "MOB_STUN_TIME", "MOB_SLOW_TIME", "MOB_POISON_TIME",
+			"MOB_ROLL_EVERY", "MOB_BOMB_FUSE"]:
+		_add_num(args, key.to_lower().trim_prefix("mob_"), cfg, key)
+	args["slow"] = str(roundi(float(cfg.get("MOB_SLOW", 0)) * 100))
+	args["speed"] = str(roundi(float(cfg.get("MOB_BALL_SPEED", 1)) * 100 - 100))
+	return args
+
+
 func _color(k: String) -> Color:
+	if k in MOBS:
+		return Color8(240, 150, 120) if k in ["mob_bomb", "mob_strong_melee", "mob_strong_ranged"] else Color8(210, 220, 150)
 	return Color8(225, 230, 245) if k in BASICS else SPELL_TEXT
 
 
@@ -201,9 +243,11 @@ func _tab_label(t: String) -> Array:
 		"about":
 			return [_t("help.tab_about", "About"), Color8(255, 230, 140)]
 		"mages":
-			return [_t("help.tab_mages", "Mages"), Color8(225, 230, 245)]
+			return [_t("help.tab_mages", "Basics"), Color8(225, 230, 245)]
 		"artifacts":
 			return [_t("help.tab_artifacts", "Artifacts"), Color8(230, 205, 120)]
+		"mobs":
+			return [_t("help.tab_mobs", "Mobs"), Color8(210, 220, 150)]
 	return [_t("help.rules", "Rules"), Color8(200, 205, 220)]
 
 
@@ -222,7 +266,7 @@ func _add_num(args: Dictionary, name: String, cfg: Dictionary, key: String) -> v
 
 # Окошко сценки: по выбранному артефакту и режиму (во весь экран — крупнее). Выбрали другой — с начала.
 func _sync_demo() -> void:
-	var k := kind() if tab in ["mages", "artifacts"] else ""
+	var k := kind() if tab in ["mages", "artifacts", "mobs"] else ""
 	if k != "" and not _has_demo(k):
 		k = ""
 	var rect := _full_box(k) if full else _demo_box()
@@ -343,7 +387,8 @@ func _draw() -> void:
 			else:
 				_draw_list()
 				_draw_focus(k)
-				var note := "" if tab == "mages" else (_t("help.gear_note", "") if land == "arena" else _t("help.hero_note", ""))
+				var note := "" if tab == "mages" else _t("help.mobs_note", "") if tab == "mobs" \
+					else (_t("help.gear_note", "") if land == "arena" else _t("help.hero_note", ""))
 				var y := H - 58
 				for line in _wrap(_small(), note, W - 80, 14):
 					_text_at(_small(), line, Vector2(W / 2, y), 14, GREY, "center")
@@ -414,6 +459,8 @@ func _hover_row(i: int) -> void:
 func _icon(k: String, c: Vector2, r: float) -> void:
 	if k in BASICS:
 		units.draw_unit(self, "mage_frost", c, r * 0.9, BASIC_FRAME.get(k, "idle"))
+	elif k in MOBS:
+		units.draw_unit(self, k, c, r * (0.6 if k in ["mob_roll", "mob_bomb"] else 0.9), "dir0")
 	else:
 		fx.icon(self, k, c, r)
 

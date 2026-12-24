@@ -476,7 +476,8 @@ def economy_report(rs, decided_rows):
     say(f"\nэкономика на игрока за матч: заработал {earned:.0f}, потратил {spent:.0f}, "
         f"осталось {left:.0f}, покупок {buys:.1f}")
     say("\nартефакты: цена, куплено, покупок на 100 матчей, использовано, побед у купившего/применившего")
-    kinds = [k for k in config.ITEM_PRICES if k not in config.RETIRED_ITEMS]
+    from .items import SHELVED_ITEMS
+    kinds = [k for k in config.ITEM_PRICES if k not in SHELVED_ITEMS]
     for kind in sorted(kinds, key=lambda k: (-buy_matches[k], -(buy_w[k] / buy_games[k] if buy_games[k] else 0), k)):
         price = config.ITEM_PRICES.get(kind, "—")
         rate100 = 100 * buy_matches[kind] / (2 * n)

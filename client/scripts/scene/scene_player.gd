@@ -20,6 +20,7 @@ const Settings = preload("res://scripts/settings.gd")
 const Fx = preload("res://scripts/render/fx.gd")
 const Shop = preload("res://scripts/ui/shop.gd")
 const Hud = preload("res://scripts/ui/hud.gd")
+const Controls = preload("res://scripts/input/controls.gd")
 
 const MOVIE_FRAME := Rect2(0, 81, 1000, 562)   # ролик: кадр 16:9 (на окне шире сцены — больше: _movie_frame)
 const TRANSITION := 0.5                  # переход между сценами, с
@@ -528,7 +529,45 @@ func _pick_tick(p) -> void:
 # ------------------------------------------------------------------ наложения: магазин, нажатие
 
 func _draw_over() -> void:
-	_draw_press(_stage_data(stage).get("press"))
+	var press = _stage_data(stage).get("press")
+	for one in (press if press is Array else [press]):     # одно нажатие или список
+		if one is Dictionary and one.has("key"):
+			_draw_key(one)
+		else:
+			_draw_press(one)
+
+
+# Нажатая клавиша действия ("key": "right", "fire", …) — колпачок с надписью клавиши игрока (его раскладка,
+# controls.gd); вдавлена, пока держат ("time"), потом тает. У нижнего края кадра (или "x"/"y").
+func _draw_key(press: Dictionary) -> void:
+	var t := stage_t - float(press.get("at", 0))
+	var hold := float(press.get("time", 0.5))
+	var fade := 0.25
+	if t < 0 or t >= hold + fade:
+		return
+	var a := 1.0 if t < hold else 1.0 - (t - hold) / fade
+	var keys: Array = Controls.load_bindings().get(str(press["key"]), [])
+	var label := str(press["key"]).to_upper()
+	var mouse := keys.filter(func(k): return k is String)    # на мыши — показать кнопку мыши
+	if not mouse.is_empty():
+		label = {"left": "LMB", "right": "RMB", "middle": "MMB"}.get(mouse[0], label)
+	elif not keys.is_empty():
+		label = OS.get_keycode_string(int(keys[0]))
+	var s := roundf(frame.size.y * float(press.get("size", 0.13)))
+	var w := maxf(s, s * 0.32 * label.length() + s * 0.4)
+	var center := Vector2(frame.size.x * float(press.get("x", 0.5)), frame.size.y * float(press.get("y", 0.82)))
+	var down := t < hold
+	var lift := 0.0 if down else s * 0.08
+	var rect := Rect2(center - Vector2(w / 2, s / 2) - Vector2(0, lift), Vector2(w, s))
+	over.draw_rect(Rect2(rect.position + Vector2(0, s * 0.1 + lift), rect.size), Color(0, 0, 0, 0.5 * a))   # бок колпачка
+	over.draw_rect(rect, Color(Color8(70, 75, 95) if down else Color8(38, 40, 52), 0.92 * a))
+	over.draw_rect(rect, Color(Color8(255, 220, 120) if down else Color8(150, 160, 190), a), false, maxf(2, s / 16))
+	var fs := int(s * (0.55 if label.length() <= 2 else 0.4))
+	var f := ThemeDB.fallback_font
+	var tw := f.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var at := Vector2(rect.position.x + (w - tw) / 2, rect.position.y + s / 2 + fs * 0.36)
+	over.draw_string_outline(f, at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 3, Color(0, 0, 0, a))
+	over.draw_string(f, at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, a))
 
 
 # Магазин сцены — та же панель, что в партии (ui/shop.gd): видна, пока маг стоит на магазине "kind";

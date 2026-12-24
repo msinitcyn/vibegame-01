@@ -150,6 +150,7 @@ class Match(CombatRules, ItemsRules, TerrainRules, MobLandRules, VisionRules, Ec
         self.surges = []              # «Волна»: катящиеся фронты
         self.lanes = []               # «Волна»: полосы воды, по которым они катятся
         self.holes = []               # «Чёрная дыра»
+        self.flasks = []              # «Склянка с ядом»: летят
         self.bone_hands = []          # «Костяные руки»
         self.fire_trail = []          # горящий след «Огненных крыльев»
         self.fire_trail_tick = 0.0    # часы ударов следа по мобам (rules/terrain.py: burn_mobs_on_trail)
@@ -236,7 +237,7 @@ class Match(CombatRules, ItemsRules, TerrainRules, MobLandRules, VisionRules, Ec
         """Все объекты поля, кроме магов."""
         return (self.bullets + self.mobs + self.mob_shots + self.artifacts + self.ammo_packs + self.money
                 + self.walls + self.clones + self.beams + self.ice + self.rings + self.sentries
-                + self.water + self.acid + self.rockets + self.blasts + self.smokes + self.winds + self.lanes + self.surges + self.holes + self.bone_hands + self.fire_trail + self.summons + self.obstacles + self.shops
+                + self.water + self.acid + self.rockets + self.blasts + self.smokes + self.winds + self.lanes + self.surges + self.holes + self.flasks + self.bone_hands + self.fire_trail + self.summons + self.obstacles + self.shops
                 + self.zones + self.pull_zones)
 
     def number_new(self):

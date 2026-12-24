@@ -15,7 +15,7 @@
     Старые сообщения с "to": "me" | "foe" тоже понимаются.
 """
 from .config import GEAR_ITEMS
-from .items import INSTANT_ITEMS, ITEMS, item_name
+from .items import INSTANT_ITEMS, ITEMS, SHELVED_ITEMS, item_name
 
 HP_MAX_GIVE = 99999                  # /hp: не больше стольких жизней
 AMMO_MAX_GIVE = 999                  # /ammo: не больше стольких патронов за раз
@@ -108,13 +108,14 @@ def find_item(text):
     word = _norm(text)
     if not word:
         return None
+    live = [k for k in ITEMS if k not in SHELVED_ITEMS]  # артефакты «на полке» консоль не знает
     raw = text.lower().strip()
-    if raw in ITEMS:                                     # внутренний код (старые команды, повторы)
+    if raw in live:                                      # внутренний код (старые команды, повторы)
         return raw
-    codes = {_norm(item_code(k)): k for k in ITEMS}      # код из английского названия (как в /items)
+    codes = {_norm(item_code(k)): k for k in live}       # код из английского названия (как в /items)
     if word in codes:
         return codes[word]
-    names = {k: _norm(item_name(k)) for k in ITEMS}
+    names = {k: _norm(item_name(k)) for k in live}
     exact = [k for k, n in names.items() if n == word]
     if exact:
         return exact[0]
@@ -152,7 +153,7 @@ def run(match, bots, pid, msg):
         return False
     if do == "give":
         kind = msg.get("kind")
-        if not isinstance(kind, str) or kind not in ITEMS:
+        if not isinstance(kind, str) or kind not in ITEMS or kind in SHELVED_ITEMS:
             return False
         for t in targets:
             grant(match, match.player(t), kind)

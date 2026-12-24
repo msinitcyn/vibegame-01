@@ -101,7 +101,7 @@ class Sentry:
         return shot
 
     def hurt(self, n=1):
-        self.hp -= n
+        self.hp -= 1                  # трент держит SENTRY_HP попаданий — сила удара не важна
         self.flash = 0.12
 
     @property

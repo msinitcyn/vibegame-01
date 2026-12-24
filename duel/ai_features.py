@@ -20,7 +20,7 @@ import math
 from . import config, damage
 from .config import (BURST_WINDOWS, CAST_BURST, CAST_STATS, CHARGE_ITEMS, DURATION, GEAR_ITEMS, GEAR_STACK, HEIGHT, HEROES,
                      HP_UNIT, LAND_BURN_COOLDOWN, LAND_BURN_TIME, MOB_HIT_COOLDOWN, MOB_RANGE, MOB_REACH_EXTRA,
-                     MOB_SHOT_COOLDOWN, MOB_SPEED, NEAR_CAMPS_FEATS, NEAR_MOBS_FEATS, RETIRED_ITEMS, TOP, XP_LEVELS,
+                     MOB_SHOT_COOLDOWN, MOB_SPEED, NEAR_CAMPS_FEATS, NEAR_MOBS_FEATS, TOP, XP_LEVELS,
                      XP_MOB)
 from .effects import EFFECTS as EFFECT_TABLE
 from .effects import mult as effect_mult
@@ -28,6 +28,7 @@ from .entities import zone_at
 from .entities.mobs import mob_behavior
 from .field import F
 from .heroes import STATS, stat_at
+from .items import SHELVED_ITEMS as RETIRED_ITEMS
 from .items import ITEM_RANGE, ITEM_TARGETS, ITEMS, cast_spec, is_cast, item_level, item_price, mana_cost
 
 MAX_LEVEL = len(XP_LEVELS)

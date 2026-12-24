@@ -322,7 +322,7 @@ def test_hero_items_are_only_in_their_own_shop():
     owners = {"shield": "frost", "foe_freeze": "frost", "rewind": "frost",
               "beam": "light", "mobpeace": "light", "trial": "light",
               "triple": "fire", "rapid": "fire",
-              "blackhole": "dark", "clones": "dark", "wall": "dark"}
+              "poison_flask": "dark", "clones": "dark", "wall": "dark"}
     for hero in ("fire", "frost", "nature", "dark", "light"):
         land = set(shop_items(hero)["land"])
         for kind, owner in owners.items():

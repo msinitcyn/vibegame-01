@@ -3,6 +3,17 @@
 import math
 
 from ..config import (
+    MOB_LEAP_RANGE,
+    MOB_LEAP_TIME,
+    MOB_BURST,
+    MOB_BURST_GAP,
+    MOB_DASH_EVERY,
+    MOB_DASH_FAR,
+    MOB_DASH_NEAR,
+    MOB_DASH_SPEED,
+    MOB_DASH_TIME,
+    MOB_STRONG_SPEED,
+    MOB_TRAITS,
     MISSILE,
     PHYSICAL,
     MOBSWAP_FX,
@@ -10,6 +21,8 @@ from ..config import (
     MOB_AGGRO_R_RANGED,
     MOB_AGGRO_TIME,
     MOB_BEHAVIORS,
+    MOB_BOMB_FUSE,
+    MOB_BOMB_LEAP,
     MOB_BOMB_TRIGGER,
     MOB_CHASE_SLACK,
     MOB_FIGHT_PAD,
@@ -107,6 +120,15 @@ class Mob:
         self.poison = 0.0                # отравлен: сколько ещё секунд
         self.poison_by = None            # …кем (маг, добивший красного колобка)
         self.poison_acc = 0.0            # …накопленный урон яда (отнимается целыми)
+        self.venom = self.venom_fx = 0.0  # яд «Склянки» Тьмы и пламя его тика (rules/items.py)
+        self.dash_cd = MOB_DASH_EVERY / 2   # рывок (особенность dash): до следующего
+        self.dash_t = 0.0                # …сколько ещё бежит рывком
+        self.burst_left = 0              # очередь (burst): сколько ещё снарядов
+        self.burst_t = 0.0               # …до следующего в очереди
+        self.leap = -1.0                 # маленький колобок: прыжок в цель — доля 0..1 (−1 — не прыгает)
+        self.leap_from = self.leap_to = None   # …откуда прыгнул (туда и вернётся) и куда
+        self.leap_hit = False            # …удар этого прыжка уже был
+        self.hits = 0                    # попавших ударов (stun: каждый MOB_STUN_EVERY-й оглушает)
         self.target = None            # игрок, на которого злится
         self.hit_cd = 0.0
         self.windup = 0.0             # замах: сколько секунд до удара (0 — не замахивается)
@@ -138,6 +160,20 @@ class Mob:
         self.nav_goal = None
         self.nav_sig = None
         self.nav_at = -1e9
+
+    @property
+    def kind(self):
+        """Вид моба: roll / bomb (колобки), zombie, иначе «тир_ближний|стрелок» (как листы mob_<вид>)."""
+        if self.zombie_of is not None:
+            return "zombie"
+        if self.roll:
+            return "bomb" if self.bomb else "roll"
+        return f"{self.tier}_{'ranged' if self.ranged else 'melee'}"
+
+    @property
+    def trait(self):
+        """Особенность вида (config.MOB_TRAITS): dash / burst / stun / slow или None."""
+        return MOB_TRAITS.get(self.kind)
 
     def redirect(self, caster, target):
         """Тьма перенаправила моба на target (None — на него «Мир с мобами»: просто успокоился)."""
@@ -189,14 +225,39 @@ class Mob:
         Ближний моб, дойдя до мага, замахивается и бьёт. Возвращает игрока, которого ударил
         в этом кадре, иначе None (промах виден по swing и swing_hit)."""
         speed *= self.speed_k
+        trait = self.trait
+        if trait == "stun":                   # сильный ближний — тяжёлый, медленнее
+            speed *= MOB_STRONG_SPEED
+        elif trait == "dash":
+            self.dash_cd = max(0.0, self.dash_cd - dt)
+            if self.dash_t > 0:
+                self.dash_t = max(0.0, self.dash_t - dt)
+                speed *= MOB_DASH_SPEED
+            elif self.dash_cd == 0 and self.target is not None and not self.blind and self.windup == 0 \
+                    and MOB_DASH_NEAR <= math.hypot(self.target.x - self.x, self.target.y - self.y) <= MOB_DASH_FAR:
+                self.dash_t, self.dash_cd = MOB_DASH_TIME, MOB_DASH_EVERY     # рывок к цели
+                speed *= MOB_DASH_SPEED
         self.flash = max(0.0, self.flash - dt)
         self.hit_ago += dt
         self.hit_cd = max(0.0, self.hit_cd - dt)
         self.swing = max(0.0, self.swing - dt)
         self.swap = max(0.0, self.swap - dt)
         self.peace = max(0.0, self.peace - dt)
-        if self.fuse >= 0:                    # красный колобок: фитиль горит — стоит, раздувается (взрыв — в правилах)
+        if self.fuse >= 0:                    # красный колобок: фитиль горит — трясётся, в конце прыгает (взрыв — в правилах)
             self.fuse += dt
+            jump = self.fuse - (MOB_BOMB_FUSE - MOB_BOMB_LEAP)
+            if jump >= 0:
+                p = self.target
+                if self.leap < 0:             # прыжок: в касание к цели, где она сейчас (не догоняет в воздухе)
+                    self.leap_from = (self.x, self.y)
+                    tx, ty = (p.x, p.y) if p is not None else (self.x, self.y)
+                    d = math.hypot(tx - self.x, ty - self.y)
+                    near = (p.radius + self.radius) * 0.6 if p is not None else 0.0
+                    k = max(0.0, d - near) / d if d > 1e-6 else 0.0
+                    self.leap_to = (self.x + (tx - self.x) * k, self.y + (ty - self.y) * k)
+                self.leap = min(1.0, jump / MOB_BOMB_LEAP)          # туда — и взрыв на приземлении
+                (ox, oy), (tx, ty) = self.leap_from, self.leap_to
+                self.x, self.y = ox + (tx - ox) * self.leap, oy + (ty - oy) * self.leap
             return None
         p = self.target
         if p is None:
@@ -216,6 +277,10 @@ class Mob:
                 step = min(MOB_SPEED * speed * dt, dist)
                 self.move_around(dx / dist * step, dy / dist * step, walls)
             return None
+        if self.kind == "roll":               # маленький колобок: прыжок в цель и назад, на место прыжка
+            hit = self.leap_step(p, reach, dt)
+            if hit is not False:
+                return hit
         if self.windup > 0:                   # замах: стоит, а потом бьёт — попал или нет
             self.windup = max(0.0, self.windup - dt)
             if self.windup > 0:
@@ -228,6 +293,9 @@ class Mob:
         if self.ranged:
             # дальнобойный «ткнул и убежал»: выстрелил — отходит, пока перезаряжается; готов — идёт на выстрел
             dx, dy = p.x - self.x, p.y - self.y
+            if self.burst_left > 0:           # очередь не допущена — стоит лицом к цели
+                self.facing = 1 if p.x >= self.x else -1
+                return None
             if self.shot_cd > 0 and math.hypot(dx, dy) < MOB_RANGE * MOB_POKE_RETREAT:
                 self.kite(p, MOB_SPEED * MOB_KITE_SPEED * speed * dt, walls)
                 self.facing = 1 if p.x >= self.x else -1      # пятится, но лицом к магу
@@ -251,13 +319,45 @@ class Mob:
         self.facing = 1 if p.x >= self.x else -1      # лицом к цели
         # дальнобойный вблизи не бьёт; ближний, дойдя до мага, начинает замах
         if self.bomb:                         # красный не бьёт: у цели поджигает фитиль
-            if not self.blind and math.hypot(p.x - self.x, p.y - self.y) <= reach + MOB_BOMB_TRIGGER:
+            if not self.blind and math.hypot(p.x - self.x, p.y - self.y) <= reach + MOB_BOMB_TRIGGER:   # издалека
                 self.fuse = 0.0
             return None
         if not self.ranged and not self.blind and math.hypot(p.x - self.x, p.y - self.y) <= reach + 1 \
-                and self.hit_cd == 0:
+                and self.hit_cd == 0 and self.kind != "roll":
             self.windup = MOB_WINDUP
         return None
+
+    def leap_step(self, p, reach, dt):
+        """Прыжок маленького колобка. Летит — двигает его (туда до касания, на середине — удар, потом назад на
+        место прыжка) и возвращает цель, если удар попал, иначе None; не прыгает и не начал — False (идёт как все)."""
+        if self.leap < 0:
+            gap = math.hypot(p.x - self.x, p.y - self.y) - reach
+            if self.blind or gap > MOB_LEAP_RANGE:
+                return False
+            if self.hit_cd > 0:               # отпрыгнул — ждёт на месте прыжка, лицом к цели
+                self.facing = 1 if p.x >= self.x else -1
+                return None
+            d = max(1e-6, gap + reach)
+            ux, uy = (p.x - self.x) / d, (p.y - self.y) / d
+            self.leap, self.leap_hit = 0.0, False
+            self.leap_from = (self.x, self.y)
+            self.leap_to = (p.x - ux * reach * 0.8, p.y - uy * reach * 0.8)    # в касание (чуть внахлёст)
+            self.facing = 1 if p.x >= self.x else -1
+        self.leap = min(1.0, self.leap + dt / MOB_LEAP_TIME)
+        f = self.leap * 2 if self.leap < 0.5 else 2 - self.leap * 2           # туда и обратно
+        (ox, oy), (tx, ty) = self.leap_from, self.leap_to
+        self.x, self.y = ox + (tx - ox) * f, oy + (ty - oy) * f
+        out = None
+        if self.leap >= 0.5 and not self.leap_hit:
+            self.leap_hit = True
+            self.swing = MOB_SWING_TIME
+            self.swing_dir = math.atan2(p.y - self.y, p.x - self.x)
+            self.swing_hit = math.hypot(p.x - self.x, p.y - self.y) <= reach + MOB_REACH_EXTRA
+            out = p if self.swing_hit else None
+        if self.leap >= 1.0:
+            self.leap = -1.0
+            self.hit_cd = MOB_HIT_COOLDOWN
+        return out
 
     def via(self, gx, gy):
         """Следующая точка пути к (gx, gy): обход препятствий (rules/nav.py), без правил — прямо."""
@@ -317,13 +417,26 @@ class Mob:
         перезарядка. Возвращает MobShot или None."""
         self.shot_cd = max(0.0, self.shot_cd - dt)
         p = self.target
-        if not self.ranged or p is None or self.shot_cd > 0:
+        if not self.ranged or p is None:
             return None
-        if math.hypot(p.x - self.x, p.y - self.y) > MOB_RANGE:
+        if self.burst_left > 0:               # очередь (burst): следующие снаряды — через MOB_BURST_GAP
+            self.burst_t -= dt
+            if self.burst_t > 0:
+                return None
+            self.burst_left -= 1
+            self.burst_t = MOB_BURST_GAP
+            return self._shot(p)
+        if self.shot_cd > 0 or math.hypot(p.x - self.x, p.y - self.y) > MOB_RANGE:
             return None
         self.shot_cd = MOB_SHOT_COOLDOWN
+        if self.trait == "burst":
+            self.burst_left, self.burst_t = MOB_BURST - 1, MOB_BURST_GAP
+        return self._shot(p)
+
+    def _shot(self, p):
         shot = MobShot(self.x, self.y, p, damage=self.damage)
         shot.shooter = self               # кто выстрелил («Статика» бьёт в ответ его)
+        shot.slow = self.trait == "slow"  # снаряд сильного стрелка замедляет
         return shot
 
 

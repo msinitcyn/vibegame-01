@@ -62,5 +62,27 @@
     210
    ]
   }
+ ],
+ "press": [
+  {
+   "key": "melee",
+   "at": 0.5,
+   "time": 0.2
+  },
+  {
+   "key": "melee",
+   "at": 1.25,
+   "time": 0.2
+  },
+  {
+   "key": "melee",
+   "at": 2.0,
+   "time": 0.2
+  },
+  {
+   "key": "melee",
+   "at": 2.75,
+   "time": 0.2
+  }
  ]
 }

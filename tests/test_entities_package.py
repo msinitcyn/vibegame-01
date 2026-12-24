@@ -17,7 +17,7 @@ CLASS_NAMES = [
     "Summon", "Sentry", "Obstacle",
     "Zone", "PullZone", "FireRing",
     "IceTrail", "WaterPuddle", "AcidRain", "Wall", "Rocket", "Blast", "Smoke", "FireTrail",
-    "Wind", "Surge", "WaterLane", "BlackHole", "BoneHands",
+    "Wind", "Surge", "WaterLane", "BlackHole", "BoneHands", "Flask",
     "Artifact", "AmmoPack", "SupplyPoint", "Money", "Shop",
 ]
 HELPER_NAMES = ["make_bullets", "zone_at", "in_arena", "push_out_of_arena", "dist_to_segment"]

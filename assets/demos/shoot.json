@@ -85,5 +85,47 @@
    "do": "fire",
    "who": "blue"
   }
+ ],
+ "press": [
+  {
+   "key": "fire",
+   "at": 0.4,
+   "time": 0.2
+  },
+  {
+   "key": "fire",
+   "at": 0.85,
+   "time": 0.2
+  },
+  {
+   "key": "fire",
+   "at": 1.3,
+   "time": 0.2
+  },
+  {
+   "key": "fire",
+   "at": 1.7,
+   "time": 0.2
+  },
+  {
+   "key": "fire",
+   "at": 2.15,
+   "time": 0.2
+  },
+  {
+   "key": "fire",
+   "at": 2.6,
+   "time": 0.2
+  },
+  {
+   "key": "fire",
+   "at": 3.0,
+   "time": 0.2
+  },
+  {
+   "key": "fire",
+   "at": 3.45,
+   "time": 0.2
+  }
  ]
 }

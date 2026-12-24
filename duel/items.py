@@ -70,7 +70,6 @@ from .config import (
     HERO_SHOP_SIZE,
     WALL_PACK_COUNT,
     RAPID_FACTOR,
-    RETIRED_ITEMS,
     SELF_RING,
     SHIELD_HP,
     SHOT_COOLDOWN,
@@ -107,6 +106,7 @@ class Art:
     bot: str = "any"               # fight | farm | escape | any (подсказка боту)
     targets: frozenset = frozenset()
     range: int | None = None
+    shelved: bool = False          # «на полке»: в игре нет (не в магазинах, справке и консоли), код остался
 
 
 def _give(who, effect):
@@ -117,20 +117,20 @@ def _custom(name):
     return ("custom", name)
 
 
-def _art(target, color, level=1, hero=None, charges=0, steps=(), bot="any"):
-    return Art(target, color, level, hero, charges, steps, bot)
+def _art(target, color, level=1, hero=None, charges=0, steps=(), bot="any", shelved=False):
+    return Art(target, color, level, hero, charges, steps, bot, shelved=shelved)
 
 
 ARTIFACTS = {
     # общие
     "triple": _art("self", (255, 210, 60), 1, "fire", steps=(_give("self", "triple"),)),
     "shrink": _art("self", (90, 230, 230), steps=(_give("self", "shrink"),)),
-    "speed": _art("self", (120, 255, 120), steps=(_give("self", "speed"),)),
+    "speed": _art("self", (120, 255, 120), steps=(_give("self", "speed"),), shelved=True),
     "wall": _art("self", (225, 235, 255), 2, "dark", steps=(_custom("wall"),)),
     "rapid": _art("self", (255, 160, 40), 2, "fire", steps=(_give("self", "rapid"),)),
     "slowfoe": _art("self", (120, 210, 170), 2, "frost", steps=(_give("self", "slowfoe"),)),
     "splash": _art("self", (90, 190, 240), 2, "frost", steps=(_give("self", "splash"),), bot="fight"),   # «Брызги»
-    "fastshots": _art("self", (255, 150, 70), steps=(_give("self", "fastshots"),)),
+    "fastshots": _art("self", (255, 150, 70), steps=(_give("self", "fastshots"),), shelved=True),
     "shield": _art("self", (120, 200, 255), 2, "frost", steps=(_give("self", "shield"),)),
     "heal": _art("self", (255, 90, 120), steps=(_custom("heal"),), bot="escape"),
     "charges": _art("self", (170, 150, 255), steps=(_custom("charges"),), bot="any"),     # заряды посоха
@@ -138,7 +138,7 @@ ARTIFACTS = {
     "heal_potion": _art("self", (255, 90, 120), steps=(_give("self", "heal_potion"),), bot="escape"),   # банка лечения
     "mana_potion": _art("self", (90, 150, 255), steps=(_give("self", "mana_potion"),), bot="any"),      # банка маны
     "clones": _art("self", (200, 200, 210), 3, "dark", steps=(_custom("clones"),), bot="fight"),
-    "wavy": _art("self", (255, 140, 255), steps=(_give("self", "wavy"),)),
+    "wavy": _art("self", (255, 140, 255), steps=(_give("self", "wavy"),), shelved=True),
     "clearfoe": _art("self", (150, 255, 200), 1, "light", steps=(_custom("clearfoe"),), bot="fight"),
     "cleanse": _art("self", (210, 255, 230), steps=(_custom("cleanse"),), bot="escape"),
     "mobpeace": _art("self", (235, 245, 255), 1, "light", steps=(_custom("mobpeace"),), bot="escape"),
@@ -247,8 +247,10 @@ ARTIFACTS = {
     "bone_cage": Art("foe", (190, 190, 170), 3, "necro", steps=(_custom("hands"),), bot="fight",   # «Костяные руки»
                      range=_config.HANDS_RANGE),
     "vampirism": _art("self", (170, 30, 50), 2, "dark", steps=(_give("self", "vampire"),), bot="fight"),
+    "poison_flask": Art("foe", (120, 220, 70), 1, "dark", steps=(_custom("poison_flask"),), bot="fight",
+                        range=_config.FLASK_RANGE),                  # «Склянка с ядом»: точка у курсора
     "blackhole": Art("foe", (90, 40, 140), 4, "dark", steps=(_custom("blackhole"),), bot="fight",
-                     range=_config.HOLE_RANGE),
+                     range=_config.HOLE_RANGE, shelved=True),     # на полке: вместо неё у Тьмы «Склянка с ядом»
     "rewind": _art("self", (120, 200, 230), 3, "frost", steps=(_custom("rewind"),), bot="escape"),
     "manadrain": Art("foe", (90, 130, 230), 2, "earth", steps=(_custom("manadrain"),), bot="fight",   # цель — кликом
                      targets=frozenset({"foe"}), range=_config.DRAIN_RANGE),
@@ -283,6 +285,9 @@ CHARGE_ITEMS = {name: a.charges for name, a in ARTIFACTS.items() if a.charges}
 BAD_EFFECTS = _config.BAD_EFFECTS
 ITEM_TARGETS = {name: a.targets for name, a in ARTIFACTS.items() if a.targets}
 ITEM_RANGE = {name: a.range for name, a in ARTIFACTS.items() if a.range is not None}
+# на полке (Art.shelved): нет в магазинах, справке, консоли и наборах героев; код и эффекты остались
+SHELVED_ITEMS = tuple(name for name, a in ARTIFACTS.items() if a.shelved)
+RETIRED_ITEMS = SHELVED_ITEMS          # прежнее имя
 
 # Справка: группы артефактов (экран «Артефакты» в меню). Заголовок — section_title(id).
 HELP_SECTIONS = [
@@ -302,6 +307,8 @@ _help_known = {kind for _, kinds in HELP_SECTIONS for kind in kinds}
 next(kinds for section, kinds in HELP_SECTIONS if section == "hero").extend(
     kind for kind in ARTIFACTS if kind not in _help_known and kind not in GEAR_ITEMS
     and kind not in RETIRED_ITEMS)
+for _section, _kinds in HELP_SECTIONS:          # «на полке» — не в справке, даже если вписан в раздел
+    _kinds[:] = [k for k in _kinds if k not in SHELVED_ITEMS]
 
 
 def item_level(kind):
@@ -333,7 +340,7 @@ def _cfg_ash():
 def hero_casts(hero):
     """Набор кастов героя (первый — родной) или () — у героя нет набора (старые магазины)."""
     from . import config
-    return tuple(config.HERO_CASTS.get(hero, ())) if config.CASTS_PERMANENT else ()
+    return tuple(k for k in config.HERO_CASTS.get(hero, ()) if k not in SHELVED_ITEMS) if config.CASTS_PERMANENT else ()
 
 
 def native_cast(hero):

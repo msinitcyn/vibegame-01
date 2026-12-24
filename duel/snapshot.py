@@ -165,6 +165,7 @@ def _snapshot(match):
             "ranks": {k: r for k, r in p.inventory.ranks.items() if r > 1},          # ранги кастов выше I
             "hit_flash": _t(p.hit_flash), "melee_flash": _t(p.melee_flash), "heal_fx": _t(p.heal_fx),
             "poison": _t(getattr(p, "poison", 0.0)),
+            "venom": _t(getattr(p, "venom", 0.0)), "venom_fx": _t(getattr(p, "venom_fx", 0.0)),
             "charge_fx": _t(getattr(p, "charge_fx", 0.0)),
             "dead": None if p.dead_at is None else _t(m.match_time - p.dead_at),
             "evil_eye": bool(getattr(p, "evil_eye", False)),
@@ -200,7 +201,7 @@ def _snapshot(match):
             "id": x.id, "x": _xy(x.x), "y": _xy(x.y), "r": _xy(x.radius), "hp": x.hp,
             "max_hp": x.max_hp, "ranged": x.ranged, "tier": getattr(x, "tier", "weak"),
             "facing": x.facing, "flash": _t(x.flash), "burning": bool(getattr(x, "burning", False)),
-            "roll": bool(getattr(x, "roll", False)), "bomb": bool(getattr(x, "bomb", False)), "poison": _t(getattr(x, "poison", 0.0)),
+            "roll": bool(getattr(x, "roll", False)), "bomb": bool(getattr(x, "bomb", False)), "poison": _t(getattr(x, "poison", 0.0)), "venom": _t(getattr(x, "venom", 0.0)), "venom_fx": _t(getattr(x, "venom_fx", 0.0)),
             "fuse": _t(max(0.0, getattr(x, "fuse", -1.0)) / config.MOB_BOMB_FUSE) if getattr(x, "fuse", -1.0) >= 0 else 0.0,
             "aim": None if getattr(x, "aim", None) is None else _t(x.aim),
             "windup": _t(x.windup), "swing": _t(x.swing), "swing_dir": _t(x.swing_dir), "swing_hit": x.swing_hit,
@@ -214,6 +215,7 @@ def _snapshot(match):
             "target": _pid(getattr(x.target, "owner", x.target)),     # на двойника — цвет хозяина
             "aggro": _t(min(999.0, max(0.0, x.aggro_t))) if x.target is not None and x.home is not None
             and not x.unleashed else None,                              # сколько ещё злится, с (для радиусов агра)
+            "leap": _t(x.leap) if x.leap >= 0 else None,
             "behavior": getattr(x, "behavior", "default"),
         } for x in m.mobs],
         "mob_shots": [{"id": s.id, "x": _xy(s.x), "y": _xy(s.y), "owner": _pid(s.owner),
@@ -254,6 +256,8 @@ def _snapshot(match):
         "rockets": [_rocket(rk) for rk in m.rockets],
         "fire_trail": [{"id": t.id, "owner": t.owner.id, "x": _xy(t.x), "y": _xy(t.y), "r": t.r,
                         "life": _t(t.life)} for t in m.fire_trail],
+        "flasks": [{"id": f.id, "owner": f.owner.id, "x0": _xy(f.x0), "y0": _xy(f.y0), "x": _xy(f.x), "y": _xy(f.y),
+                    "t": _t(f.t)} for f in m.flasks],
         "holes": [{"id": h.id, "owner": h.owner.id, "x": _xy(h.x), "y": _xy(h.y), "life": _t(h.life), "total": h.total,
                    "r": _xy(h.r)} for h in m.holes],
         "hands": [{"id": f.id, "owner": f.owner.id, "x": _xy(f.x), "y": _xy(f.y), "life": _t(f.life), "total": f.total, "r": _xy(f.r),

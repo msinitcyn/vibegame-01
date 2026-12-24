@@ -13,6 +13,8 @@ const WaveFx = preload("res://scripts/render/wave_fx.gd")
 const MeleeFx = preload("res://scripts/render/melee_fx.gd")
 const Dark = preload("res://scripts/render/dark.gd")
 const Earth = preload("res://scripts/render/earth.gd")
+const Poison = preload("res://scripts/render/poison.gd")
+const Sheets = preload("res://scripts/render/sheets.gd")
 const Props = preload("res://scripts/render/props.gd")
 const GlowLayer = preload("res://scripts/render/glow_layer.gd")
 const GroundLayer = preload("res://scripts/render/ground_layer.gd")
@@ -21,7 +23,7 @@ const FieldBg = preload("res://scripts/render/field_bg.gd")
 const DRAWN := ["players", "obstacles", "mobs", "shops", "fountains", "bullets", "hits", "money", "ammo_packs",
 	"artifacts", "supply", "mob_shots", "smokes", "rockets", "blasts", "rings", "fire_trail", "winds", "summons",
 	"ice", "water", "acid", "lanes", "surges", "holes", "hands", "sentries", "clones", "walls", "beams", "zones",
-	"pulls", "stumps"]
+	"pulls", "stumps", "flasks"]
 const TREE_SEE_THROUGH := 110.0 / 255.0   # крона над кем-то — полупрозрачная
 const SHOP_SIZE := 40.0                   # SHOP_SPRITE_SIZE
 
@@ -53,7 +55,10 @@ const KINDS := {
 
 const HUD_H := 84
 
-var state = null
+var state = null:
+	set(v):
+		_track_damage(v)
+		state = v
 var me = null
 var armed_kind = null
 var hover_kind = null                 # артефакт под мышью в полосе сверху (hud.gd)
@@ -449,7 +454,7 @@ func _draw_all() -> void:
 				_hero_color(p))
 		elif kind == "gust":              # порыв: кольцо дуг до радиуса порыва
 			wind.gust_release(self, origin, float(fx.cfg("GUST_R", 180)), float(f.get("age", 0)), _hero_color(p))
-		elif kind in ["spellsteal", "manadrain", "evil_eye"]:   # что-то летит между магами (duel/fx/arts.py)
+		elif kind in ["spellsteal", "evil_eye"]:   # что-то летит между магами (duel/fx/arts.py); мана — _draw_drains
 			_release_stream(kind, k, p, _nearest_foe(p, players), str(f.get("item", "")))
 		elif kind == "shopsteal":         # украденное летит из магазина к магу
 			wind.shopsteal_release(self, _foe_shop(p), Vector2(p["x"], p["y"]), str(f.get("item", "")),
@@ -470,6 +475,10 @@ func _draw_all() -> void:
 		fx.blast(self, b, now)
 	for rk in state.get("rockets", []):    # ракета в полёте — над всеми
 		fx.rocket(self, rk)
+	for f in state.get("flasks", []):      # «Склянка с ядом» в полёте — навесом, над всеми
+		var fly := float(fx.cfg("FLASK_FLY", 0.5))
+		Poison.flask(self, Vector2(f["x0"], f["y0"]) - Vector2(0, 18), Vector2(f["x"], f["y"]),
+			clampf(float(f.get("t", 0)) / fly, 0.0, 1.0), 90.0, 14.0)
 	for m in state.get("mobs", []):        # замахи и удары мобов — поверх магов
 		_draw_mob_attack(m)
 	for h in state.get("hits", []):        # попадания пуль — поверх всех
@@ -477,6 +486,10 @@ func _draw_all() -> void:
 	for c in coins:                        # монета за добивание: взлетает с моба и тает ([x, y, сколько, осталось])
 		_draw_coin_popup(c)
 	_draw_bombs()
+	_draw_drains()
+	_draw_floaters()
+	for b in flask_bursts:                 # склянка разбилась: осколки и мгновенное облако
+		Poison.burst(self, Vector2(b[0], b[1]), b[2], b[3] / FLASK_BURST, int(b[0] + b[1]))
 	_draw_ranges()
 	_draw_shop_hint()
 
@@ -484,8 +497,113 @@ func _draw_all() -> void:
 # Монеты за добивание. Партия (play_screen.gd) и ролики (scene_player.gd) отдают сюда события снимков —
 # по событию «bounty» [x, y, сколько] монета появляется и живёт COIN_POPUP_TIME (как duel/scene.py и партия).
 var coins: Array = []
+# Всплывающий урон: клиент сам видит, на сколько упали жизни мага или моба между кадрами (снимки
+# интерполируются — урон размазан по кадрам, поэтому падения копятся, пока не стихнут на DMG_QUIET), и выпускает
+# цифру над ним; уклонение («Промахи», evade_flash) — «Miss». Видимость — настройка view/damage_numbers.
+const DMG_QUIET := 0.12
+const DMG_LIFE := 0.9
+var _hp_seen := {}                          # "p:id" / "m:id" -> [жизни, evade_flash] прошлого кадра
+var _hp_pend := {}                          # ключ -> [накоплено, тихо с, x, y, r, моб ли, копится с]
+var _heal_pend := {}                        # то же для лечения (маги): «+N» зелёным
+var floaters: Array = []                    # [x, y, текст, цвет, сколько прошло]
+
+
+func _track_damage(v) -> void:
+	if not v is Dictionary:
+		_hp_seen.clear()
+		_hp_pend.clear()
+		_heal_pend.clear()
+		return
+	var seen := {}
+	for p in v.get("players", []):
+		_track_one("p:" + str(p.get("id")), p, false, seen)
+	for m in v.get("mobs", []):
+		_track_one("m:" + str(m.get("id")), m, true, seen)
+	_hp_seen = seen
+
+
+func _track_one(key: String, u: Dictionary, mob: bool, seen: Dictionary) -> void:
+	var hp := float(u.get("hp", 0))
+	var ev := float(u.get("evade_flash", 0))
+	seen[key] = [hp, ev, float(u.get("max_hp", 0))]
+	var old = _hp_seen.get(key)
+	if old == null:
+		return
+	var pos := Vector2(float(u.get("x", 0)), float(u.get("y", 0)))
+	var r := float(u.get("r", 14))
+	var was := float(old[0])
+	if hp < was - 0.001 and u.get("dead") == null:
+		_pend_add(_hp_pend, key, was - hp, pos, r, mob)
+	elif hp > was + 0.001 and not mob and u.get("dead") == null and was > 0 \
+			and float(u.get("max_hp", 0)) == float(old[2]):      # лечение, не воскрешение и не новый уровень
+		_pend_add(_heal_pend, key, hp - was, pos, r, mob)
+	if ev > float(old[1]) + 0.05:                   # только что увернулся
+		floaters.append([pos.x, pos.y - r, "Miss", Color8(170, 220, 255), 0.0])
+
+
+func _pend_add(pends: Dictionary, key: String, n: float, pos: Vector2, r: float, mob: bool) -> void:
+	var pend: Array = pends.get(key, [0.0, 0.0, 0.0, 0.0, r, mob, 0.0])
+	pend[0] += n
+	pend[1] = 0.0
+	pend[2] = pos.x
+	pend[3] = pos.y
+	pends[key] = pend
+
+
+# Копилка выпускает цифру, когда падения (или лечение) стихли на DMG_QUIET; непрерывное лечение (банка) —
+# не реже раза в DMG_FLUSH, чтобы «+N» шли по ходу, а не одной цифрой в конце.
+const DMG_FLUSH := 0.7
+
+
+func _flush(pends: Dictionary, dt: float, heal: bool) -> void:
+	for key in pends.keys():
+		var pend: Array = pends[key]
+		pend[1] += dt
+		pend[6] += dt
+		if pend[1] < DMG_QUIET and pend[6] < DMG_FLUSH:
+			continue
+		var n := roundi(float(pend[0]))
+		if n < 1 and pend[1] < DMG_QUIET:
+			continue                                     # меньше единицы — копится дальше
+		pends.erase(key)
+		if n < 1:
+			continue
+		var col := Color8(120, 235, 110) if heal else (Color8(255, 235, 150) if pend[5] else Color8(255, 110, 90))
+		floaters.append([float(pend[2]), float(pend[3]) - float(pend[4]), ("+%d" if heal else "-%d") % n, col, 0.0])
+
+
+func _tick_damage(dt: float) -> void:
+	_flush(_hp_pend, dt, false)
+	_flush(_heal_pend, dt, true)
+	for f in floaters:
+		f[4] += dt
+	floaters = floaters.filter(func(f): return f[4] < DMG_LIFE)
+
+
+func _draw_floaters() -> void:
+	if floaters.is_empty() or not bool(Settings.get_value("view", "damage_numbers", true)):
+		return
+	for f in floaters:
+		var k: float = f[4] / DMG_LIFE
+		var jit := float(int(f[0] * 7.0 + f[1] * 3.0) % 13 - 6)       # цифры подряд — не друг на друге
+		var size := 15 if str(f[2]) == "Miss" else 16
+		var pop := 1.0 + 0.35 * maxf(0.0, 1.0 - k * 6.0)                # в начале чуть крупнее
+		var fs := int(size * pop)
+		var txt: String = f[2]
+		var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var at := Vector2(f[0] + jit - w / 2, f[1] - 18 - 34 * (1.0 - pow(1.0 - k, 2)))
+		var al := 1.0 if k < 0.6 else 1.0 - (k - 0.6) / 0.4
+		draw_string_outline(font, at, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, Fx.with_a(Fx.INK, 255 * al))
+		draw_string(font, at, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Fx.with_a(f[3], 255 * al))
+
+
+var drains: Array = []                     # «Высасывание маны»: [с кого id, кому id, сколько, сколько прошло]
+const DRAIN_FX := 1.5
+var flask_bursts: Array = []               # разбитые склянки с ядом: [x, y, радиус облака, сколько прошло]
+const FLASK_BURST := 0.4
 var bombs: Array = []                      # взрывы красных колобков: [x, y, радиус яда, сколько прошло, радиус взрыва]
 const BOMB_FX := 0.9
+const BOMB_DROPS := 70                     # капель яда при взрыве (гуще — видно, что накрыло всех в радиусе)
 const POISON := Color8(120, 220, 70)
 
 
@@ -500,15 +618,94 @@ func _draw_bombs() -> void:
 		var rb: float = float(b[4]) * (1.0 - pow(1.0 - kb, 2.0))
 		draw_circle(o, rb, Fx.with_a(Color8(255, 150, 60), 150 * (1.0 - kb)))
 		draw_arc(o, rb, 0, TAU, 48, Fx.with_a(Color8(220, 50, 40), 230 * (1.0 - kb)), 4)
-		for i in 26:                                    # капли яда летят наружу и падают
+		var kp := 1.0 - pow(1.0 - minf(1.0, k * 1.4), 2.0)
+		draw_circle(o, float(b[2]) * kp, Fx.with_a(POISON, 45 * a))     # облачко яда — весь радиус отравы
+		draw_arc(o, float(b[2]) * kp, 0, TAU, 64, Fx.with_a(POISON, 110 * a), 2)
+		for i in BOMB_DROPS:                            # капли яда летят наружу и падают — по всей площади
 			var h := fposmod(sin(i * 12.9 + float(b[1])) * 43758.5, 1.0)
-			var ang: float = TAU * i / 26.0 + h * 0.4
-			var d: float = float(b[2]) * (0.35 + 0.65 * h) * (1.0 - pow(1.0 - minf(1.0, k * 1.4), 2.0))
+			var h2 := fposmod(sin(i * 7.3 + float(b[0])) * 24634.6, 1.0)
+			var ang: float = TAU * i / float(BOMB_DROPS) + h * 0.4
+			var d: float = float(b[2]) * sqrt(0.04 + 0.96 * h2) * kp
 			var up: float = sin(minf(1.0, k * 1.4) * PI) * (14.0 + 10.0 * h)
 			var at := o + Vector2(cos(ang), sin(ang)) * d - Vector2(0, up)
 			draw_rect(Rect2(at - Vector2(2, 2), Vector2(4, 4)), Fx.with_a(POISON, 240 * a))
 			if k > 0.7:                                 # упала — пятнышко
 				draw_circle(o + Vector2(cos(ang), sin(ang)) * d, 4, Fx.with_a(POISON, 120 * a))
+
+
+# «Высасывание маны»: над целью вспыхивает синяя воронка, от неё к магу по спирали течёт струя огоньков
+# (у цели крупные, к магу тают), маг вспыхивает синим кольцом, над ним всплывает «+N mana».
+const DRAIN_BLUE := Color8(90, 150, 255)
+const DRAIN_LIGHT := Color8(190, 220, 255)
+
+
+func _draw_drains() -> void:
+	if drains.is_empty():
+		return
+	var by_id := {}
+	for p in state.get("players", []):
+		by_id[str(p["id"])] = p
+	for d in drains:
+		var from = by_id.get(d[0])
+		var to = by_id.get(d[1])
+		if from == null or to == null:
+			continue
+		var k: float = d[3] / DRAIN_FX
+		var a := Vector2(from["x"], from["y"])
+		var b := Vector2(to["x"], to["y"])
+		var ra := float(from.get("r", 14))
+		var rb := float(to.get("r", 14))
+		if k < 0.45:                                      # воронка над целью: кольца сжимаются и крутятся
+			var kv := k / 0.45
+			var al := sin(kv * PI)
+			var c := a - Vector2(0, ra * 0.2)
+			for i in 3:
+				var rr := ra * (2.2 - 0.5 * i) * (1.0 - 0.35 * kv)
+				var ang: float = float(d[3]) * (6.0 + i * 2.0)
+				draw_arc(c, rr, ang, ang + PI * 1.3, 24, Fx.with_a(Fx.INK, 160 * al), 4)
+				draw_arc(c, rr, ang, ang + PI * 1.3, 24, Fx.with_a(DRAIN_BLUE if i != 1 else DRAIN_LIGHT, 220 * al), 2)
+			draw_circle(c, ra * 0.5 * (1.0 - kv), Fx.with_a(DRAIN_LIGHT, 120 * al))
+		var beam = Sheets.of(assets).texture("mana_beam") if assets != null else null
+		if beam != null and k > 0.1:                      # лента маны (лист RD, 16 кадров): тянется от цели к магу
+			var kb := (k - 0.1) / 0.9
+			var grow := minf(1.0, kb / 0.3)
+			var al := 1.0 if kb < 0.7 else 1.0 - (kb - 0.7) / 0.3
+			var full := (b - a).length()
+			var len := full * grow
+			var th := 30.0 * (1.0 if kb < 0.7 else 0.4 + 0.6 * al)        # к концу истончается
+			var frame := int(d[3] * 16.0) % 16
+			var seg := 96.0 * th / 64.0                                    # клетка листа 96×64 — в толщину ленты
+			draw_set_transform(a, (b - a).angle(), Vector2.ONE)
+			var x := 0.0
+			while x < len:
+				var w := minf(seg, len - x)
+				draw_texture_rect_region(beam, Rect2(x, -th / 2, w, th), Rect2(frame * 96, 0, 96.0 * w / seg, 64),
+					Color(1, 1, 1, 0.9 * al))
+				x += seg
+			draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+		if k > 0.55:                                      # приход: кольцо на маге и «+N mana»
+			var kr := (k - 0.55) / 0.45
+			var al := 1.0 - kr
+			draw_arc(b, rb + 4 + 14 * kr, 0, TAU, 32, Fx.with_a(DRAIN_BLUE, 230 * al), 3)
+			draw_circle(b, rb + 2, Fx.with_a(DRAIN_BLUE, 60 * al))
+			if int(d[2]) > 0:
+				var txt := "+%d mana" % int(d[2])
+				var at := b + Vector2(-font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x / 2, -rb - 26 - 18 * kr)
+				draw_string_outline(font, at, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 3, Fx.with_a(Fx.INK, 255 * al))
+				draw_string(font, at, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Fx.with_a(DRAIN_LIGHT, 255 * al))
+
+
+# Яд «Склянки» Тьмы: на тике — полупрозрачное зелёное пламя (venom_fx), между тиками тлеет у ног.
+func _venom(u: Dictionary, pos: Vector2, r: float, now: float) -> void:
+	if float(u.get("venom", 0)) <= 0 and float(u.get("venom_fx", 0)) <= 0:
+		return
+	var tex = Sheets.of(assets).texture("poison_flame") if assets != null else null
+	var feet := pos + Vector2(0, r)
+	var fx_left := float(u.get("venom_fx", 0))
+	if fx_left > 0:
+		Poison.flame(self, tex, feet, r, 1.0 - fx_left / float(fx.cfg("FLASK_FX", 0.6)), now)
+	else:
+		Poison.smoulder(self, tex, feet, r, now)
 
 
 func _poison(pos: Vector2, r: float, now: float, id: int) -> void:
@@ -524,6 +721,10 @@ func on_events(evs: Array) -> void:
 	for ev in evs:
 		if ev is Array and ev.size() >= 5 and ev[0] == "mob_bomb":     # взрыв красного колобка [x, y, яд, взрыв]
 			bombs.append([float(ev[1]), float(ev[2]), float(ev[3]), 0.0, float(ev[4])])
+		if ev is Array and ev.size() >= 4 and ev[0] == "manadrain":     # [с кого, кому, сколько маны]
+			drains.append([str(ev[1]), str(ev[2]), int(ev[3]), 0.0])
+		if ev is Array and ev.size() >= 4 and ev[0] == "flask_burst":   # склянка разбилась [x, y, радиус]
+			flask_bursts.append([float(ev[1]), float(ev[2]), float(ev[3]), 0.0])
 		if ev is Array and ev.size() >= 4 and ev[0] == "bounty":
 			coins.append([float(ev[1]), float(ev[2]), int(ev[3]), float(fx.cfg("COIN_POPUP_TIME", 0.9)) if fx != null else 0.9])
 
@@ -532,6 +733,13 @@ func tick(dt: float) -> void:
 	for b in bombs:
 		b[3] += dt
 	bombs = bombs.filter(func(b): return b[3] < BOMB_FX)
+	_tick_damage(dt)
+	for d in drains:
+		d[3] += dt
+	drains = drains.filter(func(d): return d[3] < DRAIN_FX)
+	for b in flask_bursts:
+		b[3] += dt
+	flask_bursts = flask_bursts.filter(func(b): return b[3] < FLASK_BURST)
 	for c in coins:
 		c[3] -= dt
 	coins = coins.filter(func(c): return c[3] > 0)
@@ -799,12 +1007,20 @@ func _draw_mob(m: Dictionary, t: float, now: float) -> void:
 		var blink := false
 		if fuse > 0:                         # красный колобок: фитиль — раздувается, трясётся, мигает всё чаще
 			mr *= 1.0 + 0.35 * fuse
-			pos += Vector2(sin(now * 70.0) * 2.5 * fuse, cos(now * 53.0) * 1.5 * fuse)
+			if m.get("leap") == null:        # в прыжке уже не трясётся
+				pos += Vector2(sin(now * 70.0) * 2.5 * fuse, cos(now * 53.0) * 1.5 * fuse)
 			blink = sin(now * (10.0 + 40.0 * fuse)) > 0.3
+		if m.get("leap") != null:            # маленький колобок прыгает в мага: дуга вверх, тень на земле
+			var hop := sin(clampf(float(m["leap"]), 0.0, 1.0) * PI)
+			draw_set_transform(pos + Vector2(0, mr * 0.85), 0, Vector2(1.0, 0.35))
+			draw_circle(Vector2.ZERO, mr * (0.9 - 0.3 * hop), Color(0, 0, 0, 0.35 - 0.15 * hop))
+			draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+			pos.y -= hop * mr * 1.3
 		units.draw_unit(self, name, pos, mr, units.mob_frame(name, m, t), float(m.get("flash", 0)) > 0 or blink,
 			false, false, tint, wet)
 		if wet:
 			_wade(pos, float(m["r"]), now, int(m.get("id") if m.get("id") != null else 0))
+	_venom(m, pos, float(m["r"]), now)
 	if float(m.get("poison", 0)) > 0:      # яд красного колобка — зелёные пузырьки
 		_poison(pos, float(m["r"]), now, int(m.get("id") if m.get("id") != null else 0))
 	if float(m.get("frozen", 0)) > 0:      # «Заморозка» и на мобов
@@ -1218,6 +1434,7 @@ func _draw_player(p: Dictionary, players: Array, t: float, now: float) -> void:
 		fx.burn(self, pos, r, p["burn"], now)
 	if float(p.get("poison", 0)) > 0:      # яд красного колобка
 		_poison(pos, r, now, str(p["id"]).hash() % 997)
+	_venom(p, pos, r, now)
 	if effects.has("icewalk"):            # «Ледяная тропа»: снежинки у ног
 		water.snow_at_feet(self, pos, r, now)
 	if effects.has("freeze"):             # заморозка: глыба льда, в конце — осколки

@@ -44,6 +44,8 @@ def _value(spec, rank=1):
 
 # Порядок: grow2/shrink до bear — для размера; speed/bear/quickstep/sapped/slow — для скорости.
 EFFECTS = {
+    "mob_stun": Effect(flags=("stun",), bad=True, stack="reset", duration="MOB_STUN_TIME"),   # оглушил сильный моб
+    "mob_slow": Effect({"speed": mul_minus("MOB_SLOW")}, bad=True, stack="reset", duration="MOB_SLOW_TIME"),   # …замедлил снаряд сильного стрелка
     "grow2": Effect({"size": mul(2.0)}, duration=7),
     "shrink": Effect({"size": mul(0.5)}, duration=7),
     "speed": Effect({"speed": mul(1.8)}, duration=7),

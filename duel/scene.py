@@ -267,9 +267,14 @@ class Scene:
         """Сменить героя: маг проявляется заново уже другим."""
         self.appear(who, hero=hero)
 
-    def mob(self, x, y, hp=3, ranged=False, angry=False, target=None, time=None):
-        """Поставить моба: спокойный (не нападает) или злой (target — на кого идёт). Без "mortal_mobs" — бессмертный."""
-        unit = Mob(float(x), float(y), round(hp * HP_UNIT), ranged=bool(ranged))   # hp — в прежних единицах
+    def mob(self, x, y, hp=3, ranged=False, angry=False, target=None, time=None, kind=None):
+        """Поставить моба: спокойный (не нападает) или злой (target — на кого идёт). Без "mortal_mobs" — бессмертный.
+        kind — вид моба как в партии ("weak_melee", "medium_ranged", …, "roll", "bomb"): жизни, урон, особенность
+        и картинка — его (hp тогда не нужен); без kind — прежний моб с hp в прежних единицах."""
+        if kind is not None:
+            unit = self.kind_mob(float(x), float(y), kind)
+        else:
+            unit = Mob(float(x), float(y), round(hp * HP_UNIT), ranged=bool(ranged))   # hp — в прежних единицах
         unit.immortal = not self.mortal
         self.match.mobs.append(unit)
         if not angry:
@@ -277,6 +282,25 @@ class Scene:
         elif target:
             unit.target = self.player(target)
         return unit
+
+    def kind_mob(self, x, y, kind):
+        """Моб вида kind — с жизнями, уроном и особенностями, как в лагерях партии (rules/mobs.py: spawn_cell_mobs)."""
+        from .config import MOB_BALL_DAMAGE, MOB_BALL_HP, MOB_BALL_SIZE, MOB_BALL_SPEED, MOB_BOMB_HP, MOB_BOMB_SIZE, \
+            MOB_RADIUS, MOB_RANGED_HP
+        if kind in ("roll", "bomb"):
+            data = MOB_TIERS["strong"]
+            bomb = kind == "bomb"
+            unit = Mob(x, y, hp=max(1, round(data["hp"] * (MOB_BOMB_HP if bomb else MOB_BALL_HP))), tier="strong",
+                       damage=data["damage"] if bomb else max(1, round(data["damage"] * MOB_BALL_DAMAGE)))
+            unit.roll, unit.bomb = True, bomb
+            unit.radius = MOB_RADIUS * (MOB_BOMB_SIZE if bomb else MOB_BALL_SIZE)
+            unit.speed_k = 1.0 if bomb else MOB_BALL_SPEED
+            return unit
+        tier, how = kind.split("_")
+        data = MOB_TIERS[tier]
+        ranged = how == "ranged"
+        return Mob(x, y, hp=max(1, round(data["hp"] * (MOB_RANGED_HP if ranged else 1.0))), ranged=ranged, tier=tier,
+                   damage=data["damage"])
 
     def camp(self, cell, tier="weak", hp_left=None, land=100, angry=False, time=None):
         """Лагерь мобов на клетке поля — как волна в партии: пятно земли мобов и пачка на местах CAMP_SLOTS
@@ -391,7 +415,7 @@ class Scene:
         """«Нажатие» кнопки жжения земли: крупный полупрозрачный значок посреди кадра — вдавливается и тает."""
         import pygame                                 # рисование — только у клиента; сервер ставит сцену без pygame
         press = self.data.get("press")
-        if not press:
+        if not isinstance(press, dict) or "key" in press:      # клавиши-колпачки рисует только новый клиент
             return
         t = self.t - float(press.get("at", 0))
         life = float(press.get("time", 1.0))
@@ -477,6 +501,7 @@ class Scene:
         self.t += STEP
         self.run_script()
         m = self.match
+        calm_at = [(u, u.x, u.y) for u in self.calm]  # спокойные стоят: урон (горение) не сдвигает их ни на шаг
         events = m.step(STEP, self.commands())
         if not self.mortal_players:                   # бессмертные маги не «погибают» — и звука гибели нет
             events = [e for e in events if e[0] != "dead"]
@@ -485,8 +510,9 @@ class Scene:
         for ev in events:                             # добил моба — монета взлетает с него (как в партии)
             if ev[0] == "bounty":
                 self.coins.append([ev[1], ev[2], ev[3], COIN_POPUP_TIME])
-        for unit in self.calm:                        # спокойные мобы не идут и не бьют
+        for unit, x, y in calm_at:                    # спокойные мобы не идут и не бьют
             unit.target = None
+            unit.x, unit.y = x, y
         if self.mortal_players:                       # маг может погибнуть: партия кончилась — запомнить когда
             if m.winner and self.dead_at is None:
                 self.dead_at = self.t

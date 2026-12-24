@@ -24,7 +24,7 @@ const TREE_SATURATION := 0.85              # деревья и камни при
 const TREE_BRIGHTNESS := 0.95
 const SHOP_AWNING := "#983e34"             # навес магазина в shop_building.png — перекрашивается в цвет героя
 const SHOP_NEUTRAL := "#6a6a76"
-const SINGLES := ["eagle", "blackhole", "treant", "treant_throw", "treant_rock"]
+const SINGLES := ["eagle", "blackhole", "treant", "treant_throw", "treant_rock", "poison_flame", "mana_beam"]
 
 var _assets_ref: WeakRef                    # пакет держит листы (метаданные) — листы держат его слабо, без круга ссылок
 var assets:

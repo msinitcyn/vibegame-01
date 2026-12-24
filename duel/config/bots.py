@@ -343,6 +343,7 @@ CAST_BURST = {
     "sentries": ("every", "SENTRY_DAMAGE", "SENTRY_EVERY", "SENTRY_TIME", "SENTRY_COUNT"),
     "wave": ("count", "WAVE_DAMAGE", "WAVE_COUNT"),
     "blackhole": ("dps", "HOLE_DPS", "HOLE_TIME"),
+    "poison_flask": ("dps", "FLASK_TICK", "FLASK_TIME"),
     "splash": ("onhit", "SPLASH_DAMAGE", "SPLASH_DROPS", "DURATION.splash"),
     "triple": ("weapon", 3.0, "DURATION.triple"),
     "rapid": ("weapon", ("inv", "RAPID_FACTOR"), "DURATION.rapid"),

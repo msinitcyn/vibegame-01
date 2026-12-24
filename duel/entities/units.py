@@ -60,6 +60,7 @@ class Unit:
         self.effects = {}             # имя эффекта -> оставшееся время
         self.effect_ranks = {}        # имя эффекта -> ранг каста, которым его наложили (сила эффекта по CAST_RANKS)
         self.shield_hits = 0
+        self.venom = self.venom_fx = 0.0   # яд «Склянки» Тьмы: сколько ещё секунд; пламя тика (rules/items.py)
         self.shield_flash = 0.0       # для анимации: щит только что погасил удар
         self.shield_break = 0.0       # для анимации: щит только что лопнул
         self.reveal = 0.0             # для анимации: невидимка только что проявился

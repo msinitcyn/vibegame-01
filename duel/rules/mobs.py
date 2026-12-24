@@ -12,6 +12,7 @@ from ..config import (
     MOB_BALL_SIZE,
     MOB_BALL_SPEED,
     MOB_ROLL_EVERY,
+    MOB_STUN_EVERY,
     MOB_ROLL_FROM,
     MOB_BOMB_DAMAGE,
     MOB_BOMB_FUSE,
@@ -156,8 +157,8 @@ class MobsRules:
             if s.behavior == "hawk":
                 self.update_hawk(s, dt)
                 continue
-            foes = [q for q in self.enemies(s.owner) if q.dead_at is None and not q.offstage]
-            if not foes:
+            foes = [q for q in self.enemies(s.owner) if q.dead_at is None and not q.offstage and not self.hidden(q)]
+            if not foes:                      # невидимку призванные не видят
                 continue
             target = min(foes, key=lambda q: math.hypot(q.x - s.x, q.y - s.y))
             d = math.hypot(target.x - s.x, target.y - s.y)
@@ -227,7 +228,7 @@ class MobsRules:
             return
         r = scaling.of("HAWK_R", s.owner)
         hidden = lambda u: any(sm.under(u.x, u.y) for sm in self.smokes)   # ястреб над дымом — внутрь не видит
-        mages = [q for q in self.enemies(s.owner) if q.dead_at is None and not q.offstage
+        mages = [q for q in self.enemies(s.owner) if q.dead_at is None and not q.offstage and not self.hidden(q)
                  and math.hypot(q.x - s.x, q.y - s.y) <= r + q.radius and not hidden(q)]
         mages += [c for c in self.clones if c.owner.team != s.owner.team and getattr(c, "alive", True)
                   and math.hypot(c.x - s.x, c.y - s.y) <= r + c.radius and not hidden(c)]
@@ -284,6 +285,7 @@ class MobsRules:
             if u.zombie_of is not None and u.zombie_of.team == killer.team:
                 continue
             u.poison, u.poison_by = MOB_POISON_TIME, killer
+            u.hurt(killer, 0)                 # злится на виновника сразу (как от удара), не дожидаясь урона яда
         for p in self.players:
             if p.team != killer.team and p.dead_at is None and math.hypot(p.x - m.x, p.y - m.y) <= MOB_POISON_R + p.radius:
                 p.poison, p.poison_by = MOB_POISON_TIME, killer
@@ -318,11 +320,13 @@ class MobsRules:
             self.next_wave += MOB_EVERY if F().arena_on else self.mob_pace(self.next_wave)[0]      # дальше — чаще
         for p in self.players:                # яд красного колобка на магах
             self.tick_poison(p, dt)
+            self.tick_venom(p, dt)            # яд «Склянки» Тьмы
         for m in self.mobs:
             if not m.alive:
                 continue                      # добит ударом между тактами — уберётся ниже
             self.ring_burn(m, dt)
             self.tick_poison(m, dt)
+            self.tick_venom(m, dt)
             if m.frozen > 0:                  # «Заморозка»: стоит во льду — ни шагу, ни удара, ни выстрела
                 m.frozen = max(0.0, m.frozen - dt)
                 m.flash = max(0.0, m.flash - dt)
@@ -382,6 +386,9 @@ class MobsRules:
                 p.hurt(m, m.damage, anger=False)
             elif p and not p.shield_absorb(m.damage):   # щит гасит и удар моба; сильные бьют больнее
                 self.hurt_unit(p, m.damage)
+                m.hits += 1
+                if m.trait == "stun" and m.hits % MOB_STUN_EVERY == 0 and p in self.players and p.dead_at is None:
+                    p.apply("mob_stun")       # каждый MOB_STUN_EVERY-й удар сильного — оглушает
             shot = m.shoot(dt) if m.zombie_of is None else None
             if shot and m.blind:              # цель не видна — не стреляет (выстрел не потрачен)
                 shot, m.shot_cd = None, 0.0
@@ -500,6 +507,8 @@ class MobsRules:
                     if not p.shield_absorb(dmg):
                         back = self.static_share(p, dmg) if p in self.players and s.owner is None else 0.0
                         self.hurt_unit(p, dmg - back)
+                        if getattr(s, "slow", False) and p in self.players and p.dead_at is None:
+                            p.apply("mob_slow")       # снаряд сильного стрелка замедляет
                         if back:
                             self.static_strike(p, getattr(s, "shooter", None), back)   # «Статика»: доля урона — в стрелка
                     break
