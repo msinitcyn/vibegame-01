@@ -31,6 +31,24 @@ func _ready() -> void:
 	view.assets = Assets.new(pack.path_join("files") + "/", content)
 	view.me = null
 	add_child(view)
+	if "--thorns" in OS.get_cmdline_user_args():    # терновник: растёт, стоит, уходит в землю (кадры 1/15 с)
+		var n := 0
+		for life in [8.0, 7.9, 7.8, 7.7, 7.6, 7.5, 7.4, 7.3, 7.2, 7.0, 6.5, 6.0, 5.5, 5.0, 4.5, 4.0,
+				0.6, 0.5, 0.4, 0.3, 0.2, 0.1, 0.02]:
+			var st := _state("earth", "dark", 8.0 - life)
+			st["lanes"] = []
+			st["surges"] = []
+			st["obstacles"] = [{"kind": "trees", "id": 3, "x": 260.0, "y": 360.0, "angle": 0.35, "len": 600.0,
+				"start": 0.0, "life": life}]
+			view.state = st
+			view.queue_redraw()
+			for i in (16 if n == 0 else 2):
+				await get_tree().process_frame
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png(out.path_join("thorns_%03d.png" % n))
+			n += 1
+		get_tree().quit()
+		return
 	if "--film" in OS.get_cmdline_user_args():      # кадры для гифки: волны катятся, 1/15 с
 		var n := 0
 		var t := 0.0
