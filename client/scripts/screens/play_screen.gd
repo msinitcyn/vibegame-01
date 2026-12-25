@@ -289,7 +289,7 @@ func _sync_widgets() -> void:
 		shop.refresh(view_state, me(), ph, shop_open)    # закрыт или маг отошёл — панели нет
 		field.shop_key = _shop_key()
 		field.shop_open = shop_open
-		hud.selling = shop_open and me().get("shop") == me().get("team")
+		hud.selling = false                      # продают в панели магазина (раздел «Sell»), не из ячеек
 	else:
 		shop.visible = false
 
@@ -612,14 +612,9 @@ func _drop_cell() -> void:
 		_controls_for(str(seat())).swap = [from, to]
 
 
-# Щелчок по своей ячейке в панели: на открытом своём магазине — продать, иначе — как клавиша ячейки.
+# Щелчок по своей ячейке в панели — как клавиша ячейки (продают в магазине, раздел «Sell»: случайно не продать).
 func _click_cell(slot: int) -> bool:
-	var p := me()
-	var sells: Array = p.get("item_sell", [])
-	if shop_open and p.get("in_shop") and p.get("shop") == p.get("team") and slot < sells.size() and sells[slot] != null:
-		send({"type": "buy", "kind": "sell:%d" % slot})
-	else:
-		_controls_for(str(seat())).press_slot(slot, p)
+	_controls_for(str(seat())).press_slot(slot, me())
 	return true
 
 

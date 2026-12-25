@@ -2,7 +2,8 @@
 # duel/ui/layout.py: shop_panels). Маг рядом с магазином и открыл его клавишей (по умолчанию E): у его верхнего угла столбик товаров — значок
 # и цена (слабому герою — нужный уровень и притушенный значок); свой каст — следующий ранг (II … V, римская
 # цифра у значка; цена — цена каста × ранг), каст напарника не предлагаем, касты продаёт только свой магазин. Наведение — строка подсвечена, рядом подсказка: имя,
-# описание, цена. Продажа — щелчком по ячейке инвентаря в HUD (play_screen.gd), не здесь.
+# описание, цена. В своём магазине (база) под товарами — раздел «Sell»: свои артефакты с ценой продажи; щелчок
+# продаёт (on_buy("sell:<ячейка>")). Из ячеек HUD не продаётся — щелчок по ячейке там всегда ячейка.
 #
 #   shop.setup(assets, on_buy)              # on_buy(kind) — партия шлёт {"type": "buy", "kind"}
 #   shop.bounds = Rect2(0, 84, 1000, 640)   # где поле на экране (панель — в его верхнем углу)
@@ -24,9 +25,11 @@ var bounds := Rect2(0, 84, 1000, 640)
 var side := ""               # "" — по магу (синие слева, красные справа)
 var scripted := false        # ролик: наведение — scripted_hover, а не мышь
 var scripted_hover := ""
-var stock: Array = []        # что видно сейчас
+var stock: Array = []        # что видно сейчас: товары, потом "sell:<ячейка>" — свои на продажу
 var me: Dictionary = {}
 var hover := ""
+var sell_from := -1          # с какой строки stock начинается «Sell» (-1 — продажи нет)
+const SELL_HEAD := 20.0      # высота заголовка «Sell»
 
 
 func setup(a, buy := Callable()) -> void:
@@ -81,23 +84,59 @@ func refresh(state, p: Dictionary, room_phase: String, open := true) -> void:
 	var playing: bool = state != null and state.get("winner") == null and room_phase in ["play", "scene"]
 	var rank_max: int = assets.content.get("config", {}).get("CAST_RANK_LEVELS", [1, 5, 10, 15, 20]).size()
 	stock = stock_for(state, p, items, rank_max) if playing and open else []
+	sell_from = -1
+	if playing and open and p.get("in_shop") and p.get("shop") == p.get("team"):   # свой магазин — и продажа
+		var sells: Array = p.get("item_sell") if p.get("item_sell") is Array else []
+		var mine: Array = p.get("items") if p.get("items") is Array else []
+		var rows := []
+		for i in mini(sells.size(), mine.size()):
+			if sells[i] != null and mine[i] != null:
+				rows.append("sell:%d" % i)
+		if not rows.is_empty():
+			sell_from = stock.size()
+			stock = stock + rows
 	me = p
 	visible = not stock.is_empty()
 	if not visible:
 		return
 	var left := side == "blue" if side != "" else str(p.get("id", "blue")).begins_with("blue")
 	position = Vector2(bounds.position.x if left else bounds.end.x - WIDTH, bounds.position.y)
-	size = Vector2(WIDTH, 2 * PAD + ROW_H * stock.size())
+	size = Vector2(WIDTH, 2 * PAD + ROW_H * stock.size() + (SELL_HEAD if sell_from >= 0 else 0.0))
 	if scripted:
 		hover = scripted_hover if scripted_hover in stock else ""
 	else:
 		var m := get_local_mouse_position()
 		hover = ""
 		if Rect2(Vector2.ZERO, size).has_point(m):
-			var i := int((m.y - PAD) / ROW_H)
+			var i := _row_at(m.y)
 			if i >= 0 and i < stock.size():
 				hover = str(stock[i])
 	queue_redraw()
+
+
+# Верх строки i (под строками покупки — заголовок «Sell») и строка под точкой y.
+func _row_y(i: int) -> float:
+	return PAD + i * ROW_H + (SELL_HEAD if sell_from >= 0 and i >= sell_from else 0.0)
+
+
+func _row_at(y: float) -> int:
+	for i in stock.size():
+		if y >= _row_y(i) and y < _row_y(i) + ROW_H:
+			return i
+	return -1
+
+
+# Строка продажи: что за артефакт и почём.
+func _sell_kind(entry: String) -> String:
+	var mine: Array = me.get("items") if me.get("items") is Array else []
+	var i := int(entry.trim_prefix("sell:"))
+	return str(mine[i]) if i < mine.size() and mine[i] != null else ""
+
+
+func _sell_price(entry: String) -> int:
+	var sells: Array = me.get("item_sell") if me.get("item_sell") is Array else []
+	var i := int(entry.trim_prefix("sell:"))
+	return int(sells[i]) if i < sells.size() and sells[i] != null else 0
 
 
 func price(kind: String, p: Dictionary) -> int:
@@ -138,13 +177,34 @@ func _draw() -> void:
 	draw_rect(panel, Color8(8, 9, 15))
 	draw_rect(panel.grow(-1), accent, false, 2)
 	for i in range(1, stock.size()):
-		var y := PAD + i * ROW_H - 1
-		draw_line(Vector2(3, y), Vector2(WIDTH - 4, y), Color8(34, 32, 44), 1)
+		if i != sell_from:
+			var y := _row_y(i) - 1
+			draw_line(Vector2(3, y), Vector2(WIDTH - 4, y), Color8(34, 32, 44), 1)
 	var money := Fx.rgb(assets.content.get("config", {}).get("MONEY_COLOR"), Color8(255, 210, 80))
+	if sell_from >= 0:                        # заголовок раздела продажи
+		var hy := _row_y(sell_from) - SELL_HEAD
+		draw_line(Vector2(3, hy + 2), Vector2(WIDTH - 4, hy + 2), accent, 1)
+		var t := "Sell"
+		var tw := _font(true).get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+		draw_string(_font(true), Vector2((WIDTH - tw) / 2, hy + 15), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color8(200, 200, 210))
 	var hover_y := 0.0
 	for i in stock.size():
 		var kind := str(stock[i])
-		var row := Rect2(1, PAD + i * ROW_H, WIDTH - 2, ROW_H)
+		var row := Rect2(1, _row_y(i), WIDTH - 2, ROW_H)
+		if kind.begins_with("sell:"):         # свой артефакт на продажу: значок и «+цена»
+			var cy2 := row.get_center().y
+			if kind == hover:
+				var sb2 := StyleBoxFlat.new()
+				sb2.bg_color = Color8(42, 48, 68)
+				sb2.border_color = accent
+				sb2.set_border_width_all(1)
+				sb2.set_corner_radius_all(3)
+				draw_style_box(sb2, row)
+				hover_y = cy2
+			fx.icon(self, _sell_kind(kind), Vector2(26, cy2), 18)
+			draw_string(_font(), Vector2(48, cy2 + 5), "+%d" % _sell_price(kind), HORIZONTAL_ALIGNMENT_LEFT, -1, 14,
+				Color8(235, 235, 235) if kind == hover else money)
+			continue
 		var cy := row.get_center().y
 		var on := kind == hover
 		if on:
@@ -192,6 +252,10 @@ func _draw() -> void:
 func _tooltip(cursor: Vector2, kind: String) -> void:
 	var title_font := _font()
 	var body_font := _font()
+	var selling := kind.begins_with("sell:")
+	var entry := kind
+	if selling:
+		kind = _sell_kind(entry)
 	var lines := _wrap(body_font, assets.item_help(kind), 260, 12).slice(0, 5)
 	var w := 280.0
 	var h := 12 + 17 + 6 + lines.size() * 15 + 8 + 14 + 10
@@ -218,7 +282,8 @@ func _tooltip(cursor: Vector2, kind: String) -> void:
 		yy += 15
 		draw_string(body_font, Vector2(box.position.x + 10, yy - 3), str(line), HORIZONTAL_ALIGNMENT_LEFT, -1, 12,
 			Color8(235, 235, 235))
-	draw_string(body_font, Vector2(box.position.x + 10, yy + 15), str(price(kind, me)), HORIZONTAL_ALIGNMENT_LEFT, -1, 12,
+	var cost_line := ("Sell for %d" % _sell_price(entry)) if selling else str(price(kind, me))
+	draw_string(body_font, Vector2(box.position.x + 10, yy + 15), cost_line, HORIZONTAL_ALIGNMENT_LEFT, -1, 12,
 		Fx.rgb(assets.content.get("config", {}).get("MONEY_COLOR"), Color8(255, 210, 80)))
 
 
@@ -260,7 +325,7 @@ static func _wrap(font: Font, text: String, width: float, fs: int) -> Array:
 func _gui_input(e: InputEvent) -> void:
 	if scripted or not (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT):
 		return
-	var i := int((e.position.y - PAD) / ROW_H)
+	var i := _row_at(e.position.y)
 	if i >= 0 and i < stock.size() and on_buy.is_valid():
 		on_buy.call(str(stock[i]))
 	accept_event()

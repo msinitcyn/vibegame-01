@@ -508,11 +508,17 @@ var _heal_pend := {}                        # то же для лечения (�
 var floaters: Array = []                    # [x, y, текст, цвет, сколько прошло]
 
 
+var _seen_time := -1.0
+
+
 func _track_damage(v) -> void:
-	if not v is Dictionary:
+	var t := float(v.get("time", 0.0)) if v is Dictionary else -1.0
+	if not v is Dictionary or t < _seen_time - 0.001:   # сценка пошла заново или другая — жизни «вернулись», это не лечение
 		_hp_seen.clear()
 		_hp_pend.clear()
 		_heal_pend.clear()
+	_seen_time = t
+	if not v is Dictionary:
 		return
 	var seen := {}
 	for p in v.get("players", []):
