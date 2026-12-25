@@ -1270,6 +1270,15 @@ func _draw_clone(c: Dictionary, players: Array, t: float, now: float) -> void:
 	var top: float = fx.hp_bar_top(pos.y, r)
 	fx.hp_bar(self, pos.x, top, float(owner.get("hp", 0)), float(owner.get("max_hp", 1)),
 		int(owner.get("shield_hits", 0)), ccol, float(c.get("hit_flash", 0)) > 0, font)
+	# всё остальное над головой — как у хозяина (мана, уровень, полоска каста), иначе двойника видно сразу
+	var below := top + int(fx.params("hpbar").get("height", 10)) + 4
+	if owner.get("max_mana"):
+		fx.mana_bar(self, pos.x, top, float(owner.get("mana", 0)), float(owner.get("max_mana")), font)
+		below += fx.MANA_H
+	fx.level_badge(self, pos.x, top, int(owner.get("level", 1)), _xp_share(owner), ccol, font)
+	var cast = owner.get("cast")
+	if cast is Dictionary:
+		fx.cast_bar(self, pos.x, below, float(cast.get("p", 0)), ccol, cast.get("fired") == true)
 	var life := float(c.get("life", fx.cfg("CLONE_TIME", 15)))
 	var since := float(c.get("age", float(fx.cfg("CLONE_TIME", 15)) - life))
 	var T := float(fx.cfg("DURATION", {}).get("cloning", 0.6))

@@ -32,7 +32,6 @@ from ..config import (
     MOB_RING_RADIUS,
     MOB_RING_SLOTS,
     MOB_SHOT_R,
-    SENTRY_RANGE,
     MOB_SWING_TIME,
     MOB_TIERS,
     MOB_RANGED_HP,
@@ -46,7 +45,6 @@ from ..config import (
     LAND_DAMAGE,
     HARVEST_HEAL,
     SLOW_BULLET_FACTOR,
-    MISS_CHANCE,
     ZOMBIE_RISE,
     ZOMBIE_TIME,
 )

@@ -9,7 +9,6 @@ from ..config import (
     SENTRY_EVERY,
     SENTRY_HP,
     SENTRY_R,
-    SENTRY_RANGE,
     SENTRY_TIME,
     SUMMONS,
     SUMMON_HP,

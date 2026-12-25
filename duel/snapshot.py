@@ -10,8 +10,8 @@
 import math
 
 from . import config, field
-from .config import CHARGE_COOLDOWN, SENTRY_EVERY
-from .config import FOUNTAIN_R, MIRAGE_FADE, MIRAGE_REVEAL, ROCKET_ARC, SMOKE_TIME
+from .config import SENTRY_EVERY
+from .config import FOUNTAIN_R, MIRAGE_FADE, MIRAGE_REVEAL, ROCKET_ARC
 from .items import cast_spec, is_cast, mana_cost
 from .heroes import level_for, stat_of
 from .config import XP_LEVELS

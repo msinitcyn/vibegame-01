@@ -12,7 +12,6 @@ from ..config import (
     BEAM_WIDTH,
     BULLET_R,
     BULLET_SPEED,
-    BULLET_WALL_BOUNCES,
     BULLET_WALL_BOUNCE,
     TOP,
     WAVE_AMP,

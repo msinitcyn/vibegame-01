@@ -42,7 +42,6 @@ D = {
 def death_time(d, hp):
     d = json.loads(json.dumps(d)); d["setup"]["blue"]["hp_lost"] = Scene(d, DEMO_ASPECT).match.blue.max_hp / HP_UNIT - hp
     s = Scene(d, DEMO_ASPECT)
-    n = int(round(s.length / 0.0166667)) + 1
     for i in range(int(d["length"] * 60)):
         s.step()
         b = s.match.blue

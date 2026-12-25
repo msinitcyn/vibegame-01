@@ -29,7 +29,6 @@ def mul_minus(name):
 
 
 def _value(spec, rank=1):
-    from . import config as c
     from . import scaling
     op, name = spec
     v = scaling.scaled(name, rank) if isinstance(name, str) else name   # сила — по рангу наложившего каста
