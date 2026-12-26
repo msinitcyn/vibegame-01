@@ -260,6 +260,16 @@ func mob_frame(name: String, m: Dictionary, time: float) -> String:
 	elif m.get("aim") != null:
 		d = roundi(fposmod(rad_to_deg(m["aim"]), 360.0) / 90.0) % 4
 	_mob_dir[key] = [x, y, moved_at, d]
+	var frames: Dictionary = info[name]["frames"] if info.has(name) else {}
+	var swing := float(m.get("swing", 0))
+	if (float(m.get("windup", 0)) > 0 or swing > 0) and m.get("swing_dir") != null and frames.has("atk1"):
+		# удар (кадры atk из RD, только вбок): atk1 — замах, остальные — по ходу дуги удара; влево — зеркало
+		var flip := "" if cos(float(m["swing_dir"])) >= 0.0 else "~"
+		var n := _frame_count(frames, "atk")
+		if swing <= 0 or n < 2:
+			return "atk1" + flip
+		var k := clampf(1.0 - swing / float(cfg("MOB_SWING_TIME", 0.25)), 0.0, 0.999)
+		return "atk%d%s" % [2 + int(k * (n - 1)), flip]
 	if time - moved_at < MOB_STILL and info.has(name):
 		var skey := name + "|" + str(d)
 		var steps: int = _walk_steps.get(skey, -1)
@@ -270,6 +280,11 @@ func mob_frame(name: String, m: Dictionary, time: float) -> String:
 			_walk_steps[skey] = steps
 		if steps:
 			return "dir%d_walk%d" % [d, int(time * float(info[name].get("walk_fps", 10))) % steps + 1]
+	if (d == 0 or d == 2) and frames.has("rest1"):     # стоит вбок — дышит (кадры rest из RD; влево — зеркало)
+		var n := _frame_count(frames, "rest")
+		var phase := float(hash(key) % 97) / 97.0     # мобы дышат вразнобой
+		var i := int(time * float(info[name].get("rest_fps", 6)) + phase * n) % n + 1
+		return "rest%d%s" % [i, "" if d == 0 else "~"]
 	return "dir%d" % d
 
 
