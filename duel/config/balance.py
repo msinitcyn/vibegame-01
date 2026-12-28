@@ -13,9 +13,7 @@ from .field import unit
 HP_UNIT = 3
 BULLET_SHARE = 5 / 6
 
-MONEY_DROP = 15                  # немного больше: на чужой земле мобы денег не роняют
-MONEY_RADIUS = unit(12)
-MONEY_LIFETIME = 20.0
+MONEY_DROP = 15                  # деньги за добитого моба (× money_mult тира) — сразу добившему
 SHOP_RADIUS = unit(18)        # радиус постройки
 SHOP_REACH = 45               # магазин доступен, пока между краем мага и краем постройки не больше этого, пикс
 # Экспериментальный баланс магазина: обычный предмет — после двух первых мобов.
@@ -65,6 +63,7 @@ ITEM_PRICES = { 'mana': 15,                 # банка маны (MANA_FLASK) �
  'foe_noitems': 30,
  'watertrio': 30,
  'acidrain': 40,
+ 'avatar': 40,
  'evasion': 25,
  'foe_slow': 20,
  'hex': 30,
@@ -304,7 +303,11 @@ SUMMONS = {
     "dome": {"hp": 20, "time": 8.0, "speed": 0, "damage": 0, "range": 0, "every": 1.0, "behavior": "block"},
     "cloudwall": {"hp": 12, "time": 8.0, "speed": 0, "damage": 0, "range": 0, "every": 1.0, "behavior": "block"},
     "biome": {"hp": 30, "time": 12.0, "speed": 0, "damage": 0, "range": 0, "every": 1.0, "behavior": "block"},
+    # «Ледяной аватар» Мороза: ледяная копия мага стреляет; hp — попаданий (любое — минус одно, как у трента)
+    "avatar": {"hp": 4, "time": 7.0, "speed": 0, "damage": 2 * HP_UNIT, "range": 300, "every": 0.9,
+               "behavior": "turret", "hits": True},
 }
+AVATAR_RANGE = 300               # «Ледяной аватар»: докуда ставится (короче телепорта); второй каст — прыжок в него
 HERO_SHOP_SIZE = 4
 PULL_RADIUS = 170               # «Водоворот»: воронка в точке у курсора — радиус, пикс
 PULL_FORCE = 170                # …тянет всех (магов-врагов и мобов) к центру на столько пикс за PULL_TIME
@@ -330,7 +333,7 @@ ITEM_LEVEL = {
     "foe_freeze": 2, "shield": 2, "slowfoe": 2, "splash": 2,
     "rapid": 2, "mobswap": 2, "wall": 2, "beam": 2, "invisible": 2,
     "landswap": 4, "quake": 3, "speedsteal": 2, "firmground": 2,
-    "watertrio": 3, "acidrain": 4, "evasion": 2, "foe_slow": 2,
+    "watertrio": 3, "acidrain": 4, "avatar": 4, "evasion": 2, "foe_slow": 2,
     "hex": 2, "ratesteal": 3, "shadowstep": 4, "whirlpool": 3, "napalm": 3, "wolf": 3, "cloud": 4,
     "bloodrage": 4,
     "ash": 4,
@@ -408,7 +411,7 @@ HERO_ONLY_ITEMS = {"smoke": "fire", "beam": "light", "clearfoe": "light", "mobpe
                    "lasso": "fire", "firering": "fire", "triple": "fire", "rapid": "fire",
                    "zombies": "dark", "mobswap": "dark", "vampirism": "dark", "blackhole": "dark", "poison_flask": "dark", "rewind": "frost", "manadrain": "earth", "clones": "dark", "wall": "dark",
                    "landswap": "earth", "firmground": "earth", "speedsteal": "earth", "quake": "earth",
-                   "watertrio": "water", "acidrain": "water", "evasion": "water", "foe_slow": "water",
+                   "watertrio": "water", "acidrain": "water", "avatar": "water", "evasion": "water", "foe_slow": "water",
                    "hex": "witch", "ratesteal": "shadow", "shadowstep": "shadow", "whirlpool": "tide",
                    "napalm": "bomber", "wolf": "beastmaster", "cloud": "storm",
                    "bloodrage": "phoenix", "ash": "phoenix", "firewings": "phoenix", "heat": "phoenix", "explosive": "bomber", "mine": "bomber", "rocket": "bomber", "burnstrip": "sun", "lens": "sun", "scorch": "sun", "flash": "sun", "heal_mobs": "priest", "holy_ground": "priest", "blessing": "priest", "redemption": "priest", "seal_shop": "warden", "dome": "warden", "guard_aura": "warden", "oath": "warden", "wrath": "paladin", "judgement": "paladin", "blessed_blade": "paladin", "trial": "paladin", "teleport": "wind", "shopsteal": "wind", "overclock": "wind", "gust": "wind", "homing": "storm", "chain": "storm", "static": "storm", "tornado": "tornado", "airpit": "tornado", "bulletvortex": "tornado", "updraft": "tornado", "fog": "mist", "haze": "mist", "mirage": "mist", "cloudwall": "mist", "regen": "tide", "wave": "tide", "ebb": "tide", "anchor": "abyss", "tentacle": "abyss", "pressure": "abyss", "dive": "abyss", "spellsteal": "shadow", "backstab": "shadow", "damage_steal": "necro", "bone_cage": "necro", "raise_mob": "necro", "harvest": "necro", "evil_eye": "witch", "mark": "witch", "cauldron": "witch", "biome_wall": "crystal", "thorns": "crystal", "shards": "crystal", "druze": "crystal", "hawk": "beastmaster", "pelts": "beastmaster", "alpha": "beastmaster"}
@@ -486,8 +489,8 @@ MOB_PACE = ((0.0, MOB_EVERY, 1, "weak", 1.0, 1.0),
             (180.0, 25.0, 1, "medium", 1.0, 1.0),
             (360.0, 20.0, 1, "strong", 1.0, 1.0),
             (540.0, 20.0, 2, "strong", 1.5, 1.3),
-            (720.0, 15.0, 3, "strong", 2.5, 1.7),
-            (900.0, 12.0, 4, "strong", 4.0, 2.3))
+            (720.0, 15.0, 2, "strong", 2.5, 1.7),
+            (900.0, 12.0, 2, "strong", 4.0, 2.3))
 MOB_PACE_GROW = 0.5              # после последней строки мобы крепнут дальше: на такую долю за минуту
 MOB_COUNT = 4                    # мобов в первой волне (все — слабые)
 MOB_HP = 6 * HP_UNIT             # жизней у слабого моба (по умолчанию для Mob)
@@ -798,7 +801,7 @@ CAST_RELEASE = {}                # вид -> момент срабатывани
 ITEM_COOLDOWN = {                # вид -> кулдаун у мага, с (с начала каста; и между зарядами пачки)
     "foe_freeze": 8, "lasso": 8, "quake": 8, "foe_nofire": 14, "foe_noitems": 8, "foe_invert": 8,
     "foe_grow": 6, "firering": 18, "beam": 8, "landswap": 15, "clones": 10, "zombies": 10,
-    "heal": 3, "ash": 45, "teleport": 5, "gust": 4, "shopsteal": 10, "speedsteal": 8,
+    "heal": 3, "ash": 45, "teleport": 5, "avatar": 10, "gust": 4, "shopsteal": 10, "speedsteal": 8,
     "triple": 2, "shrink": 2, "speed": 2, "wall": 3, "rapid": 2, "slowfoe": 2, "splash": 10, "fastshots": 2, "shield": 3,
     "wavy": 2, "clearfoe": 3, "cleanse": 3, "mobpeace": 4, "invisible": 4, "mobswap": 4, "icewalk": 3,
     "firmground": 3, "overclock": 3, "walls": 0.5,
@@ -848,7 +851,8 @@ HANDS_RANGE = 450               # «Костяные руки»: поле рук
 HANDS_R = 130                   # …радиус поля
 HANDS_COUNT = 7                 # …рук в поле
 HANDS_REACH = 24                # …рука хватает мага ближе этого (плюс его радиус)
-HANDS_HOLD = 0.9                # …держит столько секунд, потом отпускает (эта рука его больше не хватает)
+HANDS_HOLD = 0.9                # …держит столько секунд, потом отпускает
+HANDS_REGRAB = 2.0              # …ту же цель эта рука снова хватает не раньше, чем через столько секунд (не пермостан)
 HANDS_TIME = 6.0                # …сколько торчат
 REWIND_BACK = 2.5               # «Откат»: маг возвращается туда, где был столько секунд назад, с теми жизнями
 DRAIN_MANA = 20                 # «Высасывание маны»: столько маны соперника — себе
@@ -953,6 +957,8 @@ CAST_STATS = {
     "icewalk": (("time", "DURATION.icewalk"),),
     "foe_freeze": (("time", "DURATION.freeze"),),
     "acidrain": (("damage", "ACID_DAMAGE"), ("radius", "ACID_R"), ("range", "ACID_RANGE"), ("time", "ACID_TIME")),
+    "avatar": (("range", "AVATAR_RANGE"), ("hp", "SUMMONS.avatar.hp"), ("damage", "SUMMONS.avatar.damage"),
+               ("time", "SUMMONS.avatar.time")),
     "whirlpool": (("radius", "PULL_RADIUS"), ("range", "WHIRL_RANGE")),
     "wave": (("damage", "WAVE_DAMAGE"), ("count", "WAVE_COUNT"), ("length", "WAVE_LENGTH")),
     "evasion": (("miss", "MISS_CHANCE"), ("time", "DURATION.evasion")),
@@ -1087,6 +1093,7 @@ CAST_RANKS = {
                      "FLASK_TICK": _lin(FLASK_TICK, 11.25), "CHARGE_ITEMS.poison_flask": (1, 1, 2, 2, 3)},
     "blackhole": {"HOLE_R": _lin(170, 230), "HOLE_TIME": _lin(4.0, 6.0), "HOLE_DPS": _lin(HOLE_DPS, 17)},
     "hex": {"HEX_TAKEN": (1.5, 1.6, 1.7, 1.85, 2.0), "DURATION.hexed": _lin(5.0, 8.0)},
+    "avatar": {"AVATAR_RANGE": _lin(300, 400)},
     "bone_cage": {"HANDS_COUNT": (7, 9, 11, 13, 15), "HANDS_R": _lin(130, 190), "HANDS_TIME": _lin(6.0, 9.0)},
     "invisible": {"DURATION.invisible": _lin(6.0, 12.0), "INVIS_AMBUSH": (1.0, 1.0, 1.0, 1.0, 1.5)},
     # земля
@@ -1107,7 +1114,7 @@ HERO_CASTS = {
     "fire": ("rapid", "firering", "triple", "lasso", "rocket", "ash", "firewings", "smoke"),
     "light": ("beam", "static", "holy_ground", "judgement", "mobpeace", "trial", "foe_noitems", "mirage"),
     "wind": ("gust", "teleport", "foe_nofire", "bulletvortex", "haze", "spellsteal", "hawk", "anchor"),
-    "frost": ("splash", "shield", "icewalk", "foe_freeze", "acidrain", "rewind", "wave", "evasion"),
+    "frost": ("splash", "shield", "icewalk", "foe_freeze", "avatar", "rewind", "wave", "evasion"),
     "dark": ("wall", "clones", "vampirism", "zombies", "poison_flask", "hex", "bone_cage", "invisible"),
     "earth": ("trees", "landswap", "quake", "speedsteal", "sentries", "immune", "bear", "manadrain"),
 }
@@ -1143,7 +1150,7 @@ INCOME = 1.0                     # пассивный доход: монет в 
 # области в точке падения или None). Дальность — пунктирный круг вокруг мага; пока каст взведён (быстрое
 # применение выключено) — ещё и круг области там, куда он упадёт (у курсора, не дальше дальности).
 CAST_AIM = {
-    "firering": (FIRE_RING_RANGE, FIRE_RING_R), "lasso": (LASSO_RANGE, LASSO_R), "acidrain": (ACID_RANGE, ACID_R),
+    "firering": (FIRE_RING_RANGE, FIRE_RING_R), "lasso": (LASSO_RANGE, LASSO_R), "acidrain": (ACID_RANGE, ACID_R), "avatar": (AVATAR_RANGE, None),
     "smoke": (SMOKE_RANGE, SMOKE_R), "rocket": (ROCKET_RANGE, ROCKET_R), "sentries": (SENTRY_PLACE_RANGE, SENTRY_R),
     "wall": (WALL_RANGE, None), "watertrio": (WATER_RANGE, None), "firewings": (FIREWINGS_DIST, None),
     "teleport": (TELEPORT_DIST, None), "whirlpool": (WHIRL_RANGE, PULL_RADIUS), "trial": (TRIAL_RANGE, None),

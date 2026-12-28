@@ -29,14 +29,6 @@ def test_carry_limit_leaves_artifact_on_ground():
     assert g.taken
 
 
-def test_mob_always_drops_money_not_artifact():
-    m = Match(seed=2)
-    for _ in range(20):
-        m.drop_money(Mob(500, 300, 6))
-    assert len(m.money) == 20 and all(x.amount > 0 for x in m.money)
-    assert not m.artifacts
-
-
 def test_sword_from_third_stack_adds_damage():
     m = Match(seed=3)
     b = m.blue

@@ -17,7 +17,6 @@ func setup(a) -> void:
 	set_anchors_preset(PRESET_FULL_RECT)
 	var t = app.assets
 	guest_name = LineEdit.new()
-	guest_name.text = Settings.get_value("player", "name", "")
 	guest_name.max_length = 16
 	guest_name.custom_minimum_size = Vector2(300, 0)
 	guest_name.text_submitted.connect(func(_x): _guest())
@@ -42,6 +41,19 @@ func setup(a) -> void:
 		box.add_child(UI.button(t.text(it["text"]), it["call"]))
 	box.position = Vector2(250, 140)
 	add_child(box)
+	_fill()
+
+
+# Подставить прошлое: имя гостя, имя аккаунта и пароль последнего удачного входа (session.gd запоминает).
+func _fill() -> void:
+	guest_name.text = str(Settings.get_value("player", "name", ""))
+	acc_name.text = str(Settings.get_value("player", "account", ""))
+	acc_pass.text = str(Settings.get_value("player", "password", ""))
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_ENTER_TREE and guest_name != null:
+		_fill()                               # экран тот же с прошлого раза — значения могли смениться
 
 
 func _guest() -> void:
@@ -53,6 +65,7 @@ func _guest() -> void:
 
 func _auth(kind: String) -> void:
 	error.text = ""
+	app.session.pending_login = {"name": acc_name.text.strip_edges(), "password": acc_pass.text}
 	app.send({"type": kind, "name": acc_name.text.strip_edges(), "password": acc_pass.text})
 
 

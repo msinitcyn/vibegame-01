@@ -139,11 +139,12 @@ var geom: Dictionary = {}
 var grounds := ["", ""]
 var swap := 0.0:
 	set(v):
-		if absf(v - swap) > 0.001 and _mat != null:
+		var edge := (v <= 0.0 or v >= 1.0) and v != swap   # дошли до края: смена кончилась — новый вид запечь
+		if (absf(v - swap) > 0.001 or edge) and _mat != null:
 			_param("swap", v)
 			if _live != null:
 				_live.queue_redraw()
-			if v <= 0.0 or v >= 1.0:              # смена кончилась — новый вид запечь
+			if edge:                              # (без порога: последний шаг до 1.0 бывает меньше 0.001)
 				_dirty = true
 		swap = v
 # Широкое окно: фон продолжается за края поля на margin — земля синих влево, красных вправо.

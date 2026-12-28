@@ -98,7 +98,7 @@ def test_melee_kill_pays_at_once(match):
     match.melee(b)
     step(match)
     assert m not in match.mobs
-    assert not match.artifacts and match.money == []
+    assert not match.artifacts
     assert b.money == before + m.money        # добил — деньги сразу
 
 

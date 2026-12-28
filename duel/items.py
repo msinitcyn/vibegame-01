@@ -166,7 +166,9 @@ ARTIFACTS = {
     "foe_invert": _art("foe", (255, 200, 90), steps=(_give("foe", "invert"),), bot="fight"),
     "foe_noitems": _art("foe", (255, 130, 170), steps=(_give("foe", "nullified"),), bot="fight"),   # «Обнуление»
     "watertrio": _art("self", (80, 200, 235), 3, "water", 3, (_custom("watertrio"),), "fight"),
-    "acidrain": _art("land", (120, 220, 120), 4, "water", steps=(_custom("acidrain"),), bot="farm"),
+    "acidrain": _art("land", (120, 220, 120), 4, "water", steps=(_custom("acidrain"),), bot="farm",
+                     shelved=True),       # на полке: вместо него у Мороза «Ледяной аватар»
+    "avatar": _art("land", (170, 225, 255), 4, "water", steps=(_custom("avatar"),), bot="escape"),
     "evasion": _art("self", (150, 230, 255), 2, "water", steps=(_give("self", "evasion"),), bot="escape"),
     "foe_slow": _art("foe", (90, 170, 210), 2, "water", steps=(_give("foe", "slow"),), bot="fight"),
     # пилотные артефакты новых героев

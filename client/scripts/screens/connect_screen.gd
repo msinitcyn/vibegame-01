@@ -49,10 +49,10 @@ func build() -> void:
 		pub] + lan + [
 		UI.label(_t("net.web_hint", "Server address (ws:// or wss://)"), 16),
 		UI.hbox([address, UI.button("OK", func(): _go(address.text), 18)]),
-		note,
-		UI.button(_t("settings.back", "Back"), func(): app.nav.back(), 18)], 12)
+		note], 12)
 	box.position = Vector2(250, 120)
 	add_child(box)
+	add_child(UI.back_button(func(): app.nav.back()))
 
 
 # Поиск идёт, пока экран на виду.
@@ -106,3 +106,10 @@ func _go(raw: String) -> void:
 	if url == raw.strip_edges() or raw == address.text:
 		Settings.set_value("net", "server", url)
 	app.connect_to(url)
+
+
+# Esc — назад (туда, откуда открыт), как на остальных экранах; _input — чтобы не съело поле ввода.
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and is_visible_in_tree():
+		get_viewport().set_input_as_handled()
+		app.nav.back()

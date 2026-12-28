@@ -38,6 +38,12 @@ def _effects(u):
     return {name: _t(left) for name, left in u.effects.items()}
 
 
+def _effects_full(u):
+    """Полное время действующих эффектов (на сколько наложили в последний раз): {имя: секунды} — полоски на клиенте."""
+    full = getattr(u, "effect_full", {})
+    return {name: _t(full.get(name, left)) for name, left in u.effects.items()}
+
+
 def _pid(p):
     return getattr(p, "id", p) if p is not None else None      # маг — его цвет; "draw" — как есть
 
@@ -148,7 +154,7 @@ def _snapshot(match):
             "ammo": p.ammo, "mana": int(p.mana), "max_mana": p.max_mana,
             "item_mana": [mana_cost(k, p.inventory.rank(k)) if is_cast(k) else 0 for k in inv_of[p.id]["items"]],
             "item_sell": [m.sell_price(p, k) for k in inv_of[p.id]["items"]],
-            "effects": _effects(p), "shield_hits": p.shield_hits,
+            "effects": _effects(p), "effects_full": _effects_full(p), "shield_hits": p.shield_hits,
             "shield_flash": _t(p.shield_flash), "shield_break": _t(p.shield_break), "reveal": _t(p.reveal),
             "exposed": _t(p.exposed),
             "items": inv_of[p.id]["items"],
@@ -221,7 +227,7 @@ def _snapshot(match):
         "mob_shots": [{"id": s.id, "x": _xy(s.x), "y": _xy(s.y), "owner": _pid(s.owner),
                        **({"look": s.look} if getattr(s, "look", None) else {})} for s in m.mob_shots],
         "sentries": [{"id": st.id, "owner": st.owner.id, "x": _xy(st.x), "y": _xy(st.y), "hp": st.hp,
-                      "life": _t(st.life), "flash": _t(st.flash),
+                      "life": _t(st.life), "total": _t(st.total), "flash": _t(st.flash),
                       "spit": _t(max(0.0, st.shot_timer - (SENTRY_EVERY - 0.25))),
                       "since": _t(min(1.0, SENTRY_EVERY - st.shot_timer)), "face": st.face,
                       "armed": st.armed} for st in m.sentries],
@@ -234,8 +240,6 @@ def _snapshot(match):
         "supply": [{"kind": s.kind, "x": _xy(s.x), "y": _xy(s.y), "team": s.team,
                     "ready": s.pack is not None and s.pack.life > 0, "left": _t(max(0.0, s.timer))}
                    for s in getattr(m, "supply", ())],
-        "money": [{"id": a.id, "x": _xy(a.x), "y": _xy(a.y), "amount": a.amount, "life": _t(a.life)}
-                  for a in m.money],
         "shops": [{"id": s.id, "kind": s.kind, "x": _xy(s.x), "y": _xy(s.y), "r": _xy(s.radius),
                    "hero": m.player(s.kind).hero if s.kind in ("blue", "red") else None,
                    "stock": list(m.shop_stock(s))}
@@ -283,7 +287,7 @@ def _snapshot(match):
                    "r": _xy(r.r), "total": _t(r.total)}
                   for r in m.rings],
         "summons": [{"id": s.id, "owner": s.owner.id, "kind": s.kind, "x": _xy(s.x), "y": _xy(s.y),
-                     "r": _xy(s.radius), "hp": s.hp, "max_hp": s.max_hp, "life": _t(s.life),
+                     "r": _xy(s.radius), "hp": s.hp, "max_hp": s.max_hp, "life": _t(s.life), "total": _t(s.total),
                      "behavior": s.behavior, "flash": _t(s.flash), "flying": s.flying,
                      "dest": [_xy(s.dest[0]), _xy(s.dest[1])] if s.dest else None,
                      "zap": [_t(s.zap[0])] + [_xy(v) for v in s.zap[1:]] if s.zap and s.zap[0] < 0.35 else None}
@@ -291,7 +295,7 @@ def _snapshot(match):
         "clones": [{"id": c.id, "owner": c.owner.id, "x": _xy(c.x), "y": _xy(c.y), "aim": _t(c.aim),
                     "r": _xy(c.radius), "life": _t(c.life), "age": _t(getattr(c, "total", c.life) - c.life),
                     "hit_flash": _t(c.hit_flash), "heal_fx": _t(c.heal_fx),
-                    "effects": _effects(c), "shield_hits": c.shield_hits,
+                    "effects": _effects(c), "effects_full": _effects_full(c), "shield_hits": c.shield_hits,
                     "moving": bool(c.moving), "shot": _t(c.shot_flash), "melee_flash": 0.0,
                     "shield_flash": _t(c.shield_flash), "shield_break": _t(c.shield_break),
                     "reveal": _t(c.reveal), "exposed": _t(c.exposed)}

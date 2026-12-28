@@ -135,6 +135,7 @@ func _ready() -> void:
 	connect_screen = _keep(ConnectScreen.new())
 	settings_screen = _keep(SettingsScreen.new())
 	help_screen = _keep(HelpScreen.new())
+	recent_screen = _keep(RecentScreen.new())   # не пересоздаётся с пакетом: свой сервер шлёт пакет, пока он открыт
 	apply_settings()
 	if OS.has_feature("web"):                # пакет — сразу, с сайта; потом щелчок и ролик
 		_boot_site(_site() + "/content/")
@@ -433,7 +434,7 @@ func actions() -> Dictionary:
 		"help": func(): open_help(),
 		"settings": func(): open_settings(),
 		"feedback": (func(): OS.shell_open(feedback)) if feedback != "" else Callable(),
-		"replays": func(): send({"type": "recent"}),
+		"replays": func(): open_recent(),
 		"tutorial": func(): open_scenario("shooting"),
 		"disconnect": func(): disconnect_server(),
 	}
@@ -641,6 +642,7 @@ func leave_room() -> void:
 # Повтор с сервера и обучение: комната без выбора героев — сразу поле.
 # «Повторы» из меню (компьютер): список своего сервера — его партии и партии проверок обучения ИИ (ai_runs).
 # Свой сервер ещё поднимается (запущен при старте игры) — ждём его лобби, потом просим список.
+# Экран открывается сразу (крутилка), Esc — уйти, не дожидаясь: тогда ждать сервер и просить список незачем.
 func open_local_replays() -> void:
 	_drop_remote()
 	if home == null:
@@ -649,20 +651,32 @@ func open_local_replays() -> void:
 		if not _start_home():
 			menu_screen.show_note("Cannot start a local server (no spellgunners-server next to the game)")
 			return
-		menu_screen.show_note("Starting the local server…")
+		recent_screen.start("Starting the local server…")
+		nav.open_over(recent_screen)
 		var ok := [false]
 		var mark := func(): ok[0] = true
 		home.in_lobby.connect(mark, CONNECT_ONE_SHOT)
 		var until := Time.get_ticks_msec() + 20000
-		while not ok[0] and Time.get_ticks_msec() < until and home.conn != null:
+		while not ok[0] and Time.get_ticks_msec() < until and home.conn != null and current_screen() == recent_screen:
 			await get_tree().process_frame
 		if home.in_lobby.is_connected(mark):
 			home.in_lobby.disconnect(mark)
-		menu_screen.show_note("")
+		if current_screen() != recent_screen:
+			return                            # ушли с экрана — список не нужен
 		if not ok[0]:
-			menu_screen.show_note("The local server did not start — see logs/local/server.log")
+			recent_screen.show_note("The local server did not start — see logs/local/server.log")
 			return
 	session.drop_room()                       # своя комната ждала в меню — выйти (список «Повторов» — только в лобби)
+	open_recent()
+
+
+# «Повторы»: экран сразу, с крутилкой; строки — частями по сообщениям recent (сервер читает повторы в фоне).
+func open_recent() -> void:
+	if current_screen() != recent_screen:
+		recent_screen.start()
+		nav.open_over(recent_screen)
+	else:
+		recent_screen.start(recent_screen.status)
 	send({"type": "recent"})
 
 
@@ -693,7 +707,7 @@ func _on_pack_ready() -> void:
 	if assets == null or _assets_version != pack.version:     # тот же пакет — оставить: спрайты уже построены
 		_use_assets(Assets.new(pack.files_dir(), pack.content))
 		_assets_version = pack.version
-	for sc in [entry_screen, lobby_screen, room_screen, play_screen, recent_screen]:   # экраны на новом пакете
+	for sc in [entry_screen, lobby_screen, room_screen, play_screen]:   # экраны на новом пакете
 		if sc != null and is_instance_valid(sc):
 			if sc.get_parent() != null:
 				sc.get_parent().remove_child(sc)
@@ -704,8 +718,8 @@ func _on_pack_ready() -> void:
 		lobby_screen.on_message(msg)
 	room_screen = _keep(RoomScreen.new())
 	play_screen = _keep(PlayScreen.new())
-	recent_screen = _keep(RecentScreen.new())
-	for sc in [menu_screen, connecting_screen, connect_screen, settings_screen, help_screen]:
+	recent_screen.refresh()                   # тексты нового пакета
+	for sc in [menu_screen, connecting_screen, connect_screen, settings_screen, help_screen, recent_screen]:
 		sc.theme = theme
 	apply_settings()
 	if _booting:
@@ -796,9 +810,9 @@ func _on_message(msg: Dictionary) -> void:
 			_remember_lobby(msg)
 			if lobby_screen != null:
 				lobby_screen.on_message(msg)
-		"recent":
-			recent_screen.build(msg.get("list", []))
-			nav.open_over(recent_screen)
+		"recent":                                       # часть списка — только пока экран открыт (Esc — не ждём)
+			if current_screen() == recent_screen:
+				recent_screen.add(msg)
 		"replay_error", "scenario_error":               # не молча назад: почему не открылось — там, куда вернули
 			var why := str(msg.get("error", msg.get("why", "")))
 			var text: String = ERRORS.get(why, "Could not open it (%s)" % why)

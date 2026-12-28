@@ -8,7 +8,7 @@ from pathlib import Path
 
 from duel.brain import LEVELS, STYLES, SmartBot
 from duel.commands import Command
-from duel.entities import Bullet, Money, zone_at
+from duel.entities import Bullet, zone_at
 from duel.config import TOP
 from duel.match import STEP, Match
 
@@ -185,24 +185,6 @@ def test_icewalk_arena_neither_burns_nor_slows():
     assert m.ground_slow(p) == 1.0 and not m.in_danger(p)
 
 
-@pytest.mark.arena_map
-def test_earth_uses_firmground_to_loot_arena():
-    """Земля с «Твёрдой почвой» и деньгами в арене — надевает почву и идёт в арену за ними."""
-    from duel.config import ARENA
-    m = Match(seed=5, heroes={"blue": "earth", "red": "fire"})
-    m.level_gate = False
-    m.mobs.clear()
-    m.next_wave = 1e9
-    m.blue.x, m.blue.y = ARENA[0] - 230, ARENA[1]
-    m.red.x, m.red.y = 950, 650
-    m.blue.add_item("firmground")
-    m.money.append(Money(ARENA[0] - 60, ARENA[1], 30))
-    assert zone_at(ARENA[0] - 60, ARENA[1]) == "arena"
-    bot = SmartBot(m, "blue", "hard", 1)
-    run(m, {"blue": bot, "red": Idle()}, 4.0)
-    assert m.stats["blue"]["used"].get("firmground") and m.blue.money >= 30
-
-
 def test_bot_collects_money_and_buys_in_own_shop():
     m = Match(seed=5, heroes={"blue": "frost", "red": "fire"})
     m.level_gate = False
@@ -212,7 +194,7 @@ def test_bot_collects_money_and_buys_in_own_shop():
     m.supply.clear()
     shop = next(s for s in m.shops if s.kind == "blue")       # магазин синих — в левом верхнем углу: начинаем рядом
     m.blue.x, m.blue.y = shop.x + 70, shop.y + 90
-    m.money = [Money(m.blue.x, m.blue.y, 30)]
+    m.blue.money = 30
     m.red.x, m.red.y = 900, 650
     bot = SmartBot(m, "blue", "hard", 1)
     run(m, {"blue": bot, "red": Idle()}, 3.0)
@@ -301,3 +283,27 @@ def test_wind_bot_prefers_hawk_and_keeps_range():
     assert value("hawk") > value("gust") + 0.5
     st = bot.style(me)
     assert st["range"] > STYLES["fire"]["range"] and st["aggro"] < STYLES["fire"]["aggro"] and st["steal"] > 1
+
+
+def test_bot_leaves_enemy_thorn_wall_the_short_way():
+    """Бот, оказавшийся в чужой стене колючек, выходит к ближней её стороне, а не мечется внутри."""
+    import math
+    from duel.entities.obstacles import Obstacle
+    m = Match(seed=5, heroes={"blue": "earth", "red": "light"})
+    wall = Obstacle("trees", 200, 300, angle=0.0, length=700, owner=m.blue)
+    wall.length = wall.max_length                    # стена уже выросла
+    m.obstacles.append(wall)
+    m.red.x, m.red.y = 500, 300 + 6                  # чуть ниже оси стены
+    brain = SmartBot(m, "red", level="hard")
+    brain.reflex(m.red, (m.blue.x, m.blue.y), [])
+    assert brain.move[1] == 1 and brain.move[0] == 0  # вниз — к ближней стороне
+    for _ in range(100):
+        brain.reflex(m.red, (m.blue.x, m.blue.y), [])
+        dx, dy = brain.move
+        k = 0.7071 if dx and dy else 1.0
+        m.red.x += dx * k * 2
+        m.red.y += dy * k * 2
+        if m.thicket_of(m.red) is None:
+            break
+        assert brain.move == (0, 1)                   # всё время одной дорогой
+    assert m.thicket_of(m.red) is None and math.isclose(m.red.x, 500)

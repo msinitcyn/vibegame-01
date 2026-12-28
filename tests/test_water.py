@@ -10,10 +10,10 @@ def test_water_hero_and_items_exist():
     from duel.config import HEROES, HERO_ONLY_ITEMS
     from duel.items import ITEMS, shop_items
     assert "water" in HEROES
-    for kind in ("watertrio", "acidrain", "evasion", "foe_slow"):
+    for kind in ("watertrio", "avatar", "evasion", "foe_slow"):
         assert HERO_ONLY_ITEMS[kind] == "water"
-    assert {"watertrio", "acidrain", "evasion", "foe_slow"} <= set(ITEMS)
-    assert {"watertrio", "acidrain", "evasion", "foe_slow"} <= set(shop_items("water")["land"])
+    assert {"watertrio", "avatar", "evasion", "foe_slow"} <= set(ITEMS)
+    assert {"watertrio", "avatar", "evasion", "foe_slow"} <= set(shop_items("water")["land"])
 
 
 @pytest.mark.consumables      # механика расходников (артефакт тратится)
@@ -108,7 +108,7 @@ def test_last_hit_pays_on_any_land():
         m.mobs = [mob]
         mob.hurt(b, 1)
         m.bury_mobs()
-        assert m.money == [] and b.money == before + MONEY_DROP
+        assert b.money == before + MONEY_DROP
 
 
 def test_water_field_draws(game):

@@ -387,7 +387,6 @@ def common(bot, me, foe_seen, threats, names=False):
     packs = [(a.x, a.y, clip(a.life / 10, 0.0)) for a in m.ammo_packs if a.life > 0
              and getattr(a, "kind", "ammo") == "ammo" and getattr(a, "team", None) in (None, me.team)]
     _near_points(fs, "pack", packs, me, flip, 2)
-    _near_points(fs, "coin", [(c.x, c.y, clip(c.amount / 20, 0.0)) for c in m.money if c.life > 0], me, flip, 3)
     at = m.shop_for(me)
     shops = sorted(m.shops, key=lambda s: math.hypot(s.x - me.x, s.y - me.y))[:2]
     for i in range(2):

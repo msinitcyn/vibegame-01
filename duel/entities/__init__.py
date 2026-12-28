@@ -5,7 +5,7 @@
 
 from .common import dist_to_segment, in_arena, push_out_of_arena, zone_at
 from .mobs import Mob, MobShot
-from .pickups import AmmoPack, Artifact, Money, Shop, SupplyPoint
+from .pickups import AmmoPack, Artifact, Shop, SupplyPoint
 from .projectiles import Beam, Bullet, _Point, make_bullets
 from .obstacles import Obstacle
 from .summons import Sentry, Summon
@@ -47,7 +47,6 @@ __all__ = [
     "Artifact",
     "AmmoPack",
     "SupplyPoint",
-    "Money",
     "Shop",
     "zone_at",
     "in_arena",

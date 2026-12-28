@@ -7,6 +7,7 @@ extends Control
 
 const Perf = preload("res://scripts/app/perf.gd")
 const UI = preload("res://scripts/ui/ui.gd")
+const Settings = preload("res://scripts/settings.gd")
 const KEEP := 200                     # строк истории ответов
 const HISTORY := 50                   # прежних команд
 const LINE_PX := 20                   # шаг листания колесом (строка ответа)
@@ -124,6 +125,8 @@ func _submit(text: String) -> void:
 			app.send({"type": "pause", "pause": not held})
 		"net", "stats":
 			_net(text)
+		"botlevel":
+			_bot_level(text)
 		"disconnect":
 			add_line(app.assets.text("cmd.disconnect"))
 			app.session.drop_connection()
@@ -135,6 +138,20 @@ func _submit(text: String) -> void:
 				_send(text)
 			else:                                # без «/» — в чат комнаты
 				app.send({"type": "chat", "text": text})
+
+
+# /botlevel [easy|normal|hard] — сила бота по умолчанию (партия с ботом из лобби и бот на свободное место);
+# без слова — какая сейчас. Настройка [bot] level, в меню настроек её нет.
+func _bot_level(text: String) -> void:
+	const LEVELS := ["easy", "normal", "hard"]
+	var words := text.trim_prefix("/").split(" ", false)
+	if words.size() > 1:
+		var lv := words[1].to_lower()
+		if not lv in LEVELS:
+			add_line("Bot level: easy, normal or hard", UI.DIM)
+			return
+		Settings.set_value("bot", "level", lv)
+	add_line("Bot level: " + str(Settings.get_value("bot", "level", "normal")))
 
 
 # /net — панель замеров вкл/выкл; /net report — сводка за последние две минуты сюда и в буфер обмена.

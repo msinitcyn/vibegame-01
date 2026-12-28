@@ -303,7 +303,7 @@ class LobbyMixin:
                     conn.send(protocol.pong(msg["t"]))
             elif kind == "recent" and getattr(conn, "member", None) is not None:
                 where = where or "lobby"      # «Последние игры»: список сетевых партий сервера
-                self.in_background(conn, lambda: [protocol.recent(self.recent_games())])   # читает диск — не здесь
+                self.in_background(conn, self.recent_messages)   # читает диск — не здесь; частями
             elif kind == "recent_get" and getattr(conn, "member", None) is not None:
                 where = where or "lobby"
                 name = msg.get("id")

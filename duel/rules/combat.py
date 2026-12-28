@@ -150,12 +150,12 @@ class CombatRules:
                 struck.add(foe)
                 p.attack_target = getattr(foe, "owner", foe)     # зомби без приказа — за магом (rules/items.py)
                 if not foe.shield_absorb(damage):      # щит гасит удар целиком
-                    self.hurt_player(foe, damage)
+                    self.hurt_player(foe, damage, by=p)
                     self.vamp(p, damage)
                     blessed_hits += 1
                     reflect = mult(foe, "reflect")
                     if reflect != 1.0:
-                        self.hurt_player(p, damage * (reflect - 1.0))
+                        self.hurt_player(p, damage * (reflect - 1.0), by=foe)
             for c in self.clones_of(foe):
                 if math.hypot(c.x - p.x, c.y - p.y) <= p.radius + c.radius + reach:
                     c.hurt(damage)
@@ -179,7 +179,7 @@ class CombatRules:
                     if getattr(u, "team", None) != p.team:
                         if hasattr(u, "shield_absorb"):
                             if not u.shield_absorb(damage):
-                                self.hurt_unit(u, damage)
+                                self.hurt_unit(u, damage, by=p)
                         else:
                             u.hurt(p, damage)
                     else:
@@ -345,7 +345,7 @@ class CombatRules:
                 m.hurt(b.shooter, b.damage)
         for foe in self.enemies(b.owner):
             if foe.dead_at is None and not foe.offstage and near(foe) and not foe.shield_absorb(b.damage):
-                self.hurt_player(foe, b.damage)
+                self.hurt_player(foe, b.damage, by=b.owner)
             for c in self.clones_of(foe):
                 if near(c):
                     c.hurt(b.damage)
@@ -389,12 +389,12 @@ class CombatRules:
             else:
                 b.owner.attack_target = target        # зомби без приказа — за магом (rules/items.py)
                 back = self.static_share(target, b.damage)   # «Статика»: доля урона — молнией стрелку
-                self.hurt_player(target, b.damage - back)
+                self.hurt_player(target, b.damage - back, by=b.owner)
                 self.static_strike(target, b.owner, back)
                 self.vamp(b.owner, b.damage)
                 reflect = mult(target, "reflect")
                 if reflect != 1.0 and not b.owner.shield_absorb(b.damage * (reflect - 1.0)):
-                    self.hurt_player(b.owner, b.damage * (reflect - 1.0))
+                    self.hurt_player(b.owner, b.damage * (reflect - 1.0), by=target)
                 self.hit_at(b, "mage", target)
                 self.splash(b, target)
             return True
@@ -428,7 +428,7 @@ class CombatRules:
             return
         if hasattr(source, "shield_absorb"):          # маг
             if not source.shield_absorb(dmg):
-                self.hurt_player(source, dmg)
+                self.hurt_player(source, dmg, by=victim)
             if self.match_time >= getattr(source, "static_next", 0.0):
                 stun = scaling.of("STATIC_STUN", victim)          # по рангу «Статики»
                 source.static_next = self.match_time + max(STATIC_STUN_EVERY, stun + STATIC_STUN_GAP)
@@ -650,7 +650,7 @@ class CombatRules:
                     if foe.shield_absorb(dmg):
                         self.hit_at(beam.head(), "shield", foe, owner)
                     else:
-                        self.hurt_player(foe, dmg)
+                        self.hurt_player(foe, dmg, by=owner)
                         self.hit_at(beam.head(), "mage", foe, owner)
                 for c in self.clones_of(foe):
                     for _ in range(beam.tick(c, beam.touches(c.x, c.y, c.radius), dt)):

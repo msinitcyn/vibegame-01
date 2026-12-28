@@ -502,7 +502,9 @@ class Scene:
         self.run_script()
         m = self.match
         calm_at = [(u, u.x, u.y) for u in self.calm]  # спокойные стоят: урон (горение) не сдвигает их ни на шаг
+        pushed = bool(m.pull_zones)                   # «Порыв», «Водоворот»: толкают и спокойных — там и стоят
         events = m.step(STEP, self.commands())
+        pushed = pushed or bool(m.pull_zones)
         if not self.mortal_players:                   # бессмертные маги не «погибают» — и звука гибели нет
             events = [e for e in events if e[0] != "dead"]
         self.events += events
@@ -512,7 +514,8 @@ class Scene:
                 self.coins.append([ev[1], ev[2], ev[3], COIN_POPUP_TIME])
         for unit, x, y in calm_at:                    # спокойные мобы не идут и не бьют
             unit.target = None
-            unit.x, unit.y = x, y
+            if not pushed:
+                unit.x, unit.y = x, y
         if self.mortal_players:                       # маг может погибнуть: партия кончилась — запомнить когда
             if m.winner and self.dead_at is None:
                 self.dead_at = self.t

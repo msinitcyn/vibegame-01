@@ -36,6 +36,7 @@ signal left_room(notice: String)                  # больше не в ком�
 signal closed(note: String)                       # сессия кончилась (сами ушли, обрыв, сервер выгнал)
 signal message(msg: Dictionary)                   # остальное: лобби, снимки, подсказки, повторы…
 
+var pending_login := {}            # имя и пароль, с которыми только что входили (entry_screen.gd)
 var conn = null
 var url := ""
 var server_id := ""               # номер сервера (hello v1) — аккаунты хранятся по нему
@@ -243,6 +244,10 @@ func _on_message(msg: Dictionary) -> void:
 				if msg.get("token"):
 					Settings.set_account(server_id, {"token": msg["token"], "user": msg.get("user", "")})
 					Settings.set_value("player", "name", msg.get("user", ""))
+					if not pending_login.is_empty():  # вошёл с экрана «Как войти?» — подставить в следующий раз
+						Settings.set_value("player", "account", pending_login.get("name", ""))
+						Settings.set_value("player", "password", pending_login.get("password", ""))
+						pending_login = {}
 				if not entered:
 					enter_lobby()
 			else:

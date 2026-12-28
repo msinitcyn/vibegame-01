@@ -155,5 +155,13 @@ BEAR_SHEET_SCALE = 0.55        # свой лист медведя героя (к
 # Герой растёт (свои кадры s2_/s3_ в листе): стадия = 1 + число действующих эффектов из списка
 GROW_ON = {"fire": ("rapid", "firering")}
 
+# Полоска «сколько ещё действует» под магом (эффект, а с ним и полное время — в снимке effects_full) и под
+# призванными, двойниками, зомби, трентами: цвет — по виду; вид без цвета — TIMER_COLOR
+TIMER_EFFECTS = ("bear", "freeze", "mirage")
+TIMER_COLOR = (225, 225, 235)
+TIMER_COLORS = {"bear": (210, 150, 80), "freeze": (150, 215, 255), "mirage": (220, 220, 240), "ash": (255, 140, 60),
+                "avatar": (170, 225, 255), "sentries": (110, 200, 120), "hawk": (210, 180, 120),
+                "clones": (200, 170, 255), "zombies": (150, 220, 120)}
+
 ICON_ALIAS = {"splash": "watertrio", "bone_cage": "zombies", "zombies": "raise_mob", "vampirism": "damage_steal", "rewind": "dive", "manadrain": "ebb"}                      # вид -> чья картинка (своей пока нет)
 __all__ = [n for n in list(globals()) if n.isupper()]

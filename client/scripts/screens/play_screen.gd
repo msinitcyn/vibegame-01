@@ -355,7 +355,7 @@ func _my_sides() -> Array:
 # Курсор-прицел: играю мышью и мышь над полем (над полосой сверху и в паузе — обычная стрелка).
 func _update_crosshair() -> void:
 	var mouse := get_local_mouse_position()
-	var mouse_aim := str(Settings.get_value("settings", "aim_mode", "mouse")) == "mouse"
+	var mouse_aim := true                 # прицел «по движению» был для двоих за одним компьютером — убран
 	# по ширине не ограничиваем: в широком окне поле продолжается в боковые поля
 	Crosshair.show(is_visible_in_tree() and mouse_aim and _can_act() and mouse.y > HUD_H and mouse.y < size.y
 		and not shop.visible)
@@ -470,7 +470,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 	for side in _my_sides():
-		_controls_for(side).handle(event, player_by(side))
+		var c = _controls_for(side)
+		c.summons = state.get("summons", []) if state is Dictionary else []
+		c.handle(event, player_by(side))
 
 
 # Щелчок по кнопке «Жжения» своего мага в полосе.

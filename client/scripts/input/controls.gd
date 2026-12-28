@@ -22,6 +22,7 @@ const DEFAULTS := {
 # Правая раскладка за одним компьютером: стрелки, Enter, RShift, RCtrl, 9/0/-/= — без мыши.
 
 var items_info := {}          # content.json items: kind -> {charges, ...}
+var summons: Array = []       # призванные из снимка (play_screen кладёт перед handle): «Ледяной аватар» уже стоит?
 var armed = null              # [ячейка, артефакт] — выбран зарядный артефакт
 var _fire := false
 var _melee := false
@@ -36,22 +37,51 @@ var pad := -1                 # >=0: место слушает только эт
 var move_aim := false         # прицел по движению (раскладка без мыши, геймпад)
 
 
-# Раскладка с сохранёнными клавишами: в DEFAULTS первая клавиша действия — физическая, её и меняем;
-# мышь (строки "left"/"right") остаётся.
-# Кнопка мыши действия — своя настройка [mouse] действие = "left" | "right" | "middle" | "none" (нет — как в DEFAULTS).
+# У действия две ячейки — основная и запасная (экран клавиш: две колонки). В ячейке клавиша (физический код),
+# кнопка мыши ("left" | "right" | "middle") или ничего (null). Сохранено: [keys] действие — основная,
+# [keys2] действие — запасная: код клавиши, имя кнопки мыши или "none"; нет записи (-1, "") — как в DEFAULTS.
+# Прежняя настройка [mouse] действие (кнопка мыши) читается как запасная, пока [keys2] не задана.
+const SLOT_SECTIONS := ["keys", "keys2"]
+
+
+static func _decode(v):
+	if v is int or v is float:
+		return int(v) if int(v) > 0 else -1
+	var s := str(v)
+	if s == "none":
+		return null
+	return s if MOUSE.has(s) else -1          # -1 — не задано
+
+
+static func slots(action: String) -> Array:
+	var d: Array = DEFAULTS.get(action, [])
+	var out := []
+	for i in 2:
+		var v = _decode(Settings.get_value(SLOT_SECTIONS[i], action, -1))
+		if i == 1 and typeof(v) == TYPE_INT and v == -1:
+			var m := str(Settings.get_value("mouse", action, ""))
+			if m != "":
+				v = _decode(m)
+		if typeof(v) == TYPE_INT and v == -1:
+			v = d[i] if i < d.size() else null
+		out.append(v)
+	return out
+
+
+static func set_slot(action: String, i: int, value) -> void:
+	Settings.set_value(SLOT_SECTIONS[i], action, "none" if value == null else value)
+
+
+static func reset_action(action: String) -> void:
+	for sec in SLOT_SECTIONS:
+		Settings.set_value(sec, action, -1)
+	Settings.set_value("mouse", action, "")
+
+
 static func load_bindings() -> Dictionary:
 	var out := {}
 	for action in DEFAULTS:
-		var keys: Array = DEFAULTS[action].duplicate()
-		var saved = Settings.get_value("keys", action, -1)
-		if (saved is int or saved is float) and int(saved) > 0:
-			keys[0] = int(saved)
-		var m := str(Settings.get_value("mouse", action, ""))
-		if m != "":
-			keys = keys.filter(func(k): return not k is String)
-			if MOUSE.has(m):
-				keys.append(m)
-		out[action] = keys
+		out[action] = slots(action).filter(func(k): return k != null)
 	return out
 
 
@@ -200,11 +230,20 @@ func press_slot(k: int, me: Dictionary) -> void:
 	var quick := bool(Settings.get_value("game", "quick_items", true))
 	var info = items_info.get(str(kind), {})
 	var instant: bool = info is Dictionary and info.get("cast", true) == false     # банка — пьётся сразу, без выбора
+	if str(kind) == "avatar" and _has_avatar(me):  # аватар уже стоит — второе применение: прыжок к нему, без прицела
+		instant = true
 	if quick or instant or (armed != null and armed[0] == k):
 		_slot = k
 		armed = null
 		return
 	armed = [k, kind]
+
+
+func _has_avatar(me: Dictionary) -> bool:
+	for s in summons:
+		if s is Dictionary and s.get("kind") == "avatar" and s.get("owner") == me.get("id"):
+			return true
+	return false
 
 
 func cancel_armed() -> bool:
@@ -258,7 +297,7 @@ func command(me: Dictionary, mouse: Vector2, foe = null) -> Dictionary:
 			var to := Vector2(foe) - from
 			cmd["aim"] = to.angle()
 			cmd["reach"] = snappedf(to.length(), 0.1)
-		elif move_aim or str(Settings.get_value("settings", "aim_mode", "mouse")) == "move":
+		elif move_aim:
 			var mv := move()               # клавиатура без мыши: прицел по движению
 			if not (mv[0] == 0 and mv[1] == 0):
 				_last_move = Vector2(mv[0], mv[1])

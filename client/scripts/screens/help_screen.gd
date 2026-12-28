@@ -22,7 +22,6 @@ const MOBS := ["mob_weak_melee", "mob_weak_ranged", "mob_medium_melee", "mob_med
 const MOB_FROM := {"weak": 0, "medium": 1, "strong": 2}      # с какой строки MOB_PACE выходит тир
 const BASICS := ["walk", "shoot", "melee", "foe_land"]
 const LANDS := ["arena", "fire", "light", "wind", "frost", "dark", "earth"]   # центральный магазин и 6 фракций
-const LAND_COLS := 4
 const BASIC_FRAME := {"walk": "dir0_walk1", "shoot": "idle", "melee": "idle", "foe_land": "idle"}
 const W := 1000.0
 const H := 724.0
@@ -37,9 +36,9 @@ const EDGE := Color8(60, 64, 80)
 
 var app
 var tab := "about"
-var land := ""                 # открытая земля «Артефактов» ("" — квадратики)
+var land := ""                 # открытая земля «Артефактов» (полоса квадратиков сверху; "" — ещё не открывали)
 var sel := 0                   # строка списка
-var land_index := 0            # выбранный квадратик
+var land_index := 0            # последняя открытая земля (вернуться на вкладку — к ней)
 var about_row := 0             # «Об игре»: 0 — ролик, 1 — галка
 var full := false              # сценка во весь экран
 var hits: Array = []           # [Rect2, щелчок, наведение] — собираются заново при каждом рисовании
@@ -98,9 +97,14 @@ func kinds() -> Array:
 		return BASICS
 	if tab == "mobs":
 		return MOBS
-	if tab == "artifacts" and land != "":
-		return _land_items(land)
+	if tab == "artifacts":
+		return _land_items(_land())
 	return []
+
+
+# Открытая земля «Артефактов»: не выбирали — последняя (сначала центральный магазин).
+func _land() -> String:
+	return land if land != "" else LANDS[land_index]
 
 
 func kind() -> String:
@@ -287,10 +291,22 @@ func _sync_demo() -> void:
 	demo.propagate_call("set_mouse_filter", [Control.MOUSE_FILTER_IGNORE])   # щелчок по сценке — экрану справки
 
 
+const CHIPS_Y := 92.0              # полоса квадратиков земель (вкладка «Артефакты»)
+const CHIP_H := 58.0
+
+
+# Верх списка и сценки: на «Артефактах» — под полосой земель.
+func _top() -> float:
+	return CHIPS_Y + CHIP_H + 12 if tab == "artifacts" else 100.0
+
+
 func _demo_box() -> Rect2:
 	var x0 := 344.0
 	var w := W - 24 - x0
-	return Rect2(x0, 100, w, floorf(w / 2))
+	if tab == "artifacts":
+		w -= 60                           # сценка чуть меньше: сверху полоса земель, снизу — описание
+		x0 += 30
+	return Rect2(x0, _top(), w, floorf(w / 2))
 
 
 func _full_box(k: String) -> Rect2:
@@ -371,10 +387,7 @@ func _draw() -> void:
 	if full and k != "":
 		_draw_full(k)
 		return
-	var title := _t("help.title", "How to play")
-	if land != "":
-		title += "  ·  " + _land_title(land)
-	_text_at(_bold(), title, Vector2(W / 2, 24), 18, WHITE if land == "" else _land_color(land), "center")
+	_text_at(_bold(), _t("help.title", "How to play"), Vector2(W / 2, 24), 18, WHITE, "center")
 	_draw_tabs()
 	match tab:
 		"rules":
@@ -382,20 +395,18 @@ func _draw() -> void:
 		"about":
 			_draw_about()
 		_:
-			if tab == "artifacts" and land == "":
-				_draw_lands()
-			else:
-				_draw_list()
-				_draw_focus(k)
-				var note := "" if tab == "mages" else _t("help.mobs_note", "") if tab == "mobs" \
-					else (_t("help.gear_note", "") if land == "arena" else _t("help.hero_note", ""))
-				var y := H - 58
-				for line in _wrap(_small(), note, W - 80, 14):
-					_text_at(_small(), line, Vector2(W / 2, y), 14, GREY, "center")
-					y += 19
-	if not (tab == "artifacts" and land == ""):
-		_text_at(_small(), _t("help.keys_land" if land != "" else "help.keys", ""), Vector2(W / 2, H - 16), 14, GREY, "center")
-	_button(Vector2(44, 30), "←", func(): _escape(), 56)
+			if tab == "artifacts":
+				_draw_land_chips()
+			_draw_list()
+			_draw_focus(k)
+			var note := "" if tab == "mages" else _t("help.mobs_note", "") if tab == "mobs" \
+				else (_t("help.gear_note", "") if _land() == "arena" else _t("help.hero_note", ""))
+			var y := H - 58
+			for line in _wrap(_small(), note, W - 80, 14):
+				_text_at(_small(), line, Vector2(W / 2, y), 14, GREY, "center")
+				y += 19
+	_text_at(_small(), _t("help.keys_land" if tab == "artifacts" else "help.keys", ""), Vector2(W / 2, H - 16), 14, GREY, "center")
+	_button(UI.BACK_RECT.get_center(), "←", func(): _escape(), UI.BACK_RECT.size.x)    # там же, где UI.back_button
 
 
 func _draw_tabs() -> void:
@@ -424,9 +435,9 @@ func _draw_tabs() -> void:
 func _draw_list() -> void:
 	var ks := kinds()
 	var x0 := 24.0
-	var y0 := 100.0
+	var y0 := _top()
 	var w := 300.0
-	var row := minf(44.0, floorf(545.0 / maxf(1, ks.size())))
+	var row := minf(44.0, floorf((H - 80 - y0) / maxf(1, ks.size())))
 	for i in ks.size():
 		var k := str(ks[i])
 		var r := Rect2(x0, y0 + i * row, w, row - 4)
@@ -509,45 +520,33 @@ func _close_full() -> void:
 	_sync_demo()
 
 
-# Квадратики земель: текстура земли, внизу тёмная полоса с названием и значками её артефактов.
-func _draw_lands() -> void:
-	var gap := 18.0
-	var w := 214.0
-	var h := 200.0
-	var x0 := floorf((W - LAND_COLS * w - (LAND_COLS - 1) * gap) / 2)
+# Полоса земель над списком «Артефактов» (как выбор героя): квадратик — тайл земли и название; у центрального
+# магазина — сам магазин. Щелчок — список этой земли ниже, глубже в меню не уходим.
+func _draw_land_chips() -> void:
+	var gap := 8.0
+	var w := floorf((W - 48 - gap * (LANDS.size() - 1)) / LANDS.size())
 	for i in LANDS.size():
 		var l: String = LANDS[i]
-		var r := Rect2(x0 + (i % LAND_COLS) * (w + gap), 104 + int(i / LAND_COLS) * (h + gap), w, h)
+		var r := Rect2(24 + i * (w + gap), CHIPS_Y, w, CHIP_H)
+		var is_sel := l == _land()
 		_land_picture(l, r)
-		draw_rect(Rect2(r.position.x, r.end.y - 64, w, 64), Color8(10, 10, 16, 190))
 		var color := _land_color(l)
+		draw_rect(Rect2(r.position.x, r.end.y - 22, w, 22), Color8(10, 10, 16, 200 if is_sel else 170))
 		var nm := _land_title(l)
-		var big := _bold().get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x <= w - 20
-		_text_at(_bold() if big else _small(), nm, Vector2(r.position.x + 12, r.end.y - 44), 18 if big else 14, color)
-		var ks := _land_items(l)
-		var ir := 11.0 if ks.size() <= 8 else 8.0
-		for j in mini(ks.size(), 12):
-			fx.icon(self, str(ks[j]), Vector2(r.position.x + 20 + j * (2 * ir + 4), r.end.y - 17), ir)
-		var is_sel := i == land_index
+		var fs := 14 if _small().get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x <= w - 8 else 12
+		_text_at(_small(), nm, Vector2(r.get_center().x, r.end.y - 11), fs, color if is_sel or _hovered(r) else LIGHT_GREY, "center")
+		if not is_sel:
+			draw_rect(r, Color(0, 0, 0, 0.25))
 		var frame := StyleBoxFlat.new()
 		frame.draw_center = false
-		frame.border_color = color if is_sel else EDGE
-		frame.set_border_width_all(4 if is_sel else 1)
+		frame.border_color = color if is_sel else (LIGHT_GREY if _hovered(r) else EDGE)
+		frame.set_border_width_all(3 if is_sel else 1)
 		frame.set_corner_radius_all(6)
 		draw_style_box(frame, r)
-		_hit(r, _open_land.bind(l), _hover_land.bind(i))
-	var y := H - 58
-	for line in _wrap(_small(), _t("help.lands_note", ""), W - 80, 14):
-		_text_at(_small(), line, Vector2(W / 2, y), 14, GREY, "center")
-		y += 19
+		_hit(r, _open_land.bind(l))
 
 
-func _hover_land(i: int) -> void:
-	land_index = i
-
-
-# Земля на квадратике: её бесшовный тайл, как на поле (128 пикс); у центрального магазина — плитка арены,
-# а посередине — сам магазин между двух камней.
+# Земля на квадратике: её бесшовный тайл, как на поле (128 пикс); у центрального магазина — плитка арены и магазин.
 func _land_picture(l: String, r: Rect2) -> void:
 	var ground := "arena"
 	if l != "arena":
@@ -568,15 +567,11 @@ func _land_picture(l: String, r: Rect2) -> void:
 				draw_texture_rect_region(tile, Rect2(r.position + Vector2(x, y), part), src)
 				x += ts
 			y += ts
-	if l == "arena":
-		var c := r.position + Vector2(r.size.x / 2, (r.size.y - 64) / 2 + 4)
-		var rock: Texture2D = app.assets.texture("sprites/rock_neutral.png")
+	if l == "arena":                          # центральный магазин — сам магазин над полосой названия
 		var shop: Texture2D = app.assets.texture("sprites/shop_building.png")
-		if rock != null:
-			draw_texture_rect(rock, Rect2(c + Vector2(-86, -12), Vector2(44, 44)), false)
-			draw_texture_rect(rock, Rect2(c + Vector2(42, -12), Vector2(44, 44)), false)
 		if shop != null:
-			draw_texture_rect(shop, Rect2(c - Vector2(36, 42), Vector2(72, 72)), false)
+			var side := r.size.y - 22
+			draw_texture_rect(shop, Rect2(r.get_center().x - side / 2, r.position.y, side, side), false)
 
 
 func _draw_about() -> void:
@@ -629,7 +624,6 @@ func _draw_rules() -> void:
 func _open_tab(t: String) -> void:
 	tab = t
 	sel = 0
-	land = ""
 	full = false
 	about_row = 0
 	_sync_demo()
@@ -663,9 +657,6 @@ func _escape() -> void:
 	if full:
 		full = false
 		_sync_demo()
-	elif tab == "artifacts" and land != "":
-		land = ""
-		_sync_demo()
 	else:
 		_drop_demo()
 		app.nav.back()
@@ -698,20 +689,9 @@ func _unhandled_key_input(e: InputEvent) -> void:
 	if full:
 		if k in [KEY_ESCAPE, KEY_BACKSPACE] or enter:
 			_close_full()
-	elif tab == "artifacts" and land == "" and (left or right or up or down or enter) \
-			and not (left and land_index == 0) and not (right and land_index == LANDS.size() - 1):
-		if enter:
-			_open_land(LANDS[land_index])
-		elif left:
-			land_index -= 1
-		elif right:
-			land_index += 1
-		elif up and land_index >= LAND_COLS:
-			land_index -= LAND_COLS
-		elif down:
-			land_index = mini(LANDS.size() - 1, land_index + LAND_COLS)
-	elif tab == "artifacts" and land != "" and (left or right):
-		_open_land(LANDS[posmod(LANDS.find(land) + (-1 if left else 1), LANDS.size())])
+	elif tab == "artifacts" and (left or right) and not (left and _land() == LANDS[0]) \
+			and not (right and _land() == LANDS[-1]):
+		_open_land(LANDS[LANDS.find(_land()) + (-1 if left else 1)])   # с краёв полосы — на соседнюю вкладку
 	elif k in [KEY_ESCAPE, KEY_BACKSPACE]:
 		_escape()
 	elif tab == "about" and enter:

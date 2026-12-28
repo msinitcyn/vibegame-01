@@ -8,7 +8,7 @@ extends RefCounted
 const Delta = preload("res://scripts/state/delta.gd")
 const DELAY := 0.1
 const KEEP := 12
-const SMOOTH := ["players", "mobs", "bullets", "mob_shots", "rockets", "summons", "clones", "money"]
+const SMOOTH := ["players", "mobs", "bullets", "mob_shots", "rockets", "summons", "clones"]
 
 var snaps: Array = []          # [{t, state}] по возрастанию времени
 var clock := -1.0              # время партии, которое рисуем

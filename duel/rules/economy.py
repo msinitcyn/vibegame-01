@@ -10,12 +10,11 @@ from ..config import (
     AMMO_PACK,
     ARTIFACT_R,
     MONEY_DROP,
-    MONEY_RADIUS,
     GEAR_STACK,
     GEAR_ITEMS,
     TOP,
 )
-from ..entities import AmmoPack, Money, SupplyPoint
+from ..entities import AmmoPack, SupplyPoint
 from .. import config as _cfg
 from ..items import INSTANT_ITEMS, is_cast, item_price, native_cast, need_level, ranks_value, shop_items
 
@@ -59,19 +58,6 @@ class EconomyRules:
         for a in self.artifacts:
             a.life -= dt
         self.artifacts = [a for a in self.artifacts if not a.taken and a.life > 0]
-
-    def pick_money(self, dt):
-        """Деньги подбираются касанием, как артефакты; не подобранные — исчезают по таймеру."""
-        for p in self.players:
-            for m in self.money:
-                if not m.taken and math.hypot(m.x - p.x, m.y - p.y) < p.radius + MONEY_RADIUS:
-                    m.taken = True
-                    p.money += m.amount
-                    self.stats[p.id]["earned"] += m.amount
-                    self.emit("money", p.id, m.amount)
-        for m in self.money:
-            m.life -= dt
-        self.money = [m for m in self.money if not m.taken and m.life > 0]
 
     def supply_points(self):
         """Точки снабжения: на верхней нейтральной земле патроны ближе к синему (слева), мана — к красному;
@@ -230,7 +216,7 @@ class EconomyRules:
         return True
 
     def drop_money(self, mob):
-        """Погибший моб: деньги — сразу добившему магу (где бы ни погиб); никто не добил — монета на земле."""
+        """Погибший моб: деньги — сразу добившему магу (где бы ни погиб); никто не добил — ничьи, пропадают."""
         self.emit("mob_dead", mob.x, mob.y)
         if not self.drops:                    # тестовая команда /drops off
             return
@@ -241,8 +227,3 @@ class EconomyRules:
             self.stats[killer.id]["earned"] += amount
             self.emit("money", killer.id, amount, "kill")
             self.emit("bounty", mob.x, mob.y, amount)     # монета взлетает с моба
-            return
-        m = MONEY_RADIUS + 4
-        x = max(F().left + m, min(F().right - m, mob.x))
-        y = max(TOP + m, min(F().bottom - m, mob.y))
-        self.money.append(Money(x, y, getattr(mob, "money", MONEY_DROP)))

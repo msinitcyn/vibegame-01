@@ -39,8 +39,6 @@ from .config import (CHARGE_FX, GUST_R, HERO_LAND, MIRAGE_REVEAL, TOP,
     TREE_TIME,
     AMMO_PACK,
     ARTIFACT_R,
-    MONEY_RADIUS,
-    MONEY_COLOR,
     BULLET_DAMAGE,
     BULLET_R,
     DEFAULT_HERO,
@@ -67,7 +65,7 @@ from .config import (CHARGE_FX, GUST_R, HERO_LAND, MIRAGE_REVEAL, TOP,
 from . import fx
 from .fx.summons import draw_summon
 from .fx import arts as fx_arts, bullets as fx_bullets, earth as fx_earth, mage as fx_mage, rocket as fx_rocket, smoke as fx_smoke, wings as fx_wings, ash as fx_ash, spells as fx_spells, water as fx_water, wind as fx_wind, light as fx_light, windkit as fx_windkit, darkkit as fx_darkkit
-from .icons import draw_ammo_icon, draw_coin, draw_icon
+from .icons import draw_ammo_icon, draw_icon
 from .items import ITEMS
 from .sprites import tree_image, SPRITE_TO_HITBOX, dir_count, dir_frame, display_factor, draw_unit, sheet_flag, sheet_value, frame_names, own_sheet, recolored_image, sprite, sprite_px, walk_frames
 
@@ -619,20 +617,6 @@ def draw_timer(surf, font, life, midleft):
     surf.blit(txt, txt.get_rect(center=box.center))
 
 
-def draw_money(surf, m, font=None):
-    """Денежная награда на земле: монета, сумма и таймер жизни."""
-    life = m.get("life")
-    if life is not None and life < 3 and int(life * 6) % 2 == 0:
-        return
-    pos = _pos(m)
-    draw_coin(surf, pos, MONEY_RADIUS)
-    if font is not None:
-        txt = font.render(str(m.get("amount", 0)), True, MONEY_COLOR)
-        surf.blit(txt, txt.get_rect(midtop=(pos[0], pos[1] + MONEY_RADIUS + 1)))
-        if life is not None:
-            draw_timer(surf, font, life, (pos[0] + MONEY_RADIUS + 3, pos[1] + MONEY_RADIUS - 4))
-
-
 MANA_PACK_COLOR = (130, 190, 255)
 
 
@@ -1096,8 +1080,6 @@ def draw_field(surf, snap, font, viewer=None):
         draw_supply(surf, s, snap.get("time", 0))
     for a in snap["ammo_packs"]:
         draw_ammo_pack(surf, a, font)
-    for m in snap.get("money", []):
-        draw_money(surf, m, font)
     owners = {p["id"]: p for p in snap["players"]}
     for c in snap["clones"]:
         draw_clone(surf, c, heroes, owners.get(c["owner"]), font, snap.get("time", 0), viewer)

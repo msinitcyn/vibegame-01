@@ -318,6 +318,10 @@ func _cells(p: Dictionary, cells: Array, size: int) -> void:
 					Vector2(rect.position.x + 2, rect.end.y - 2), 11, GOLD_TEXT, true)
 			if i < counts.size() and (counts[i] > 1 or potion):     # у банок число — всегда: расходуются
 				_text_r("×" + n(counts[i]), Vector2(rect.end.x - 2, rect.position.y + 11), 11, GOLD_TEXT, true)
+			var act := _slot_effect(p, str(kind))
+			if act >= 0:                                        # свой бафф этой ячейки ещё действует — полоска сверху
+				draw_rect(Rect2(rect.position.x + 2, rect.position.y + 2, rect.size.x - 4, 4), Color(0, 0, 0, 0.7))
+				draw_rect(Rect2(rect.position.x + 2, rect.position.y + 2, roundf((rect.size.x - 4) * act), 4), color.lightened(0.3))
 			if i < cds.size() and cds[i]:                       # кулдаун — тёмная шторка снизу на оставшуюся долю
 				var h := roundf(rect.size.y * minf(1.0, cds[i]))
 				draw_rect(Rect2(rect.position.x, rect.end.y - h, rect.size.x, h), Color(0, 0, 0, 0.59))
@@ -476,6 +480,21 @@ func chips_for(p: Dictionary) -> Array:
 	if clones:
 		out.append(["clones", "×%d" % clones, _item_color("clones")])
 	return out
+
+
+# Сколько ещё (доля 0..1) действует на маге эффект, который дала ячейка kind (сам kind или эффект с его значком,
+# config EFFECT_ICON); -1 — не действует. Полное время — effects_full снимка.
+func _slot_effect(p: Dictionary, kind: String) -> float:
+	var effects = p.get("effects", {})
+	var full = p.get("effects_full", {})
+	if not effects is Dictionary or not full is Dictionary:
+		return -1.0
+	var icons: Dictionary = assets.content.get("effects", {}).get("icon", {})
+	var best := -1.0
+	for name in effects:
+		if (name == kind or icons.get(name) == kind) and float(full.get(name, 0)) > 0:
+			best = maxf(best, clampf(float(effects[name]) / float(full[name]), 0, 1))
+	return best
 
 
 func _item_color(kind: String) -> Color:

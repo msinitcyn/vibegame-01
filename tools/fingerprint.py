@@ -45,7 +45,6 @@ def state_of(m):
                  for x in m.mobs],
         "mob_shots": [(r6(s.x), r6(s.y), r6(s.travelled)) for s in m.mob_shots],
         "artifacts": [(a.kind, r6(a.x), r6(a.y)) for a in m.artifacts],
-        "money": [(a.amount, r6(a.x), r6(a.y), r6(a.life)) for a in m.money],
         "shops": [(s.kind, r6(s.x), r6(s.y), r6(s.radius)) for s in m.shops],
         "ammo_packs": [(r6(a.x), r6(a.y), r6(a.life)) for a in m.ammo_packs],
         "walls": [(w.owner.dir, r6(w.x), r6(w.y1), r6(w.life)) for w in m.walls],

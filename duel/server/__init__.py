@@ -47,6 +47,8 @@ from .lobby import (CHALLENGE_TIME, FAIL_WINDOW, MAX_FAILS, MAX_REGS, MAX_ROOMS,
 from .transport import MAX_CONNS, MAX_PENDING, TransportMixin, create_listeners, open_fd
 
 RECENT_KEEP = 50                  # «Последние игры»: столько последних сетевых партий (повторы хранятся столько же)
+RECENT_INDEX = "recent_index.json"   # оглавление «Повторов» рядом с ними: строки списка без чтения повторов
+RECENT_BATCH_TIME = 0.25          # список «Повторов» читается дольше — клиенту уходит готовая часть
 RECENT_CHUNK = 48 * 1024          # повтор — кусками не длиннее (сообщение — не длиннее MAX_LINE = 64 КБ)
 REPLAY_ID_FROM = 10000            # номера комнат повтора (не пересекаются с обычными)
 REPLAY_PARTS = 64                 # присланный повтор — не больше стольких кусков RECENT_CHUNK (~3 МБ)
@@ -419,15 +421,48 @@ class Server(LobbyMixin, TransportMixin):
 
     def recent_games(self):
         """Последние сетевые партии сервера (повторы в logs/replays, хранятся последние 50) — новые сверху.
-        Оглавление кешируется по имени и времени файла: список открывается без чтения всех повторов.
-        Зовётся и из фонового потока (in_background) — один поток за раз."""
-        with self._recent_lock:
-            return self._recent_games()
+        Оглавление кешируется по имени и времени файла (и в файле RECENT_INDEX рядом с повторами — между
+        запусками сервера): список открывается без чтения всех повторов. Зовётся и из фонового потока."""
+        return [row for part in self.recent_batches() for row in part]
 
-    def _recent_games(self):
+    def recent_messages(self):
+        """«Повторы» для клиента — частями, по мере чтения (in_background шлёт каждую сразу): recent с list —
+        очередной кусок, more — будут ещё; первый кусок — reset (начать список заново)."""
+        first = True
+        for part in self.recent_batches():
+            if part or first:
+                yield protocol.recent(part, more=True, reset=first)
+                first = False
+        yield protocol.recent([], more=False, reset=False)
+
+    def recent_batches(self):
+        with self._recent_lock:
+            yield from self._recent_batches()
+
+    def _load_recent_index(self, folder):
+        """Оглавление прошлых запусков: {имя: [mtime, строка]} из RECENT_INDEX (нет, битое — пусто)."""
+        try:
+            data = json.loads((folder / RECENT_INDEX).read_text("utf-8"))
+            return {k: (v[0], v[1]) for k, v in data.items() if isinstance(v, list) and len(v) == 2}
+        except (OSError, ValueError, TypeError, AttributeError, IndexError):
+            return {}
+
+    def _save_recent_index(self, folder, cache):
+        try:
+            tmp = folder / (RECENT_INDEX + ".tmp")
+            tmp.write_text(json.dumps({k: [v[0], v[1]] for k, v in cache.items()}), "utf-8")
+            tmp.replace(folder / RECENT_INDEX)
+        except OSError:
+            pass
+
+    def _recent_batches(self):
         folder = self.recent_folder()
-        cache = self.__dict__.setdefault("recent_cache", {})
+        cache = self.__dict__.get("recent_cache")
+        if cache is None:
+            cache = self.recent_cache = self._load_recent_index(folder) if folder is not None else {}
         out = []
+        read = 0                              # сколько повторов прочитано с диска заново
+        last = time.monotonic()
         files = []                            # (имя, путь, подпись)
         if folder is not None:
             try:
@@ -446,6 +481,7 @@ class Server(LobbyMixin, TransportMixin):
                         "players": row.get("players") or {}, "heroes": row.get("heroes") or {},
                         "winner": row.get("winner"), "time": row.get("time", 0), "version": None, "lab": label})
                 if hit is None or hit[0] != mtime:
+                    read += 1
                     data = replay_load(p)
                     res = data.get("result") or {}
                     hit = cache[name] = (mtime, {
@@ -456,7 +492,13 @@ class Server(LobbyMixin, TransportMixin):
                 out.append(hit[1])
             except (OSError, ValueError, EOFError):
                 continue
-        return out
+            if out and time.monotonic() - last > RECENT_BATCH_TIME:   # долго читаем — отдать, что есть
+                yield out
+                out, last = [], time.monotonic()
+        if read and folder is not None:
+            self._save_recent_index(folder, {k: v for k, v in cache.items() if RECENT_NAME.match(k)})
+        yield out
+
 
     def send_recent_game(self, conn, name):
         """Повтор партии — кусками (сообщение не длиннее MAX_LINE): recent_part i из n, байты — gzip в base64."""
@@ -479,13 +521,14 @@ class Server(LobbyMixin, TransportMixin):
         """Ответ, которому нужен диск (список «Повторов», файл повтора): make() -> [сообщения] — в отдельном потоке.
         Сервер однопоточный: пока он читает файлы, он не отвечает никому (ни на пинг, ни ходы партий), а клиент
         без ответа 3 с считает связь оборванной. Отправляет готовое основной цикл (send_background)."""
-        def run():
+        def run():                            # make() — список или генератор: каждое сообщение уходит, как готово
             try:
-                msgs = make()
+                for m in make():
+                    if conn.closed:
+                        return
+                    self._bg_done.append((conn, [m]))      # list.append атомарен
             except Exception as e:            # noqa: BLE001 — сломанный файл не должен ронять сервер
                 self.log(f"фоновый ответ: ошибка — {e!r}")
-                msgs = []
-            self._bg_done.append((conn, msgs))       # list.append атомарен
         threading.Thread(target=run, daemon=True).start()
 
     def send_background(self):
@@ -1082,3 +1125,4 @@ sys.modules[__name__].__class__ = _CompatModule
 
 if __name__ == "__main__":
     main()
+

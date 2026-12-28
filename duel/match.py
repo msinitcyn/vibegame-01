@@ -70,6 +70,9 @@ from .rules.vision import VisionRules
 STEP, NO_AMMO_EVERY, ALLY_PICK = common.STEP, common.NO_AMMO_EVERY, common.ALLY_PICK   # duel.match.STEP — как раньше
 
 
+
+ENEMIES = "enemies"              # hurt_player(by=ENEMIES): урон от врагов p без одного источника — заслуга им поровну
+
 class Match(CombatRules, ItemsRules, TerrainRules, MobLandRules, VisionRules, EconomyRules, MobsRules, ObstaclesRules, ForestRules, NavMixin):
     """Партия: состояние и шаг. Правила по системам — в примесях duel/rules/ (бой, артефакты, земля,
     экономика, мобы); здесь — создание партии, игроки и команды, шаг и его порядок, возрождения, итог."""
@@ -127,7 +130,6 @@ class Match(CombatRules, ItemsRules, TerrainRules, MobLandRules, VisionRules, Ec
             p.next_hero = None
         self.bullets = []
         self.artifacts = []
-        self.money = []               # денежные награды на поле (подбираются касанием)
         self.walls = []               # стены могут стоять одновременно, у каждой свой таймер
         self.clones = []
         self.ammo_packs = []
@@ -178,7 +180,7 @@ class Match(CombatRules, ItemsRules, TerrainRules, MobLandRules, VisionRules, Ec
         self.wave_interval = MOB_EVERY
         self.winner = None                    # маг или "draw" (погибли оба)
         self.end_at = None                    # погиб маг: когда кончится анимация и будет итог
-        self.drops = True             # мобы роняют артефакты (тестовая команда /drops off выключает)
+        self.drops = True             # мобы дают деньги за добивание (тестовая команда /drops off выключает)
         # касты, которые своя лавка продаёт команде: {команда: набор}; None — всё как обычно. Обучение ИИ
         # (учебный план) фиксирует арты обоих, чтобы учиться позиционной игре без выбора покупок
         self.cast_pool = None
@@ -235,7 +237,7 @@ class Match(CombatRules, ItemsRules, TerrainRules, MobLandRules, VisionRules, Ec
 
     def objects(self):
         """Все объекты поля, кроме магов."""
-        return (self.bullets + self.mobs + self.mob_shots + self.artifacts + self.ammo_packs + self.money
+        return (self.bullets + self.mobs + self.mob_shots + self.artifacts + self.ammo_packs
                 + self.walls + self.clones + self.beams + self.ice + self.rings + self.sentries
                 + self.water + self.acid + self.rockets + self.blasts + self.smokes + self.winds + self.lanes + self.surges + self.holes + self.flasks + self.bone_hands + self.fire_trail + self.summons + self.obstacles + self.shops
                 + self.zones + self.pull_zones)
@@ -318,9 +320,12 @@ class Match(CombatRules, ItemsRules, TerrainRules, MobLandRules, VisionRules, Ec
                 "hp": {p.id: p.hp for p in self.players}, "max_hp": {p.id: p.max_hp for p in self.players},
                 "gear": {p.id: list(p.inventory.gear) for p in self.players}, "stats": self.stats}
 
-    def hurt_player(self, p, n, hit=True):
+    def hurt_player(self, p, n, hit=True, by=ENEMIES):
         """Маг теряет n жизней (щит проверяется до этого). hit — попадание (пуля, удар, снаряд), а не горение:
-        попадания растапливают заморозку. Погибший больше урона не получает."""
+        попадания растапливают заморозку. Погибший больше урона не получает.
+        by — чей урон: маг, двойник, зомби или призванный (за них — хозяин); None — ничей (мобы, земля мобов);
+        ENEMIES — враги p (источник не один: чужая земля, «Суд»). Каждый вызов в duel/ передаёт by явно (тест
+        tests/test_damage_source.py): на нём можно строить награды и статистику за урон."""
         if p.dead_at is not None:
             return
         if has_flag(p, "invuln"):
@@ -372,7 +377,6 @@ class Match(CombatRules, ItemsRules, TerrainRules, MobLandRules, VisionRules, Ec
         if not self.started and self.match_time >= self.start_at:
             self.start()
         self.pick_artifacts(dt)
-        self.pick_money(dt)
         self.update_ammo(dt)
         for w in self.walls:
             w.life -= dt
@@ -468,7 +472,7 @@ class Match(CombatRules, ItemsRules, TerrainRules, MobLandRules, VisionRules, Ec
             while p.foe_land_t >= 1 / dps:
                 p.foe_land_t -= 1 / dps
                 if not p.shield_absorb(LAND_DAMAGE):
-                    self.hurt_player(p, LAND_DAMAGE, hit=False)
+                    self.hurt_player(p, LAND_DAMAGE, hit=False, by=ENEMIES)
         else:
             p.foe_land_t = 0.0
         # у огненной стены соперника хозяина — FIRE_RING_DPS в секунду
@@ -478,7 +482,7 @@ class Match(CombatRules, ItemsRules, TerrainRules, MobLandRules, VisionRules, Ec
             p.ring_t += dt
             while p.ring_t >= 1 / rate:
                 p.ring_t -= 1 / rate
-                self.hurt_player(p, LAND_DAMAGE, hit=False)
+                self.hurt_player(p, LAND_DAMAGE, hit=False, by=burners[0])
         else:
             p.ring_t = 0.0
         wall = self.thicket_of(p)             # вражеская «Стена деревьев» колет, пока маг в ней
@@ -489,7 +493,7 @@ class Match(CombatRules, ItemsRules, TerrainRules, MobLandRules, VisionRules, Ec
             n = int(p.thorn_acc)
             if n > 0:
                 p.thorn_acc -= n
-                self.hurt_player(p, n, hit=False)
+                self.hurt_player(p, n, hit=False, by=wall.owner)
 
     def thicket_of(self, p):
         """Вражеская «Стена деревьев», в которой стоит маг p (или None)."""
@@ -531,13 +535,13 @@ class Match(CombatRules, ItemsRules, TerrainRules, MobLandRules, VisionRules, Ec
             p.wings_run = 0.0
             self.fire_trail.append(FireTrail(p, p.x, p.y))
 
-    def hurt_unit(self, u, n):
-        """Урон магу или двойнику (двойник теряет свои жизни)."""
+    def hurt_unit(self, u, n, by=ENEMIES):
+        """Урон магу или двойнику (двойник теряет свои жизни); by — как у hurt_player."""
         if isinstance(u, Clone):
             taken = mult(u, "taken")
             u.hurt(n * taken if taken != 1.0 else n)
         else:
-            self.hurt_player(u, n)
+            self.hurt_player(u, n, by=by)
 
     @staticmethod
     def hero_of(u):
@@ -568,7 +572,7 @@ class Match(CombatRules, ItemsRules, TerrainRules, MobLandRules, VisionRules, Ec
                 if moving or (p.casting and scaling.scaled("JUDGEMENT_CAST", rank)):   # ранг V — и пока колдует
                     dps = scaling.scaled("JUDGEMENT_DPS", rank)
                     if not p.shield_absorb(dps * dt):
-                        self.hurt_player(p, dps * dt)
+                        self.hurt_player(p, dps * dt, by=ENEMIES)
             p._judge_pos = (p.x, p.y)
             if "heal_mobs" in p.effects:
                 for m in self.mobs:

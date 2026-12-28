@@ -41,9 +41,10 @@ func _open_first() -> void:
 			app.settings_screen.keys_mode = true
 			app.settings_screen.build()
 	elif _help_wanted():
+		app.open_help()                       # открывается с первой вкладки — место задаём после
 		app.help_screen.jump(Dev.value("--help-tab"), Dev.value("--help-land"),
 			int(Dev.value("--help-sel", "-1")), Dev.value("--help-kind"))
-		app.open_help()
+		app.help_screen.build()
 	elif Dev.has("--movie"):
 		app.open_movie(Dev.value("--movie"))
 	elif Dev.has("--intro"):
@@ -84,7 +85,7 @@ func _on_lobby() -> void:
 	elif Dev.has("--replay-room"):
 		app.open_replay_room(Dev.value("--replay-room"))
 	elif Dev.has("--recent"):
-		app.send({"type": "recent"})
+		app.open_recent()
 	elif Dev.has("--bot-game"):               # на сервере (--server): партия с ботом, сразу «готов»
 		app.send({"type": "bot_game"})
 

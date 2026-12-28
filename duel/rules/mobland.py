@@ -29,6 +29,7 @@ from ..config import (
     MOB_BLOB_MAX,
     MOB_BLOB_R,
     MOB_BLOB_SHRINK,
+    MOB_CAMPS_MAX,
     MOB_CELL_WEIGHT,
     MOB_PACE,
     MOB_PACE_GROW,
@@ -131,7 +132,7 @@ class MobLandRules:
         out = []
         for _ in range(self.mob_pace(self.next_wave)[1]):
             pairs = [n for n in MOB_CELL_WEIGHT if not {n, twin(n)} <= taken]      # свободна хоть одна из пары
-            if not pairs:
+            if not pairs or len(taken) >= MOB_CAMPS_MAX:
                 break
             n = self.rng.choices(pairs, weights=[MOB_CELL_WEIGHT[n] for n in pairs])[0]
             new = sorted({n, twin(n)} - taken)        # занятую близнец не ждёт: мобы придут только к сопернику
@@ -183,7 +184,7 @@ class MobLandRules:
             n = int(p.mobland_acc)
             p.mobland_t = 0.0
             p.mobland_acc -= n
-            self.hurt_player(p, n, hit=False)
+            self.hurt_player(p, n, hit=False, by=None)
 
     def mob_land_data(self):
         """Для снимка: пятна [x, y, радиус, клетка] и мигающие [клетка, когда появятся мобы]."""

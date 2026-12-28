@@ -3,13 +3,13 @@ from duel.config import GEAR_ITEMS, HERO_CASTS, HERO_SHOP_SIZE, ITEM_PRICES, POT
 from duel.heroes import HERO_FACTION, HERO_TIMING
 from duel.entities import Mob
 from duel.field import F
-from duel.items import ARTIFACTS, HERO_ONLY_ITEMS, ITEMS, item_help, item_name, shop_items
+from duel.items import ARTIFACTS, HERO_ONLY_ITEMS, ITEMS, SHELVED_ITEMS, item_help, item_name, shop_items
 from tests.conftest import new_match
 
 
 def test_every_hero_has_full_shop_and_every_artifact_is_priced():
     for hero in HERO_FACTION:
-        own = [k for k, h in HERO_ONLY_ITEMS.items() if h == hero]
+        own = [k for k, h in HERO_ONLY_ITEMS.items() if h == hero and k not in SHELVED_ITEMS]   # отложенные — не в магазине
         assert len(own) >= HERO_SHOP_SIZE, (hero, own)       # у Огня ещё и «Дым» (касты героя — HERO_CASTS)
         want = set(HERO_CASTS[hero]) | set(POTIONS) if hero in HERO_CASTS else set(own)   # основные — касты и банки
         assert set(shop_items(hero)["land"]) == want, hero

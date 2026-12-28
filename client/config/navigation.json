@@ -33,10 +33,10 @@
     "menu": [
      {"action": "local_1v1", "text": "menu.two", "connects": true},
      {"action": "local_2v2", "text": "menu.team", "connects": true},
+     {"action": "settings", "text": "menu.settings"},
      {"action": "local_replays", "text": "menu.replays", "connects": true},
      {"action": "online", "text": "menu.net", "connects": true},
      {"action": "help", "text": "menu.help"},
-     {"action": "settings", "text": "menu.settings"},
      {"action": "feedback", "text": "menu.feedback"}
     ],
     "entry": [

@@ -59,6 +59,7 @@ class Unit:
     def reset_effects(self):
         self.effects = {}             # имя эффекта -> оставшееся время
         self.effect_ranks = {}        # имя эффекта -> ранг каста, которым его наложили (сила эффекта по CAST_RANKS)
+        self.effect_full = {}         # имя эффекта -> на сколько его наложили в последний раз (полоска на клиенте)
         self.shield_hits = 0
         self.venom = self.venom_fx = 0.0   # яд «Склянки» Тьмы: сколько ещё секунд; пламя тика (rules/items.py)
         self.shield_flash = 0.0       # для анимации: щит только что погасил удар
@@ -105,13 +106,9 @@ class Unit:
         return not has_flag(self, "nofire") and not self.stunned   # «не стреляет» и медведь — флаг таблицы
 
     def apply(self, effect, seconds=None, rank=1):
-        """Эффекты складываются: разные действуют одновременно, повтор того же добавляет время.
-
-        seconds — длительность (по рангу каста наложившего, см. Match.give), иначе DURATION; rank — ранг того
-        каста: от него сила эффекта (замедление, «урон по нему»…), см. effects.mult.
-
-        Разных улучшений оружия одновременно не больше WEAPON_MAX.
-        """
+        """Эффекты складываются: разные действуют одновременно, повтор того же добавляет время. seconds —
+        длительность (по рангу каста наложившего, см. Match.give), иначе DURATION; rank — ранг того каста: от него
+        сила эффекта (замедление, «урон по нему»…), см. effects.mult. Улучшений оружия разом — не больше WEAPON_MAX."""
         if effect in WEAPON_ITEMS:
             active = [n for n in self.effects if n in WEAPON_ITEMS]
             if effect not in active and len(active) >= WEAPON_MAX:
@@ -123,6 +120,7 @@ class Unit:
         else:
             self.effects[effect] = self.effects.get(effect, 0) + seconds
         self.effect_ranks[effect] = rank
+        self.effect_full[effect] = self.effects[effect]
         if effect == "pressure":
             base = getattr(self, "_pressure_base", self.max_hp)
             if base is None:                     # сцена/клон без героя: не роняем партию
@@ -424,6 +422,7 @@ class Clone(Unit):
         for name, t in owner.effects.items():
             if name in CLONE_EFFECTS:
                 self.effects[name] = t
+                self.effect_full[name] = owner.effect_full.get(name, t)
         self.shield_hits = owner.shield_hits if "shield" in self.effects else 0
         self.x, self.y = owner.random_spot(self.radius + 4)      # на своей земле, мимо арены
         self.hp = self.max_hp = scaling.of("CLONE_HP", owner)    # растёт с уровнем хозяина, как пули соперника

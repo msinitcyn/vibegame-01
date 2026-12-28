@@ -67,6 +67,21 @@ static func button(text: String, on_press: Callable, size := 16) -> Button:
 	return b
 
 
+# «←» назад — на всех экранах одна и та же: левый верхний угол (как в «How to play»: help_screen.gd рисует её сам
+# в том же прямоугольнике BACK_RECT). Заголовок экрана — правее неё, с BACK_TITLE_X.
+const BACK_RECT := Rect2(16, 11, 56, 38)
+const BACK_TITLE_X := 88.0
+
+
+static func back_button(on_press: Callable) -> Button:
+	var b := button("←", on_press, 20)
+	b.position = BACK_RECT.position
+	b.size = BACK_RECT.size
+	b.custom_minimum_size = BACK_RECT.size
+	b.focus_mode = Control.FOCUS_NONE
+	return b
+
+
 static func vbox(children: Array, sep := 8) -> VBoxContainer:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", sep)

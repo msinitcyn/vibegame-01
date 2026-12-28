@@ -1,15 +1,9 @@
-"""Магазины и деньги: награда с мобов, баланс в снимке, покупка и клики по полосам."""
-import json
-
+"""Магазины и деньги: баланс в снимке, покупка и клики по полосам."""
 import pytest
 
-from duel.config import (TOP, ARENA, FIELD_WIDTH, BOTTOM, CONSUMABLES, GEAR_ITEMS, POTIONS, HERO_CASTS, GEAR_STACK, ITEM_PRICES, MONEY_DROP,
+from duel.config import (TOP, ARENA, FIELD_WIDTH, BOTTOM, CONSUMABLES, GEAR_ITEMS, POTIONS, HERO_CASTS, GEAR_STACK, ITEM_PRICES,
                          SHOP_SPRITE_SIZE, SHOP_POS)
-from duel.entities import Mob, Money
 from duel.items import HERO_ONLY_ITEMS, ITEMS, RETIRED_ITEMS, shop_items
-from duel.match import Match
-from duel.snapshot import snapshot
-from tests.conftest import DT
 
 
 @pytest.fixture
@@ -25,31 +19,6 @@ def stand(m, p, kind=None):
     shop = next(s for s in m.shops if s.kind == (kind or p.team))
     p.x, p.y = shop.x, shop.y
     return shop
-
-
-def test_money_drop_is_plain_snapshot_data(match):
-    match.drop_money(Mob(500, 300, 3))
-    match.step(DT)
-    snap = snapshot(match)
-    assert snap["money"] and snap["money"][0]["amount"] == MONEY_DROP
-    assert snap["money"][0]["id"] is not None
-    assert "money" in snap["players"][0]
-    assert json.loads(json.dumps(snap)) == snap
-
-
-def test_money_has_lifetime_and_is_picked_by_touch():
-    m = Match(seed=2)
-    p = m.blue
-    p.money = 0                                   # без стартовых денег
-    coin = Money(p.x, p.y)
-    m.money = [coin]
-    m.step(0.01)
-    assert m.money == [] and p.money == MONEY_DROP and m.stats[p.id]["earned"] == MONEY_DROP
-    coin2 = Money(p.x + 200, p.y)
-    coin2.life = 0.01
-    m.money = [coin2]
-    m.step(0.02)
-    assert m.money == []
 
 
 def test_shop_catalog_is_deterministic_and_priced():

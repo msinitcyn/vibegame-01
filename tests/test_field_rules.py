@@ -16,13 +16,17 @@ def test_arena_does_not_burn():
     assert m.danger(b) == (0, None)
 
 
-def test_mobs_leave_money_not_artifacts():
+def test_mob_kill_pays_killer_not_artifacts():
+    """Добитый моб — деньги сразу добившему; никто не добил — ничьи (монет на земле нет)."""
     from duel.entities import Mob
     m = Match(seed=3, heroes={"blue": "fire", "red": "frost"})
-    m.drop_money(Mob(600, 300, 12))
-    assert not m.artifacts
-    assert len(m.money) == 1 and m.money[0].amount == MONEY_DROP
-    assert (m.money[0].x, m.money[0].y) == (600, 300)
+    mob = Mob(600, 300, 12)
+    before = m.blue.money
+    m.drop_money(mob)                                # без добившего
+    assert m.blue.money == before and m.red.money == before
+    mob.last_attacker = m.blue
+    m.drop_money(mob)
+    assert not m.artifacts and m.blue.money == before + MONEY_DROP
 
 
 def test_slower_mages():

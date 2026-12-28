@@ -7,7 +7,6 @@ const Settings = preload("res://scripts/settings.gd")
 const Controls = preload("res://scripts/input/controls.gd")
 
 const LANGS := ["en"]            # как duel/i18n.py LANGS: ru и fi отложены до перевода скопом
-const BOTS := ["easy", "normal", "hard"]
 
 var app
 var page := "main"
@@ -30,20 +29,18 @@ func build() -> void:
 	var list := RowList.new()
 	list.screen = self
 	add_child(list)
-	var back := UI.button("←", func(): _escape(), 18)      # «←» в левом верхнем углу — как Esc
-	back.position = Vector2(16, 14)
-	back.size = Vector2(56, 32)
-	add_child(back)
+	add_child(UI.back_button(func(): _escape()))           # «←» — как на всех экранах (= Esc)
 
 
-# Строки страницы (duel/game.py: main_rows, advanced_rows). В браузере нет прицела «по движению»
-# (там одна раскладка) и «Дополнительно» (файлы повторов).
+# Строки страницы. Назад — «←» и Esc. Имени нет: оно нужно только в сети — на экране входа (прошлое подставлено). Язык — когда их больше одного. Сила бота — в консоли (/botlevel):
+# в игре её выбирают при посадке бота. В браузере нет «Дополнительно» (файлы повторов) и полного экрана.
 func rows() -> Array:
 	if page == "advanced":
-		return ["quick_items", "save_replays", "cast_range", "attack_range", "aggro_range", "damage_numbers", "replay_dir", "back"]
-	var out := ["lang", "name", "aim_mode", "aim_stick", "auto_melee", "bot_level", "music", "sfx", "fullscreen", "sharp", "keys", "advanced", "back"]
+		return ["quick_items", "save_replays", "cast_range", "attack_range", "aggro_range", "damage_numbers", "replay_dir"]
+	var out := ["lang", "aim_stick", "auto_melee", "music", "sfx", "fullscreen", "sharp", "keys", "advanced"]
+	if LANGS.size() <= 1:
+		out.erase("lang")
 	if OS.get_name() == "Web":
-		out.erase("aim_mode")
 		out.erase("advanced")
 		out.erase("fullscreen")
 	return out
@@ -78,12 +75,6 @@ func row_text(row: String, selected: bool) -> String:
 				nm = _t("settings.name_empty", "— (by colour)")
 			txt = _t("settings.name", "Name: {name}").replace("{name}", nm)
 			arrows = false
-		"aim_mode":
-			var mode := "aim_mode.move" if str(Settings.get_value("settings", "aim_mode", "mouse")) == "move" else "aim_mode.stick"
-			txt = _t("settings.aim_mode", "Aim (two players): {mode}").replace("{mode}", _t(mode, mode))
-		"bot_level":
-			var lv := "bot_level." + str(Settings.get_value("bot", "level", "normal"))
-			txt = _t("settings.bot_level", "Bot: {v}").replace("{v}", _t(lv, lv))
 		"sharp":
 			txt = "%s: %s" % [_t("settings.sharp", "Sharp picture (slower)"), _yes(Settings.sharp())]
 		"fullscreen":
@@ -96,7 +87,7 @@ func row_text(row: String, selected: bool) -> String:
 				d = "…" + d.right(29)
 			txt = _t("settings.replay_dir", "Replay folder: {path}").replace("{path}", d if d.strip_edges() != "" else _t("settings.replay_dir_default", "default"))
 			arrows = false
-		"keys", "advanced", "back":
+		"keys", "advanced":
 			txt = _t("settings." + row, row)
 			arrows = false
 		_:
@@ -122,13 +113,14 @@ func hint_text(row: String) -> String:
 	return _t("settings.hint", "W/S — move,  A/D or Enter — change,  Esc — back")
 
 
+func title() -> String:
+	return _t("settings.advanced_title" if page == "advanced" else "settings.title", "Settings")
+
+
 # Изменить строку: step −1 / +1 (стрелки), 0 — Enter.
 func change(row: String, step: int) -> void:
 	var dir := 1 if step >= 0 else -1
 	match row:
-		"back":
-			_escape()
-			return
 		"keys":
 			keys_mode = true
 			build()
@@ -143,12 +135,6 @@ func change(row: String, step: int) -> void:
 				var i := langs.find(str(Settings.get_value("lang", "code", "en")))
 				Settings.set_value("lang", "code", langs[posmod(i + dir, langs.size())])
 				app.apply_settings()
-		"aim_mode":
-			var mode := str(Settings.get_value("settings", "aim_mode", "mouse"))
-			Settings.set_value("settings", "aim_mode", "move" if mode == "mouse" else "mouse")
-		"bot_level":
-			var i := BOTS.find(str(Settings.get_value("bot", "level", "normal")))
-			Settings.set_value("bot", "level", BOTS[posmod(i + dir, BOTS.size())])
 		"name", "replay_dir":
 			return
 		"sharp":
@@ -199,10 +185,12 @@ func _escape() -> void:
 		_back()
 
 
-# Список строк страницы — рисунок и мышь/клавиатура как duel/screen_settings.py: строки 460 пикс по центру,
-# выбранная — светлее с голубой рамкой; щелчок по левой половине — «◀», по правой — «▶».
+# Список строк страницы: строки шириной W по центру — как кнопки меню (ui.gd theme: тёмная плашка, выбранная —
+# светлее с жёлтой рамкой и жёлтым текстом); заголовок — правее «←», как на других экранах.
+# Щелчок по левой половине строки — «◀», по правой — «▶».
 class RowList extends Control:
 	const W := 460.0
+	const TOP := 96.0
 	var screen
 	var index := 0
 
@@ -211,11 +199,11 @@ class RowList extends Control:
 		mouse_filter = Control.MOUSE_FILTER_PASS
 
 	func _step(n: int) -> float:
-		return minf(46.0, floorf((724.0 - 230.0) / maxf(1, n)))
+		return minf(48.0, floorf((640.0 - TOP) / maxf(1, n)))
 
 	func _rect(i: int, n: int) -> Rect2:
 		var st := _step(n)
-		return Rect2(500 - W / 2, 170 + i * st - (st - 6) / 2, W, st - 6)
+		return Rect2(500 - W / 2, TOP + i * st, W, st - 8)
 
 	func _process(_dt: float) -> void:
 		queue_redraw()             # мигающий курсор в строках с текстом
@@ -224,30 +212,22 @@ class RowList extends Control:
 		var rows: Array = screen.rows()
 		index = clampi(index, 0, rows.size() - 1)
 		var font: Font = get_theme_default_font()
-		var bold: Font = screen.app.assets.font("fonts/DejaVuSansCondensed-Bold.ttf") if screen.app.assets != null else null
-		if bold == null:
-			bold = font
-		var white := Color8(235, 235, 235)
-		var grey := Color8(120, 120, 130)
-		var blue := Color8(130, 200, 255)
-		var title: String = screen._t("settings.advanced_title" if screen.page == "advanced" else "settings.title", "Settings")
-		draw_string(bold, Vector2(0, 92 + 20), title, HORIZONTAL_ALIGNMENT_CENTER, 1000, 56, white)
+		draw_string(font, Vector2(UI.BACK_TITLE_X, 22 + 29), screen.title(), HORIZONTAL_ALIGNMENT_LEFT, -1, 30, UI.ACCENT)
 		for i in rows.size():
 			var sel: bool = i == index
 			var r := _rect(i, rows.size())
 			var box := StyleBoxFlat.new()
-			box.bg_color = Color8(40, 46, 66) if sel else Color8(26, 29, 40)
-			box.border_color = blue if sel else grey
-			box.set_border_width_all(2)
-			box.set_corner_radius_all(10)
+			box.bg_color = Color8(55, 60, 82) if sel else Color8(40, 44, 60)
+			box.border_color = UI.ACCENT if sel else Color8(90, 80, 120)
+			box.set_border_width_all(1)
+			box.set_corner_radius_all(6)
 			draw_style_box(box, r)
 			var txt: String = screen.row_text(rows[i], sel)
 			var fs := 18
-			var tw := bold.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-			draw_string(bold, Vector2(r.get_center().x - tw / 2, r.get_center().y + fs * 0.36), txt,
-				HORIZONTAL_ALIGNMENT_LEFT, -1, fs, white if sel else grey)
-		var hy := 170 + rows.size() * _step(rows.size())
-		draw_string(font, Vector2(0, hy + 5), screen.hint_text(rows[index]), HORIZONTAL_ALIGNMENT_CENTER, 1000, 14, grey)
+			var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			draw_string(font, Vector2(r.get_center().x - tw / 2, r.get_center().y + fs * 0.36), txt,
+				HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.ACCENT if sel else UI.TEXT)
+		draw_string(font, Vector2(0, 690), screen.hint_text(rows[index]), HORIZONTAL_ALIGNMENT_CENTER, 1000, 15, UI.DIM)
 
 	func _gui_input(e: InputEvent) -> void:
 		var rows: Array = screen.rows()
@@ -261,7 +241,7 @@ class RowList extends Control:
 				if r.has_point(e.position):
 					index = i
 					var row: String = rows[i]
-					if row in ["back", "keys", "advanced", "name", "replay_dir"]:
+					if row in ["keys", "advanced", "name", "replay_dir"]:
 						screen.change(row, 0)
 					else:
 						screen.change(row, -1 if e.position.x < r.get_center().x else 1)
@@ -300,40 +280,100 @@ class RowList extends Control:
 			KEY_D, KEY_RIGHT:
 				screen.change(row, 1)
 			KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
-				screen.change(row, 0 if row in ["back", "keys", "advanced"] or NUMBERS.has(row) else 1)
+				screen.change(row, 0 if row in ["keys", "advanced"] or NUMBERS.has(row) else 1)
 			_:
 				return
 		vp.set_input_as_handled()
 
 
+# Клавиши: таблица «действие | основная | запасная | ↺». Щелчок по ячейке — ждёт клавишу или кнопку мыши
+# (занятая другой ячейкой — меняются местами), Delete — пусто, Esc — отмена; «↺» — строку как было.
+const KEY_ACTIONS := ["up", "down", "left", "right", "fire", "melee", "burn", "shop", "item1", "item2", "item3", "item4",
+	"potion1", "potion2", "self"]
+const RESERVED := [KEY_ESCAPE, KEY_QUOTELEFT, KEY_F11]      # Esc — меню, ~ — консоль, F11 — полный экран
+const CELL := Vector2(190, 30)
+var waiting_slot := 0
+
+
 func _keys() -> void:
-	var rows := [UI.label(_t("keys.title", "Keys"), 30, UI.ACCENT)]
-	for action in ["up", "down", "left", "right", "fire", "melee", "burn", "shop", "item1", "item2", "item3", "item4", "potion1", "potion2", "self"]:
+	var head := UI.label(_t("keys.title", "Keys"), 30, UI.ACCENT)
+	head.position = Vector2(UI.BACK_TITLE_X, 22)
+	add_child(head)
+	add_child(UI.back_button(func(): _escape()))
+	var reset_all := UI.button(_t("keys.reset", "Reset to defaults"), func(): _reset(), 16)
+	reset_all.position = Vector2(1000 - 16 - reset_all.get_combined_minimum_size().x, UI.BACK_RECT.position.y + 4)
+	add_child(reset_all)
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 5)
+	for h in [_t("keys.action", "Action"), _t("keys.slot1", "Main"), _t("keys.slot2", "Alternative"), ""]:
+		var l := UI.label(h, 15, UI.DIM)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if h != _t("keys.action", "Action") else HORIZONTAL_ALIGNMENT_LEFT
+		grid.add_child(l)
+	for action in KEY_ACTIONS:
 		var label_key: String = "keys.move_" + action if action in ["left", "right"] else "keys." + action
-		var key = bindings[action][0]
-		var shown: String = key if key is String else OS.get_keycode_string(int(key))
-		if waiting == action:
-			shown = _t("keys.press", "press a key…")
-		var mouse := Controls.mouse_of(action)
-		rows.append(UI.hbox([UI.label(_t(label_key, action), 17), UI.button(shown,
-			func(): waiting = action; build(), 17),
-			UI.button(_mouse_name(mouse), func(): _cycle_mouse(action, mouse), 17)], 12))
+		var what := UI.label(_t(label_key, action), 17)
+		what.custom_minimum_size = Vector2(270, CELL.y)
+		what.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		grid.add_child(what)
+		var cur: Array = Controls.slots(action)
+		for i in 2:
+			var shown := _input_name(cur[i])
+			if waiting == action and waiting_slot == i:
+				shown = _t("keys.press", "press a key…")
+			var b := UI.button(shown, func(): _wait(action, i), 16)
+			b.custom_minimum_size = CELL
+			if waiting == action and waiting_slot == i:
+				b.add_theme_color_override("font_color", UI.ACCENT)
+			grid.add_child(b)
+		var undo := UI.button("↺", func(): _reset_one(action), 16)
+		undo.custom_minimum_size = Vector2(40, CELL.y)
+		undo.tooltip_text = _t("keys.reset_one", "Default")
+		undo.disabled = cur == _default_slots(action)
+		grid.add_child(undo)
+	var sel_name := UI.label(_t("keys.select", "Select summons (drag a box)"), 17)
+	sel_name.custom_minimum_size = Vector2(270, CELL.y)
+	sel_name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	grid.add_child(sel_name)
 	var sel := Controls.select_binding()                   # рамка выбора призванных: модификатор + кнопка
-	rows.append(UI.hbox([UI.label(_t("keys.select", "Select summons (drag a box)"), 17),
-		UI.button(_select_name(sel), func(): _cycle_select(sel), 17)], 12))
-	rows.append(UI.hbox([
-		UI.button(_t("keys.reset", "Reset to defaults"), func(): _reset(), 17),
-		UI.button(_t("settings.back", "Back"), func(): keys_mode = false; waiting = ""; build(), 17)], 10))
-	var box := UI.vbox(rows, 8)
-	box.position = Vector2(300, 20)
-	add_child(box)
+	var sel_btn := UI.button(_select_name(sel), func(): _cycle_select(sel), 16)
+	sel_btn.custom_minimum_size = CELL
+	grid.add_child(sel_btn)
+	grid.add_child(Control.new())
+	var sel_undo := UI.button("↺", func(): Settings.set_value("mouse", "select", Controls.SELECT_DEFAULT); build(), 16)
+	sel_undo.custom_minimum_size = Vector2(40, CELL.y)
+	sel_undo.disabled = sel == Controls.SELECT_DEFAULT
+	grid.add_child(sel_undo)
+	grid.position = Vector2((1000 - grid.get_combined_minimum_size().x) / 2, 78)
+	add_child(grid)
+	var hint := UI.label(_t("keys.hint_wait", "") if waiting != "" else _t("keys.hint_table", ""), 15, UI.DIM)
+	hint.position = Vector2(0, 664)
+	hint.size = Vector2(1000, 20)
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	add_child(hint)
+	var fixed := UI.label(_t("keys.fixed", ""), 14, UI.DIM)
+	fixed.position = Vector2(0, 688)
+	fixed.size = Vector2(1000, 20)
+	fixed.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	add_child(fixed)
 
 
-const MOUSE_CYCLE := ["", "left", "right", "middle"]     # кнопка мыши у действия: щелчок — следующая
+func _default_slots(action: String) -> Array:
+	var d: Array = Controls.DEFAULTS[action]
+	return [d[0] if d.size() > 0 else null, d[1] if d.size() > 1 else null]
+
+
+func _input_name(v) -> String:
+	if v == null:
+		return "—"
+	if v is String:
+		return _mouse_name(v)
+	return OS.get_keycode_string(int(v))
 
 
 func _mouse_name(m: String) -> String:
-	return _t("key.mouse_" + m, m.to_upper()) if m != "" else _t("keys.mouse_none", "no mouse")
+	return _t("key.mouse_" + m, m.to_upper()) if m != "" else "—"
 
 
 func _select_name(s: String) -> String:
@@ -342,42 +382,76 @@ func _select_name(s: String) -> String:
 	return btn if parts.size() == 1 else "%s+%s" % [parts[0].capitalize(), btn]
 
 
-func _cycle_mouse(action: String, cur: String) -> void:
-	var nxt: String = MOUSE_CYCLE[(MOUSE_CYCLE.find(cur) + 1) % MOUSE_CYCLE.size()]
-	Settings.set_value("mouse", action, nxt if nxt != "" else "none")
-	Controls.setup("g_", Controls.load_bindings())
-	build()
-
-
 func _cycle_select(cur: String) -> void:
 	var c := Controls.SELECT_CHOICES
 	Settings.set_value("mouse", "select", c[(c.find(cur) + 1) % c.size()])
 	build()
 
 
+func _wait(action: String, i: int) -> void:
+	waiting = action
+	waiting_slot = i
+	call_deferred("build")            # щелчок, что начал ожидание, ещё не кончился — не поймать его самого
+
+
+# Поставить в ячейку ожидания: такое уже стоит в другой ячейке — та получает прежнее значение этой.
+func _assign(value) -> void:
+	var old = Controls.slots(waiting)[waiting_slot]
+	if value != null:
+		for action in KEY_ACTIONS:
+			var cur: Array = Controls.slots(action)
+			for i in 2:
+				if (action != waiting or i != waiting_slot) and cur[i] != null and typeof(cur[i]) == typeof(value) and cur[i] == value:
+					Controls.set_slot(action, i, old)
+	Controls.set_slot(waiting, waiting_slot, value)
+	Controls.setup("g_", Controls.load_bindings())
+	waiting = ""
+	build()
+
+
+func _reset_one(action: String) -> void:
+	Controls.reset_action(action)
+	Controls.setup("g_", Controls.load_bindings())
+	waiting = ""
+	build()
+
+
 func _reset() -> void:
 	for action in Controls.DEFAULTS:
-		Settings.set_value("keys", action, -1)
-		Settings.set_value("mouse", action, "")
+		Controls.reset_action(action)
 	Settings.set_value("mouse", "select", Controls.SELECT_DEFAULT)
 	Controls.setup("g_", Controls.load_bindings())
 	waiting = ""
 	build()
 
 
+# Ожидание клавиши — в _input (раньше кнопок): щелчок мышью тоже назначается, а не жмёт кнопку под курсором.
+func _input(event: InputEvent) -> void:
+	if not keys_mode or waiting == "" or not is_visible_in_tree():
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		var code := int(event.physical_keycode) if event.physical_keycode != 0 else int(event.keycode)
+		if event.keycode == KEY_ESCAPE:
+			waiting = ""
+			build()
+		elif event.keycode in [KEY_DELETE, KEY_BACKSPACE]:
+			_assign(null)
+		elif not code in RESERVED:
+			_assign(code)
+		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseButton and event.pressed:
+		for m in Controls.MOUSE:
+			if Controls.MOUSE[m] == event.button_index:
+				_assign(m)
+				get_viewport().set_input_as_handled()
+				return
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and waiting == "":
 		if keys_mode:                    # остальные страницы — Esc ловит список строк (RowList)
 			_escape()
-		return
-	if waiting == "":
-		return
-	if event is InputEventKey and event.pressed and not event.echo:
-		Settings.set_value("keys", waiting, int(event.physical_keycode))
-		Controls.setup("g_", Controls.load_bindings())
-		waiting = ""
-		build()
-		get_viewport().set_input_as_handled()
+			get_viewport().set_input_as_handled()
 
 
 func _t(key: String, fallback: String) -> String:

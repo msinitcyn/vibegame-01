@@ -1,10 +1,8 @@
-"""Подбираемые предметы и постройки: артефакт, патроны, деньги, магазин."""
+"""Подбираемые предметы и постройки: артефакт, патроны, магазин."""
 
 from ..config import (
     AMMO_LIFETIME,
     ARTIFACT_LIFETIME,
-    MONEY_DROP,
-    MONEY_LIFETIME,
     SHOP_RADIUS,
 )
 
@@ -12,7 +10,6 @@ from ..config import (
 __all__ = [
     "Artifact",
     "AmmoPack",
-    "Money",
     "Shop",
 ]
 
@@ -48,17 +45,6 @@ class SupplyPoint:
         self.amount, self.every, self.team = amount, every, team
         self.timer = first            # до следующей пачки (пока пачка лежит — не идёт)
         self.pack = None
-
-
-class Money:
-    """Денежная награда моба на земле: подбирается касанием, лежит MONEY_LIFETIME секунд."""
-
-    def __init__(self, x, y, amount=MONEY_DROP):
-        self.id = None
-        self.x, self.y = x, y
-        self.amount = amount
-        self.life = MONEY_LIFETIME
-        self.taken = False
 
 
 class Shop:

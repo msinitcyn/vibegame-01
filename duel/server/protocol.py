@@ -152,8 +152,9 @@ def auth_fail(why):
     return message("auth", ok=False, why=why)
 
 
-def recent(rows):
-    return message("recent", list=rows)
+def recent(rows, more=False, reset=True):
+    """Кусок списка «Повторов»: reset — начать список заново, more — следом придут ещё строки."""
+    return message("recent", list=rows, more=more, reset=reset)
 
 
 def recent_part(name, i=None, n=None, data=None, error=None):

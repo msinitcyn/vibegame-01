@@ -344,7 +344,7 @@ class TerrainRules:
             if math.hypot(q.x - rain.x, q.y - rain.y) <= rain.r + q.radius:
                 dmg = scaling.of("ACID_DAMAGE", rain.owner)
                 if not q.shield_absorb(dmg):
-                    self.hurt_unit(q, dmg)
+                    self.hurt_unit(q, dmg, by=rain.owner)
                     if q in self.players:
                         self.give(q, "chilled", by=rain.owner)          # град студит — шаг медленнее, пока под тучей
         for m in self.mobs:
@@ -364,7 +364,7 @@ class TerrainRules:
                 continue
             dmg = scaling.of("ROCKET_DAMAGE", rk.owner)
             if math.hypot(q.x - x, q.y - y) <= r + q.radius and not q.shield_absorb(dmg):
-                self.hurt_unit(q, dmg)
+                self.hurt_unit(q, dmg, by=rk.owner)
         for m in self.mobs:
             if not m.alive or (m.zombie_of is not None and m.zombie_of.team == team):
                 continue
@@ -389,7 +389,7 @@ class TerrainRules:
                 if getattr(q, "team", None) == team or getattr(getattr(q, "owner", None), "team", None) == team:
                     continue
                 if math.hypot(q.x - b.x, q.y - b.y) <= b.r + q.radius and not q.shield_absorb(dmg):
-                    self.hurt_unit(q, dmg)
+                    self.hurt_unit(q, dmg, by=b.owner)
             for m in self.mobs:
                 if m.alive and not (m.zombie_of is not None and m.zombie_of.team == team) \
                         and math.hypot(m.x - b.x, m.y - b.y) <= b.r + m.radius:

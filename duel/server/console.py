@@ -6,7 +6,7 @@
     /give [кому] <артефакт>        — артефакт (код или часть названия)
     /ammo [кому] [N]  /hp [кому] N  /money [кому] N  /mana [кому] N  /level [кому] N
     /bot [кому] stop|fire|play|stand|walk|noshoot|shoot|use N   — только ботам
-    /drops on|off                  — мобы роняют деньги или нет
+    /drops on|off                  — мобы дают деньги за добивание или нет
     /test on|off                   — тестовый режим комнаты (тогда команды работают и без бота)
 
 Кому: me, all, bots, left/right [first/second], blue/red/blue2/red2 (duel/testcmd.py: parse_targets).

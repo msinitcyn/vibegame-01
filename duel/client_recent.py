@@ -58,8 +58,9 @@ class Recent:
     def message(self, msg):
         """Ответы сервера: список и куски повтора (из lobby_frame)."""
         kind = msg.get("type")
-        if kind == "recent":
-            self.list = [r for r in msg.get("list") or [] if isinstance(r, dict)]
+        if kind == "recent":                      # список — частями: reset — начать заново, иначе дописать
+            rows = [r for r in msg.get("list") or [] if isinstance(r, dict)]
+            self.list = rows if msg.get("reset", True) else self.list + rows
         elif kind == "recent_part" and msg.get("id") == self.loading:
             if msg.get("error"):
                 self.loading = None

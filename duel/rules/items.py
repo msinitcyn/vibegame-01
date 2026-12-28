@@ -97,6 +97,9 @@ class ItemsRules:
             return                            # запрет артефактов: ячейка не тратится
         if p.stunned:
             return                            # «Толчки»: пока земля уходит из-под ног — не колдует
+        if kind == "avatar" and not p.busy and (avatar := self.avatar_of(p)) is not None:
+            self.avatar_jump(p, avatar)       # «Ледяной аватар» стоит — второе применение: прыжок в него
+            return
         if p.busy or inv.cooldown(kind) > 0:
             return                            # кастует другое или у вида кулдаун — ячейка не тратится
         if kind == "trial" and self.trial_target(p) is None:
@@ -358,7 +361,7 @@ class ItemsRules:
             target = p if step[1] == "self" else foe
             n = self._num(step[2])
             if not target.shield_absorb(n):
-                self.hurt_unit(target, n)
+                self.hurt_unit(target, n, by=p)
         elif kind == "heal":
             target = p if step[1] == "self" else foe
             target.hp = min(target.max_hp, target.hp + self._num(step[2]))
@@ -380,7 +383,7 @@ class ItemsRules:
                     if who == "mobs" or not hasattr(u, "shield_absorb"):
                         u.hurt(p, n)
                     elif not u.shield_absorb(n):
-                        self.hurt_unit(u, n)
+                        self.hurt_unit(u, n, by=p)
         elif kind == "steal":
             self.give(p, step[1], by=p)
             self.give(foe, step[2], by=p)
@@ -407,7 +410,7 @@ class ItemsRules:
                 t = max(0.0, min(1.0, ((q.x - p.x) * vx + (q.y - p.y) * vy) / (vx * vx + vy * vy or 1)))
                 px, py = p.x + vx * t, p.y + vy * t
                 if math.hypot(q.x - px, q.y - py) <= width + q.radius and not q.shield_absorb(n):
-                    self.hurt_player(q, n)
+                    self.hurt_player(q, n, by=p)
         elif kind in ("pull", "push"):
             radius, force = self._num(step[1]), self._num(step[2])
             from ..entities import PullZone
@@ -444,7 +447,7 @@ class ItemsRules:
                 t = max(0.0, min(1.0, ((q.x - p.x) * vx + (q.y - p.y) * vy) / (vx * vx + vy * vy or 1)))
                 if math.hypot(q.x - (p.x + vx * t), q.y - (p.y + vy * t)) <= width + q.radius:
                     if not q.shield_absorb(n):
-                        self.hurt_player(q, n)
+                        self.hurt_player(q, n, by=p)
             for m in self.mobs:                # мобы в полосе волны: урон и толчок (свои прирученные — нет)
                 if not m.alive or (m.zombie_of is not None and m.zombie_of.team == p.team):
                     continue
@@ -457,7 +460,7 @@ class ItemsRules:
         elif kind == "chain":
             radius, n = self._num(step[1]), self._num(step[2])
             if foe.dead_at is None and not foe.shield_absorb(n):
-                self.hurt_player(foe, n)
+                self.hurt_player(foe, n, by=p)
             for m in self.mobs:
                 if m.alive and math.hypot(m.x - foe.x, m.y - foe.y) <= radius:
                     m.hurt(p, n)
@@ -632,6 +635,27 @@ class ItemsRules:
 
     def use_watertrio(self, p, foe):      # прямой каст (сценки/тесты): один водяной выстрел
         self.water_fire(p)
+
+    def use_avatar(self, p, foe):         # «Ледяной аватар»: копия под курсором (не дальше AVATAR_RANGE); прежняя — тает
+        for s in self.summons:
+            if s.alive and s.kind == "avatar" and s.owner is p:
+                s.alive = False
+        x, y = self.safe_spot(*self.cursor_at(p, scaling.of("AVATAR_RANGE", p)), p.radius)
+        self.summons.append(Summon(p, "avatar", x, y, "turret"))
+
+    def avatar_of(self, p):
+        return next((s for s in self.summons if s.alive and s.kind == "avatar" and s.owner is p), None)
+
+    def avatar_jump(self, p, avatar):
+        """Второе применение «Ледяного аватара», пока он цел: маг — на его место, аватар тает. Без маны и без
+        кулдауна (кулдаун идёт с постановки)."""
+        self.release_lasso(p)
+        x, y = p.x, p.y
+        p.x, p.y = self.safe_spot(avatar.x, avatar.y, p.radius)
+        avatar.alive = False
+        p.fire_fx = {"kind": "avatar_jump", "t": 0.0, "x": x, "y": y, "item": None}
+        used = self.stats[p.id]["used"]
+        used["avatar_jump"] = used.get("avatar_jump", 0) + 1
 
     def use_acidrain(self, p, foe):       # кислотный дождь: облако, которое капает и жжёт всех под ним
         x, y = self.acid_spot(p)
@@ -850,7 +874,7 @@ class ItemsRules:
                     target.hurt(m, m.damage)      # моб злится на самого зомби (Mob.hurt), не на хозяина
                     self.vamp(m, m.damage)
                 elif not target.shield_absorb(m.damage):
-                    self.hurt_unit(target, m.damage)
+                    self.hurt_unit(target, m.damage, by=m.zombie_of)
                     self.vamp(m, m.damage)
             return
         if dist > reach + 2:
@@ -976,7 +1000,7 @@ class ItemsRules:
             self.emit("flask_burst", round(f.x), round(f.y), round(f.r))
             for q in self.enemies(owner):
                 if q.dead_at is None and not q.offstage and math.hypot(q.x - f.x, q.y - f.y) <= f.r + q.radius:
-                    self.hurt_player(q, f.hit)
+                    self.hurt_player(q, f.hit, by=owner)
                     self.poison_with(q, owner, f.tick)
             for m in self.mobs:
                 if not m.alive or math.hypot(m.x - f.x, m.y - f.y) > f.r + m.radius:
@@ -1010,7 +1034,7 @@ class ItemsRules:
         u.venom_fx = _config.FLASK_FX
         n = u.venom_tick
         if u in self.players:
-            self.hurt_player(u, n)
+            self.hurt_player(u, n, by=u.venom_by)
         elif u.alive:
             u.hurt(u.venom_by, n)
 
@@ -1045,7 +1069,7 @@ class ItemsRules:
                 if u in self.players:
                     self.constrain(u)
                     if burn and d < c.HOLE_CORE:
-                        self.hurt_player(u, scaling.of("HOLE_DPS", h.owner) * 0.5, hit=False)
+                        self.hurt_player(u, scaling.of("HOLE_DPS", h.owner) * 0.5, hit=False, by=h.owner)
                 elif isinstance(u, Mob):
                     self.push_body(u)
                     if burn and d < c.HOLE_CORE:
@@ -1073,31 +1097,46 @@ class ItemsRules:
         self.bone_hands.append(BoneHands(p, x, y))
 
     def update_hands(self, dt):
-        """Рука хватает мага рядом (не того, кого уже держала), держит HANDS_HOLD и отпускает."""
+        """Рука хватает врага рядом — мага или моба (не своего зомби), держит HANDS_HOLD и отпускает; ту же цель
+        эта рука снова хватает не раньше чем через HANDS_REGRAB (hand["used"]: цель -> когда можно). Моб злится."""
         c = _config
+        now = self.match_time
         for f in self.bone_hands:
             f.life -= dt
             for hand in f.hands:
                 q = hand["held"]
                 if q is not None:
-                    if self.match_time >= hand["until"] or q.dead_at is not None:
-                        hand["used"].add(q)
+                    gone = q.dead_at is not None if hasattr(q, "dead_at") else not q.alive
+                    if now >= hand["until"] or gone:
+                        hand["used"][q] = now + c.HANDS_REGRAB
                         hand["held"] = None
-                        q.grip_free = self.match_time + 0.3     # миг свободы: успеть шагнуть
+                        q.grip_free = now + 0.3     # миг свободы: успеть шагнуть
                     continue
                 if f.life <= 0:
                     continue
-                for q in self.enemies(f.owner):
-                    if q.dead_at is not None or q.offstage or q in hand["used"] or "gripped" in q.effects \
-                            or self.match_time < getattr(q, "grip_free", 0.0):
+                for q in self.enemies(f.owner) + self.hand_mobs(f.owner):
+                    if now < hand["used"].get(q, 0.0) or now < getattr(q, "grip_free", 0.0) or self.gripped(q):
+                        continue
+                    if getattr(q, "dead_at", None) is not None or getattr(q, "offstage", False):
                         continue
                     if math.hypot(q.x - hand["x"], q.y - hand["y"]) <= c.HANDS_REACH + q.radius:
-                        hand["held"], hand["until"] = q, self.match_time + c.HANDS_HOLD
-                        hand["since"] = self.match_time
-                        self.give(q, "gripped", by=f.owner)
+                        hand["held"], hand["until"] = q, now + c.HANDS_HOLD
+                        hand["since"] = now
+                        if hasattr(q, "dead_at"):           # маг — эффектом
+                            self.give(q, "gripped", by=f.owner)
+                        else:                               # моб — стоит, как во льду, и злится на хозяина рук
+                            q.gripped = c.HANDS_HOLD
+                            q.hurt(f.owner, 0)
                         self.emit("grip", q.id)
                         break
         self.bone_hands = [f for f in self.bone_hands if f.life > 0 or any(h["held"] for h in f.hands)]
+
+    def hand_mobs(self, p):
+        """Мобы, которых хватают руки мага p: живые, кроме зомби его команды."""
+        return [m for m in self.mobs if m.alive and (m.zombie_of is None or m.zombie_of.team != p.team)]
+
+    def gripped(self, q):
+        return "gripped" in q.effects if hasattr(q, "dead_at") else getattr(q, "gripped", 0.0) > 0
 
     # --- Вода: «Откат» ---
     def record_past(self, p):
@@ -1184,7 +1223,7 @@ class ItemsRules:
                     continue
                 s.hit.add(q)
                 if not q.shield_absorb(n):
-                    self.hurt_player(q, n)
+                    self.hurt_player(q, n, by=s.owner)
                 self.constrain(q)
             for m in self.mobs:
                 if m in s.hit or not m.alive or (m.zombie_of is not None and m.zombie_of.team == s.owner.team) \
@@ -1298,7 +1337,7 @@ class ItemsRules:
                 s.alive = False
         x, y = self.cursor_at(p, _config.HAWK_RANGE)
         s = Summon(p, "hawk", x, y, "hawk")
-        s.life = scaling.of("HAWK_TIME", p)
+        s.life = s.total = scaling.of("HAWK_TIME", p)
         s.every = _config.HAWK_EVERY
         s.cooldown = 0.6
         self.summons.append(s)
@@ -1390,6 +1429,6 @@ class ItemsRules:
         elif u.shield_absorb(scaling.of("TRIAL_DAMAGE", p)):
             self.hit_at(u, "shield", u, p)
         else:
-            self.hurt_player(u, scaling.of("TRIAL_DAMAGE", p))
+            self.hurt_player(u, scaling.of("TRIAL_DAMAGE", p), by=p)
             self.hit_at(u, "mage", u, p)
         self.emit("trial_hit", p.id)

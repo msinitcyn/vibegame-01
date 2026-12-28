@@ -201,7 +201,8 @@ class BlackHole:
 
 
 class BoneHands:
-    """«Костяные руки»: в круге торчат руки; рука хватает мага рядом, держит HANDS_HOLD и отпускает навсегда."""
+    """«Костяные руки»: в круге торчат руки; рука хватает врага рядом (мага, двойника нет — мага и мобов), держит
+    HANDS_HOLD и отпускает; ту же цель снова — через HANDS_REGRAB."""
 
     def __init__(self, owner, x, y):
         self.id = None
@@ -216,7 +217,7 @@ class BoneHands:
             for i in range(n):
                 a = i * 2 * math.pi / max(1, n) + 0.4 + ring * 0.5
                 spots.append((x + math.cos(a) * R * k, y + math.sin(a) * R * k))
-        self.hands = [{"x": hx, "y": hy, "held": None, "until": 0.0, "used": set()} for hx, hy in spots]
+        self.hands = [{"x": hx, "y": hy, "held": None, "until": 0.0, "used": {}} for hx, hy in spots]
 
 
 class Surge:

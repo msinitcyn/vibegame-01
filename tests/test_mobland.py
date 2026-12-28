@@ -45,3 +45,17 @@ def test_blob_grows_while_camp_lives_and_shrinks_after(match):
     for _ in range(int(400 / DT)):
         match.update_mob_land(DT)
     assert cell not in match.mob_blobs and not match.on_mob_land(x, y)
+
+
+def test_camps_skip_centre_and_stop_at_cap():
+    """Средний ряд и клетки у центра — без кемпов (там дерутся); больше MOB_CAMPS_MAX кемпов разом не встаёт."""
+    from duel.config import MOB_CAMPS_MAX
+    from duel.match import Match
+    m = Match(None, 7, None, "2v2")
+    for _ in range(200):
+        m.next_wave = 1000.0                          # самый густой натиск
+        cells = m.pick_mob_cells()
+        assert not set(cells) & {11, 12, 16, 17, 18, 19, 20, 24, 25}
+        m.mob_next = [(c, m.next_wave) for c in cells]
+        m.spawn_cell_wave()
+    assert len(m.held_cells()) <= MOB_CAMPS_MAX + 1   # пара клеток может перешагнуть предел на одну

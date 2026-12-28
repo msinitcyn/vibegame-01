@@ -118,3 +118,27 @@ def test_lab_replays_listed_and_paths_kept_inside(tmp_path):
             assert srv.replay_path(bad) is None
     finally:
         srv.close()
+
+
+def test_recent_list_streams_and_index_survives_restart(tmp_path, monkeypatch):
+    """Список «Повторов» уходит частями (первая — reset, последняя — more=False), а оглавление пишется рядом
+    с повторами: новый сервер строит список, не читая сами повторы."""
+    from duel import server as server_mod
+    from duel.server import Server
+    logs_dir = tmp_path / "logs"
+    logs_dir.mkdir()
+    path = write_net_replay(logs_dir, seed=1, ticks=60)
+    srv = Server(0, host="127.0.0.1", log=lambda *a: None, discovery_port=None, dump_dir=logs_dir)
+    try:
+        msgs = list(srv.recent_messages())
+        assert msgs[0]["reset"] and not msgs[-1]["more"] and all(m["more"] for m in msgs[:-1])
+        assert [r["id"] for m in msgs for r in m["list"]] == [path.name]
+    finally:
+        srv.close()
+    assert (path.parent / server_mod.RECENT_INDEX).exists()
+    monkeypatch.setattr(server_mod, "replay_load", lambda p: (_ for _ in ()).throw(AssertionError("читал повтор")))
+    srv = Server(0, host="127.0.0.1", log=lambda *a: None, discovery_port=None, dump_dir=logs_dir)
+    try:
+        assert [r["id"] for r in srv.recent_games()] == [path.name]
+    finally:
+        srv.close()

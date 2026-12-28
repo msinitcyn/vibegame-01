@@ -69,6 +69,17 @@
    "hash": "c0ccaa5351f2bcfa360ea0825cb3b1cbf538ec2927399b44ff2c32e4da8db396"
   },
   {
+   "id": "avatar",
+   "file": "assets/icons/avatar.png",
+   "size": [
+    32,
+    32
+   ],
+   "source": "art/generated/icons/manual/avatar.png",
+   "variant": "manual",
+   "hash": "1aea809934cea880fb173474f880b4616691a4d00113624d3756961617ccab62"
+  },
+  {
    "id": "backstab",
    "file": "assets/icons/backstab.png",
    "size": [

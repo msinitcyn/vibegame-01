@@ -155,12 +155,17 @@ def test_bot_stand_and_noshoot_flags():
 def test_drops_off():
     from duel.entities import Mob
     m = Match(seed=1)
+
+    def kill():
+        mob = Mob(500, 300, 3)
+        mob.last_attacker = m.blue
+        before = m.blue.money
+        m.drop_money(mob)
+        return m.blue.money - before
     assert testcmd.run(m, None, "blue", {"do": "drops", "on": False})
-    m.drop_money(Mob(500, 300, 3))
-    assert not m.money
+    assert kill() == 0                                       # мобы денег не дают
     testcmd.run(m, None, "blue", {"do": "drops", "on": True})
-    m.drop_money(Mob(500, 300, 3))
-    assert m.money and not m.artifacts
+    assert kill() > 0 and not m.artifacts
 
 
 def test_console_stays_open(game):
@@ -416,7 +421,7 @@ def test_console_gives_new_water_items_and_money(game):
     game.countdown = 0
     try:
         game.test_mode = True
-        for kind in ("watertrio", "acidrain", "evasion", "foe_slow"):
+        for kind in ("watertrio", "avatar", "evasion", "foe_slow"):
             game.chat.command(f"give {kind}")
             assert kind in game.match.blue.items or kind in game.match.blue.queue
         blue, red = game.match.blue.money, game.match.red.money       # стартовые деньги

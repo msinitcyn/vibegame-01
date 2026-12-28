@@ -202,13 +202,6 @@ def test_mob_dies_after_three_hits(match):
     assert m not in match.mobs and len(match.mobs) == MOB_COUNT - 1
 
 
-# --- деньги только из мобов
-
-def test_no_money_without_mob_kills(match):
-    step(match, 60)                              # мобов нет (фикстура их отключила)
-    assert match.money == [] and match.artifacts == []
-
-
 def kill_mob_at(match, killer, x, y):
     """Поставить моба в (x, y) и добить его пулями killer; моб стоит на месте."""
     m = spawn(match)[0]
@@ -226,26 +219,7 @@ def test_last_hit_pays_killer_at_once(match):
         before = killer.money
         m = kill_mob_at(match, killer, x, 300)
         assert killer.money == before + m.money
-        assert match.money == [] and not match.artifacts
-
-
-def test_money_lies_for_a_while_then_vanishes(match, monkeypatch):
-    from duel.config import MONEY_LIFETIME
-    from duel.rules import terrain
-    monkeypatch.setattr(terrain, "INCOME", 0)           # без пассивного дохода: считаем только монету
-    from duel.entities import Money
-    r = match.red
-    coin = Money(r.land[0] + 150, 150)
-    match.money = [coin]
-    step(match, MONEY_LIFETIME - 1)
-    assert match.money == [coin] and 0.5 < coin.life < 1.5   # ещё лежит, таймер почти вышел
-    r.x, r.y = coin.x, coin.y
-    step(match)
-    assert match.money == [] and r.money == coin.amount
-    coin2 = Money(r.land[0] + 150, 150)
-    match.money = [coin2]
-    step(match, MONEY_LIFETIME + 0.1)
-    assert match.money == []                                 # не подобрали — пропал
+        assert not match.artifacts
 
 
 def test_ammo_packs_still_expire(match):
@@ -532,19 +506,6 @@ def test_ammo_and_clones_outside_arena(match):
                 assert p.land[0] <= c.x <= p.land[1]
 
 
-# ------------------------------------------------------------------ артефакт — по месту гибели моба
-
-def test_drop_lies_where_mob_died(match):
-    """Моба никто не добил (сгорел на земле) — монета падает на месте гибели."""
-    from duel.config import ARENA
-    m = spawn(match)[0]
-    m.x, m.y = ARENA[0] + 40, ARENA[1]
-    m.last_attacker = None
-    match.drop_money(m)
-    coin = match.money[0]
-    assert (coin.x, coin.y) == (ARENA[0] + 40, ARENA[1])
-
-
 def test_strong_mob_hits_for_three(match):
     from duel.entities import Mob
     b = match.blue
@@ -564,3 +525,32 @@ def test_strong_ranged_shot_has_damage_three(match):
     m.shot_cd = 0
     shot = m.shoot(0.0)
     assert shot is not None and shot.damage == 3
+
+
+def test_bone_hands_grab_mobs_again_after_regrab():
+    """«Костяные руки» хватают и мобов (моб злится на хозяина); та же рука ту же цель — снова через HANDS_REGRAB."""
+    from duel.config import HANDS_HOLD, HANDS_REGRAB
+    from duel.entities import Mob
+    from duel.entities.zones import BoneHands
+    m = new_match()
+    m.mobs.clear()
+    mob = Mob(500, 300, 5)
+    m.mobs.append(mob)
+    f = BoneHands(m.blue, 500, 300)
+    f.life = 99
+    f.hands = f.hands[:1]
+    m.bone_hands.append(f)
+    m.update_hands(DT)
+    assert f.hands[0]["held"] is mob and mob.gripped > 0 and mob.target is m.blue
+    grabs, t = 1, 0.0
+    while t < HANDS_HOLD + HANDS_REGRAB + 0.5:
+        was = f.hands[0]["held"]
+        mob.x, mob.y = 500, 300
+        m.update_hands(DT)
+        mob.gripped = max(0.0, mob.gripped - DT)
+        if was is None and f.hands[0]["held"] is mob:
+            grabs += 1
+            assert t >= HANDS_HOLD + HANDS_REGRAB - 2 * DT     # не раньше отката
+        t += DT
+        m.match_time += DT
+    assert grabs == 2

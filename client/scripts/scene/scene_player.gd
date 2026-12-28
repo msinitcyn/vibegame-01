@@ -540,8 +540,10 @@ func _draw_over() -> void:
 # Нажатая клавиша действия ("key": "right", "fire", …) — колпачок с надписью клавиши игрока (его раскладка,
 # controls.gd); вдавлена, пока держат ("time"), потом тает. У нижнего края кадра (или "x"/"y").
 func _draw_key(press: Dictionary) -> void:
-	var t := stage_t - float(press.get("at", 0))
-	var hold := float(press.get("time", 0.5))
+	# "at"/"time" — во времени сцены, как "t" сценария; кадр — во времени показа: замедленная ("speed") — растянуть
+	var slow := maxf(0.05, float(_stage_data(stage).get("speed", 1.0)))
+	var t := stage_t - float(press.get("at", 0)) / slow
+	var hold := float(press.get("time", 0.5)) / slow
 	var fade := 0.25
 	if t < 0 or t >= hold + fade:
 		return

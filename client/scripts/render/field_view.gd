@@ -20,7 +20,7 @@ const GlowLayer = preload("res://scripts/render/glow_layer.gd")
 const GroundLayer = preload("res://scripts/render/ground_layer.gd")
 const FieldBg = preload("res://scripts/render/field_bg.gd")
 # Виды снимка со своей отрисовкой; остальные пока — простыми фигурами (KINDS).
-const DRAWN := ["players", "obstacles", "mobs", "shops", "fountains", "bullets", "hits", "money", "ammo_packs",
+const DRAWN := ["players", "obstacles", "mobs", "shops", "fountains", "bullets", "hits", "ammo_packs",
 	"artifacts", "supply", "mob_shots", "smokes", "rockets", "blasts", "rings", "fire_trail", "winds", "summons",
 	"ice", "water", "acid", "lanes", "surges", "holes", "hands", "sentries", "clones", "walls", "beams", "zones",
 	"pulls", "stumps", "flasks"]
@@ -39,7 +39,6 @@ const KINDS := {
 	"supply": [Color(0.9, 0.9, 0.9), 8.0],
 	"ammo_packs": [Color(1, 0.85, 0.2), 7.0],
 	"artifacts": [Color(0.9, 0.5, 1.0), 8.0],
-	"money": [Color(1, 0.84, 0), 5.0],
 	"zones": [Color(1, 0.4, 0.2, 0.25), 40.0],
 	"smokes": [Color(0.6, 0.6, 0.6, 0.35), 50.0],
 	"water": [Color(0.2, 0.4, 1, 0.3), 40.0],
@@ -282,8 +281,6 @@ func _draw_all() -> void:
 		fx.supply(self, sp, now)
 	for a in state.get("ammo_packs", []):
 		fx.ammo_pack(self, font, a)
-	for m in state.get("money", []):
-		fx.money(self, font, m)
 	for o in state.get("obstacles", []):
 		if o.get("hidden") or o["kind"] == "tree" or o["kind"] in GroundLayer.KINDS:
 			continue
@@ -352,6 +349,8 @@ func _draw_all() -> void:
 	for sm in state.get("summons", []):    # ястреб Ветра — со зоной, путём и молнией; прочие — пока кружком
 		if sm.get("kind") == "hawk":
 			wind.hawk(self, glow.rec, sm, now)
+		elif sm.get("kind") == "avatar":
+			_draw_avatar(sm, now)
 		else:
 			_draw_summon_simple(sm)
 	for p in players:                      # лассо — под магами: от того, кто тянет, к пойманному
@@ -449,6 +448,9 @@ func _draw_all() -> void:
 			fx.release_mirage(self, glow.rec, k, origin)
 		elif kind == "nullified":         # обнулённый каст: иконка, перечёркнутая, серый дымок
 			fx.fizzle(self, k, origin, str(f.get("item", "")))
+		elif kind == "avatar_jump":       # прыжок в «Ледяной аватар»: как телепорт, только ледяной
+			wind.teleport_release(self, origin, Vector2(p["x"], p["y"]), float(p["r"]), float(f.get("age", 0)),
+				Color(0.62, 0.88, 1.0))
 		elif kind == "teleport":          # телепорт: хлопки на месте и в цели, полоса ветра
 			wind.teleport_release(self, origin, Vector2(p["x"], p["y"]), float(p["r"]), float(f.get("age", 0)),
 				_hero_color(p))
@@ -471,6 +473,7 @@ func _draw_all() -> void:
 	for sm in state.get("summons", []):    # орёл ястреба — летает над магами и мобами
 		if sm.get("kind") == "hawk":
 			wind.hawk_air(self, glow.rec, sm, now)
+	_draw_unit_timers(now)
 	for b in state.get("blasts", []):      # взрыв ракеты
 		fx.blast(self, b, now)
 	for rk in state.get("rockets", []):    # ракета в полёте — над всеми
@@ -1194,6 +1197,111 @@ func _owner_color(pid) -> Color:
 	return _hero_color(p) if p != null else Color.WHITE
 
 
+# «Ледяной аватар» Мороза: полупрозрачная ледяная копия мага (лицом к ближайшему врагу), холодное сияние под ней,
+# искры инея; над головой — ромбики оставшихся попаданий; попали — вспыхивает белым.
+func _draw_avatar(sm: Dictionary, now: float) -> void:
+	var pos := Vector2(sm["x"], sm["y"])
+	var r := float(sm.get("r", 14)) * 0.85
+	var pulse := 0.5 + 0.5 * sin(now * 3.0 + float(sm.get("id", 0)))
+	for i in 3:
+		draw_circle(pos + Vector2(0, r * 0.55), r * (1.5 - i * 0.35), Color(0.55, 0.85, 1.0, 0.06 + 0.04 * pulse))
+	var foe = _nearest_foe({"x": sm["x"], "y": sm["y"], "id": sm.get("owner"), "team": _team_of(sm.get("owner"))},
+		state.get("players", []))
+	var flip: bool = foe != null and float(foe["x"]) < pos.x
+	var hit := float(sm.get("flash", 0)) > 0
+	units.draw_unit(self, "mage_frost", pos, r, "idle", hit, false, flip, Color(0.62, 0.86, 1.0, 0.62 + 0.12 * pulse))
+	for k in 4:                               # иней: искры кружат вокруг
+		var a := now * 1.4 + k * TAU / 4.0
+		var sp := pos + Vector2(cos(a) * r * 1.2, sin(a) * r * 0.5 - r * 0.3)
+		draw_circle(sp, 1.6, Color(0.9, 0.97, 1.0, 0.5 + 0.5 * sin(now * 5.0 + k)))
+	var left := int(sm.get("hp", 0))
+	var total := int(sm.get("max_hp", left))
+	var y := pos.y - r * 2.2
+	for k in total:
+		var c := pos + Vector2((k - (total - 1) / 2.0) * 9.0, 0)
+		c.y = y
+		var pts := PackedVector2Array([c + Vector2(0, -4), c + Vector2(3.5, 0), c + Vector2(0, 4), c + Vector2(-3.5, 0)])
+		draw_colored_polygon(pts, Color(0.7, 0.9, 1.0, 0.95) if k < left else Color(0.3, 0.35, 0.45, 0.6))
+
+
+# Под полосками мага — ряд «значок + полоска»: сколько ещё длится каждый эффект на нём. Показаны: всё плохое, что на
+# него навесили (config BAD_EFFECTS — страх, тряска, кража скорости…), яд «Склянки» и TIMER_EFFECTS (медведь, «Мираж» —
+# только своим: иначе выдаёт мага) и окно «Из пепла». Свои баффы из ячеек — в самих ячейках (hud.gd).
+const TIMER_ICON := 16
+
+
+func _timer_list(p: Dictionary) -> Array:
+	var out := []
+	var effects = p.get("effects", {})
+	var full = p.get("effects_full", {})
+	if not effects is Dictionary or not full is Dictionary:
+		return out
+	var bad: Array = fx.cfg("BAD_EFFECTS", [])
+	var shown: Array = fx.cfg("TIMER_EFFECTS", [])
+	var icons: Dictionary = assets.content.get("effects", {}).get("icon", {})
+	for name in effects:
+		if not (name in bad or name in shown) or float(full.get(name, 0)) <= 0:
+			continue
+		if name == "mirage" and not _mine(p.get("id")):
+			continue
+		out.append([str(icons.get(name, name)), float(effects[name]) / float(full[name]), str(name)])
+	var venom := float(p.get("venom", 0))
+	if venom > 0:
+		out.append(["poison_flask", venom / maxf(0.01, float(fx.cfg("FLASK_TIME", venom))), "venom"])
+	var ash := float(p.get("ash", 0))
+	if ash > 0:
+		out.append(["ash", ash / float(fx.cfg("ASH_TIME", 4)), "ash"])
+	out.sort_custom(func(a, b): return a[1] < b[1])      # что кончится раньше — левее
+	return out
+
+
+func _draw_timers(p: Dictionary, cx: float, top: float) -> void:
+	var list := _timer_list(p)
+	if list.is_empty():
+		return
+	var step := TIMER_ICON + 3
+	var x0 := cx - (list.size() * step - 3) / 2.0
+	for i in list.size():
+		var it: Array = list[i]
+		var c := Vector2(x0 + i * step + TIMER_ICON / 2.0, top + TIMER_ICON / 2.0)
+		draw_rect(Rect2(c - Vector2.ONE * (TIMER_ICON / 2.0 + 1), Vector2.ONE * (TIMER_ICON + 2)), Fx.INK)
+		fx.icon(self, it[0], c, TIMER_ICON / 2.0)
+		fx.timer_bar(self, c.x, top + TIMER_ICON + 2, it[1], it[2], TIMER_ICON)
+
+
+# Свой (своей команды) маг или призванный — по id владельца.
+func _mine(owner) -> bool:
+	return me != null and owner != null and _team_of(owner) == _team_of(me)
+
+
+# Полоски времени призванных (аватар, орёл, тренты…), двойников и зомби — у всех total/age в снимке.
+func _draw_unit_timers(now: float) -> void:
+	for st in state.get("sentries", []):
+		var r := float(fx.cfg("SENTRY_R", 15))
+		fx.timer_bar(self, float(st["x"]), float(st["y"]) - r * 2.1 + 1, float(st.get("life", 0)) / maxf(0.01, float(st.get("total", 1))), "sentries", 28)
+	for sm in state.get("summons", []):
+		var pos := Vector2(sm["x"], sm["y"])
+		var y := pos.y + float(sm.get("r", 12)) + 6
+		if sm.get("kind") == "hawk":
+			pos = wind.eagle_pos(sm, now)[0]
+			y = pos.y + 18
+		elif sm.get("kind") == "avatar":
+			y = pos.y - float(sm.get("r", 14)) * 0.85 * 2.2 + 7
+		fx.timer_bar(self, pos.x, y, float(sm.get("life", 0)) / maxf(0.01, float(sm.get("total", 1))), str(sm.get("kind")), 28)
+	for c in state.get("clones", []):      # двойника выдаёт полоска — видит только своя команда
+		if not _mine(c.get("owner")):
+			continue
+		var total := float(c.get("life", 0)) + float(c.get("age", 0))
+		var cy := float(c["y"]) + float(c.get("r", 14)) + 6
+		fx.timer_bar(self, float(c["x"]), cy, float(c.get("life", 0)) / maxf(0.01, total), "clones", 32)
+	for m in state.get("mobs", []):
+		if m.get("zombie") == null or m.get("zombie_life") == null:
+			continue
+		var total := float(m["zombie_life"]) + float(m.get("zombie_age", 0))
+		var my := float(m["y"]) + float(m.get("r", 12)) + 5
+		fx.timer_bar(self, float(m["x"]), my, float(m["zombie_life"]) / maxf(0.01, total), "zombies", 28)
+
+
 func _draw_summon_simple(sm: Dictionary) -> void:
 	var c: Color = TEAM.get(_team_of(sm.get("owner")), Color(0.8, 0.8, 1.0))
 	draw_circle(Vector2(sm["x"], sm["y"]), float(sm.get("r", 10)), c)
@@ -1517,6 +1625,8 @@ func _draw_player(p: Dictionary, players: Array, t: float, now: float) -> void:
 	var cast = p.get("cast")
 	if cast is Dictionary:
 		fx.cast_bar(self, pos.x, below, float(cast.get("p", 0)), c, cast.get("fired") == true)
+		below += 7
+	_draw_timers(p, pos.x, below)
 
 
 # Срабатывание кражи между магами (duel/fx/arts.py draw_release, «custom»):

@@ -40,7 +40,7 @@ class Summon:
         self.x, self.y = x, y
         self.radius = SUMMON_R
         self.hp = self.max_hp = cfg.get("hp", SUMMON_HP)
-        self.life = cfg.get("time", SUMMON_TIME)
+        self.life = self.total = cfg.get("time", SUMMON_TIME)   # total — полное время (полоска на клиенте)
         self.speed = cfg.get("speed", 0)
         self.damage = cfg.get("damage", 0)
         self.range = cfg.get("range", 0)
@@ -53,9 +53,10 @@ class Summon:
         self.flying = cfg.get("flying", False)   # летит над полем: пули, удары и камни его не касаются
         self.dest = None              # куда лететь (ястреб: щелчок по нему, потом — по точке)
         self.zap = None               # последний удар молнией: (возраст, x, y)               # «Стена на границе»: дырки от попаданий
+        self.hits = cfg.get("hits", False)       # hp — попаданий: любое — минус одно (аватар, как трент)
 
     def hurt(self, n):
-        self.hp -= n
+        self.hp -= 1 if self.hits else n
         self.flash = 0.12
         if self.hp <= 0:
             self.alive = False
@@ -74,7 +75,7 @@ class Sentry:
         self.x, self.y = x, y
         self.radius = SENTRY_R
         self.hp = SENTRY_HP
-        self.life = SENTRY_TIME
+        self.life = self.total = SENTRY_TIME
         self.shot_timer = owner.rng.uniform(0.2, SENTRY_EVERY)
         self.flash = 0.0
         self.face = 1                 # куда смотрит (1 — вправо, -1 — влево): на цель — клиент зеркалит трента

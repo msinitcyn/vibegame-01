@@ -6,6 +6,7 @@ from .. import scaling
 from .. import field
 from ..field import F
 from ..config import (
+    MONEY_DROP,
     XP_MOB,
     MOB_BALL_DAMAGE,
     MOB_BALL_HP,
@@ -23,7 +24,6 @@ from ..config import (
     MOB_POISON_R,
     MOB_POISON_TIME,
     FAST_BULLET_FACTOR,
-    MONEY_DROP,
     MOB_EVERY,
     MOB_HOME_REGEN,
     MOB_RADIUS,
@@ -71,7 +71,7 @@ class MobsRules:
                     if killer in self.players:          # опыт — магу, добившему моба (двойник — хозяину)
                         self.gain_xp(killer, XP_MOB.get(m.tier, 1))
                 else:
-                    self.emit("mob_dead", m.x, m.y)   # зомби деньги не роняет
+                    self.emit("mob_dead", m.x, m.y)   # зомби денег не даёт
         self.mobs = [m for m in self.mobs if m.alive]
         self.bullets = [b for b in self.bullets if b.alive]
 
@@ -109,7 +109,7 @@ class MobsRules:
                         if isinstance(q, Clone):
                             q.hurt(z.dps * dt)        # двойник — свои жизни, не как маг
                         else:
-                            self.hurt_player(q, z.dps * dt)
+                            self.hurt_player(q, z.dps * dt, by=z.owner)
             if z.dps:
                 for mob in self.mobs:
                     if mob.alive and math.hypot(mob.x - z.x, mob.y - z.y) <= z.radius + mob.radius:
@@ -171,7 +171,7 @@ class MobsRules:
                 elif s.cooldown <= 0:
                     s.cooldown = s.every
                     if not target.shield_absorb(s.damage):
-                        self.hurt_player(target, s.damage)
+                        self.hurt_player(target, s.damage, by=s.owner)
             elif s.behavior == "tornado":
                 if d > 1:
                     step = min(120 * dt, d)
@@ -190,7 +190,7 @@ class MobsRules:
                 for q in foes:
                     if math.hypot(q.x - s.x, q.y - s.y) <= s.range:
                         if not q.shield_absorb(s.damage):
-                            self.hurt_player(q, s.damage)
+                            self.hurt_player(q, s.damage, by=s.owner)
                 s.alive = False
             elif s.behavior == "turret" and d <= s.range and s.cooldown <= 0:
                 s.cooldown = s.every
@@ -243,7 +243,7 @@ class MobsRules:
                 t.hurt(s.owner, dmg)          # злит на хозяина, если моб его находит (mob_locates)
             elif hasattr(t, "shield_absorb"):
                 if not t.shield_absorb(dmg):
-                    self.hurt_unit(t, dmg)
+                    self.hurt_unit(t, dmg, by=s.owner)
             else:
                 t.hurt(dmg)
         s.cooldown = s.every
@@ -269,7 +269,7 @@ class MobsRules:
         (кроме зомби команды виновника) и магов его соперника; отравленные мобы злятся на виновника сами."""
         for p in self.players:
             if p.dead_at is None and math.hypot(p.x - m.x, p.y - m.y) <= MOB_BOMB_R + p.radius:
-                self.hurt_player(p, max(1, round(m.damage * MOB_BOMB_DAMAGE)))
+                self.hurt_player(p, max(1, round(m.damage * MOB_BOMB_DAMAGE)), by=None)
         killer = m.blame if m.blame is not None else getattr(m, "last_attacker", None)
         killer = getattr(killer, "owner", killer)             # двойник — от имени хозяина
         if killer not in self.players:
@@ -299,7 +299,7 @@ class MobsRules:
             return
         u.poison_acc -= n
         if u in self.players:
-            self.hurt_player(u, n, hit=False)
+            self.hurt_player(u, n, hit=False, by=None)
         elif u.alive:
             u.hurt(u.poison_by, n)
 
@@ -325,8 +325,9 @@ class MobsRules:
             self.ring_burn(m, dt)
             self.tick_poison(m, dt)
             self.tick_venom(m, dt)
-            if m.frozen > 0:                  # «Заморозка»: стоит во льду — ни шагу, ни удара, ни выстрела
+            if m.frozen > 0 or m.gripped > 0:  # «Заморозка» / рука держит: ни шагу, ни удара, ни выстрела
                 m.frozen = max(0.0, m.frozen - dt)
+                m.gripped = max(0.0, m.gripped - dt)
                 m.flash = max(0.0, m.flash - dt)
                 m.hit_ago += dt
                 continue
@@ -383,7 +384,7 @@ class MobsRules:
             if isinstance(p, Mob):            # моб бьёт зомби (злится на него — mob_aggro, Mob.hurt)
                 p.hurt(m, m.damage, anger=False)
             elif p and not p.shield_absorb(m.damage):   # щит гасит и удар моба; сильные бьют больнее
-                self.hurt_unit(p, m.damage)
+                self.hurt_unit(p, m.damage, by=None)
                 m.hits += 1
                 if m.trait == "stun" and m.hits % MOB_STUN_EVERY == 0 and p in self.players and p.dead_at is None:
                     p.apply("mob_stun")       # каждый MOB_STUN_EVERY-й удар сильного — оглушает
@@ -504,7 +505,7 @@ class MobsRules:
                     dmg = scaling.of("SENTRY_DAMAGE", s.owner) if s.owner is not None else s.damage   # семя стража — заклинание, снаряд крипа — свой урон
                     if not p.shield_absorb(dmg):
                         back = self.static_share(p, dmg) if p in self.players and s.owner is None else 0.0
-                        self.hurt_unit(p, dmg - back)
+                        self.hurt_unit(p, dmg - back, by=s.owner)
                         if getattr(s, "slow", False) and p in self.players and p.dead_at is None:
                             p.apply("mob_slow")       # снаряд сильного стрелка замедляет
                         if back:
@@ -698,8 +699,8 @@ class MobsRules:
         x += self.rng.uniform(-j, j)
         y += self.rng.uniform(-j, j)
         data = MOB_TIERS[tier]
-        money = max(1, round(MONEY_DROP * data["money_mult"]))
         hp = max(1, round(data["hp"] * MOB_RANGED_HP)) if ranged else data["hp"]
+        money = max(1, round(MONEY_DROP * data["money_mult"]))
         m = Mob(x, y, hp=hp, ranged=ranged, tier=tier, money=money, damage=data["damage"])
         m.ring, m.slot = ring, i
         m.home = (x, y)

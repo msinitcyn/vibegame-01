@@ -417,6 +417,24 @@ func cast_bar(ci: CanvasItem, cx: float, top: float, share: float, color: Color,
 		ci.draw_rect(Rect2(x0, top, fw, 4), color.lightened(0.35) if fired else color)
 
 
+# Полоска «сколько ещё действует» (касты на время: призванные, двойники, медведь, заморозка…): тонкая, под
+# полосками мага или под призванным; цвет — config TIMER_COLORS по виду. Вернёт высоту с промежутком.
+const TIMER_H := 3
+
+
+func timer_bar(ci: CanvasItem, cx: float, top: float, share: float, kind: String, width := 0) -> float:
+	if width <= 0:
+		width = int(params("hpbar").get("width", 40))
+	var x0 := int(cx - width / 2.0)
+	var col := rgb(cfg("TIMER_COLORS", {}).get(kind), rgb(cfg("TIMER_COLOR"), Color8(225, 225, 235)))
+	ci.draw_rect(Rect2(x0 - 1, top - 1, width + 2, TIMER_H + 2), INK)
+	ci.draw_rect(Rect2(x0, top, width, TIMER_H), col.darkened(0.7))
+	var fw := roundi(width * clampf(share, 0, 1))
+	if fw > 0:
+		ci.draw_rect(Rect2(x0, top, fw, TIMER_H), col)
+	return TIMER_H + 3
+
+
 # --- предметы на земле (render.py, icons.py) ---
 
 func icon(ci: CanvasItem, kind: String, c: Vector2, r: float) -> void:
@@ -452,18 +470,6 @@ func _label(ci: CanvasItem, font: Font, txt: String, midtop: Vector2, color: Col
 	var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	ci.draw_string_outline(font, midtop + Vector2(-w / 2, fs), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 2, INK)
 	ci.draw_string(font, midtop + Vector2(-w / 2, fs), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, color)
-
-
-func money(ci: CanvasItem, font: Font, m: Dictionary) -> void:
-	var life = m.get("life")
-	if life != null and life < 3 and int(life * 6) % 2 == 0:
-		return
-	var r := float(cfg("MONEY_RADIUS", 9))
-	var c := Vector2(m["x"], m["y"])
-	coin(ci, c, r)
-	_label(ci, font, str(int(m.get("amount", 0))), c + Vector2(0, r + 1), rgb(cfg("MONEY_COLOR"), Color8(255, 210, 80)))
-	if life != null:
-		timer(ci, font, life, c + Vector2(r + 3, r - 4))
 
 
 func artifact(ci: CanvasItem, font: Font, a: Dictionary) -> void:
@@ -1184,13 +1190,7 @@ func ash_ward(ci: CanvasItem, pos: Vector2, r: float, left: float, total: float,
 		var ph := fmod(time * 0.8 + i / 8.0, 1.0)
 		var e := pos + Vector2(sin(i * 2.7 + ph * 5) * r * 1.2, r * 0.9 - ph * r * 3.0)
 		ci.draw_rect(Rect2(e, Vector2(2, 2)), A_GOLD if i % 2 != 0 else A_FLAME)
-	var k := clampf(left / total, 0, 1) if total > 0 else 0.0
-	if k > 0:                                          # дуга над головой: сколько окна осталось
-		var c := pos + Vector2(0, -r * 3.6)
-		var cr := int(r * 1.3 / 2.0)
-		ci.draw_circle(c, cr + 2, Color8(40, 14, 8))
-		ci.draw_arc(c, cr, PI / 2, PI / 2 + TAU * k, 32, A_GOLD, 3)
-		ci.draw_circle(c, 2, A_FLAME)
+	# сколько окна осталось — полоской под магом (timer_bar, field_view.gd), как у остальных кастов на время
 
 
 func ash_flash(ci: CanvasItem, pos: Vector2, r: float, since: float) -> void:
