@@ -1224,57 +1224,13 @@ func _draw_avatar(sm: Dictionary, now: float) -> void:
 		draw_colored_polygon(pts, Color(0.7, 0.9, 1.0, 0.95) if k < left else Color(0.3, 0.35, 0.45, 0.6))
 
 
-# Под полосками мага — ряд «значок + полоска»: сколько ещё длится каждый эффект на нём. Показаны: всё плохое, что на
-# него навесили (config BAD_EFFECTS — страх, тряска, кража скорости…), яд «Склянки» и TIMER_EFFECTS (медведь, «Мираж» —
-# только своим: иначе выдаёт мага) и окно «Из пепла». Свои баффы из ячеек — в самих ячейках (hud.gd).
-const TIMER_ICON := 16
-
-
-func _timer_list(p: Dictionary) -> Array:
-	var out := []
-	var effects = p.get("effects", {})
-	var full = p.get("effects_full", {})
-	if not effects is Dictionary or not full is Dictionary:
-		return out
-	var bad: Array = fx.cfg("BAD_EFFECTS", [])
-	var shown: Array = fx.cfg("TIMER_EFFECTS", [])
-	var icons: Dictionary = assets.content.get("effects", {}).get("icon", {})
-	for name in effects:
-		if not (name in bad or name in shown) or float(full.get(name, 0)) <= 0:
-			continue
-		if name == "mirage" and not _mine(p.get("id")):
-			continue
-		out.append([str(icons.get(name, name)), float(effects[name]) / float(full[name]), str(name)])
-	var venom := float(p.get("venom", 0))
-	if venom > 0:
-		out.append(["poison_flask", venom / maxf(0.01, float(fx.cfg("FLASK_TIME", venom))), "venom"])
-	var ash := float(p.get("ash", 0))
-	if ash > 0:
-		out.append(["ash", ash / float(fx.cfg("ASH_TIME", 4)), "ash"])
-	out.sort_custom(func(a, b): return a[1] < b[1])      # что кончится раньше — левее
-	return out
-
-
-func _draw_timers(p: Dictionary, cx: float, top: float) -> void:
-	var list := _timer_list(p)
-	if list.is_empty():
-		return
-	var step := TIMER_ICON + 3
-	var x0 := cx - (list.size() * step - 3) / 2.0
-	for i in list.size():
-		var it: Array = list[i]
-		var c := Vector2(x0 + i * step + TIMER_ICON / 2.0, top + TIMER_ICON / 2.0)
-		draw_rect(Rect2(c - Vector2.ONE * (TIMER_ICON / 2.0 + 1), Vector2.ONE * (TIMER_ICON + 2)), Fx.INK)
-		fx.icon(self, it[0], c, TIMER_ICON / 2.0)
-		fx.timer_bar(self, c.x, top + TIMER_ICON + 2, it[1], it[2], TIMER_ICON)
-
-
 # Свой (своей команды) маг или призванный — по id владельца.
 func _mine(owner) -> bool:
 	return me != null and owner != null and _team_of(owner) == _team_of(me)
 
 
-# Полоски времени призванных (аватар, орёл, тренты…), двойников и зомби — у всех total/age в снимке.
+# Полоски времени призванных (аватар, орёл, тренты) и зомби — у всех total/age в снимке. Эффекты мага
+# (медведь, «Мираж», невидимость…) и двойники — без полосок на поле: они в панелях эффектов (effects_panel.gd).
 func _draw_unit_timers(now: float) -> void:
 	for st in state.get("sentries", []):
 		var r := float(fx.cfg("SENTRY_R", 15))
@@ -1288,12 +1244,9 @@ func _draw_unit_timers(now: float) -> void:
 		elif sm.get("kind") == "avatar":
 			y = pos.y - float(sm.get("r", 14)) * 0.85 * 2.2 + 7
 		fx.timer_bar(self, pos.x, y, float(sm.get("life", 0)) / maxf(0.01, float(sm.get("total", 1))), str(sm.get("kind")), 28)
-	for c in state.get("clones", []):      # двойника выдаёт полоска — видит только своя команда
-		if not _mine(c.get("owner")):
-			continue
-		var total := float(c.get("life", 0)) + float(c.get("age", 0))
-		var cy := float(c["y"]) + float(c.get("r", 14)) + 6
-		fx.timer_bar(self, float(c["x"]), cy, float(c.get("life", 0)) / maxf(0.01, total), "clones", 32)
+	for w in state.get("walls", []):       # стенка Тьмы — маленькая полоска над верхним концом
+		var wy := minf(float(w.get("y1", w["cy"])), float(w.get("y2", w["cy"])))
+		fx.timer_bar(self, float(w.get("cx", w.get("x", 0))), wy - 9, float(w.get("life", 0)) / maxf(0.01, float(w.get("total", 1))), "wall", 20)
 	for m in state.get("mobs", []):
 		if m.get("zombie") == null or m.get("zombie_life") == null:
 			continue
@@ -1626,7 +1579,6 @@ func _draw_player(p: Dictionary, players: Array, t: float, now: float) -> void:
 	if cast is Dictionary:
 		fx.cast_bar(self, pos.x, below, float(cast.get("p", 0)), c, cast.get("fired") == true)
 		below += 7
-	_draw_timers(p, pos.x, below)
 
 
 # Срабатывание кражи между магами (duel/fx/arts.py draw_release, «custom»):

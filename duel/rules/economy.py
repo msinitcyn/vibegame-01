@@ -77,7 +77,7 @@ class EconomyRules:
 
     def update_ammo(self, dt):
         """Пачки на точках снабжения: появляются по таймеру (только после старта), лежат, пока не подберут.
-        Патроны берутся всегда, мана — если не полная; пачку у фонтана — только хозяин."""
+        Патроны и мана берутся всегда (полная мана — пачка просто пропадает); пачку у фонтана — только хозяин."""
         for pt in getattr(self, "supply", ()):
             if pt.pack is not None and pt.pack.life > 0:
                 continue
@@ -96,9 +96,7 @@ class EconomyRules:
                         or getattr(a, "team", None) not in (None, p.team) or p.dead_at is not None:
                     continue
                 n = AMMO_PACK if a.amount is None else a.amount
-                if a.kind == "mana":
-                    if p.mana >= p.max_mana:
-                        continue              # мана полная — пачка лежит дальше
+                if a.kind == "mana":          # полная мана — пачка всё равно подбирается (сопернику не достанется)
                     p.mana = min(p.max_mana, p.mana + n)
                     self.emit("mana_pack", p.id, n)
                     a.life = 0

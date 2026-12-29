@@ -239,7 +239,7 @@ HERO_STATS.update({
     "shadow": {"hp": 24 * HP_UNIT, "speed": 145, "melee_damage": 6 * HP_UNIT},
     "necro": {"ammo": 24},
     "witch": {"range": 405},
-    "wind": {"speed": 150, "hp": 26 * HP_UNIT},
+    "wind": {"speed": 150},
     "storm": {"range": 585, "shot_cd": 0.4},
     "tornado": {"hp": 32 * HP_UNIT},
     "mist": {"hp": 28 * HP_UNIT, "speed": 135},

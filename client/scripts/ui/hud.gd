@@ -7,17 +7,15 @@ extends Node2D
 var W := 1200.0                  # ширина полосы — ширина поля на экране (play_screen._fit)
 const Perf = preload("res://scripts/app/perf.gd")
 const HUD_H := 42                 # полоса в одну строку; поле — сразу под ней
-const CELL_1V1 := 32              # ячейка инвентаря (и «Жжения») в 1×1
-const CELL_2V2 := 28              # …в 2×2, если двоим в половине тесно
+const CELL_1V1 := 26              # ячейка инвентаря, «Жжения», банок и эффектов в 1×1
+const CELL_2V2 := 22              # …в 2×2, если двоим в половине тесно
+const GEAR_K := 1.0               # места снаряжения — во столько раз крупнее ячейки (сейчас — как ячейки)
 const CELL_GAP := 3
 const POTION_GAP := 8                        # зазор между ячейками артефактов и ячейками банок
 const CENTER_GAP := 8             # от середины полосы до «Жжения»
 const EDGE := 8                   # от края полосы
-const INFO_GAP := 10              # ячейки → имя и значки
+const INFO_GAP := 4               # ячейки (банки) → эффекты — почти вплотную
 const SLOT_GAP := 18              # 2×2: от черты между магами до имени
-const MIN_SQUEEZE := 0.9          # строку значков сжимаем не сильнее — дальше прячем значки
-const CHIP_R := 9
-const CHIP_GAP := 10
 const BG := Color8(30, 33, 45)
 const CELL := Color8(22, 24, 34)
 const GREY := Color8(120, 120, 130)
@@ -39,6 +37,7 @@ var burn_key := "Q"
 var _tips := []                  # [Rect2, что под ним] — собирается каждой отрисовкой: ячейки, «Жжение», значки
 var _hover := {"key": null, "since": 0}
 var selling := false                          # открыт свой магазин: на своих ячейках — монета и цена продажи
+var sections := {}                            # id мага -> {секция: Rect2} — где что в полосе (справка «Status bar»)
 var hover_kind = null                         # артефакт в ячейке под мышью (сразу, без задержки) — поле рисует его подсказку
 const TIP_DELAY := 420           # мс: подсказка к ячейке — когда мышь задержалась (как в старом клиенте)
 
@@ -144,6 +143,8 @@ func _tooltip() -> void:
 		if now - int(_hover["since"]) < TIP_DELAY:
 			return
 		_card(hit[0], assets.item_name(what[2]), _item_color(what[2]), assets.item_help(what[2]))
+	elif what is Dictionary and what.has("name"):      # имя (в полосе обрезано) — полностью
+		_card(hit[0], str(what["name"]), what["color"], "")
 	elif what is Dictionary:                           # «Жжение»: сейчас горит / перезарядка / готово + что делает
 		var p: Dictionary = what["burn"]
 		var on := float(p.get("land_burn", 0) if p.get("land_burn") != null else 0)
@@ -217,8 +218,10 @@ func _slots() -> Array:
 		var half: float = W / 2.0 + extend - CENTER_GAP - EDGE     # до края окна, а не сцены
 		var sw: float = half / n
 		var cs: int = CELL_1V1 if n == 1 or sw >= 340 else CELL_2V2
+		var ps: int = cs
 		var inv_n: int = cfg("INVENTORY_SIZE", 4)
 		var y := (HUD_H - cs) / 2.0
+		var py := (HUD_H - ps) / 2.0
 		for i in n:
 			var edge_in: float = W / 2.0 - CENTER_GAP - i * sw if left else W / 2.0 + CENTER_GAP + i * sw
 			var outer: float = edge_in - sw if left else edge_in + sw
@@ -232,10 +235,10 @@ func _slots() -> Array:
 				cells.append(Rect2(x, y, cs, cs))
 			for j in 2:                        # банки лечения и маны — снаружи от ячеек, через зазор
 				var first: Rect2 = cells[0] if left else cells[inv_n - 1]
-				var x: float = first.position.x - POTION_GAP - (2 - j) * (cs + CELL_GAP) + CELL_GAP if left \
-					else first.end.x + POTION_GAP + j * (cs + CELL_GAP)
-				cells.append(Rect2(x, y, cs, cs))
-			var block := (inv_n + 1) * (cs + CELL_GAP) + POTION_GAP + 2 * (cs + CELL_GAP)
+				var x: float = first.position.x - POTION_GAP - (2 - j) * (ps + CELL_GAP) + CELL_GAP if left \
+					else first.end.x + POTION_GAP + j * (ps + CELL_GAP)
+				cells.append(Rect2(x, py, ps, ps))
+			var block := (inv_n + 1) * (cs + CELL_GAP) + POTION_GAP + 2 * (ps + CELL_GAP)
 			var pad: float = SLOT_GAP if i < n - 1 else 0.0     # за внешним краем — «Жжение» соседа по команде
 			var info := [outer + pad, inner - block - INFO_GAP] if left else [inner + block + INFO_GAP, outer - pad]
 			out.append({"p": list[i], "left": left, "cell": cs, "cells": cells, "burn": burn, "info": info,
@@ -289,7 +292,7 @@ func _cells(p: Dictionary, cells: Array, size: int) -> void:
 			var cnt := int(pots[i - 4]) if i - 4 < pots.size() else 0
 			draw_rect(rect, POTION_CELL)
 			draw_rect(rect, color if cnt > 0 else GREY, false, 1)
-			_icon(pk, rect.get_center(), size / 2.0 - 4, 1.0 if cnt > 0 else 0.3)
+			_icon(pk, rect.get_center(), rect.size.x / 2.0 - 4, 1.0 if cnt > 0 else 0.3)
 			_tips.append([rect, [str(p["id"]), i, pk]])
 			if cnt > 0:
 				_text_r("×" + n(cnt), Vector2(rect.end.x - 2, rect.position.y + 11), 11, GOLD_TEXT, true)
@@ -309,7 +312,9 @@ func _cells(p: Dictionary, cells: Array, size: int) -> void:
 			draw_rect(rect.grow(2), Color8(255, int(200 + 40 * k), 80), false, 3)
 		if kind:
 			_tips.append([rect, [str(p["id"]), i, str(kind)]])
-			_icon(kind, rect.get_center(), size / 2.0 - 4)
+			_icon(kind, rect.get_center(), rect.size.x / 2.0 - 4)
+			if kind == "avatar" and _has_avatar(p):          # аватар стоит — ячейка «прыгнуть в него»
+				_jump_mark(rect)
 			if i < charges.size() and charges[i]:
 				_text(n(charges[i]), rect.position + Vector2(2, 11), 11, GOLD_TEXT, true)
 			var rank := int((p.get("ranks") if p.get("ranks") is Dictionary else {}).get(str(kind), 1))
@@ -318,10 +323,6 @@ func _cells(p: Dictionary, cells: Array, size: int) -> void:
 					Vector2(rect.position.x + 2, rect.end.y - 2), 11, GOLD_TEXT, true)
 			if i < counts.size() and (counts[i] > 1 or potion):     # у банок число — всегда: расходуются
 				_text_r("×" + n(counts[i]), Vector2(rect.end.x - 2, rect.position.y + 11), 11, GOLD_TEXT, true)
-			var act := _slot_effect(p, str(kind))
-			if act >= 0:                                        # свой бафф этой ячейки ещё действует — полоска сверху
-				draw_rect(Rect2(rect.position.x + 2, rect.position.y + 2, rect.size.x - 4, 4), Color(0, 0, 0, 0.7))
-				draw_rect(Rect2(rect.position.x + 2, rect.position.y + 2, roundf((rect.size.x - 4) * act), 4), color.lightened(0.3))
 			if i < cds.size() and cds[i]:                       # кулдаун — тёмная шторка снизу на оставшуюся долю
 				var h := roundf(rect.size.y * minf(1.0, cds[i]))
 				draw_rect(Rect2(rect.position.x, rect.end.y - h, rect.size.x, h), Color(0, 0, 0, 0.59))
@@ -341,7 +342,27 @@ func _cells(p: Dictionary, cells: Array, size: int) -> void:
 			_text_r(keys[i], Vector2(rect.end.x - 3, rect.end.y - 2), 11, WHITE, true)
 
 
-func _icon(kind: String, center: Vector2, r: float, alpha := 1.0) -> void:
+func _has_avatar(p: Dictionary) -> bool:
+	for sm in state.get("summons", []):
+		if sm.get("kind") == "avatar" and sm.get("owner") == p.get("id"):
+			return true
+	return false
+
+
+# Значок «прыжок в аватар»: поверх значка — тёмная вуаль, яркая стрелка вверх-вправо и голубая рамка.
+func _jump_mark(rect: Rect2) -> void:
+	draw_rect(rect.grow(-1), Color(0.05, 0.1, 0.2, 0.45))
+	var c := rect.get_center()
+	var a := rect.size.x * 0.3
+	var tip := c + Vector2(a, -a)
+	var col := Color8(200, 240, 255)
+	draw_line(c + Vector2(-a, a), tip, Color8(16, 12, 20), 5)
+	draw_line(c + Vector2(-a, a), tip, col, 3)
+	draw_colored_polygon(PackedVector2Array([tip + Vector2(2, -2), tip + Vector2(-a * 0.9, -1), tip + Vector2(1, a * 0.9)]), col)
+	draw_rect(rect.grow(1), Color8(140, 220, 255), false, 2)
+
+
+func _icon(kind: String, center: Vector2, r: float, alpha := 1.0, tint := Color.WHITE) -> void:
 	var path: String = assets.content.get("items", {}).get(kind, {}).get("icon", "icons/%s.png" % kind)
 	var tex = assets.texture(path)
 	if tex == null:
@@ -349,11 +370,22 @@ func _icon(kind: String, center: Vector2, r: float, alpha := 1.0) -> void:
 	if tex == null:
 		draw_circle(center, r, Color(0.6, 0.6, 0.6, alpha))
 		return
-	draw_texture_rect(tex, Rect2(center - Vector2(r, r), Vector2(2 * r, 2 * r)), false, Color(1, 1, 1, alpha))
+	draw_texture_rect(tex, Rect2(center - Vector2(r, r), Vector2(2 * r, 2 * r)), false, Color(tint.r, tint.g, tint.b, alpha))
 
 
 # «Жжение земли» (кнопка Q): готово — рамка цвета игрока; жжёт — пылает и тает по времени;
 # перезарядка — шторка снизу и секунды (как draw_burn_button старого клиента).
+# Значок «Жжения земли»: язык пламени (dim — на перезарядке, серый); outer/core — свои цвета (земля мобов).
+func _flame(c: Vector2, rr: float, dim := false, outer := Color8(255, 120, 30), core := Color8(255, 220, 90)) -> void:
+	var flame := PackedVector2Array([c + Vector2(0, -rr - 3), c + Vector2(rr * 0.75, 0), c + Vector2(rr * 0.45, rr * 0.7),
+		c + Vector2(0, rr * 0.85), c + Vector2(-rr * 0.45, rr * 0.7), c + Vector2(-rr * 0.75, 0)])
+	draw_colored_polygon(flame, Color8(90, 80, 70) if dim else outer)
+	var inner := PackedVector2Array()
+	for v in flame:
+		inner.append(v * 0.55 + (c + Vector2(0, rr * 0.4)) * 0.45)
+	draw_colored_polygon(inner, Color8(120, 110, 100) if dim else core)
+
+
 func _burn_cell(p: Dictionary, r: Rect2) -> void:
 	var on: float = float(p.get("land_burn", 0) if p.get("land_burn") != null else 0)
 	var cd: float = float(p.get("land_burn_cd", 0) if p.get("land_burn_cd") != null else 0)
@@ -366,15 +398,7 @@ func _burn_cell(p: Dictionary, r: Rect2) -> void:
 	else:
 		draw_rect(r, CELL)
 		draw_rect(r, GREY if cd > 0 else side_color(p), false, 1)
-	var c := r.get_center() + Vector2(0, 1)
-	var rr := r.size.x / 2.0 - 6
-	var flame := PackedVector2Array([c + Vector2(0, -rr - 3), c + Vector2(rr * 0.75, 0), c + Vector2(rr * 0.45, rr * 0.7),
-		c + Vector2(0, rr * 0.85), c + Vector2(-rr * 0.45, rr * 0.7), c + Vector2(-rr * 0.75, 0)])
-	draw_colored_polygon(flame, Color8(90, 80, 70) if cd > 0 else Color8(255, 120, 30))
-	var inner := PackedVector2Array()
-	for v in flame:
-		inner.append(v * 0.55 + (c + Vector2(0, rr * 0.4)) * 0.45)
-	draw_colored_polygon(inner, Color8(120, 110, 100) if cd > 0 else Color8(255, 220, 90))
+	_flame(r.get_center() + Vector2(0, 1), r.size.x / 2.0 - 6, cd > 0)
 	if cd > 0:
 		var share := minf(1.0, cd / float(cfg("LAND_BURN_COOLDOWN", 30.0)))
 		var h := roundf(r.size.y * share)
@@ -384,8 +408,28 @@ func _burn_cell(p: Dictionary, r: Rect2) -> void:
 		_text_r(burn_key, Vector2(r.end.x - 3, r.end.y - 2), 10, WHITE, true)
 
 
-# Имя (с жизнями команды), снаряжение и значки: деньги, патроны, эффекты с таймерами — в одну строку;
-# не влезает — строка сжимается по ширине.
+# Имя, деньги, патроны, снаряжение и эффекты — у каждого своё место (слева направо у синих, у красных — зеркально,
+# от внешнего края к ячейкам): имя (не шире NAME_W, полное — в подсказке), деньги, патроны (не больше 3 знаков:
+# 1K+ … 9K+), трафареты снаряжения GEAR_ITEMS (нет вещи — её тень), EFFECT_SLOTS мест под эффекты (раньше
+# наложен — ближе к внешнему краю). Не влезает (2×2) — вся строка сжимается по ширине.
+const NAME_W := 60.0
+const ICON_R := 5.0
+const NUM_W := 21.0                 # «9K+» шрифтом 11
+const SLOT_GAP_IN := 2.0          # между местами снаряжения и эффектов
+const EFFECT_SLOTS := 6
+const GAP := 8.0
+const MONEY_GAP := 3.0              # деньги и патроны — вплотную
+
+
+func inv_n() -> int:
+	return int(cfg("INVENTORY_SIZE", 4))
+
+
+static func short(x) -> String:
+	var v := int(x) if x != null else 0
+	return str(v) if v < 1000 else "%dK+" % mini(9, v / 1000)
+
+
 func _info(sl: Dictionary) -> void:
 	var p: Dictionary = sl["p"]
 	var left: bool = sl["left"]
@@ -402,137 +446,153 @@ func _info(sl: Dictionary) -> void:
 		name += " ♥%d" % lives[team]
 	if p.get("out"):
 		name += " ✕"
+	var gear: Array = cfg("GEAR_ITEMS", [])
+	var cs: float = sl["cell"]                                # снаряжение и эффекты — размером с ячейку
+	var parts := [["name", NAME_W], ["money", 2 * ICON_R + 3 + NUM_W], ["ammo", 2 * ICON_R + 3 + NUM_W],
+		["gear", gear.size() * (cs * GEAR_K + SLOT_GAP_IN)], ["effects", EFFECT_SLOTS * (cs + SLOT_GAP_IN)]]
+	var width := 0.0
+	for i in parts.size():
+		width += parts[i][1] + (MONEY_GAP if parts[i][0] == "money" else GAP)
+	width -= GAP
+	var k := minf(1.0, avail / width)
+	var cy := HUD_H / 2.0
+	var x := x0 if left else x1 - width * k                  # левый край строки
+	if not left:
+		parts.reverse()                                       # красные: от ячеек к краю — зеркально
+	var sec := {"casts": sl["cells"][0].merge(sl["cells"][inv_n() - 1]), "burn": sl["burn"],
+		"potions": sl["cells"][inv_n()].merge(sl["cells"][inv_n() + 1])}
+	sections[str(p["id"])] = sec
+	for part in parts:
+		var w: float = part[1] * k
+		var r := Rect2(x, cy - 10, w, 20)
+		sec[part[0]] = r if part[0] != "ammo" else r.merge(sec.get("money", r))
+		match part[0]:
+			"name":
+				_name(name, r, k, side_color(p), two, left)
+			"money":
+				_count(r, k, "money", short(p.get("money", 0)), col("MONEY_COLOR"), left)
+			"ammo":
+				var ammo := int(p.get("ammo", 0))
+				_count(r, k, "ammo", short(ammo), col("AMMO_COLOR") if ammo > 0 else col("BAD_TEXT"), left)
+			"gear":
+				_gear(p, gear, r, k, left, cs * GEAR_K)
+			"effects":
+				_effects(p, r, k, left, cs)
+		x += w + (MONEY_GAP if part[0] == ("money" if left else "ammo") else GAP) * k
+
+
+func _name(text: String, r: Rect2, k: float, color: Color, two: bool, left: bool) -> void:
 	var fs := 13 if two else 15
 	var f := font(true)
-	var name_w := f.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	var gear: Array = cfg("GEAR_ITEMS", [])
-	var have: Array = p.get("gear", [])
-	var shown_gear := []
-	for g in gear:
-		if have.has(g):
-			shown_gear.append(g)
-	var chips := chips_for(p)
-	var sf := font()
-	var fixed := name_w + 10 + shown_gear.size() * 22 + 6
-	# не влезает — сначала прячем последние значки эффектов (деньги и патроны остаются), сжимаем чуть-чуть
-	var keep := 0                            # жизни, деньги, патроны — всегда
-	while keep < chips.size() and chips[keep][0] in ["+", "money", "ammo"]:
-		keep += 1
-	while chips.size() > keep and (fixed + _chips_w(chips, sf)) * MIN_SQUEEZE > avail:
-		chips.pop_back()
-	var width := fixed + _chips_w(chips, sf)
-	var k := minf(1.0, avail / width)        # значки уже спрятаны — дальше только сжать, но не налезть на ячейки
-	var start: float = x0 if left else x1 - width * k
-	var cy := HUD_H / 2.0
-	draw_set_transform(Vector2(start, cy), 0, Vector2(k, 1))
-	draw_string(f, Vector2(0, fs * 0.36), name, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, side_color(p))
-	var gx := name_w + 10
-	for g in shown_gear:
-		_icon(g, Vector2(gx + 10, 0), 9)
-		_tips.append([Rect2(start + gx * k, cy - 10, 20 * k, 20), g])
-		var cnt := have.count(g)
-		if cnt > 1:
-			_text(str(cnt), Vector2(gx + 13, 10), 10, GOLD_TEXT, true)
-		gx += 22
-	draw_set_transform(Vector2(start + (gx + 6) * k, cy), 0, Vector2(k, 1))
-	_draw_chips(chips, sf)
-	var cx := 0.0                            # значки эффектов — тоже с подсказками (в экранных координатах полосы)
-	for c in chips:
-		var cw := _chip_w(c, sf)
-		_tips.append([Rect2(start + (gx + 6 + cx) * k, cy - CHIP_R, cw * k, 2 * CHIP_R), c[0]])
-		cx += cw + CHIP_GAP
+	var full := text
+	while text.length() > 1 and f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x * k > r.size.x:
+		text = text.substr(0, text.length() - 2) + "…"
+	var tw := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x * k
+	var x := r.position.x if left else r.end.x - tw
+	draw_set_transform(Vector2(x, r.get_center().y), 0, Vector2(k, 1))
+	draw_string(f, Vector2(0, fs * 0.36), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, color)
+	draw_set_transform(Vector2.ZERO)
+	_tips.append([r, {"name": full, "color": color}])
+
+
+func _count(r: Rect2, k: float, kind: String, text: String, color: Color, left: bool) -> void:
+	var c := Vector2(r.position.x + ICON_R * k if left else r.end.x - (2 * ICON_R + 3 + NUM_W) * k + ICON_R * k, r.get_center().y)
+	if kind == "money":
+		draw_circle(c, ICON_R * k, col("MONEY_COLOR"))
+		draw_arc(c, ICON_R * k - 1.5, 0, TAU, 16, Color8(180, 130, 30), 1.5)
+	else:
+		draw_rect(Rect2(c.x - 2.5 * k, c.y - ICON_R + 1, 5 * k, 2 * ICON_R - 2), col("AMMO_COLOR"))
+	draw_set_transform(Vector2(c.x + (ICON_R + 3) * k, c.y), 0, Vector2(k, 1))
+	draw_string(font(), Vector2(0, 4), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, color)
 	draw_set_transform(Vector2.ZERO)
 
 
-func chips_for(p: Dictionary) -> Array:
-	var out := []                       # уровень и мана — у модели на поле (field_view.gd)
-	if p.get("lives_total", 1) > 1:
-		out.append(["+", "x%d" % p.get("lives", 1), col("BAD_TEXT")])
-	out.append(["money", n(p.get("money", 0)), col("MONEY_COLOR")])
-	var ammo: int = p.get("ammo", 0)
-	out.append(["ammo", n(ammo), col("AMMO_COLOR") if ammo > 0 else col("BAD_TEXT")])
-	var weapons: Array = cfg("WEAPON_ITEMS", [])
+func _gear(p: Dictionary, gear: Array, r: Rect2, k: float, left: bool, cs: float) -> void:
+	var have: Array = p.get("gear", [])
+	var list := gear.duplicate()
+	if not left:
+		list.reverse()
+	for i in list.size():
+		var g: String = list[i]
+		var step := (cs + SLOT_GAP_IN) * k
+		var c := Vector2(r.position.x + (i + 0.5) * step, HUD_H / 2.0)
+		var box := Rect2(c - Vector2.ONE * cs * k / 2, Vector2.ONE * cs * k)      # квадрат: тесно — меньше, но квадрат
+		var cnt := have.count(g)
+		draw_rect(box, CELL)
+		if cnt == 0:                                       # трафарет: где появится вещь — серая тень значка
+			draw_rect(box, Color(1, 1, 1, 0.14), false, 1)
+			_icon(g, c, cs * k / 2.0 - 3, 0.35, Color(0.55, 0.55, 0.62))
+		else:
+			draw_rect(box, _item_color(g), false, 1)
+			_icon(g, c, cs * k / 2.0 - 3)
+			if cnt > 1:
+				_text_r("×%d" % cnt, Vector2(box.end.x - 2, box.position.y + 11), 11, GOLD_TEXT, true)
+		_tips.append([box, g])
+
+
+func _effects(p: Dictionary, r: Rect2, k: float, left: bool, cs: float) -> void:
+	var list := effects_of(p).slice(0, EFFECT_SLOTS)        # в порядке наложения; первый — у внешнего края
+	var t := Time.get_ticks_msec()
+	for i in EFFECT_SLOTS:
+		var slot := i if left else EFFECT_SLOTS - 1 - i
+		var c := Vector2(r.position.x + (slot + 0.5) * (cs + SLOT_GAP_IN) * k, HUD_H / 2.0)
+		var box := Rect2(c - Vector2.ONE * cs * k / 2, Vector2.ONE * cs * k)
+		draw_rect(box, Color(1, 1, 1, 0.05))
+		if i >= list.size():
+			continue
+		var it: Array = list[i]
+		var kind: String = it[0]
+		var ic := c - Vector2(0, 2)
+		var rr := cs * k / 2.0 - 4
+		if kind == "land_burn":
+			_flame(ic + Vector2(0, 1), rr - 1)
+		elif kind == "foe_burn":
+			_flame(ic + Vector2(0, 1), rr - 1 + sin(t / 110.0), false, Color8(230, 60, 30), Color8(255, 200, 80))
+		elif kind == "mob_burn":
+			_flame(ic + Vector2(0, 1), rr - 1 + sin(t / 110.0), false, Color8(170, 90, 230), Color8(235, 200, 255))
+		else:
+			_icon(kind, ic, rr)
+		if not kind in ["foe_burn", "mob_burn"]:          # на время — полоска внизу места
+			var bw := box.size.x - 4
+			var by := box.end.y - 5
+			draw_rect(Rect2(box.position.x + 1, by - 1, bw + 2, 5), Color8(16, 12, 20))
+			draw_rect(Rect2(box.position.x + 2, by, roundf(bw * clampf(float(it[3]), 0, 1)), 3), it[2].lightened(0.2))
+		_tips.append([box, {"burn": p} if kind == "land_burn" else kind])
+
+
+# Эффекты мага на время — [значок, "", цвет, доля оставшегося 0..1], в порядке наложения (так их шлёт сервер);
+# за ними яд «Склянки», горение на чужой земле и земле мобов, своё «Жжение», окно «Из пепла».
+func effects_of(p: Dictionary) -> Array:
+	var out := []
 	var effects: Dictionary = p.get("effects", {})
+	var full = p.get("effects_full", {})
 	var names_ := effects.keys()
-	names_.sort_custom(func(a, b):
-		var wa: bool = a in weapons
-		var wb: bool = b in weapons
-		if wa != wb:
-			return wa
-		return effects[a] > effects[b])
 	var icons: Dictionary = assets.content.get("effects", {}).get("icon", {})
 	for e in names_:
 		var kind: String = icons.get(e, e)
 		var t: float = effects[e]
 		var text := ("%d×%d" % [p.get("shield_hits", 0), roundi(t)]) if e == "shield" else "%d" % roundi(t)
-		out.append([kind, text, _item_color(kind)])
-	var walls := []
-	for w in state.get("walls", []):
-		if w.get("owner") == p["id"]:
-			walls.append(w.get("life", 0.0))
-	if not walls.is_empty():
-		var mx: float = walls.max()
-		out.append(["wall", ("%d" % roundi(mx)) if walls.size() == 1 else "%d×%d" % [walls.size(), roundi(mx)], _item_color("wall")])
-	var clones := 0
-	for c in state.get("clones", []):
-		if c.get("owner") == p["id"]:
-			clones += 1
-	if clones:
-		out.append(["clones", "×%d" % clones, _item_color("clones")])
+		var total := float(full.get(e, t)) if full is Dictionary else t
+		out.append([kind, text, _item_color(kind), t / maxf(0.01, total)])     # 4-е — сколько осталось: полоска
+	var venom := float(p.get("venom", 0))
+	if venom > 0:                                   # яд «Склянки» — не эффект, но тоже на время
+		out.append(["poison_flask", "%d" % ceili(venom), _item_color("poison_flask"), venom / maxf(0.01, float(cfg("FLASK_TIME", venom)))])
+	if p.get("burn") == "arena":                    # стоит на земле мобов — она жжёт, пока не сойдёт (без срока)
+		out.append(["mob_burn", "", Color8(214, 160, 255), 1.0])
+	elif p.get("burn"):                             # горит на чужой земле (след, фонтан) — тоже, пока не сойдёт
+		out.append(["foe_burn", "", Color8(255, 120, 30), 1.0])
+	var burn := float(p.get("land_burn", 0) if p.get("land_burn") != null else 0)
+	if burn > 0:                                    # «Жжение земли» идёт
+		out.append(["land_burn", "", Color8(255, 150, 40), burn / float(cfg("LAND_BURN_TIME", 8.0))])
+	var ash := float(p.get("ash", 0))
+	if ash > 0:                                     # окно «Из пепла»
+		out.append(["ash", "%d" % ceili(ash), _item_color("ash"), ash / float(cfg("ASH_TIME", 4))])
 	return out
-
-
-# Сколько ещё (доля 0..1) действует на маге эффект, который дала ячейка kind (сам kind или эффект с его значком,
-# config EFFECT_ICON); -1 — не действует. Полное время — effects_full снимка.
-func _slot_effect(p: Dictionary, kind: String) -> float:
-	var effects = p.get("effects", {})
-	var full = p.get("effects_full", {})
-	if not effects is Dictionary or not full is Dictionary:
-		return -1.0
-	var icons: Dictionary = assets.content.get("effects", {}).get("icon", {})
-	var best := -1.0
-	for name in effects:
-		if (name == kind or icons.get(name) == kind) and float(full.get(name, 0)) > 0:
-			best = maxf(best, clampf(float(effects[name]) / float(full[name]), 0, 1))
-	return best
 
 
 func _item_color(kind: String) -> Color:
 	var c = assets.content.get("items", {}).get(kind, {}).get("color")
 	return Color8(int(c[0]), int(c[1]), int(c[2])) if c is Array else WHITE
-
-
-func _chips_w(chips: Array, f: Font) -> float:
-	var w := 0.0
-	for c in chips:
-		w += _chip_w(c, f) + CHIP_GAP
-	return w
-
-
-func _chip_w(c: Array, f: Font) -> float:
-	var tw := f.get_string_size(c[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
-	if c[0] == "+":
-		return tw
-	return 2 * CHIP_R + 3 + tw
-
-
-func _draw_chips(chips: Array, f: Font) -> void:
-	var x := 0.0
-	for c in chips:
-		var kind: String = c[0]
-		var ctr := Vector2(x + CHIP_R, 0)
-		if kind == "money":
-			draw_circle(ctr, CHIP_R, col("MONEY_COLOR"))
-			draw_arc(ctr, CHIP_R - 2, 0, TAU, 16, Color8(180, 130, 30), 1.5)
-		elif kind == "ammo":
-			draw_rect(Rect2(ctr.x - 3, ctr.y - CHIP_R + 1, 6, 2 * CHIP_R - 2), col("AMMO_COLOR"))
-		elif kind != "+":
-			_icon(kind, ctr, CHIP_R)
-		if kind == "+":
-			draw_string(f, Vector2(x, 5), c[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, c[2])
-		else:
-			draw_string(f, Vector2(x + 2 * CHIP_R + 3, 5), c[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, c[2])
-		x += _chip_w(c, f) + CHIP_GAP
 
 
 # ------------------------------------------------------------------ текст

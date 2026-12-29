@@ -12,6 +12,7 @@ extends Control
 const UI = preload("res://scripts/ui/ui.gd")
 const Settings = preload("res://scripts/settings.gd")
 const ScenePlayer = preload("res://scripts/scene/scene_player.gd")
+const Hud = preload("res://scripts/ui/hud.gd")
 const Fx = preload("res://scripts/render/fx.gd")
 const Units = preload("res://scripts/render/units.gd")
 
@@ -20,9 +21,9 @@ const TABS := ["about", "mages", "artifacts", "mobs", "rules"]
 const MOBS := ["mob_weak_melee", "mob_weak_ranged", "mob_medium_melee", "mob_medium_ranged",
 	"mob_strong_melee", "mob_strong_ranged", "mob_roll", "mob_bomb"]
 const MOB_FROM := {"weak": 0, "medium": 1, "strong": 2}      # с какой строки MOB_PACE выходит тир
-const BASICS := ["walk", "shoot", "melee", "foe_land"]
+const BASICS := ["hud", "walk", "shoot", "melee", "foe_land"]
 const LANDS := ["arena", "fire", "light", "wind", "frost", "dark", "earth"]   # центральный магазин и 6 фракций
-const BASIC_FRAME := {"walk": "dir0_walk1", "shoot": "idle", "melee": "idle", "foe_land": "idle"}
+const BASIC_FRAME := {"hud": "idle", "walk": "dir0_walk1", "shoot": "idle", "melee": "idle", "foe_land": "idle"}
 const W := 1000.0
 const H := 724.0
 
@@ -379,6 +380,8 @@ func _wrap(font: Font, text: String, width: float, fs: int) -> Array:
 
 
 func _draw() -> void:
+	if _hud_clip != null:
+		_hud_clip.visible = false            # показывается только на пункте «Status bar» (_draw_hud_sections)
 	hits.clear()
 	draw_rect(Rect2(0, 0, W, H), UI.BG)
 	if app.assets == null:
@@ -480,6 +483,9 @@ func _draw_focus(k: String) -> void:
 	if k == "":
 		return
 	var box := _demo_box()
+	if k == "hud":
+		_draw_hud_sections(box)
+		return
 	if demo == null:                          # сценки нет — крупный значок
 		_box(box, ROW_BG, EDGE, 1, 8)
 		_icon(k, box.get_center() - Vector2(0, 14), 54)
@@ -494,6 +500,65 @@ func _draw_focus(k: String) -> void:
 		_text_at(_small(), line, Vector2(box.position.x, y + 8), 14, WHITE)
 		y += 20
 	_button(Vector2(box.end.x - 90, y + 26), _t("help.more", "More"), _open_full)
+
+
+# «Status bar»: полоса сверху синего мага (как в партии, на примере) и подписи к её секциям.
+const HUD_PARTS := [["name", "Name"], ["ammo", "Money · ammo"], ["gear", "Gear"], ["effects", "Effects"],
+	["potions", "Potions"], ["casts", "Spells"], ["burn", "Land burn"]]
+var _hud_demo = null
+var _hud_clip: Control                   # рамка: полоса шире окошка — видна только левая половина
+
+
+func _hud_sample() -> Dictionary:
+	return {"mode": "1v1", "players": [
+		{"id": "blue", "team": "blue", "money": 140, "ammo": 36, "gear": ["boots"], "items": ["splash", "shield", "icewalk", null],
+			"potions": [2, 1], "effects": {"shield": 5.0, "hexed": 2.0}, "effects_full": {"shield": 8.0, "hexed": 4.0}},
+		{"id": "red", "team": "red", "money": 0, "ammo": 0, "items": [null, null, null, null]}]}
+
+
+func _draw_hud_sections(box: Rect2) -> void:
+	_box(box, ROW_BG, EDGE, 1, 8)
+	if _hud_demo == null:
+		_hud_clip = Control.new()
+		_hud_clip.clip_contents = true
+		_hud_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(_hud_clip)
+		_hud_demo = Hud.new()
+		_hud_demo.assets = app.assets
+		_hud_demo.W = 1200
+		_hud_demo.names = {"blue": "You"}
+		_hud_clip.add_child(_hud_demo)
+	var hd = _hud_demo
+	hd.visible = true
+	_hud_clip.visible = true
+	hd.state = _hud_sample()
+	var half := 600.0                        # левая половина полосы — синий маг
+	var k := (box.size.x - 16) / half
+	_hud_clip.position = Vector2(box.position.x + 8, box.position.y + 16)
+	_hud_clip.size = Vector2(box.size.x - 16, 42 * k + 2)
+	hd.scale = Vector2(k, k)
+	hd.position = Vector2.ZERO
+	hd.queue_redraw()
+	var secs: Dictionary = hd.sections.get("blue", {})
+	if secs.is_empty():                      # полоса ещё не нарисовалась — подписи в следующем кадре
+		queue_redraw.call_deferred()
+	var y0 := box.position.y + 16 + 42 * k
+	var row := 0
+	for part in HUD_PARTS:
+		if not secs.has(part[0]):
+			continue
+		var r: Rect2 = secs[part[0]]
+		var cx: float = _hud_clip.position.x + r.get_center().x * k
+		var ly := y0 + 18 + (row % 2) * 30
+		draw_line(Vector2(cx, _hud_clip.position.y + r.end.y * k), Vector2(cx, ly - 12), Color8(150, 160, 190), 1)
+		_text_at(_small(), _t("hudpart." + part[0], part[1]), Vector2(cx, ly + 4), 14, WHITE, "center")
+		row += 1
+	var y := box.end.y + 14
+	_text_at(_bold(), _name("hud"), Vector2(box.position.x, y + 10), 18, _color("hud"))
+	y += 32
+	for line in _wrap(_small(), _text("hud"), box.size.x, 14):
+		_text_at(_small(), line, Vector2(box.position.x, y + 8), 14, WHITE)
+		y += 20
 
 
 func _open_full() -> void:

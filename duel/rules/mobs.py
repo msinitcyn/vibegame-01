@@ -202,6 +202,9 @@ class MobsRules:
                 self.push_body(s)
             s.x = max(F().left + s.radius, min(F().right - s.radius, s.x))
             s.y = max(TOP + s.radius, min(F().bottom - s.radius, s.y))
+        for s in self.summons:
+            if not s.alive and s.kind == "avatar":
+                self.avatar_gone(s)
         self.summons = [s for s in self.summons if s.alive]
 
     def update_hawk(self, s, dt):

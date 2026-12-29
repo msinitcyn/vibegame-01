@@ -148,6 +148,8 @@ class ItemsRules:
             else:
                 self.begin_cast(p, kind)
                 inv.set_cooldown(kind, max(inv.cooldown(kind), CAST_COOLDOWN + DURATION.get(kind, 0.0)))
+                if kind == "avatar" and self.avatar_of(p) is not None:
+                    inv.cooldowns.pop(kind, None)     # аватар уже стоит — откат пойдёт, когда растает (avatar_gone)
             if kind != "spellsteal":
                 if getattr(p, "last_cast", None) != kind:
                     p.prev_cast = getattr(p, "last_cast", None)   # «Воровство» ранга V берёт и предпоследний
@@ -642,13 +644,20 @@ class ItemsRules:
                 s.alive = False
         x, y = self.safe_spot(*self.cursor_at(p, scaling.of("AVATAR_RANGE", p)), p.radius)
         self.summons.append(Summon(p, "avatar", x, y, "turret"))
+        p.inventory.cooldowns.pop("avatar", None)   # пока стоит — откат не идёт: прыжок всегда доступен
+
+    def avatar_gone(self, s):
+        """Аватар растаял (прыжок, сломан, вышло время): только теперь у хозяина начинается откат."""
+        cooldown = cast_spec("avatar")[2]
+        if cooldown > 0:
+            s.owner.inventory.set_cooldown("avatar", cooldown)
 
     def avatar_of(self, p):
         return next((s for s in self.summons if s.alive and s.kind == "avatar" and s.owner is p), None)
 
     def avatar_jump(self, p, avatar):
         """Второе применение «Ледяного аватара», пока он цел: маг — на его место, аватар тает. Без маны и без
-        кулдауна (кулдаун идёт с постановки)."""
+        кулдауна; откат начинается, когда аватар растаял (avatar_gone)."""
         self.release_lasso(p)
         x, y = p.x, p.y
         p.x, p.y = self.safe_spot(avatar.x, avatar.y, p.radius)

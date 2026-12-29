@@ -7,6 +7,7 @@
 # под теми же именами, что у прежнего pygame-клиента: он по ним обновляется до Godot-клиента (duel/update.py).
 # Сервер — ещё и отдельными файлами (spellgunners-server-linux, spellgunners-server-windows.exe).
 # Браузерная версия (задача web) — spellgunners-web.zip в выпуске; сервер кладёт её на свой сайт (deploy/site.sh).
+# Веб-версия на Godot (задача itch) — сама на itch.io: papanja.itch.io/spellgunners.
 name: Сборка и выпуск
 
 on:
@@ -236,6 +237,28 @@ jobs:
             echo "выпуск не создался (попытка $try) — ещё раз через 20 с"; sleep 20
           done
           exit 1
+
+  itch:
+    # веб-версия на Godot — на itch.io (papanja.itch.io/spellgunners, канал html5) через butler; ключ — секрет
+    # BUTLER_API_KEY (нет секрета — шаг пропускается); версия — из тега
+    if: github.ref_type == 'tag'
+    needs: [godot]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: spellgunners-web-godot
+          path: web
+
+      - name: Выложить на itch.io
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+        run: |
+          if [ -z "$BUTLER_API_KEY" ]; then echo "нет секрета BUTLER_API_KEY — пропускаю"; exit 0; fi
+          curl -sSfL -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+          unzip -q butler.zip -d butler && chmod +x butler/butler
+          ./butler/butler -V
+          ./butler/butler push web/spellgunners-web-godot.zip papanja/spellgunners:html5 --userversion "${GITHUB_REF_NAME#v}"
 
   web:
     # браузерная версия (pygbag) — та же игра, собранная в WebAssembly; архив — в выпуск, его берёт сайт сервера
