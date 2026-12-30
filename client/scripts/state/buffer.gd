@@ -1,12 +1,12 @@
 # Буфер снимков для плавной картинки: рисуем момент «последний снимок − DELAY» и ведём x, y между
-# двумя соседними снимками (у объектов с одним ключом). Как pygame-клиент (задержка ~0,1 с).
+# двумя соседними снимками (у объектов с одним ключом).
 #
 #   buf.push(state)            # после каждого snap (state — собранное Delta.apply состояние)
 #   var view = buf.view(dt)    # раз в кадр: состояние для отрисовки (списки с x, y на нужный момент)
 extends RefCounted
 
 const Delta = preload("res://scripts/state/delta.gd")
-const DELAY := 0.1
+const DELAY := 0.05             # запас сглаживания, с: снимков 30 в секунду — 1,5 снимка; меньше — задержка управления
 const KEEP := 12
 const SMOOTH := ["players", "mobs", "bullets", "mob_shots", "rockets", "summons", "clones"]
 

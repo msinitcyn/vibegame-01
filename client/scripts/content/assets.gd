@@ -9,6 +9,8 @@ extends RefCounted
 var dir := ""
 var content := {}
 var lang := "en"
+const Perf = preload("res://scripts/app/perf.gd")
+
 var _cache := {}
 
 
@@ -24,6 +26,7 @@ func bytes(path: String) -> PackedByteArray:
 func texture(path: String) -> Texture2D:
 	if _cache.has(path):
 		return _cache[path]
+	var t0 := Time.get_ticks_usec()
 	var tex: Texture2D = null
 	var data := bytes(path)
 	if data.size() > 0:
@@ -31,12 +34,14 @@ func texture(path: String) -> Texture2D:
 		if img.load_png_from_buffer(data) == OK:
 			tex = ImageTexture.create_from_image(img)
 	_cache[path] = tex
+	Perf.loaded(path, Time.get_ticks_usec() - t0)
 	return tex
 
 
 func sound(path: String) -> AudioStream:
 	if _cache.has(path):
 		return _cache[path]
+	var t0 := Time.get_ticks_usec()
 	var data := bytes(path)
 	var s: AudioStream = null
 	if data.size() > 0:
@@ -50,6 +55,7 @@ func sound(path: String) -> AudioStream:
 			"wav":
 				s = AudioStreamWAV.load_from_buffer(data)
 	_cache[path] = s
+	Perf.loaded(path, Time.get_ticks_usec() - t0)
 	return s
 
 

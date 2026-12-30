@@ -17,12 +17,17 @@ const HITCH := 0.034                  # кадр дольше — рывок (п
 const AWAY := 1000000                  # мкс: «кадр» дольше секунды — вкладка скрыта, окно свёрнуто или загрузка
 # Разделы отрисовки поля (field_view.gd _lap): где внутри «field» уходит время.
 const FIELD_PARTS := ["f.ground", "f.items", "f.mobs", "f.shots", "f.units", "f.top"]
-const PARTS := ["net", "snap", "mix", "field", "hud"]   # разбор сообщений, сборка снимка, сглаживание, поле, полоса
+const PARTS := ["net", "snap", "mix", "field", "hud", "sfx", "fx", "ui"]   # разбор сообщений, сборка снимка,
+# сглаживание, поле, полоса, звуки, эффекты по событиям (монеты, цифры урона), виджеты поверх поля
+const SLOW_LOAD := 5000               # мкс: первая загрузка дольше — в список медленных (с именем)
 
 static var last := {}
 static var history: Array = []        # итоги секунд, старые — первыми
 static var away := 0                  # сколько таких пропущено
 static var ping := -1.0               # мс, сглаженный; -1 — ещё нет
+static var slow_loads: Array = []     # [мс, что] — первые загрузки и сборки дольше SLOW_LOAD (за всё время партий)
+static var loads_ms := 0.0            # сколько всего ушло на первые загрузки и сборки
+static var loads_n := 0
 
 static var _start := 0                # начало кадра, мкс
 static var _pre := 0
@@ -49,6 +54,24 @@ static func reset() -> void:
 	_sec = {}
 	_arrivals = []
 	_bytes = -1
+	slow_loads = []
+	loads_ms = 0.0
+	loads_n = 0
+
+
+# Первая загрузка или сборка ресурса в партии (значок, звук, лист спрайтов, тайл земли): идёт в «load» кадра (входит
+# в тот участок, где случилась — поле, звук… — и отдельно видна в отчёте), медленные — поимённо.
+static func loaded(what: String, usec: int) -> void:
+	if _arrivals.is_empty() or Time.get_ticks_usec() / 1000000.0 - _arrivals[-1] > 1.0:
+		return                                 # не в партии (меню, загрузка — там это и задумано)
+	add("load", usec)
+	loads_ms += usec / 1000.0
+	loads_n += 1
+	if usec >= SLOW_LOAD:
+		slow_loads.append([usec / 1000.0, what])
+		slow_loads.sort_custom(func(a, b): return a[0] > b[0])
+		if slow_loads.size() > 8:
+			slow_loads.pop_back()
 
 
 static func add(part: String, usec: int) -> void:
@@ -110,7 +133,7 @@ static func _close() -> void:
 		if ms > HITCH * 1000.0:
 			hitches += 1
 	var parts := {}
-	for k in PARTS + FIELD_PARTS:
+	for k in PARTS + FIELD_PARTS + ["load"]:
 		parts[k] = float(_sec["parts"].get(k, 0.0)) / n
 	var t: float = _sec["t"]
 	last = {"fps": n / t, "worst": _sec["worst"], "worst_of": _sec["worst_of"], "hitches": hitches,
@@ -226,7 +249,7 @@ static func split(of: Dictionary) -> String:
 		known += float(of.get(k, 0.0))
 		inner.append("%s %.1f" % [k, float(of.get(k, 0.0))])
 	inner.append("other %.1f" % maxf(0.0, float(of.get("code", 0.0)) - known))
-	return "%s  (in code: %s)" % [", ".join(parts), ", ".join(inner)]
+	return "%s  (in code: %s; first-time loads among them %.1f)" % [", ".join(parts), ", ".join(inner), float(of.get("load", 0.0))]
 
 
 static func report(version := "") -> PackedStringArray:
@@ -243,8 +266,8 @@ static func report(version := "") -> PackedStringArray:
 		hitches += int(h["hitches"])
 		if h["worst"] > worst["worst"]:
 			worst = h
-		for k in PARTS + FIELD_PARTS:          # и части поля (f.*) — иначе в средних нули
-			mean[k] = float(mean.get(k, 0.0)) + h["parts"][k] / history.size()
+		for k in PARTS + FIELD_PARTS + ["load"]:   # и части поля (f.*) — иначе в средних нули
+			mean[k] = float(mean.get(k, 0.0)) + float(h["parts"].get(k, 0.0)) / history.size()
 	frames.sort()
 	var total := 0.0
 	for ms in frames:
@@ -259,6 +282,10 @@ static func report(version := "") -> PackedStringArray:
 	out.append("average frame, ms: " + split(mean))
 	out.append("worst frame, ms: " + split(worst["worst_of"]))
 	out.append("field, ms: average " + field_split(mean) + "  |  worst frame " + field_split(worst["worst_of"]))
+	var slow := PackedStringArray()
+	for s in slow_loads:
+		slow.append("%s %.0f" % [s[1], s[0]])
+	out.append("first-time loads during play: %d, %.0f ms in all; slowest, ms: %s" % [loads_n, loads_ms, ", ".join(slow) if not slow.is_empty() else "none over 5 ms"])
 	out.append("network: ping %.0f ms, %.1f snapshots/s, jitter %.1f ms, longest gap %.0f ms, up to %d snapshots in one frame, %.1f KB/s" % [
 		maxf(0.0, ping), _avg("rate"), _avg("jitter"), _max("gap"), int(_max("burst")), _avg("kbps")])
 	out.append("smoothing: picture %.0f ms behind, no fresh snapshot in %.1f%% of frames" % [_avg("ahead"), _avg("starved") * 100.0])

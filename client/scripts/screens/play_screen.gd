@@ -185,8 +185,12 @@ func on_snap(msg: Dictionary) -> void:
 	Perf.snap_arrived()
 	var evs: Array = msg.get("events", [])
 	if is_inside_tree():                      # снимки идут и во время выбора героев — звук только на экране партии
+		var t1 := Time.get_ticks_usec()
 		sfx.events(evs)
+		var t2 := Time.get_ticks_usec()
 		field.on_events(evs)                  # монеты за добивание
+		Perf.add("sfx", t2 - t1)
+		Perf.add("fx", Time.get_ticks_usec() - t2)
 	for ev in evs:
 		if ev is Array and ev.size() > 1 and ev[0] == "shot" and ev[1] == app.session.seat:
 			my_shots += 1
@@ -225,7 +229,9 @@ func _process(dt: float) -> void:
 		Perf.buffer(ahead * 1000.0, buffer.snaps.size(), ahead <= 0.0)
 	if app.session.conn != null:
 		Perf.wire(app.session.conn.bytes_in)
+	var t1 := Time.get_ticks_usec()
 	field.tick(dt)
+	Perf.add("fx", Time.get_ticks_usec() - t1)
 	field.state = view_state
 	field.me = seat()
 	var my_ctl = controls.get(str(seat()))
@@ -252,12 +258,16 @@ func _process(dt: float) -> void:
 	if _hud_left <= 0:                       # цифры полосы меняются редко — каждый кадр рисовать их незачем
 		_hud_left = HUD_EVERY
 		hud.queue_redraw()
+	t1 = Time.get_ticks_usec()
 	sfx.loops(view_state)
+	Perf.add("sfx", Time.get_ticks_usec() - t1)
 	if phase() == "play":
 		play_time += dt
 	if hint_left > 0:
 		hint_left -= dt
+	t1 = Time.get_ticks_usec()
 	_sync_widgets()
+	Perf.add("ui", Time.get_ticks_usec() - t1)
 
 
 # Что поверх поля — по фазе комнаты.

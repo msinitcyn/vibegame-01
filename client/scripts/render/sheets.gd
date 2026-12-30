@@ -13,6 +13,8 @@
 # Кадры в листе — по строкам, не больше COLS в строке, клетка cell×cell (с контуром — на 2 пикселя шире).
 extends RefCounted
 
+const Perf = preload("res://scripts/app/perf.gd")
+
 const COLS := 8
 const MODEL := "mage3d"                     # общая модель мага: 16 направлений, шаг
 const UNIT_EDGE := Color8(12, 12, 18)       # контур мага (sprites.UNIT_EDGE); у иных героев свой — SPRITE_GLOW
@@ -100,7 +102,9 @@ func has(name: String) -> bool:
 func texture(name: String, variant := "") -> Texture2D:
 	var key := name + variant
 	if not _tex.has(key):
+		var t0 := Time.get_ticks_usec()
 		_tex[key] = _build(name, variant)
+		Perf.loaded("sheet " + key, Time.get_ticks_usec() - t0)
 	return _tex[key]
 
 

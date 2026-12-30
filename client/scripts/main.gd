@@ -30,6 +30,7 @@ const LobbyScreen = preload("res://scripts/screens/lobby_screen.gd")
 const RoomScreen = preload("res://scripts/screens/room_screen.gd")
 const PlayScreen = preload("res://scripts/screens/play_screen.gd")
 const Sheets = preload("res://scripts/render/sheets.gd")
+const FieldBg = preload("res://scripts/render/field_bg.gd")
 const LoadingScreen = preload("res://scripts/screens/loading_screen.gd")
 const ConnectingScreen = preload("res://scripts/screens/connecting_screen.gd")
 const StartScreen = preload("res://scripts/screens/start_screen.gd")
@@ -130,6 +131,8 @@ func _ready() -> void:
 	session = home if home != null else remote
 
 	_use_assets(_cached_assets())
+	if assets != null:
+		_assets_version = _cached_version     # тот же пакет придёт от сервера — листы уже построены, не строить заново
 	menu_screen = _keep(MenuScreen.new())
 	connecting_screen = _keep(ConnectingScreen.new())
 	connect_screen = _keep(ConnectScreen.new())
@@ -239,7 +242,21 @@ func _boot_site(base: String) -> void:
 	pack.start_latest(base)
 
 
+var _boot_warming := false
+
+
 func _boot_done() -> void:
+	if _boot_warming:                         # уже готовим (пакет пришёл ещё раз) — допишет та же загрузка
+		return
+	_boot_warming = true
+	# пока виден экран загрузки — построить всё для боя (листы, тайлы, значки, звуки): кусками до WARM_BUDGET мс
+	# за кадр, чтобы экран жил; в браузере это секунды, но потом в бою ничего не строится (иначе рывки до 0,1 с)
+	var t0 := Time.get_ticks_msec()
+	while _warm_step(WARM_BUDGET):
+		await get_tree().process_frame
+	if Dev.has("--fps"):
+		print("boot warm: %d ms" % (Time.get_ticks_msec() - t0))
+	_boot_warming = false
 	_booting = false
 	status.text = ""
 	if not _intro_ready():
@@ -351,7 +368,12 @@ func _keep(screen: Control) -> Control:
 func _cached_assets():
 	var path: String = pack.files_dir() + "content.json"
 	var c = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
-	return Assets.new(pack.files_dir(), c) if c is Dictionary else null
+	if not c is Dictionary:
+		return null
+	var m = JSON.parse_string(FileAccess.get_file_as_string(pack.ROOT + "/manifest.json")) \
+		if FileAccess.file_exists(pack.ROOT + "/manifest.json") else null
+	_cached_version = str(m.get("version", "")) if m is Dictionary else ""
+	return Assets.new(pack.files_dir(), c)
 
 
 func _use_assets(a) -> void:
@@ -369,23 +391,58 @@ func _use_assets(a) -> void:
 # Спрайты и звуки боя — заранее, понемногу (лист раз в WARM_EVERY кадров), пока игрок в меню, лобби или выбирает
 # героя: построенные по ходу боя, они давали рывки до 0,2 с. В бою, ролике и справке со сценками — не трогаем.
 const WARM_EVERY := 3
+const WARM_BUDGET := 25                    # мс за кадр на экране загрузки
 var _warm_frame := 0
 var _warm_for = null                       # ресурсы, для которых готовим
 var _warm_sounds: Array = []
+var _warm_icons: Array = []
+var _cached_version := ""                  # версия пакета, оставшегося с прошлого раза
+var _warm_rush := false                    # готовить на любом экране, не ждать меню
 
 
 func _process(_dt: float) -> void:
+	if _warm_rush:                            # новый пакет при подключении: готовим сразу, кусками по WARM_BUDGET
+		_warm_rush = _warm_step(WARM_BUDGET)
+		return
 	if assets == null or current_screen() not in [menu_screen, connect_screen, entry_screen, lobby_screen, room_screen]:
 		return
 	_warm_frame += 1
 	if _warm_frame % WARM_EVERY != 0:
 		return
+	_warm_step(0)
+
+
+# Построить заранее ещё что-нибудь для боя: одну вещь (budget_ms = 0) или сколько влезет в budget_ms;
+# false — всё готово.
+func _warm_step(budget_ms: int) -> bool:
+	if assets == null:
+		return false
+	var t0 := Time.get_ticks_msec()
+	while true:
+		if not _warm_one():
+			return false
+		if Time.get_ticks_msec() - t0 >= budget_ms:
+			return true
+	return true
+
+
+func _warm_one() -> bool:
 	if not is_same(_warm_for, assets):
 		_warm_for = assets
 		_warm_sounds = Array(DirAccess.get_files_at(pack.files_dir() + "sounds")).filter(
 			func(f): return f.get_extension() == "mp3")
-	if not Sheets.of(assets).warm() and not _warm_sounds.is_empty():
+		_warm_icons = Array(DirAccess.get_files_at(pack.files_dir() + "icons")).filter(
+			func(f): return f.get_extension() == "png")
+	# заранее, по штуке за раз: листы спрайтов, тайлы земель, значки, звуки — иначе первая сборка в бою даёт рывок
+	if Sheets.of(assets).warm() or FieldBg.warm(assets):
+		return true
+	if not _warm_icons.is_empty():
+		assets.texture("icons/" + _warm_icons.pop_back())
+		return true
+	if not _warm_sounds.is_empty():
 		assets.sound("sounds/" + _warm_sounds.pop_back())
+		return true
+	return false
 
 
 func _intro_ready() -> bool:
@@ -707,6 +764,7 @@ func _on_pack_ready() -> void:
 	if assets == null or _assets_version != pack.version:     # тот же пакет — оставить: спрайты уже построены
 		_use_assets(Assets.new(pack.files_dir(), pack.content))
 		_assets_version = pack.version
+		_warm_rush = not _booting              # загрузка готовит сама; иначе — сразу, на любом экране
 	for sc in [entry_screen, lobby_screen, room_screen, play_screen]:   # экраны на новом пакете
 		if sc != null and is_instance_valid(sc):
 			if sc.get_parent() != null:

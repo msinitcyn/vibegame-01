@@ -203,4 +203,7 @@ func _measure(dt: float) -> void:
 func _shot() -> void:
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(_shot_path)
+	if Dev.has("--fps"):                       # и сводка, как /net report
+		for row in preload("res://scripts/app/perf.gd").report("dev"):
+			print(row)
 	app.quit()

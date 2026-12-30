@@ -21,6 +21,7 @@
 extends Node2D
 
 const MobLand := preload("res://scripts/render/mob_land.gd")
+const Perf = preload("res://scripts/app/perf.gd")
 
 const FEATHER := 16.0                 # мягкий переход земель, пикс
 const MIXED_STRIPE := 14.0            # смешанный круг: ширина косой полосы
@@ -156,9 +157,13 @@ var margin := 0.0:
 var _mat: ShaderMaterial
 var _rmat: ShaderMaterial          # тот же шейдер для реки «Волны» (river = true, тайлы — листы ступеней)
 var _river: RiverLayer             # полосы «Волны» — между землёй и впечатанным (камни, магазины поверх)
-var _rivers := {}                  # земля -> лист ступеней раскола (в гамме земли)
+# Тайлы и листы раскола в гамме земли — общие для всех партий (пересчёт гаммы попиксельно — дорогой, в браузере
+# десятки мс): строятся заранее в меню (warm), пока не сменился пакет.
+static var _rivers := {}           # земля -> лист ступеней раскола (в гамме земли)
+static var _tiles := {}            # земля -> [ImageTexture, размер на экране]
+static var _cache_for = null       # для каких ресурсов построены
+static var _warm_left = null
 var _had_lanes := false
-var _tiles := {}               # земля -> [ImageTexture, размер на экране]
 var _rect := Rect2()
 var _vp: SubViewport           # здесь шейдер рисует фон один раз (UPDATE_ONCE)
 var _stamp: SubViewport        # земля + впечатанное: это и видно на экране
@@ -247,7 +252,7 @@ func setup(a, g: Dictionary) -> void:
 		cob = _cobble_tile()
 	_param("cobble", cob)
 	_param("cobble_px", float(cob.get_width()))
-	_rmat.set_shader_parameter("cobble", _river_sheet("cobble", cob))
+	_rmat.set_shader_parameter("cobble", _river_sheet(assets, "cobble", cob))
 	_rmat.set_shader_parameter("origin", _rect.position)
 	var lands := PackedFloat32Array()
 	for owner in g.get("lands", []):
@@ -283,9 +288,9 @@ func setup(a, g: Dictionary) -> void:
 	_live.show_behind_parent = true
 	add_child(_live)
 	_mobs = MobLand.new()
-	var tm: Array = _tile("arena")
+	var tm: Array = _tile(assets, "arena")
 	_mobs.setup(tm[0], float(tm[0].get_width() * MOB_TILE_SCALE), MOB_RIM)
-	_mobs.set_river(_river_sheet("arena", tm[0]), RIVER_LEVELS)
+	_mobs.set_river(_river_sheet(assets, "arena", tm[0]), RIVER_LEVELS)
 	add_child(_mobs)
 	_apply_margin()
 
@@ -308,14 +313,14 @@ func set_grounds(blue: String, red: String) -> void:
 	if grounds[0] == blue and grounds[1] == red:
 		return
 	grounds = [blue, red]
-	var tb: Array = _tile(blue)
-	var tr: Array = _tile(red)
+	var tb: Array = _tile(assets, blue)
+	var tr: Array = _tile(assets, red)
 	_param("blue_px", tb[1])
 	_param("red_px", tr[1])
 	_mat.set_shader_parameter("tile_blue", tb[0])
 	_mat.set_shader_parameter("tile_red", tr[0])
-	_rmat.set_shader_parameter("tile_blue", _river_sheet(blue, tb[0]))
-	_rmat.set_shader_parameter("tile_red", _river_sheet(red, tr[0]))
+	_rmat.set_shader_parameter("tile_blue", _river_sheet(assets, blue, tb[0]))
+	_rmat.set_shader_parameter("tile_red", _river_sheet(assets, red, tr[0]))
 	_dirty = true
 
 
@@ -410,9 +415,11 @@ func _param(n: String, v) -> void:
 
 # Лист ступеней раскола земли (sprites/river_<земля>.png) — в гамме той же земли, что и её тайл.
 # Нет листа — все ступени — сам тайл (река не видна, только рябь и льдины кодом).
-func _river_sheet(name: String, tile: Texture2D) -> Texture2D:
+static func _river_sheet(assets, name: String, tile: Texture2D) -> Texture2D:
+	_check_cache(assets)
 	if _rivers.has(name):
 		return _rivers[name]
+	var t0 := Time.get_ticks_usec()
 	var tex: Texture2D = assets.texture("sprites/river_%s.png" % name) if assets != null else null
 	var img: Image
 	if tex != null and tex.get_height() == tex.get_width() * RIVER_LEVELS:
@@ -428,14 +435,47 @@ func _river_sheet(name: String, tile: Texture2D) -> Texture2D:
 		for i in RIVER_LEVELS:
 			img.blit_rect(one, Rect2i(Vector2i.ZERO, one.get_size()), Vector2i(0, i * one.get_height()))
 	_rivers[name] = ImageTexture.create_from_image(img)
+	Perf.loaded("river " + name, Time.get_ticks_usec() - t0)
 	return _rivers[name]
 
 
 # Тайл земли в общей гамме (нуар: меньше цвета, ярче; у air и ash — своя гамма). На экране — во столько раз
 # крупнее, чтобы быть не мельче TILE_PX (пиксели остаются квадратными: фильтр «ближайший»).
-func _tile(name: String) -> Array:
+static func _check_cache(assets) -> void:
+	if not is_same(_cache_for, assets):
+		_cache_for = assets
+		_rivers = {}
+		_tiles = {}
+		_warm_left = null
+
+
+# Построить заранее ещё один тайл или лист раскола (зовёт main.gd в меню); false — всё готово.
+static func warm(assets) -> bool:
+	if assets == null:
+		return false
+	_check_cache(assets)
+	if _warm_left == null:
+		_warm_left = []
+		for land in ["arena", "air", "ash", "grass", "ice", "lava", "light", "neutral", "cobble"]:
+			_warm_left.append(land)
+	while not _warm_left.is_empty():
+		var land: String = _warm_left.pop_front()
+		if _rivers.has(land):
+			continue
+		if land == "cobble":
+			var cob: Texture2D = assets.texture("sprites/tile_cobble.png")
+			_river_sheet(assets, land, cob if cob != null else _cobble_tile())
+		else:
+			_river_sheet(assets, land, _tile(assets, land)[0])
+		break
+	return not _warm_left.is_empty()
+
+
+static func _tile(assets, name: String) -> Array:
+	_check_cache(assets)
 	if _tiles.has(name):
 		return _tiles[name]
+	var t0 := Time.get_ticks_usec()
 	var tex: Texture2D = assets.texture("sprites/tile_%s.png" % name) if assets != null else null
 	if tex == null:
 		var empty := Image.create_empty(1, 1, false, Image.FORMAT_RGBA8)
@@ -449,6 +489,7 @@ func _tile(name: String) -> Array:
 	_tone(img, name)
 	var k := maxi(TILE_SCALE, TILE_PX / maxi(1, img.get_width()))
 	_tiles[name] = [ImageTexture.create_from_image(img), float(img.get_width() * k)]
+	Perf.loaded("tile " + name, Time.get_ticks_usec() - t0)
 	return _tiles[name]
 
 
