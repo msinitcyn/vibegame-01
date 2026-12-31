@@ -839,7 +839,7 @@
  "item.damage_steal": "Damage Theft",
  "help.damage_steal": "Steal part of the opponent's damage.",
  "item.bone_cage": "Bone Hands",
- "help.bone_cage": "Skeleton hands burst out of the ground at the cursor. A hand grabs an enemy mage or a mob that comes close and holds them for a moment, then lets go. The same hand can grab them again after a short rest. Walk the gaps.",
+ "help.bone_cage": "A graveyard rises at the cursor. Step near a grave and a skeleton hand bursts out, grabs the enemy mage or a mob and holds them for a moment, then lets go. The same hand can grab them again after a short rest. There is no way straight through.",
  "item.raise_mob": "Raise the Dead",
  "help.raise_mob": "Raise a dead mob to fight for you.",
  "item.harvest": "Harvest",

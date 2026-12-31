@@ -141,8 +141,8 @@ func _sell_price(entry: String) -> int:
 
 func price(kind: String, p: Dictionary) -> int:
 	var cfg: Dictionary = assets.content.get("config", {})
-	var gp: Array = cfg.get("GEAR_PRICES", [])
-	if kind in cfg.get("GEAR_ITEMS", []) and not gp.is_empty():
+	var gp: Array = cfg["GEAR_PRICES"]
+	if kind in cfg["GEAR_ITEMS"] and not gp.is_empty():
 		var gear: Array = p.get("gear") if p.get("gear") is Array else []
 		return int(gp[mini(gear.count(kind), gp.size() - 1)])
 	var base := int(assets.content.get("items", {}).get(kind, {}).get("price", 0))
@@ -154,11 +154,11 @@ func need_level(kind: String, p: Dictionary) -> int:
 	if scripted:
 		return 1                 # ролик: магазин с ценами, без замков по уровню героя
 	var cfg: Dictionary = assets.content.get("config", {})
-	var gl: Array = cfg.get("GEAR_LEVELS", [])
-	if kind in cfg.get("GEAR_ITEMS", []) and not gl.is_empty():
+	var gl: Array = cfg["GEAR_LEVELS"]
+	if kind in cfg["GEAR_ITEMS"] and not gl.is_empty():
 		var gear: Array = p.get("gear") if p.get("gear") is Array else []
 		return int(gl[mini(gear.count(kind), gl.size() - 1)])
-	var rl: Array = cfg.get("CAST_RANK_LEVELS", [])
+	var rl: Array = cfg["CAST_RANK_LEVELS"]
 	if assets.content.get("items", {}).get(kind, {}).get("cast", false) and not rl.is_empty():
 		return int(rl[mini(rank_of(kind, p), rl.size() - 1)])     # следующий ранг каста
 	return int(assets.content.get("items", {}).get(kind, {}).get("need_level", 1))

@@ -27,15 +27,19 @@ func params(name: String) -> Dictionary:
 	return _params[name]
 
 
-func cfg(key: String, default = null):
-	return assets.content.get("config", {}).get(key, default) if assets != null else default
+# Значение из конфига пакета (duel/config). Чисел-дублей в клиенте нет: нет ключа — ошибка в журнале, не тихая подмена.
+func cfg(key: String):
+	var c: Dictionary = assets.content.get("config", {}) if assets != null else {}
+	if not c.has(key):
+		push_error("нет в конфиге: " + key)
+	return c.get(key)
 
 
 static var _html := {}                 # "#rrggbb" -> Color (цвета из настроек — каждый кадр, разбирать один раз)
 static var _text_w := {}               # "размер|текст" -> ширина (числа на полосках жизней)
 
 
-static func rgb(value, default: Color) -> Color:
+static func rgb(value, default = Color.MAGENTA) -> Color:   # не цвет и запасного нет — малиновый, сразу видно
 	if value is String and value.begins_with("#") and value.length() >= 7:
 		var c = _html.get(value)
 		if c == null:
@@ -193,7 +197,7 @@ func hit(ci: CanvasItem, glow, x: float, y: float, hero, on: String, age: float)
 	var core: Color = st[1]
 	var body: Color = st[2]
 	var edge: Color = st[3]
-	var k := clampf(age / float(cfg("HIT_SHOW", 0.4)), 0, 1)
+	var k := clampf(age / float(cfg("HIT_SHOW")), 0, 1)
 	var fade := 1 - k
 	var size := float(P.get("hit_size", 16))
 	var n := int(P.get("hit_particles", 8))
@@ -426,7 +430,7 @@ func timer_bar(ci: CanvasItem, cx: float, top: float, share: float, kind: String
 	if width <= 0:
 		width = int(params("hpbar").get("width", 40))
 	var x0 := int(cx - width / 2.0)
-	var col := rgb(cfg("TIMER_COLORS", {}).get(kind), rgb(cfg("TIMER_COLOR"), Color8(225, 225, 235)))
+	var col := rgb(cfg("TIMER_COLORS").get(kind), rgb(cfg("TIMER_COLOR")))
 	ci.draw_rect(Rect2(x0 - 1, top - 1, width + 2, TIMER_H + 2), INK)
 	ci.draw_rect(Rect2(x0, top, width, TIMER_H), col.darkened(0.7))
 	var fw := roundi(width * clampf(share, 0, 1))
@@ -451,7 +455,7 @@ func icon(ci: CanvasItem, kind: String, c: Vector2, r: float) -> void:
 
 func coin(ci: CanvasItem, c: Vector2, r: float) -> void:
 	ci.draw_circle(c, r, Color8(120, 82, 20))
-	_ring(ci, c, r, rgb(cfg("MONEY_COLOR"), Color8(255, 210, 80)), maxf(1, int(r / 3)))
+	_ring(ci, c, r, rgb(cfg("MONEY_COLOR")), maxf(1, int(r / 3)))
 	ci.draw_circle(c - Vector2(r, r) * 0.3, maxf(1, int(r / 4)), Color8(255, 245, 190))
 
 
@@ -476,7 +480,7 @@ func artifact(ci: CanvasItem, font: Font, a: Dictionary) -> void:
 	var life = a.get("life")
 	if life != null and life < 3 and int(life * 6) % 2 == 0:
 		return
-	var r := float(cfg("ARTIFACT_R", 12))
+	var r := float(cfg("ARTIFACT_R"))
 	var c := Vector2(a["x"], a["y"])
 	icon(ci, str(a["kind"]), c, r)
 	if life != null:
@@ -487,12 +491,12 @@ func ammo_pack(ci: CanvasItem, font: Font, a: Dictionary) -> void:
 	var life := float(a.get("life", 999))
 	if life < 2 and int(life * 8) % 2 == 0:
 		return
-	var r := float(cfg("ARTIFACT_R", 12))
+	var r := float(cfg("ARTIFACT_R"))
 	var c := Vector2(a["x"], a["y"])
 	var mana: bool = a.get("kind") == "mana"
 	icon(ci, "mana" if mana else "charges", c, r * 1.3)
-	_label(ci, font, str(int(a.get("n", cfg("AMMO_PACK", 20)))), c + Vector2(0, r * 1.3 - 4),
-		Color8(130, 190, 255) if mana else rgb(cfg("AMMO_COLOR"), Color8(190, 175, 255)))
+	_label(ci, font, str(int(a.get("n", cfg("AMMO_PACK")))), c + Vector2(0, r * 1.3 - 4),
+		Color8(130, 190, 255) if mana else rgb(cfg("AMMO_COLOR")))
 	if life < 900:
 		timer(ci, font, life, c + Vector2(r + 3, r - 8))
 
@@ -501,10 +505,10 @@ func ammo_pack(ci: CanvasItem, font: Font, a: Dictionary) -> void:
 func supply(ci: CanvasItem, s: Dictionary, now: float) -> void:
 	if s.get("ready"):
 		return
-	var soon := float(s.get("left", 99)) <= float(cfg("SUPPLY_WARN", 3.0))
+	var soon := float(s.get("left", 99)) <= float(cfg("SUPPLY_WARN"))
 	if s.get("team") and not soon:
 		return
-	var r := int(float(cfg("ARTIFACT_R", 12)) * 1.7)
+	var r := int(float(cfg("ARTIFACT_R")) * 1.7)
 	var c := Vector2(s["x"], s["y"])
 	if soon:
 		var pulse := 0.5 + 0.5 * sin(now * 10)
@@ -525,7 +529,7 @@ func mob_cell_soon(ci: CanvasItem, c: Vector2, r: float, now: float, color: Colo
 # Фонтан команды: светлая вода, кольцо в цвет героя, белый крест лечения (render.draw_fountain).
 func fountain(ci: CanvasItem, f: Dictionary) -> void:
 	var r := int(f["r"])
-	var edge: Dictionary = cfg("HERO_EDGE", {})
+	var edge: Dictionary = cfg("HERO_EDGE")
 	var accent := rgb(edge[f["hero"]][0], Color8(154, 160, 176)) if edge.has(str(f.get("hero"))) else Color8(154, 160, 176)
 	var c := Vector2(int(f["x"]), int(f["y"]))
 	_ring(ci, c, r, accent, 3)
@@ -546,7 +550,7 @@ func fountain_water(ci: CanvasItem, f: Dictionary, now: float) -> void:
 
 # Сколько прошло с начала эффекта по тому, сколько осталось (render.since_start).
 func since_start(effect: String, left: float) -> float:
-	return float(cfg("DURATION", {}).get(effect, left)) - left
+	return float(cfg("DURATION").get(effect, left)) - left
 
 
 static func ease_out(k: float) -> float:
@@ -582,9 +586,9 @@ func bash(ci: CanvasItem, pos: Vector2, r: float, aim, k: float) -> void:
 # Докуда достаёт удар — бледное кольцо цвета стороны (render.draw_player).
 func reach_ring(ci: CanvasItem, pos: Vector2, r: float, p: Dictionary, color: Color,
 		extra := 0.0, alpha := -1.0) -> void:
-	var k := minf(1.0, float(p["melee_flash"]) / float(cfg("MELEE_FLASH", 0.25)))
+	var k := minf(1.0, float(p["melee_flash"]) / float(cfg("MELEE_FLASH")))
 	var gear: Array = p.get("gear", []) if p.get("gear") is Array else []
-	var reach: float = float(p.get("reach", cfg("MELEE_RANGE", 30))) + extra + float(cfg("GEAR_REACH", 0)) * gear.count("sword")
+	var reach: float = float(p.get("reach", cfg("MELEE_RANGE"))) + extra + float(cfg("GEAR_REACH")) * gear.count("sword")
 	var a: float = alpha if alpha >= 0 else float(params("sword").get("reach_ring_alpha", 90))
 	_ring(ci, pos, r + reach, with_a(color, a * k), 3)
 
@@ -593,11 +597,11 @@ func reach_ring(ci: CanvasItem, pos: Vector2, r: float, p: Dictionary, color: Co
 func muzzle(ci: CanvasItem, pos: Vector2, r: float, k: float, aim: float, mirrored := false) -> void:
 	var P := params("shot")
 	var size := r * float(P.get("size", 0.9)) * (0.5 + 0.5 * k)
-	var tips: Array = cfg("STAFF_TIP", [[1, 0], [0, 1], [-1, 0], [0, -1]])
+	var tips: Array = cfg("STAFF_TIP")
 	var d := roundi(fposmod(rad_to_deg(aim), 360.0) / 90.0) % 4
 	var tip_off: Array = tips[[2, 1, 0, 3][d] if mirrored else d]        # как staff_tip на сервере
 	var tip := pos + Vector2(-tip_off[0] if mirrored else tip_off[0], tip_off[1]) * r
-	if not bool(cfg("SHOT_FROM_STAFF", false)):                        # пули — из середины мага, с края по прицелу
+	if not bool(cfg("SHOT_FROM_STAFF")):                        # пули — из середины мага, с края по прицелу
 		tip = pos + Vector2(cos(aim), sin(aim)) * r
 	var rays := int(P.get("rays", 5))
 	var outer := rgb(P.get("outer_color"), Color8(255, 154, 48))
@@ -902,7 +906,7 @@ func blast(ci: CanvasItem, b: Dictionary, time: float) -> void:
 	var k := age / maxf(0.01, float(b["total"]))
 	if age < 0.15:
 		ci.draw_circle(c, int(r * (0.4 + 0.6 * age / 0.15)), Color8(255, 240, 190, int(200 * (1 - age / 0.15))))
-	var fade := clampf(float(b["life"]) / float(cfg("ROCKET_BLAST", 0.9)), 0.0, 1.0)
+	var fade := clampf(float(b["life"]) / float(cfg("ROCKET_BLAST")), 0.0, 1.0)
 	ci.draw_circle(c, r, Color8(255, 80, 20, int(90 * fade)))
 	_ring(ci, c, r, Color8(60, 20, 10, int(120 * fade)), 3)
 	var ink := Color8(20, 10, 8)
@@ -968,10 +972,10 @@ func rapid(ci: CanvasItem, pos: Vector2, r: float, facing: int, since: float, ti
 func fire_ring(ci: CanvasItem, ring: Dictionary, time: float) -> void:
 	var P := params("firering")
 	var c := Vector2(ring["x"], ring["y"])
-	var R := float(ring.get("r", cfg("FIRE_RING_R", 90)))      # радиус и время — по рангу (из снимка)
-	var heat := int(cfg("FIRE_RING_HEAT", 20))
+	var R := float(ring.get("r", cfg("FIRE_RING_R")))      # радиус и время — по рангу (из снимка)
+	var heat := int(cfg("FIRE_RING_HEAT"))
 	var life := float(ring["life"])
-	var since := float(ring.get("total", cfg("FIRE_RING_TIME", 6))) - life
+	var since := float(ring.get("total", cfg("FIRE_RING_TIME"))) - life
 	var ignite := minf(1.0, since / maxf(0.01, float(P.get("ignite_time", 0.45))))
 	var fade := minf(1.0, life)
 	var char_c := rgb(P.get("char_color"), Color8(42, 12, 6))
@@ -1042,7 +1046,7 @@ static func lasso_points(a: Vector2, b: Vector2, slack: float, amp: float, waves
 # жертве; в конце гаснет (fx/spells.draw_lasso). color — цвет стороны того, кто тянет.
 func lasso(ci: CanvasItem, victim: Dictionary, puller: Dictionary, color: Color, time: float) -> void:
 	var P := params("lasso")
-	var total := float(cfg("DURATION", {}).get("lassoed", 1.0))
+	var total := float(cfg("DURATION").get("lassoed", 1.0))
 	var left := float(victim.get("effects", {}).get("lassoed", 0))
 	var elapsed := maxf(0.0, total - left)
 	var throw_t := float(P.get("throw_time", 0.25))

@@ -203,27 +203,27 @@ func _mob_args(k: String) -> Dictionary:
 	var kind := k.trim_prefix("mob_")
 	var roll := kind in ["roll", "bomb"]
 	var tier := "strong" if roll else kind.get_slice("_", 0)
-	var data: Dictionary = cfg.get("MOB_TIERS", {}).get(tier, {})
+	var data: Dictionary = cfg["MOB_TIERS"].get(tier, {})
 	var hp := float(data.get("hp", 0))
 	var dmg := float(data.get("damage", 0))
 	if kind.ends_with("_ranged"):
-		hp *= float(cfg.get("MOB_RANGED_HP", 1))
+		hp *= float(cfg["MOB_RANGED_HP"])
 	elif kind == "roll":
-		hp *= float(cfg.get("MOB_BALL_HP", 1))
-		dmg *= float(cfg.get("MOB_BALL_DAMAGE", 1))
+		hp *= float(cfg["MOB_BALL_HP"])
+		dmg *= float(cfg["MOB_BALL_DAMAGE"])
 	elif kind == "bomb":
-		hp *= float(cfg.get("MOB_BOMB_HP", 1))
-		dmg *= float(cfg.get("MOB_BOMB_DAMAGE", 1))
-	var start := float(cfg.get("MOB_ROLL_FROM", 360)) if roll else 0.0
-	var pace = cfg.get("MOB_PACE", [])
+		hp *= float(cfg["MOB_BOMB_HP"])
+		dmg *= float(cfg["MOB_BOMB_DAMAGE"])
+	var start := float(cfg["MOB_ROLL_FROM"]) if roll else 0.0
+	var pace = cfg["MOB_PACE"]
 	if not roll and pace is Array and pace.size() > int(MOB_FROM[tier]):
 		start = float(pace[MOB_FROM[tier]][0])
 	var args := {"hp": str(roundi(hp)), "damage": str(roundi(dmg)), "from": str(roundi(start / 60.0))}
 	for key in ["MOB_DASH_EVERY", "MOB_BURST", "MOB_STUN_EVERY", "MOB_STUN_TIME", "MOB_SLOW_TIME", "MOB_POISON_TIME",
 			"MOB_ROLL_EVERY", "MOB_BOMB_FUSE"]:
 		_add_num(args, key.to_lower().trim_prefix("mob_"), cfg, key)
-	args["slow"] = str(roundi(float(cfg.get("MOB_SLOW", 0)) * 100))
-	args["speed"] = str(roundi(float(cfg.get("MOB_BALL_SPEED", 1)) * 100 - 100))
+	args["slow"] = str(roundi(float(cfg["MOB_SLOW"]) * 100))
+	args["speed"] = str(roundi(float(cfg["MOB_BALL_SPEED"]) * 100 - 100))
 	return args
 
 

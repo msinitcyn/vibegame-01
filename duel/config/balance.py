@@ -848,9 +848,15 @@ HOLE_CENTER = 320               # …тянет у центра, пикс/с (б
 HOLE_DPS = 3 * HP_UNIT          # …урон в ядре, жизней в секунду
 HOLE_BEND = 1500                # …чужие пули заворачивает к центру (пикс/с²); долетела до ядра — пропала
 HANDS_RANGE = 450               # «Костяные руки»: поле рук в точке у курсора не дальше этого
-HANDS_R = 130                   # …радиус поля
-HANDS_COUNT = 7                 # …рук в поле
-HANDS_REACH = 24                # …рука хватает мага ближе этого (плюс его радиус)
+HANDS_R = 110                   # …радиус поля
+HANDS_DOWN = 20                 # …рука тянется к цели не ниже стольких градусов под горизонтом (вниз не заворачивается)
+HANDS_GRID = (2.6, 0.64)        # …суставы — рядами: шаг в ряду и между рядами в долях (досягаемость короткой руки +
+                                #    радиус мага), нечётные ряды сдвинуты на полшага. Подобрано так, чтобы срезанные
+                                #    снизу круги хватания закрыли поле без проходов (tests/test_bone_hands.py)
+HANDS_LONG = 0.7                # …доля длинных рук (гнутся в локте), остальные — короткие (в запястье)
+HANDS_HIDDEN = True             # …руки в земле, вылезает та, что хватает (False — торчат все, всё время)
+HANDS_SIZE = 44                 # …клетка спрайта руки (64 пикс листа) на поле, пикс. Круг хватания — от сустава
+                                #    до кулака по листу (sprites/bone_hand<N>.json), в этом масштабе
 HANDS_HOLD = 0.9                # …держит столько секунд, потом отпускает
 HANDS_REGRAB = 2.0              # …ту же цель эта рука снова хватает не раньше, чем через столько секунд (не пермостан)
 HANDS_TIME = 6.0                # …сколько торчат
@@ -969,7 +975,7 @@ CAST_STATS = {
     "zombies": (("count", "ZOMBIE_MAX"), ("radius", "ZOMBIE_RADIUS"), ("time", "ZOMBIE_TIME")),
     "shadowstep": (),
     "hex": (("taken", "HEX_TAKEN"), ("time", "DURATION.hexed")),
-    "bone_cage": (("count", "HANDS_COUNT"), ("radius", "HANDS_R"), ("range", "HANDS_RANGE"), ("time", "HANDS_TIME")),
+    "bone_cage": (("radius", "HANDS_R"), ("range", "HANDS_RANGE"), ("time", "HANDS_TIME")),
     "vampirism": (("vamp", "VAMP_SHARE"), ("time", "DURATION.vampire")),
     "blackhole": (("radius", "HOLE_R"), ("range", "HOLE_RANGE"), ("dps", "HOLE_DPS"), ("time", "HOLE_TIME")),
     "poison_flask": (("damage", "FLASK_HIT"), ("tick", "FLASK_TICK"), ("time", "FLASK_TIME"), ("radius", "FLASK_R"),
@@ -1094,7 +1100,7 @@ CAST_RANKS = {
     "blackhole": {"HOLE_R": _lin(170, 230), "HOLE_TIME": _lin(4.0, 6.0), "HOLE_DPS": _lin(HOLE_DPS, 17)},
     "hex": {"HEX_TAKEN": (1.5, 1.6, 1.7, 1.85, 2.0), "DURATION.hexed": _lin(5.0, 8.0)},
     "avatar": {"AVATAR_RANGE": _lin(300, 400)},
-    "bone_cage": {"HANDS_COUNT": (7, 9, 11, 13, 15), "HANDS_R": _lin(130, 190), "HANDS_TIME": _lin(6.0, 9.0)},
+    "bone_cage": {"HANDS_R": (110, 130, 150, 166, 175), "HANDS_TIME": _lin(6.0, 9.0)},   # рук сеткой: 37, 53, 73, 83, 95
     "invisible": {"DURATION.invisible": _lin(6.0, 12.0), "INVIS_AMBUSH": (1.0, 1.0, 1.0, 1.0, 1.5)},
     # земля
     "sentries": {"CHARGE_ITEMS.sentries": (3, 3, 4, 4, 5), "CHARGE_COOLDOWN.sentries": (15.0, 13.0, 11.0, 9.0, 7.0),

@@ -28,6 +28,8 @@ static var ping := -1.0               # мс, сглаженный; -1 — ещ�
 static var slow_loads: Array = []     # [мс, что] — первые загрузки и сборки дольше SLOW_LOAD (за всё время партий)
 static var loads_ms := 0.0            # сколько всего ушло на первые загрузки и сборки
 static var loads_n := 0
+static var smooth_ms := 0.0           # запас сглаживания (state/buffer.gd delay), мс
+static var clock_rate := 1.0          # темп часов картинки к нашим (сервер медленнее — меньше 1)
 
 static var _start := 0                # начало кадра, мкс
 static var _pre := 0
@@ -288,7 +290,8 @@ static func report(version := "") -> PackedStringArray:
 	out.append("first-time loads during play: %d, %.0f ms in all; slowest, ms: %s" % [loads_n, loads_ms, ", ".join(slow) if not slow.is_empty() else "none over 5 ms"])
 	out.append("network: ping %.0f ms, %.1f snapshots/s, jitter %.1f ms, longest gap %.0f ms, up to %d snapshots in one frame, %.1f KB/s" % [
 		maxf(0.0, ping), _avg("rate"), _avg("jitter"), _max("gap"), int(_max("burst")), _avg("kbps")])
-	out.append("smoothing: picture %.0f ms behind, no fresh snapshot in %.1f%% of frames" % [_avg("ahead"), _avg("starved") * 100.0])
+	out.append("smoothing: buffer %.0f ms, picture %.0f ms behind, no fresh snapshot in %.1f%% of frames, game clock rate %.3f" % [
+		smooth_ms, _avg("ahead"), _avg("starved") * 100.0, clock_rate])
 	out.append("scene: %.0f draw calls (max %.0f), %.0f primitives, %.0f MB video memory, %.0f nodes" % [
 		_avg("calls"), _max("calls"), _avg("prims"), _max("vram"), _avg("nodes")])
 	out.append("memory: %.0f MB, %.0f objects, %.0f orphan nodes (at the end of the window; growing between reports = leak)" % [

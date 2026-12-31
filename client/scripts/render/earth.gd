@@ -96,9 +96,9 @@ func steal_stream(ci: CanvasItem, src: Vector2, dst: Vector2, k: float, color: C
 
 # «Толчки»: (номер толчка, сколько прошло с его начала) по оставшемуся времени эффекта.
 func quake_phase(left: float) -> Array:
-	var duration := float(fx.cfg("DURATION", {}).get("quake", 3.0))
-	var every := float(fx.cfg("QUAKE_EVERY", 0.9))
-	var pulses := int(fx.cfg("QUAKE_PULSES", 3))
+	var duration := float(fx.cfg("DURATION").get("quake", 3.0))
+	var every := float(fx.cfg("QUAKE_EVERY"))
+	var pulses := int(fx.cfg("QUAKE_PULSES"))
 	var since := maxf(0.0, duration - left)
 	var n := mini(pulses - 1, int(since / every))
 	return [n, since - n * every]
@@ -108,7 +108,7 @@ func quake_phase(left: float) -> Array:
 func shake(left: float, time: float) -> int:
 	var ph: Array = quake_phase(left)
 	var t: float = ph[1]
-	var stun := float(fx.cfg("QUAKE_STUN", 0.35))
+	var stun := float(fx.cfg("QUAKE_STUN"))
 	if t >= stun:
 		return 0
 	return int(3 * sin(time * 70) * (1 - t / stun))
@@ -122,14 +122,14 @@ func quake(ci: CanvasItem, pos: Vector2, r: float, left: float, time: float) -> 
 	var ph: Array = quake_phase(left)
 	var n: int = ph[0]
 	var t: float = ph[1]
-	var pulses := int(fx.cfg("QUAKE_PULSES", 3))
+	var pulses := int(fx.cfg("QUAKE_PULSES"))
 	var rr := r * 1.6
 	_ring(ci, pos, rr, Fx.with_a(crack, 90), 2)
 	for i in pulses:                              # сколько толчков осталось — точки на круге
 		var a := PI * (1.25 + 0.25 * i)
-		var on: bool = i > n or (i == n and t < float(fx.cfg("QUAKE_STUN", 0.35)))
+		var on: bool = i > n or (i == n and t < float(fx.cfg("QUAKE_STUN")))
 		ci.draw_circle(pos + Vector2(cos(a) * rr, sin(a) * rr), 3, Fx.with_a(crack if on else Color8(90, 70, 50), 230))
-	var stun := float(fx.cfg("QUAKE_STUN", 0.35))
+	var stun := float(fx.cfg("QUAKE_STUN"))
 	if t < stun + 0.35:                           # толчок: волна, трещины, камни
 		var q := minf(1.0, t / (stun + 0.35))
 		var w := rr * (0.5 + 1.4 * Fx.ease_out(q))
@@ -220,9 +220,9 @@ func thorns(ci: CanvasItem, t: Dictionary, time: float, bodies: Array = []) -> v
 		fx.rgb(P.get("berry_color"), Color8(154, 20, 32))]
 	var dirt: Color = fx.rgb(P.get("dirt_color"), Color8(58, 42, 28))
 	var a := float(t["angle"])
-	var tree_w := float(fx.cfg("TREE_W", 26))
-	var speed := float(fx.cfg("TREE_SPEED", 2000))
-	var tree_time := float(fx.cfg("TREE_TIME", 8))
+	var tree_w := float(fx.cfg("TREE_W"))
+	var speed := float(fx.cfg("TREE_SPEED"))
+	var tree_time := float(fx.cfg("TREE_TIME"))
 	var length := float(t["len"])
 	var start := float(t.get("start", 0))
 	var life = t.get("life")
@@ -308,7 +308,7 @@ func _thorns_sprites(ci: CanvasItem, t: Dictionary, time: float, tex: Texture2D,
 		i += 1
 	bushes.sort_custom(func(p, q): return p[0] < q[0])
 	# низ куста — на линии ног мага (units.gd waterline: 0.42 размера спрайта ниже центра), а не на его центре
-	var foot := 0.42 * roundf(float(fx.cfg("BASE_RADIUS", 14)) * 2.0 * 1.15)
+	var foot := 0.42 * roundf(float(fx.cfg("BASE_RADIUS")) * 2.0 * 1.15)
 	for b in bushes:                                  # земля — под всеми кустами
 		_ellipse_fill(ci, b[1] + Vector2(0, foot - 1.0), tree_w * 0.75, tree_w * 0.22, dirt)
 	for b in bushes:
@@ -364,7 +364,7 @@ const THROW_CELL := 64
 const THROW_FRAMES := 6
 const THROW_RELEASE := 2
 func throw_frame(st: Dictionary) -> int:
-	var every := float(fx.cfg("SENTRY_EVERY", 0.8))
+	var every := float(fx.cfg("SENTRY_EVERY"))
 	var since := float(st.get("since", 1.0))
 	if not st.get("armed") and since >= every:
 		return 0
@@ -389,7 +389,7 @@ func sentry(ci: CanvasItem, st: Dictionary, color: Color, time: float) -> void:
 	if life < 1 and int(life * 8) % 2 == 0:
 		return
 	var c := Vector2(st["x"], st["y"])
-	var r := float(fx.cfg("SENTRY_R", 15))
+	var r := float(fx.cfg("SENTRY_R"))
 	var white: bool = float(st.get("flash", 0)) > 0
 	_ellipse_fill(ci, c + Vector2(0, r * 0.5), r, r * 0.35, Color8(16, 12, 20))
 	Fx._ellipse_ring(ci, c + Vector2(0, r * 0.5), r + 2, r * 0.35 + 2, color, 3)

@@ -48,8 +48,10 @@ static func of(a) -> RefCounted:
 func _init(a) -> void:
 	_assets_ref = weakref(a)
 	var cfg: Dictionary = a.content.get("config", {})
-	var heroes: Dictionary = cfg.get("HERO_SPRITE", {})
-	var glow: Dictionary = cfg.get("SPRITE_GLOW", {})
+	if cfg.is_empty():                        # пакета ещё нет (тесты без содержимого) — листов нет
+		return
+	var heroes: Dictionary = cfg["HERO_SPRITE"]
+	var glow: Dictionary = cfg["SPRITE_GLOW"]
 	var model := _json("sprites/%s.json" % MODEL)
 	var palettes := _json("sprites/%s_palettes.json" % MODEL)
 	for hero in heroes:
@@ -67,7 +69,7 @@ func _init(a) -> void:
 		if not mm.is_empty():
 			_sheet(m, m, mm, {})
 	# мобы-варианты без своего листа (MOB_VARIANTS): модель другого моба, оттенок повёрнут, размер свой
-	var variants: Dictionary = cfg.get("MOB_VARIANTS", {})
+	var variants: Dictionary = cfg["MOB_VARIANTS"]
 	for m in variants:
 		if info.has(m) or not variants[m] is Array:
 			continue
@@ -88,7 +90,7 @@ func _init(a) -> void:
 			if assets.texture("sprites/%s.png" % file) == null:
 				file = "%s_neutral" % prefix
 			_single("%s_%s" % [prefix, ground], {"kind": "tree", "file": file})
-	var edges: Dictionary = cfg.get("HERO_EDGE", {})
+	var edges: Dictionary = cfg["HERO_EDGE"]
 	for hero in heroes:
 		var e = edges.get(hero)
 		_single("shop_" + str(hero), {"kind": "shop", "file": "shop_building", "to": str(e[0]) if e is Array else SHOP_NEUTRAL})

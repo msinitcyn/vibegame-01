@@ -126,6 +126,9 @@ HIT_SOUND = ("hit-into-body.mp3", 0.6)   # пуля попала в мага
 DEATH_SOUND = ("dying.mp3", 0.8)         # маг погиб (вылетает дух)
 ROCKET_BLAST_SOUND = ("rocket-blast.mp3", 0.7)   # ракета упала и взорвалась (событие rocket_blast)
 MELEE_SOUND = ("slash.mp3", 1.5)               # удар посохом мага (событие melee; громкость × SFX_VOLUME, не больше 1); мобы — свой взмах
+FIRE_FX_TIME = 0.8                             # сколько живёт метка срабатывания артефакта (анимация)
+FEAR_SOUND = ("fear-scream.mp3", 0.6)          # «Страх» Тьмы: маг вскрикивает вместе с кадрами испуга (раз, при касте)
+FEAR_FPS = 6.0                                 # кадров испуга в секунду (dirN_fear1…K в mage3d.json; 8 кадров ≈ крик)
 WAVE_SOUND = ("wave-splash.mp3", 0.6)           # «Волна»: всплеск на каждую волну (событие surge; первые 1.5 с — edits.json)
 BUY_SOUND = ("buy-a-cast.mp3", 0.6)      # покупка в магазине (монетка); раньше играл звук самого артефакта
 # правки звуков (обрезка, склейка шагов, усиление) — assets/sounds/edits.json; источники — assets/sounds/SOURCES.md

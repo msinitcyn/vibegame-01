@@ -26,7 +26,7 @@ func hole(ci: CanvasItem, h: Dictionary, time: float) -> void:
 	var left := float(h["life"])
 	var total := float(h.get("total", left))
 	var fade := clampf(minf((total - left) / 0.3, left / 0.4), 0.0, 1.0)
-	var hole_r := float(h.get("r", fx.cfg("HOLE_R", 120)))     # радиус — по рангу (из снимка)
+	var hole_r := float(h.get("r", fx.cfg("HOLE_R")))     # радиус — по рангу (из снимка)
 	var size := int(2 * hole_r * 1.1 * (0.6 + 0.4 * fade))
 	var frame := int(time * HOLE_FPS) % HOLE_FRAMES
 	var tex = Sheets.of(assets).texture("blackhole") if assets != null else null
@@ -41,97 +41,176 @@ func hole(ci: CanvasItem, h: Dictionary, time: float) -> void:
 		ci.draw_line(c + Vector2(cos(a0), sin(a0)) * hole_r, c + Vector2(cos(a1), sin(a1)) * hole_r, HOLE_RIM, 1)
 
 
-static func _ellipse_fill(ci: CanvasItem, c: Vector2, rx: float, ry: float, col: Color) -> void:
-	var pts := PackedVector2Array()
-	for i in 24:
-		pts.append(c + Vector2(cos(TAU * i / 24.0) * rx, sin(TAU * i / 24.0) * ry))
-	Fx._poly(ci, pts, col)
+# --- «Костяные руки»: спрайты рук из земли (effects/bone_hands.json, tools/hand_frames.py) ---
+
+var _hand_sheets := {}                # номер руки -> [текстура, описание листа]
 
 
-# Кость с тёмной обводкой.
-static func _bone(ci: CanvasItem, a: Vector2, b: Vector2, w: float) -> void:
-	ci.draw_line(a, b, Fx.INK, w + 3)
-	ci.draw_line(a, b, BONE, w)
+func _hand_sheet(n: int) -> Array:
+	if not _hand_sheets.has(n):
+		var raw: PackedByteArray = assets.bytes("sprites/bone_hand%d.json" % n)
+		var meta = JSON.parse_string(raw.get_string_from_utf8()) if raw.size() > 0 else null
+		_hand_sheets[n] = [assets.texture("sprites/bone_hand%d.png" % n), meta]
+	return _hand_sheets[n]
 
 
-# Сустав руки: плечо (из земли), локоть, кисть. grab = [tx, ty, g] — тянется к магу, g 0..1.
-static func _arm(x: float, y: float, k: float, grab, seed: float, time: float) -> Array:
-	var rise := 30 * k
-	var sway := sin(time * 2.2 + seed)
-	var elbow := Vector2(x + 6 * sway, y - rise * 0.55)
-	var wrist := Vector2(x + 3 * sin(time * 1.7 + seed * 2), y - rise)
+# Вид руки: [какой лист 1|2, зеркальная ±1 — с сервера (looks), скорость вылезания — своя у руки].
+func _hand_look(f: Dictionary, i: int) -> Array:
+	var P: Dictionary = fx.params("bone_hands")
+	var look: Array = f["looks"][i]
+	return [int(look[0]), float(look[1]),
+		_rand(f, i, 0, float(P["speed_min"]), float(P["speed_max"]))]
+
+
+# Случайное число руки (своё у поля, руки и соли) от lo до hi: одинаково в каждом кадре.
+static func _rand(f: Dictionary, i: int, salt: int, lo: float, hi: float) -> float:
+	var q := float(absi(("%s|%d|%d" % [str(f.get("id", "")), i, salt]).hash()) % 1000) / 999.0
+	return lo + (hi - lo) * q
+
+
+# Кадр вылезания по времени t от начала: своя задержка старта (delay_max) и своя длительность каждого кадра
+# (hold_min…hold_max от обычной). -1 — ещё не начала, 4 — вылезла.
+func _rise_step(f: Dictionary, i: int, speed: float, t: float) -> int:
+	var P: Dictionary = fx.params("bone_hands")
+	t -= _rand(f, i, 1, 0.0, float(P["delay_max"]))
+	if t < 0:
+		return -1
+	var step := 1.0 / (float(P["rise_fps"]) * speed)
+	for j in 4:
+		t -= step * _rand(f, i, 2 + j, float(P["hold_min"]), float(P["hold_max"]))
+		if t < 0:
+			return j
+	return 4
+
+
+# Кадр руки: вылезает (rise1…4), стоит растопыренная (open1/2), схватила — кулак (fist1/2); в конце уходит
+# в землю теми же кадрами назад. "" — ещё не показалась.
+func _hand_frame(f: Dictionary, i: int, speed: float, grab, time: float) -> String:
+	var P: Dictionary = fx.params("bone_hands")
+	var left := float(f["life"])
+	var since := float(f.get("total", left)) - left
+	if fx.cfg("HANDS_HIDDEN"):              # руки в земле: вылезает та, что хватает
+		var rise := float(P["grave_rise"])
+		if grab != null:
+			var s := float(grab[2])
+			if s < rise:
+				return "rise%d" % (int(s / rise * 4) + 1)
+			return "fist1" if s - rise < float(P["fist_time"]) * 0.5 else "fist2"
+		var freed := float(f["freed"][i])
+		var sink := float(P["grave_sink"])
+		if freed >= 0 and freed < sink:      # отпустила — уходит обратно
+			return "rise%d" % (4 - int(freed / sink * 4))
+		return ""
 	if grab != null:
-		var tx: float = grab[0]
-		var ty: float = grab[1]
-		var g := minf(1.0, float(grab[2]))
-		var foot := Vector2(tx, ty + 12)            # хватает за щиколотки
-		var bend := Vector2(x + (foot.x - x) * 0.45, minf(y, foot.y) - 16)
-		elbow = elbow + (bend - elbow) * g
-		wrist = wrist + (foot - wrist) * g
-	return [Vector2(x, y + 4), elbow, wrist]
+		return "fist1" if float(grab[2]) < float(P["fist_time"]) * 0.5 else "fist2"
+	var up := _rise_step(f, i, speed, since)
+	var down := _rise_step(f, i, speed, left)
+	var step := mini(up, down)
+	if step < 0:
+		return ""
+	if step < 4:
+		return "rise%d" % (step + 1)
+	return "open%d" % ((int(time * float(P["idle_fps"])) + i) % 2 + 1)
 
 
-# Четыре пальца по две фаланги и большой: curl 0 — растопырены, 1 — сжаты в кулак-захват.
-static func _fingers(ci: CanvasItem, wrist: Vector2, base_ang: float, curl: float, length: float) -> void:
-	for i in 4:
-		var a := base_ang + (i - 1.5) * (0.42 - 0.22 * curl)
-		var knuckle := wrist + Vector2(cos(a), sin(a)) * length * 0.55
-		var a2 := a + curl * 1.6 * (1 if i >= 2 else -1) * 0.9 + curl * 0.6
-		var tip := knuckle + Vector2(cos(a2), sin(a2)) * length * 0.5
-		_bone(ci, wrist, knuckle, 2)
-		_bone(ci, knuckle, tip, 2)
-		ci.draw_circle(tip, 1, BONE_DARK)
-	var a3 := base_ang + 1.3 - curl * 0.9
-	_bone(ci, wrist, wrist + Vector2(cos(a3), sin(a3)) * length * 0.6, 2)
-
-
-# Одна рука: яма в земле, кость до локтя, предплечье, кисть.
-func _hand(ci: CanvasItem, x: float, y: float, k: float, grab, seed: float, time: float, fingers := true) -> void:
-	_ellipse_fill(ci, Vector2(x, y + 7), 16, 5.5, Color8(30, 22, 16))
-	var arm: Array = _arm(x, y, k, grab, seed, time)
-	var shoulder: Vector2 = arm[0]
-	var elbow: Vector2 = arm[1]
-	var wrist: Vector2 = arm[2]
-	_bone(ci, shoulder, elbow, 5)
-	_bone(ci, elbow, wrist, 4)
-	ci.draw_circle(elbow, 5, Fx.INK)
-	ci.draw_circle(elbow, 3, BONE)
-	if k < 0.6 or not fingers:
+# Нарисовать руку: низ — как стоит, верх (выше сгиба) — повёрнут на bend вокруг сгиба. part: 0 — всю, 1 — только верх.
+func _draw_hand(ci: CanvasItem, f: Dictionary, i: int, grab, time: float, part := 0) -> void:
+	var h: Array = f["hands"][i]
+	var look := _hand_look(f, i)
+	var sh := _hand_sheet(look[0])
+	var tex: Texture2D = sh[0]
+	var meta = sh[1]
+	if tex == null or not (meta is Dictionary):
 		return
-	var ang := (wrist - elbow).angle()
-	var curl := 0.25 + 0.25 * sin(time * 3 + seed)
-	if grab != null:
-		curl = minf(1.0, float(grab[2]) * 3)
-	_fingers(ci, wrist, ang, curl, 14)
+	var P: Dictionary = fx.params("bone_hands")
+	var cell := float(meta["size"])
+	var k := float(fx.cfg("HANDS_SIZE")) / cell
+	var m: float = look[1]
+	var pivot := Vector2(meta["pivot"][0], meta["pivot"][1])
+	var base := Vector2(meta["base"][0], meta["base"][1])
+	var fr := _hand_frame(f, i, look[2], grab, time)
+	if fr == "":
+		return
+	var col: int = meta["frames"][fr][0]
+	var at := Vector2(h[0], h[1])
+	var pw := at + Vector2((pivot.x - base.x) * k * m, (pivot.y - base.y) * k)
+	var bend := 0.0
+	if grab != null:                      # кулак — на схваченного: верх поворачивается вокруг сустава к нему
+		var rest := Vector2((float(meta["fist"][0]) - pivot.x) * m, float(meta["fist"][1]) - pivot.y)
+		var late := float(P["grave_rise"]) if fx.cfg("HANDS_HIDDEN") else 0.0   # из земли — гнётся, когда вылезла
+		var g := clampf((float(grab[2]) - late) / float(P["fist_time"]), 0.0, 1.0)
+		bend = wrapf((Vector2(grab[0], grab[1]) - pw).angle() - rest.angle(), -PI, PI) * g
+	if part == 0:
+		ci.draw_set_transform(at, 0.0, Vector2(k * m, k))
+		ci.draw_texture_rect_region(tex, Rect2(-base.x, pivot.y - base.y, cell, cell - pivot.y),
+			Rect2(col * cell, pivot.y, cell, cell - pivot.y))
+	ci.draw_set_transform(pw, bend, Vector2(k * m, k))
+	ci.draw_texture_rect_region(tex, Rect2(-pivot.x, -pivot.y, cell, pivot.y), Rect2(col * cell, 0, cell, pivot.y))
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
-# Поле костяных рук: круг треснувшей земли и руки (схватившие рисуются поверх мага — grips).
+# Кладбище: надгробия и кресты в случайных местах поля (своё у каждого поля), дальние — раньше.
+func _graveyard(ci: CanvasItem, f: Dictionary, R: float, k: float) -> void:
+	if not _hand_sheets.has(0):
+		var raw: PackedByteArray = assets.bytes("sprites/graveyard.json")
+		_hand_sheets[0] = [assets.texture("sprites/graveyard.png"),
+			JSON.parse_string(raw.get_string_from_utf8()) if raw.size() > 0 else null]
+	var tex: Texture2D = _hand_sheets[0][0]
+	var meta = _hand_sheets[0][1]
+	if tex == null or not (meta is Dictionary):
+		return
+	var P: Dictionary = fx.params("bone_hands")
+	var n := int(round(PI * R * R / 10000.0 * float(P["props_per_10k"])))
+	var gap := float(P["props_gap"])
+	var kinds: Array = meta["frames"].keys()
+	var spots := []
+	for t in n * 6:                          # случайные места, не теснее props_gap
+		if spots.size() >= n:
+			break
+		var a := _rand(f, 1000 + t, 0, 0.0, TAU)
+		var d := sqrt(_rand(f, 1000 + t, 1, 0.0, 1.0)) * R * 0.92
+		var at := Vector2(f["x"], f["y"]) + Vector2(cos(a), sin(a)) * d
+		if spots.all(func(s): return s[0].distance_to(at) >= gap):
+			spots.append([at, kinds[int(_rand(f, 1000 + t, 2, 0.0, kinds.size() - 0.001))],
+				-1.0 if _rand(f, 1000 + t, 3, 0.0, 1.0) < 0.5 else 1.0])
+	spots.sort_custom(func(a, b): return a[0].y < b[0].y)
+	var cell := float(meta["size"])
+	var s := float(P["props_size"]) / cell
+	var base := Vector2(meta["base"][0], meta["base"][1])
+	for sp in spots:
+		ci.draw_set_transform(sp[0], 0.0, Vector2(s * sp[2], s))
+		ci.draw_texture_rect_region(tex, Rect2(-base, Vector2(cell, cell)),
+			Rect2(float(meta["frames"][sp[1]][0]) * cell, 0, cell, cell), Color(1, 1, 1, k))
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+static func _grab_of(h: Array):
+	return [h[2], h[3], float(h[4])] if h.size() > 2 else null
+
+
+# Поле костяных рук: круг земли и руки (верх схвативших ещё раз поверх мага — grips).
 func hands(ci: CanvasItem, f: Dictionary, time: float) -> void:
+	var P: Dictionary = fx.params("bone_hands")
 	var left := float(f["life"])
 	var total := float(f.get("total", left))
 	var k := minf(1.0, minf((total - left) / 0.35, maxf(0.0, left) / 0.3))
 	var c := Vector2(f["x"], f["y"])
-	var hands_r := float(f.get("r", fx.cfg("HANDS_R", 90)))
-	ci.draw_circle(c, hands_r, Color(40.0 / 255, 30.0 / 255, 20.0 / 255, 60.0 / 255 * k))
-	Fx._ring(ci, c, hands_r, Fx.with_a(BONE_DARK, 120 * k), 2)
-	for i in f.get("hands", []).size():
-		var h: Array = f["hands"][i]
-		var grab = [h[2], h[3], float(h[4]) / 0.15] if h.size() > 2 else null
-		_hand(ci, h[0], h[1], k, grab, i * 1.7, time, grab == null)
+	var hands_r := float(f.get("r", fx.cfg("HANDS_R")))
+	ci.draw_circle(c, hands_r, Color8(40, 30, 20, int(float(P["ground_alpha"]) * k)))
+	Fx._ring(ci, c, hands_r, Fx.with_a(BONE_DARK, float(P["ring_alpha"]) * k), 2)
+	_graveyard(ci, f, hands_r, k)
+	var order := range(f.get("hands", []).size())
+	order.sort_custom(func(a, b): return float(f["hands"][a][1]) < float(f["hands"][b][1]))   # дальние — раньше
+	for i in order:
+		_draw_hand(ci, f, i, _grab_of(f["hands"][i]), time)
 
 
-# Схватившая рука: предплечье и пальцы поверх мага — сжимают его ноги.
+# Схватившие руки: кулак поверх мага.
 func grips(ci: CanvasItem, f: Dictionary, time: float) -> void:
 	for i in f.get("hands", []).size():
-		var h: Array = f["hands"][i]
-		if h.size() <= 2:
-			continue
-		var grab = [h[2], h[3], float(h[4]) / 0.15]
-		var arm: Array = _arm(h[0], h[1], 1.0, grab, i * 1.7, time)
-		var wrist: Vector2 = arm[2]
-		var curl := minf(1.0, float(grab[2]) * 3)
-		for side in [-1, 1]:                        # пальцы обхватывают ноги с двух сторон
-			_fingers(ci, wrist + Vector2(side * 5, 0), -PI / 2.0 + side * (1.0 - 0.6 * curl), curl, 15)
+		var grab = _grab_of(f["hands"][i])
+		if grab != null:
+			_draw_hand(ci, f, i, grab, time, 1)
 
 
 # «Откат»: куда маг вернётся — полупрозрачный круг его цвета со стрелкой-часами.

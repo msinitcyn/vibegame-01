@@ -12,6 +12,7 @@ from duel import i18n
 from duel.config import ITEM_PRICES
 from duel.net import PROTO, Conn, connect, parse_address
 from duel.room import HOLD, SEND_EVERY, SILENCE
+from duel.server.room import HOLD_ALONE, HOLD_PAUSED
 from duel.server import JOIN_WAIT, Server, start_in_thread
 
 
@@ -373,6 +374,37 @@ def test_hold_expires_back_to_lobby():
         clock.now += HOLD + 1
         wait(srv, lambda: srv.room.phase == "lobby" and srv.room.seats["red"].free, clients=(a,))
         assert Client(srv, token=b.seat["token"]).you == "red"   # место свободно — новичком
+    finally:
+        srv.close()
+
+
+def test_vs_bot_seat_held_long():
+    """Игра с ботом: браузер в фоне не шлёт пингов — место держится долго (ждать некому)."""
+    clock = Clock()
+    srv = make_server(bot=True, clock=clock)
+    try:
+        a = Client(srv)
+        a.ready()
+        wait(srv, lambda: srv.room.phase == "play", clients=(a,))
+        a.conn.close()
+        for _ in range(20):
+            srv.step()
+        s = srv.room.seats["blue"]
+        assert s.away_until is not None and abs(s.away_until - clock.now - HOLD_ALONE) < 1
+    finally:
+        srv.close()
+
+
+def test_paused_seat_held_longer():
+    clock = Clock()
+    srv = make_server(clock=clock)
+    try:
+        a, b = Client(srv), Client(srv)
+        playing(srv, a, b)
+        srv.room.hold = "blue"                             # пауза
+        b.conn.close()
+        wait(srv, lambda: srv.room.seats["red"].away_until is not None, clients=(a,))
+        assert abs(srv.room.seats["red"].away_until - clock.now - HOLD_PAUSED) < 1
     finally:
         srv.close()
 

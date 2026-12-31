@@ -539,13 +539,16 @@ def test_bone_hands_grab_mobs_again_after_regrab():
     f = BoneHands(m.blue, 500, 300)
     f.life = 99
     f.hands = f.hands[:1]
+    jx, jy = f.hands[0]["joint"]
+    spot = (jx, jy - f.hands[0]["reach"])          # над суставом руки — в круге хватания
+    mob.x, mob.y = spot
     m.bone_hands.append(f)
     m.update_hands(DT)
     assert f.hands[0]["held"] is mob and mob.gripped > 0 and mob.target is m.blue
     grabs, t = 1, 0.0
     while t < HANDS_HOLD + HANDS_REGRAB + 0.5:
         was = f.hands[0]["held"]
-        mob.x, mob.y = 500, 300
+        mob.x, mob.y = spot
         m.update_hands(DT)
         mob.gripped = max(0.0, mob.gripped - DT)
         if was is None and f.hands[0]["held"] is mob:

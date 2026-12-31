@@ -166,8 +166,8 @@ func _net(text: String) -> void:
 			DisplayServer.clipboard_set("\n".join(rows))
 			add_line("Copied to clipboard", UI.DIM)
 		return
-	app.net_stats.visible = not app.net_stats.visible
-	add_line(app.assets.text("cmd.net_on" if app.net_stats.visible else "cmd.net_off"))
+	app.net_stats.on = not app.net_stats.on
+	add_line(app.assets.text("cmd.net_on" if app.net_stats.on else "cmd.net_off"))
 
 
 # Браузер не всегда даёт игре буфер обмена: показываем сводку обычным полем страницы поверх игры — текст уже

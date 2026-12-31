@@ -37,6 +37,8 @@ def team_of(pid):
 SEND_EVERY = 2                    # снимок раз в 2 такта — 30 в секунду
 NET_REPORTS_KEEP = 200            # отчётов о разрывах (logs/net-reports/) — последние столько
 HOLD = 30.0                       # секунд держим место потерявшему связь
+HOLD_ALONE = 600.0                # …если других людей в партии нет (игра с ботом): ждать некому, партия стоит
+HOLD_PAUSED = 120.0               # …если партия на паузе (браузер в фоне не шлёт пингов — игрок отошёл)
 SILENCE = 3.0                     # столько секунд без сообщений — связь потеряна
 MAX_SPECTATORS = 8                # зрителей в комнате больше не пускаем
 NAME_MAX = 16
@@ -446,8 +448,16 @@ class Room(RunnerMixin):
         if self.phase == "lobby":
             self.free_seat(pid, "отключился")
         else:
-            s.away_until = self.clock() + HOLD
-            self.log(f"{pid} потерял связь — держим место {HOLD:.0f} с")
+            hold = self.hold_time(pid)
+            s.away_until = self.clock() + hold
+            self.log(f"{pid} потерял связь — держим место {hold:.0f} с")
+
+    def hold_time(self, pid):
+        """Сколько держать место потерявшему связь: с ботами — долго (ждать некому), на паузе — дольше обычного."""
+        bots = self.bot_seats()
+        if not any(q != pid and q not in bots and not self.seats[q].free for q in self.seats):
+            return HOLD_ALONE
+        return HOLD_PAUSED if self.hold is not None else HOLD
 
     # ------------------------------------------------------------------ вход
 

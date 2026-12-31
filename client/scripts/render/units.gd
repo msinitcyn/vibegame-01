@@ -21,7 +21,8 @@ var _last_dir := {}                    # маг -> угол
 var _mob_dir := {}                     # моб -> [x, y, когда сдвинулся, направление 0..3]
 var _bear_face := {}                   # медведь -> куда бежал последним (стоит — так и смотрит)
 var _regions := {}                     # "лист|кадр|вариант" -> [текстура, Rect2] (каждый кадр — не пересчитывать)
-var _walk_steps := {}                  # "лист|направление" -> сколько кадров ходьбы у моба
+var _feet_row := {}                    # лист -> нижний непрозрачный ряд первого кадра (где ноги)
+var _walk_steps := {}                  # "лист|направление" -> сколько кадров ходьбы у моба; "лист|префикс" -> кадров prefix1…N (_count)
 
 
 func _init(a) -> void:
@@ -44,8 +45,12 @@ func params(name: String) -> Dictionary:
 	return _params[name]
 
 
-func cfg(key: String, default = null):
-	return assets.content.get("config", {}).get(key, default) if assets != null else default
+# Значение из конфига пакета (duel/config). Чисел-дублей в клиенте нет: нет ключа — ошибка в журнале, не тихая подмена.
+func cfg(key: String):
+	var c: Dictionary = assets.content.get("config", {}) if assets != null else {}
+	if not c.has(key):
+		push_error("нет в конфиге: " + key)
+	return c.get(key)
 
 
 func has(name: String) -> bool:
@@ -71,6 +76,21 @@ func _region(name: String, frame: String, variant: String) -> Array:
 
 # Существо по центру круга попадания r (как sprites.draw_unit). edge — маг: тень под ногами и контур.
 const WADE_DEPTH := 0.24              # в воде скрыта такая доля роста (от ступней)
+
+
+# Где ноги у нарисованного спрайта (низ первого кадра листа): спрайт больше круга попадания, «центр + r» — выше ног.
+# Листа нет — рисуется круг, ноги — низ круга.
+func feet(name: String, center: Vector2, r: float) -> Vector2:
+	if not info.has(name):
+		return center + Vector2(0, r)
+	var e: Dictionary = info[name]
+	if not _feet_row.has(name):
+		var reg := _region(name, str(e["frames"].keys()[0]), "")
+		if reg[0] == null:
+			return center + Vector2(0, r)
+		_feet_row[name] = reg[0].get_image().get_region(Rect2i(reg[1])).get_used_rect().end.y
+	var size := float(roundi(roundi(r * 2.0 * SPRITE_TO_HITBOX) * float(e["scale"])))
+	return center + Vector2(0, (float(_feet_row[name]) - float(e["cell"]) / 2.0) * size / float(e["cell"]))
 
 
 func draw_unit(ci: CanvasItem, name: String, center: Vector2, r: float, frame: String,
@@ -201,7 +221,7 @@ func mage_frame(name: String, p: Dictionary, time: float) -> String:
 		ang = fposmod(rad_to_deg(aim), 360.0)
 		_aim_until[pid] = [time + AIM_HOLD, ang]
 		if melee > 0 and _frame_exists(name, _dir(ang) + "_melee1"):     # удар посохом: кадры dirN_melee1…4
-			var k := 1.0 - melee / float(cfg("MELEE_FLASH", 0.25))
+			var k := 1.0 - melee / float(cfg("MELEE_FLASH"))
 			return side_frame(p, "%s_melee%d" % [_dir(ang), clampi(int(k * MELEE_FRAMES) + 1, 1, MELEE_FRAMES)])
 		return _with_walk(name, p, _dir(ang), time)
 	var held: Array = _aim_until.get(pid, [-1.0, 0.0])
@@ -224,11 +244,34 @@ func mage_frame(name: String, p: Dictionary, time: float) -> String:
 	return _with_walk(name, p, _dir(ang), time)
 
 
+# Сколько кадров prefix1…N у листа (считается один раз).
+func _count(name: String, prefix: String) -> int:
+	var key := name + "|" + prefix
+	if not _walk_steps.has(key):
+		var n := 0
+		while _frame_exists(name, prefix + str(n + 1)):
+			n += 1
+		_walk_steps[key] = n
+	return _walk_steps[key]
+
+
+# Сколько секунд назад наложен «Страх» (наложили заново — снова с нуля).
+static func fear_since(p: Dictionary) -> float:
+	var left := float(p.get("effects", {}).get("hexed", 0))
+	var full := float(p.get("effects_full", {}).get("hexed", left))
+	return maxf(0.0, full - left)
+
+
 func _dir(ang: float) -> String:
 	return "dir%d" % (roundi(ang / 90.0) % 4)
 
 
 func _with_walk(name: String, p: Dictionary, frame: String, time: float) -> String:
+	var eff = p.get("effects")
+	if eff is Dictionary and eff.has("hexed") and _frame_exists(name, frame + "_fear1"):   # «Страх» Тьмы: вскрикивает (крик — sfx.gd)
+		var k := int(fear_since(p) * float(cfg("FEAR_FPS")))   # кадры подряд один раз, с момента каста
+		if k < _count(name, frame + "_fear"):
+			return side_frame(p, "%s_fear%d" % [frame, k + 1])
 	if p.get("cast") is Dictionary and _frame_exists(name, frame + "_cast1"):   # кастует — кадры каста по кругу
 		return side_frame(p, "%s_cast%d" % [frame, int(time * CAST_FPS) % CAST_FRAMES + 1])
 	if p.get("moving") and _frame_exists(name, frame + "_walk1"):
@@ -268,7 +311,7 @@ func mob_frame(name: String, m: Dictionary, time: float) -> String:
 		var n := _frame_count(frames, "atk")
 		if swing <= 0 or n < 2:
 			return "atk1" + flip
-		var k := clampf(1.0 - swing / float(cfg("MOB_SWING_TIME", 0.25)), 0.0, 0.999)
+		var k := clampf(1.0 - swing / float(cfg("MOB_SWING_TIME")), 0.0, 0.999)
 		return "atk%d%s" % [2 + int(k * (n - 1)), flip]
 	if time - moved_at < MOB_STILL and info.has(name):
 		var skey := name + "|" + str(d)
@@ -293,7 +336,7 @@ func mob_frame(name: String, m: Dictionary, time: float) -> String:
 func bear_frame(name: String, p: Dictionary, time: float) -> String:
 	var frames: Dictionary = info[name]["frames"] if info.has(name) else {}
 	if float(p.get("melee_flash", 0)) > 0:
-		var k := 1.0 - float(p["melee_flash"]) / float(cfg("MELEE_FLASH", 0.25))
+		var k := 1.0 - float(p["melee_flash"]) / float(cfg("MELEE_FLASH"))
 		var atk := _frame_count(frames, "atk")
 		if atk > 0:
 			return "atk%d" % mini(atk, int(k * atk) + 1)

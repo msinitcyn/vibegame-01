@@ -294,7 +294,7 @@ func eagle(ci: CanvasItem, sm: Dictionary, time: float) -> void:
 # Ястреб: тень зоны удара, путь к точке, сам орёл и молния.
 func hawk(ci: CanvasItem, glow, sm: Dictionary, time: float) -> void:
 	var pos := Vector2(sm["x"], sm["y"])
-	var hawk_r := float(fx.cfg("HAWK_R", 140))
+	var hawk_r := float(fx.cfg("HAWK_R"))
 	ci.draw_circle(pos, hawk_r, Fx.with_a(HAWK_BOLT, 26))
 	_ring(ci, pos, hawk_r, Fx.with_a(HAWK_BOLT, 70), 1)
 	var dest = sm.get("dest")

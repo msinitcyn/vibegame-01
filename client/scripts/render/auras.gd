@@ -271,7 +271,7 @@ func _aura_static(ci, glow, pos: Vector2, r: float, since: float, left: float, t
 func _aura_vortex(ci, glow, pos: Vector2, r: float, since: float, left: float, time: float) -> void:
 	var k := _appear(since) * _fade(left)
 	var col := _col("vortex", "color", Color8(200, 235, 230))
-	var orbit := float(fx.cfg("VORTEX_R", 130))       # рукава доходят до орбиты пуль
+	var orbit := float(fx.cfg("VORTEX_R"))       # рукава доходят до орбиты пуль
 	for arm in 3:
 		var pts := PackedVector2Array()
 		for j in 10:

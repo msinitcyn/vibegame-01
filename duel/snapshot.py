@@ -266,7 +266,9 @@ def _snapshot(match):
                    "r": _xy(h.r)} for h in m.holes],
         "hands": [{"id": f.id, "owner": f.owner.id, "x": _xy(f.x), "y": _xy(f.y), "life": _t(f.life), "total": f.total, "r": _xy(f.r),
                    "hands": [[_xy(h["x"]), _xy(h["y"])] + ([_xy(h["held"].x), _xy(h["held"].y), _t(m.match_time - h.get("since", 0.0))]
-                                                     if h["held"] is not None else []) for h in f.hands]}
+                                                     if h["held"] is not None else []) for h in f.hands],
+                   "looks": [[h["kind"], h["mirror"]] for h in f.hands],
+                   "freed": [_t(m.match_time - h["freed"]) if h["freed"] is not None else -1 for h in f.hands]}
                   for f in m.bone_hands],
         "lanes": [{"id": w.id, "owner": w.owner.id, "x": _xy(w.x), "y": _xy(w.y), "ang": _t(w.ang),
                    "len": _xy(w.length), "w": _xy(w.width), "left": _t(w.life), "total": _t(w.total)}

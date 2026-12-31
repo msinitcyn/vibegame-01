@@ -94,9 +94,16 @@ func _sync_chat() -> void:
 	right_panel.custom_minimum_size.y = h
 
 
+func _wrapped(l: Label) -> Label:
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return l
+
+
 func _scroll(inner: Control, size: Vector2) -> Control:
 	var s := ScrollContainer.new()
 	s.custom_minimum_size = size
+	s.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED   # длинные строки — переносом, не прокруткой
 	inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	s.add_child(inner)
 	return UI.panel(s)
@@ -183,14 +190,14 @@ func _refresh() -> void:
 				_refresh_popup()))
 		players_box.add_child(row)
 	if others == 0:
-		players_box.add_child(UI.label(t.text("lobby.no_players"), 15, UI.DIM))
+		players_box.add_child(_wrapped(UI.label(t.text("lobby.no_players"), 15, UI.DIM)))
 	UI.clear(games_box)
 	var games: Array = data.get("games", [])
 	games_box.add_child(UI.label(t.text_args("lobby.games", {"n": games.size()}), 18, UI.ACCENT))
 	for g in games:
 		games_box.add_child(_game_row(g))
 	if games.is_empty():
-		games_box.add_child(UI.label(t.text("lobby.no_games"), 15, UI.DIM))
+		games_box.add_child(_wrapped(UI.label(t.text("lobby.no_games"), 15, UI.DIM)))
 
 
 func _game_row(g: Dictionary) -> Control:
@@ -219,9 +226,9 @@ func _game_row(g: Dictionary) -> Control:
 func _refresh_chat() -> void:
 	UI.clear(chat_box)
 	if chat_lines.is_empty():
-		chat_box.add_child(UI.label(app.assets.text("lobby.chat_empty"), 14, UI.DIM))
+		chat_box.add_child(_wrapped(UI.label(app.assets.text("lobby.chat_empty"), 14, UI.DIM)))
 	for line in chat_lines:
-		chat_box.add_child(UI.label("%s: %s" % [line.get("name", "?"), line.get("text", "")], 14))
+		chat_box.add_child(_wrapped(UI.label("%s: %s" % [line.get("name", "?"), line.get("text", "")], 14)))
 
 
 func _refresh_popup() -> void:

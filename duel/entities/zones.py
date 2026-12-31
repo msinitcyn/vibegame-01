@@ -1,10 +1,17 @@
 """Зоны и стены: ауры, кольца, лужи, лесные стены и зеркало."""
 
+import functools
+import json
 import math
+from pathlib import Path
 
 from .. import scaling
 
 from ..config import (
+    BASE_RADIUS,
+    HANDS_LONG,
+    HANDS_DOWN,
+    HANDS_GRID,
     ACID_TICK,
     BULLET_R,
     BULLET_SPEED,
@@ -200,24 +207,63 @@ class BlackHole:
         self.life = self.total = scaling.of("HOLE_TIME", owner)
 
 
+SHORT_HAND, LONG_HAND = 1, 2        # виды рук: sprites/bone_hand1 (короткая, гнётся в запястье), bone_hand2 (длинная — в локте)
+
+
+@functools.lru_cache(maxsize=None)
+def hand_kind(kind):
+    """Сустав руки от места, где она выходит из земли (dx, dy), и радиус хватания (сустав — кулак), пикс поля.
+    Из листа руки (tools/hand_frames.py) в масштабе HANDS_SIZE; зеркальная рука — dx с минусом."""
+    from ..config import HANDS_SIZE
+    meta = json.loads((Path(__file__).resolve().parents[2] / "assets" / "sprites" / f"bone_hand{kind}.json").read_text())
+    k = HANDS_SIZE / meta["size"]
+    (px, py), (bx, by), (fx, fy) = meta["pivot"], meta["base"], meta["fist"]
+    return (px - bx) * k, (py - by) * k, math.hypot(fx - px, fy - py) * k
+
+
 class BoneHands:
-    """«Костяные руки»: в круге торчат руки; рука хватает врага рядом (мага, двойника нет — мага и мобов), держит
-    HANDS_HOLD и отпускает; ту же цель снова — через HANDS_REGRAB."""
+    """«Костяные руки»: в круге торчат руки; рука хватает врага, коснувшегося её круга хватания (центр — сустав,
+    hand_kind), — мага или моба; держит HANDS_HOLD и отпускает; ту же цель снова — через HANDS_REGRAB.
+    Вид руки и зеркальность — случайно (зерно партии), клиент рисует ту же руку."""
 
     def __init__(self, owner, x, y):
         self.id = None
         self.owner = owner
         self.x, self.y = x, y
-        self.r = R = scaling.of("HANDS_R", owner)     # поле, число рук и время — по рангу
+        self.r = R = scaling.of("HANDS_R", owner)     # поле и время — по рангу; рук — сколько влезет сеткой
         self.life = self.total = scaling.of("HANDS_TIME", owner)
-        count = int(scaling.of("HANDS_COUNT", owner))
-        inner = min(count - 1, 6)                     # до 6 рук — по кругу ближе к центру, остальные — внешним кольцом
-        spots = [(x, y)]
-        for ring, (n, k) in enumerate(((inner, 0.55 if count > 7 else 0.68), (count - 1 - inner, 0.9))):
-            for i in range(n):
-                a = i * 2 * math.pi / max(1, n) + 0.4 + ring * 0.5
-                spots.append((x + math.cos(a) * R * k, y + math.sin(a) * R * k))
-        self.hands = [{"x": hx, "y": hy, "held": None, "until": 0.0, "used": {}} for hx, hy in spots]
+        rng = owner.rng
+        self.hands = []
+        for jx, jy in self.joints(x, y, R, rng.random(), rng.random()):
+            kind = LONG_HAND if rng.random() < HANDS_LONG else SHORT_HAND
+            mirror = rng.choice((1, -1))
+            dx, dy, reach = hand_kind(kind)
+            self.hands.append({"x": jx - dx * mirror, "y": jy - dy, "kind": kind, "mirror": mirror, "joint": (jx, jy),
+                               "reach": reach, "held": None, "until": 0.0, "used": {}, "freed": None})
+
+    @staticmethod
+    def joints(x, y, R, ox=0.0, oy=0.0):
+        """Суставы рук: ряды (HANDS_GRID), сетка сдвинута на (ox, oy) доли шага — все узлы в круге R, ближние к
+        центру — первыми. Круги хватания, срезанные снизу (HANDS_DOWN), перекрываются: через поле не пройти."""
+        rc = hand_kind(SHORT_HAND)[2] + BASE_RADIUS
+        sx, sy = HANDS_GRID[0] * rc, HANDS_GRID[1] * rc
+        n = int(R // sy) + 2
+        out = []
+        for j in range(-n, n + 1):
+            for i in range(-int(R // sx) - 2, int(R // sx) + 3):
+                u, v = (i + (j % 2) * 0.5 + ox) * sx, (j + oy) * sy
+                if math.hypot(u, v) <= R:
+                    out.append((x + u, y + v))
+        out.sort(key=lambda p: math.hypot(p[0] - x, p[1] - y))
+        return out
+
+
+def can_grab(hand, q):
+    """Достаёт ли рука до q: центр q в круге хватания (сустав — кулак плюс радиус q) и не ниже HANDS_DOWN под
+    горизонтом от сустава — вниз рука не заворачивается."""
+    jx, jy = hand["joint"]
+    rr = hand["reach"] + q.radius
+    return math.hypot(q.x - jx, q.y - jy) <= rr and q.y - jy <= rr * math.sin(math.radians(HANDS_DOWN))
 
 
 class Surge:

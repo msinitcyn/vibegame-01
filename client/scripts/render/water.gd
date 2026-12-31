@@ -65,8 +65,8 @@ func acid(ci: CanvasItem, a: Dictionary, time: float) -> void:
 	var c := Vector2(a["x"], a["y"])
 	var r := float(a.get("r", 90))
 	var left := float(a.get("life", 1))
-	var total := float(a.get("total", fx.cfg("ACID_TIME", 5)))
-	var tick := float(fx.cfg("ACID_TICK", 0.8))
+	var total := float(a.get("total", fx.cfg("ACID_TIME")))
+	var tick := float(fx.cfg("ACID_TICK"))
 	var age := total - left
 	var fade := minf(1.0, minf(age / 0.4, left / 0.5))
 	var pulse := fmod(age, tick) / tick
@@ -151,7 +151,7 @@ func surge(ci: CanvasItem, s: Dictionary, time: float) -> void:
 	var a := float(s["ang"])
 	var dir := Vector2(cos(a), sin(a))
 	var nrm := Vector2(-dir.y, dir.x)
-	var half := float(fx.cfg("WAVE_WIDTH", 200)) / 2.0
+	var half := float(fx.cfg("WAVE_WIDTH")) / 2.0
 	var seed := int(s.get("id", 0)) * 7919
 	var R := 16.0                                         # «радиус» валика
 	var pt := func(across: float, along: float) -> Vector2:

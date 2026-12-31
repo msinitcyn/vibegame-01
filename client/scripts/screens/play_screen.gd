@@ -131,7 +131,7 @@ func _build_widgets() -> void:
 		UI.button("Leave", func(): app.leave_room(), 20)], 10)), Vector2(390, 230))
 	shop = Shop.new()                          # панель магазина — та же, что в роликах (scene_player.gd)
 	shop.setup(app.assets, func(kind): send({"type": "buy", "kind": kind}))
-	shop.bounds = Rect2(0, HUD_H, content.x, FIELD_H)
+	shop.bounds = Rect2(0, hud.bar_h(), content.x, FIELD_H)
 	view.add_child(shop)
 	for w in [over_box, replay_box, hint_panel, scenario_back, remote_pause, death_box, keys_hint, pause_box, shop]:
 		w.visible = false
@@ -227,6 +227,8 @@ func _process(dt: float) -> void:
 	if not buffer.snaps.is_empty():
 		var ahead: float = buffer.snaps[-1]["t"] - buffer.clock
 		Perf.buffer(ahead * 1000.0, buffer.snaps.size(), ahead <= 0.0)
+		Perf.smooth_ms = buffer.delay * 1000.0
+		Perf.clock_rate = buffer.rate
 	if app.session.conn != null:
 		Perf.wire(app.session.conn.bytes_in)
 	var t1 := Time.get_ticks_usec()
@@ -243,8 +245,9 @@ func _process(dt: float) -> void:
 		var fs: Array = view_state.get("field", [1200, 640])
 		var k: float = float(fs[1]) / FIELD_H                  # 2×2: поле крупнее — рисуем мельче
 		content.x = float(fs[0]) / k
+		content.y = hud.bar_h() + FIELD_H         # 2×2: полоса в две строки — поле ниже, по бокам — земли
 		field.scale = Vector2.ONE / k
-		field.position = Vector2(0, HUD_H - WORLD_TOP / k)
+		field.position = Vector2(0, hud.bar_h() - WORLD_TOP / k)
 		field.margin = extra * k               # земли продолжаются в поля окна по бокам
 	field.queue_redraw()
 	sel_marks.queue_redraw()
@@ -311,7 +314,7 @@ func _fit() -> float:
 	view.scale = Vector2(s, s)
 	view.position = Vector2(500.0 - content.x / 2.0 * s, (724.0 - content.y * s) / 2.0)
 	hud.W = content.x
-	shop.bounds = Rect2(0, HUD_H, content.x, FIELD_H)
+	shop.bounds = Rect2(0, hud.bar_h(), content.x, FIELD_H)
 	hud.extend = maxf(0.0, (app.margin + view.position.x) / s)
 	return hud.extend
 
@@ -367,7 +370,7 @@ func _update_crosshair() -> void:
 	var mouse := get_local_mouse_position()
 	var mouse_aim := true                 # прицел «по движению» был для двоих за одним компьютером — убран
 	# по ширине не ограничиваем: в широком окне поле продолжается в боковые поля
-	Crosshair.show(is_visible_in_tree() and mouse_aim and _can_act() and mouse.y > HUD_H and mouse.y < size.y
+	Crosshair.show(is_visible_in_tree() and mouse_aim and _can_act() and mouse.y > hud.bar_h() and mouse.y < size.y
 		and not shop.visible)
 
 
@@ -553,7 +556,7 @@ func _pick_r(kind: String, u) -> float:
 
 func _over_field() -> bool:                 # над полем, а не над полосой сверху (как курсор-прицел)
 	var mouse := get_local_mouse_position()
-	return mouse.y > HUD_H and mouse.y < size.y and not shop.visible
+	return mouse.y > hud.bar_h() and mouse.y < size.y and not shop.visible
 
 
 # Рамка от a до b: выбраны группы, у которых хоть один свой внутри; пустая рамка — выбор сброшен.

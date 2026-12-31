@@ -36,3 +36,4 @@
 | tree-wall.mp3 | mollyroselee-falling-tree-ai-generated-431321.mp3 | 431321 |
 | wave-splash.mp3 | koiroylers-water-splash-2-355957.mp3 | 355957 |
 | wave-start.mp3 | rescopicsound-elemental-magic-spell-impact-outgoing-228342.mp3 | 228342 |
+| fear-scream.mp3 | universfield-shock-scream-277572.mp3 | 277572 |

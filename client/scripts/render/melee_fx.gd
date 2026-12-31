@@ -58,7 +58,7 @@ func _since(id: String, now: float) -> float:
 
 func _reach(p: Dictionary, r: float) -> float:
 	var gear: Array = p.get("gear", []) if p.get("gear") is Array else []
-	return r + float(p.get("reach", fx.cfg("MELEE_RANGE", 22))) + float(fx.cfg("GEAR_REACH", 0)) * gear.count("sword")
+	return r + float(p.get("reach", fx.cfg("MELEE_RANGE"))) + float(fx.cfg("GEAR_REACH")) * gear.count("sword")
 
 
 func _feet(pos: Vector2, r: float) -> Vector2:

@@ -9,6 +9,7 @@ var app
 var label: Label
 var back: ColorRect
 var _shown := {}                      # какой итог секунды сейчас в тексте
+var on := false                       # включена /net; видна — только на экране партии (в лобби и меню мешает)
 
 
 func setup(a) -> void:
@@ -39,6 +40,7 @@ func _exit_tree() -> void:
 
 
 func _process(_dt: float) -> void:
+	visible = on and app.play_screen != null and app.current_screen() == app.play_screen
 	if not visible:
 		return
 	position = Vector2(-app.margin + 90, 48)      # правее магазина, под полосой сверху

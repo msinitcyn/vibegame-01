@@ -1,0 +1,18 @@
+{
+  "_about": "«Костяные руки» Тьмы: кладбище (sprites/graveyard — надгробия и кресты, расставлены случайно, без привязки к рукам) и руки-спрайты sprites/bone_hand1 (короткая, гнётся в запястье) и bone_hand2 (длинная, гнётся в локте). Вид и зеркальность руки — с сервера (looks). Размер руки и круг хватания — HANDS_SIZE в config, руки в земле — HANDS_HIDDEN, остальное поля — HANDS_*. props_per_10k — надгробий на 10 000 пикс² поля, props_size — их размер на поле, props_gap — не ближе друг к другу.",
+  "rise_fps": 10,
+  "idle_fps": 3,
+  "speed_min": 0.6,
+  "speed_max": 1.4,
+  "fist_time": 0.15,
+  "ring_alpha": 120,
+  "ground_alpha": 60,
+  "delay_max": 0.5,
+  "hold_min": 0.5,
+  "hold_max": 2.0,
+  "grave_rise": 0.2,
+  "grave_sink": 0.4,
+  "props_per_10k": 4.0,
+  "props_size": 28,
+  "props_gap": 30
+}

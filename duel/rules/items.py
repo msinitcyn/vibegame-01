@@ -6,6 +6,7 @@ from .. import scaling
 from ..field import F
 from ..commands import REACH_FAR
 from .. import config as _config
+from ..config import FIRE_FX_TIME
 from ..config import (
     SMOKE_RANGE,
     ROCKET_RANGE,
@@ -44,7 +45,7 @@ from ..config import (
     TOP,
 )
 from ..entities import AcidRain, Blast, Beam, Rocket, Smoke, Clone, FireRing, Mob, Player, BlackHole, BoneHands, Flask, PullZone, Sentry, Summon, Surge, Wall, WaterLane, Wind, in_arena, zone_at
-from ..entities.zones import tree_line
+from ..entities.zones import can_grab, tree_line
 from ..items import ARTIFACTS, BAD_EFFECTS, ITEM_RANGE, cast_spec, is_cast, mana_of
 
 
@@ -63,7 +64,6 @@ RANGED_FOE = ("foe_freeze", "manadrain", "hex", "judgement", "quake", "speedstea
                                                 # курсором и на дальность; нет — каст не колдуется (мана цела)
 FOE_ONLY = ("hex", "judgement", "quake", "speedsteal")   # …из них — только по магу (не по двойнику и мобу)
 
-FIRE_FX_TIME = 0.8                # сколько живёт метка срабатывания артефакта (анимация)
 
 
 
@@ -1119,6 +1119,7 @@ class ItemsRules:
                     if now >= hand["until"] or gone:
                         hand["used"][q] = now + c.HANDS_REGRAB
                         hand["held"] = None
+                        hand["freed"] = now                 # клиент: рука уходит обратно в могилку
                         q.grip_free = now + 0.3     # миг свободы: успеть шагнуть
                     continue
                 if f.life <= 0:
@@ -1128,7 +1129,7 @@ class ItemsRules:
                         continue
                     if getattr(q, "dead_at", None) is not None or getattr(q, "offstage", False):
                         continue
-                    if math.hypot(q.x - hand["x"], q.y - hand["y"]) <= c.HANDS_REACH + q.radius:
+                    if can_grab(hand, q):                   # в круге хватания, не под рукой
                         hand["held"], hand["until"] = q, now + c.HANDS_HOLD
                         hand["since"] = now
                         if hasattr(q, "dead_at"):           # маг — эффектом

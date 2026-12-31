@@ -9,6 +9,7 @@
 #   sfx.loops(view_state)           # раз в кадр: шаги, чужая земля, ледяная тропа
 extends Node
 
+const Units = preload("res://scripts/render/units.gd")
 const VOICES := 24
 
 var assets
@@ -16,6 +17,7 @@ var level := 5.0                  # громкость звуков 0–10, ка
 var edits := {}
 var cfg := {}
 var players: Array = []
+var _fear := {}                   # маг -> сколько длился «Страх» в прошлом кадре (наложен заново — крик)
 var looping := {}                 # ключ (кто/звук) -> {player, sound, next}
 var _stop_at := {}                # голос -> когда остановить (кусок звука: правка end, шаг из cuts), с
 var _fade := {}                   # голос -> [громкость в дБ, сколько секунд затухать до _stop_at] (правка fade_out)
@@ -67,7 +69,7 @@ func setup(a) -> void:
 
 func _volume(base: float, name: String) -> float:
 	var gain: float = float(edits.get(name, {}).get("gain", 1.0))
-	return minf(1.0, base * float(cfg.get("SFX_VOLUME", 0.35)) * level / 5.0) * gain
+	return minf(1.0, base * float(cfg["SFX_VOLUME"]) * level / 5.0) * gain
 
 
 func _free_player() -> AudioStreamPlayer:
@@ -105,23 +107,23 @@ func events(evs: Array) -> void:
 			continue
 		match ev[0]:
 			"shot":
-				play_file("shoot02.mp3" if str(ev[1]).begins_with("red") else "shoot01.mp3", cfg.get("SHOOT_VOLUME", 0.6))
+				play_file("shoot02.mp3" if str(ev[1]).begins_with("red") else "shoot01.mp3", cfg["SHOOT_VOLUME"])
 			"melee":                            # удар посохом мага (MELEE_SOUND)
 				var ms = cfg.get("MELEE_SOUND")
 				if ms is Array:
 					play_file(ms[0], ms[1])
 				else:
-					play_file("shoot03.mp3", cfg.get("SHOOT_VOLUME", 0.6))
+					play_file("shoot03.mp3", cfg["SHOOT_VOLUME"])
 			"mob_swing":
-				play_file("shoot03.mp3", cfg.get("SHOOT_VOLUME", 0.6))
+				play_file("shoot03.mp3", cfg["SHOOT_VOLUME"])
 			"hit_mage":
-				var h: Array = cfg.get("HIT_SOUND", ["hit-into-body.mp3", 0.6])
+				var h: Array = cfg["HIT_SOUND"]
 				play_file(h[0], h[1])
 			"dead":
-				var d: Array = cfg.get("DEATH_SOUND", ["dying.mp3", 0.8])
+				var d: Array = cfg["DEATH_SOUND"]
 				play_file(d[0], d[1])
 			"used":
-				var s = cfg.get("ITEM_SOUNDS", {}).get(ev[2] if ev.size() > 2 else "")
+				var s = cfg["ITEM_SOUNDS"].get(ev[2] if ev.size() > 2 else "")
 				if s is Array:
 					play_file(s[0], s[1])
 			"buy":                              # покупка — монетка (BUY_SOUND), не звук самого артефакта
@@ -140,6 +142,7 @@ func events(evs: Array) -> void:
 
 # Звуки-циклы этого кадра: кто идёт — шаги, кто горит на чужой земле, на ком «Ледяная тропа».
 func loops(state) -> void:
+	_scream(state)
 	var want := {}
 	if state != null and state.get("winner") == null and level > 0:
 		for p in state.get("players", []):
@@ -171,12 +174,29 @@ func loops(state) -> void:
 		_tick_loop(looping[k], t)
 
 
+# «Страх»: крик один раз, когда наложен (кадры испуга — units.fear_since, тот же отсчёт).
+func _scream(state) -> void:
+	var seen := {}
+	if state != null and state.get("winner") == null:
+		for p in state.get("players", []):
+			if not p.get("effects", {}).has("hexed") or p.get("hidden"):
+				continue
+			var id := str(p["id"])
+			var ph := Units.fear_since(p)
+			if not _fear.has(id) or ph < float(_fear[id]):
+				var s = cfg.get("FEAR_SOUND")
+				if s is Array and level > 0:
+					play_file(s[0], s[1])
+			seen[id] = ph
+	_fear = seen
+
+
 func _tick_loop(l: Dictionary, t: float) -> void:
 	if t < l["next"]:
 		return
 	var kind: String = l["kind"]
 	var spec: Dictionary = edits.get(kind, {})
-	var info = cfg.get("LOOP_SOUNDS", {}).get(kind)
+	var info = cfg["LOOP_SOUNDS"].get(kind)
 	if not (info is Array):
 		return
 	var p: AudioStreamPlayer = l["player"]
