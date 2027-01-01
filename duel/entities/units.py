@@ -4,9 +4,7 @@ import math
 
 from .. import rank_rules, scaling
 from ..config import (
-    MANA_START,
-    REGEN_EFFECT,
-    PHYSICAL,
+    BODY, MANA_START, REGEN_EFFECT, PHYSICAL,
     ARENA_SLOW,
     BASE_RADIUS,
     BULLET_R,
@@ -51,7 +49,7 @@ __all__ = [
 
 class Unit:
     """Общее для игрока и двойника: эффекты, веер, щит, размер."""
-    nature = PHYSICAL                 # природа тела: что его держит (duel/rules/obstacles.py)
+    nature = PHYSICAL | BODY          # природа тела: что его держит (duel/rules/obstacles.py)
 
 
     base_radius = BASE_RADIUS
@@ -225,6 +223,8 @@ class Player(Unit):
         self.melee_cd = 0.0           # перезарядка ближнего удара
         self.melee_flash = 0.0        # сколько ещё виден взмах
         self.shot_flash = 0.0         # сколько ещё видны отдача и вспышка выстрела
+        # луч Света: конец (x, y) или None; атака зажата в этот такт; секунд с траты патрона; дробный урон
+        self.ray, self.ray_on, self.ray_spent, self.ray_dmg = None, False, 0.0, 0.0
         self.bear_saved = None        # «Медведь»: жизни мага до превращения
         self.bear_bonus = 0           # …и сколько медведь прибавил к максимуму жизней (BEAR_HP_SHARE), вернуть после
         self.dead_at = None           # когда погиб (время партии); None — жив

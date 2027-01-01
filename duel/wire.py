@@ -83,7 +83,7 @@ def _decode_value(name, value):
     """Проверить одно поле. `_INVALID` — поле отбрасывается, остаётся прежнее значение."""
     if name == "move":
         return parse_move(value) or (0, 0)
-    if name in ("fire", "melee", "burn"):
+    if name in ("fire", "melee", "burn", "hold"):
         return bool(value)          # как раньше: булево поле, truthiness сохранена
     if name == "use_slot":                # 0–3 — артефакты, 4–5 — банки (лечение, мана)
         if isinstance(value, int) and not isinstance(value, bool) and 0 <= value < 6:
@@ -131,7 +131,7 @@ def encode_command(command, only=None):
         value = getattr(command, name)
         if name in ("move", "swap"):
             value = list(value) if value else None
-        elif name in ("fire", "melee", "burn"):
+        elif name in ("fire", "melee", "burn", "hold"):
             value = bool(value)
         elif isinstance(value, tuple):
             value = list(value)

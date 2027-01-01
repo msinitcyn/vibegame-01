@@ -10,6 +10,7 @@ from ..config import (
 __all__ = [
     "Artifact",
     "AmmoPack",
+    "Chest",
     "Shop",
 ]
 
@@ -35,6 +36,16 @@ class AmmoPack:
         self.amount = amount
         self.team = team
         self.life = AMMO_LIFETIME if life is None else life
+
+
+class Chest:
+    """Сундук приключения: маг коснулся — открылся, дал одну награду loot (n — сколько); открытый стоит пустым."""
+
+    def __init__(self, x, y):
+        self.id = None
+        self.x, self.y = x, y
+        self.opened = False
+        self.loot, self.n = None, 0
 
 
 class SupplyPoint:

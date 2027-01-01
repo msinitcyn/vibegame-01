@@ -3,6 +3,7 @@
 import math
 
 from ..config import (
+    BODY,
     MOB_LEAP_RANGE,
     MOB_LEAP_TIME,
     MOB_BURST,
@@ -83,7 +84,7 @@ class Mob:
     """Моб в середине поля. Стоит на своём месте, пока к нему не подойдут или в него не попадут; потом идёт на того,
     кто подошёл или попал последним, и бьёт при касании; ушёл далеко от места — возвращается (rules/mobs.py). Дальнобойный (ranged) вместо этого держится
     на расстоянии и стреляет снарядами. Артефакты не берёт, эффекты на него не действуют."""
-    nature = PHYSICAL                 # природа тела: что его держит (duel/rules/obstacles.py)
+    nature = PHYSICAL | BODY          # природа тела: что его держит (duel/rules/obstacles.py)
 
 
     def __init__(self, x, y, hp=None, ranged=False, tier="weak", money=None, damage=None):

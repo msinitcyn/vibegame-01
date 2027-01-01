@@ -32,11 +32,14 @@
 """
 import math
 import time
+from .heroes import stat_of
+from .rules.hazards import Lava, Trap
 from collections import Counter
 
 from . import field
 from .commands import Command
-from .config import COIN_POPUP_TIME, HP_UNIT, ITEM_PRICES, MOB_TIERS, MONEY_COLOR, REVEAL_TIME, SHOP_PAD, SHOP_ROW_H, SHOP_WIDTH, TOP
+from .config import (COIN_POPUP_TIME, HP_UNIT, ITEM_PRICES, MOB_TIERS, MONEY_COLOR, REVEAL_TIME, SCENE_RAY_HOLD, SHOP_PAD,
+                     SHOP_ROW_H, SHOP_WIDTH, TOP)
 from .entities import Artifact, Mob
 from .match import STEP, Match
 from .snapshot import snapshot
@@ -159,11 +162,22 @@ class Scene:
             self.mob(**mob)
         for camp in setup.get("camps") or []:
             self.camp(**camp)
+        for w in setup.get("walls") or []:            # стены подземелья: {kind, x, y, angle, len}
+            m.add_obstacle(w.get("kind", "maze_wall"), float(w["x"]), float(w["y"]), float(w.get("angle", 0.0)),
+                           float(w["len"]))
+        for lv in setup.get("lava") or []:            # ручьи лавы: {x0, y0, x1, y1}
+            m.lava.append(Lava(float(lv["x0"]), float(lv["y0"]), float(lv["x1"]), float(lv["y1"])))
+        for tr in setup.get("traps") or []:           # ловушки: {kind, x, y, [x1, y1], [shift]}
+            x, y = float(tr["x"]), float(tr["y"])
+            ob = m.add_obstacle("turret", x, y) if tr["kind"] == "turret" else None
+            m.traps.append(Trap(tr["kind"], x, y, float(tr.get("shift", 0.0)), tr.get("x1"), tr.get("y1"), obstacle=ob))
+        m.number_new()
         self.t = 0.0
         self.acc = 0.0
         self.events = []
         self.moves = {}                       # кто идёт: (dx, dy, до какого времени)
         self.walks = {}                       # кто идёт к точке: (x, y, до какого времени)
+        self.holds = {}                       # кто держит атаку (луч): до какого времени
         self.pending = {p.id: Command() for p in m.players}
         self.cam = fit_view(d.get("camera") or d.get("view") or FIELD, self.aspect)
         self.cam_move = None                  # переезд камеры: (откуда, куда, начало, длина)
@@ -216,8 +230,11 @@ class Scene:
     def fire(self, who, at=None, time=None):
         if at is not None:
             self.aim(who, at)
-        self.player(who).ammo = max(self.player(who).ammo, 99)
+        p = self.player(who)
+        p.ammo = max(p.ammo, 99)
         self.pending[who].fire = True
+        if stat_of(p, "attack") == "ray":         # луч — пока зажата атака: держим time (или SCENE_RAY_HOLD) секунд
+            self.holds[who] = self.t + (float(time) if time else SCENE_RAY_HOLD)
 
     def melee(self, who, time=None):
         self.pending[who].melee = True
@@ -287,6 +304,11 @@ class Scene:
         """Моб вида kind — с жизнями, уроном и особенностями, как в лагерях партии (rules/mobs.py: spawn_cell_mobs)."""
         from .config import MOB_BALL_DAMAGE, MOB_BALL_HP, MOB_BALL_SIZE, MOB_BALL_SPEED, MOB_BOMB_HP, MOB_BOMB_SIZE, \
             MOB_RADIUS, MOB_RANGED_HP
+        if kind.startswith("boss_"):           # босс: "boss_charger" — ключ BOSSES после boss_
+            from .rules.bosses import make_boss
+            unit = make_boss(Mob, kind[5:], x, y)
+            unit.home = None                  # в сцене без поводка
+            return unit
         if kind in ("roll", "bomb"):
             data = MOB_TIERS["strong"]
             bomb = kind == "bomb"
@@ -493,6 +515,11 @@ class Scene:
                 del self.walks[who]
                 continue
             out[who].move = DIRS8[round(math.atan2(dy, dx) / (math.pi / 4)) % 8]
+        for who, until in list(self.holds.items()):
+            if self.t > until:
+                del self.holds[who]
+            else:
+                out[who].hold = True
         out.update(self.control)
         return out
 

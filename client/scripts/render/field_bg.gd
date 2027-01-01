@@ -36,7 +36,7 @@ const GROUND_TONE := {                # своя гамма отдельных �
 }
 const MOB_RIM := Color8(214, 160, 255)   # кромка земли мобов
 const BG := Color8(26, 29, 40)
-const MAX_CELLS := 64
+const MAX_CELLS := 128           # клеток земель не больше (арена 7×5, уровень приключения 12×8)
 const RIVER_LEVELS := 8               # ступеней раскола в листах river_<земля>.png (tools/ground_tiles.py LEVELS)
 const OWNERS := {"blue": 0.0, "red": 1.0, "neutral": 2.0, "mixed": 3.0}
 
@@ -54,7 +54,7 @@ uniform float draw_w;
 uniform float half_x;
 uniform float feather;
 uniform vec2 grid = vec2(7.0, 5.0);      // клеток в ряд и рядов
-uniform float lands[64];                 // хозяин клетки: 0 синие, 1 красные, 2 нейтральная, 3 общая
+uniform float lands[128];                 // хозяин клетки: 0 синие, 1 красные, 2 нейтральная, 3 общая
 uniform float stripe;
 uniform float swap;
 uniform vec4 bg_color : source_color;
@@ -307,6 +307,22 @@ func restamp() -> void:
 
 func ready_made() -> bool:
 	return _vp != null and not _live.visible
+
+
+# Земли клеток поменялись (приключение: своя земля уровня — клетки own из меты, сетка cols × rows).
+var _cells_key := ""
+func set_cells(cols: int, rows: int, owners: Array) -> void:
+	var key := "%d:%d:%s" % [cols, rows, str(owners)]
+	if key == _cells_key:
+		return
+	_cells_key = key
+	var lands := PackedFloat32Array()
+	for owner in owners:
+		lands.append(OWNERS.get(str(owner), 2.0))
+	lands.resize(MAX_CELLS)
+	_param("grid", Vector2(float(cols), float(rows)))
+	_param("lands", lands)
+	_dirty = true
 
 
 func set_grounds(blue: String, red: String) -> void:

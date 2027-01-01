@@ -5,6 +5,7 @@ import math
 from .. import scaling
 
 from ..config import (
+    BODY,
     PHYSICAL,
     SENTRY_EVERY,
     SENTRY_HP,
@@ -28,7 +29,7 @@ __all__ = [
 
 class Summon:
     """Общий призыв: хозяин, жизни, время жизни и поведение из набора."""
-    nature = PHYSICAL                 # природа тела: что его держит (duel/rules/obstacles.py)
+    nature = PHYSICAL | BODY          # природа тела: что его держит (duel/rules/obstacles.py)
 
 
     def __init__(self, owner, kind, x, y, behavior="chase"):
@@ -66,7 +67,7 @@ class Sentry:
     """«Лесные стражи»: дерево-стрелок. Стреляет семенем в цель не дальше SENTRY_RANGE: по приказу хозяина,
     иначе — в того, кого бьёт хозяин, иначе — в ближайшего мага соперника (или его двойника, копию «Миража»);
     пули соперника его рубят."""
-    nature = PHYSICAL                 # природа тела: что его держит (duel/rules/obstacles.py)
+    nature = PHYSICAL | BODY          # природа тела: что его держит (duel/rules/obstacles.py)
 
 
     def __init__(self, owner, x, y):

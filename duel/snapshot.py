@@ -10,7 +10,7 @@
 import math
 
 from . import config, field
-from .config import SENTRY_EVERY
+from .config import ADVENTURE_CELL, SENTRY_EVERY, TOP
 from .config import FOUNTAIN_R, MIRAGE_FADE, MIRAGE_REVEAL, ROCKET_ARC
 from .items import cast_spec, is_cast, mana_cost
 from .heroes import level_for, stat_of
@@ -70,7 +70,15 @@ def snapshot(match, team=None):
         return snap
 
 
-SIGHT_LISTS = ("mobs", "mob_shots", "bullets", "clones", "summons")   # что прячется за стеной (земля, камни — видны)
+def _trap(m, tr):
+    ph, left = tr.phase(m.match_time)
+    out = {"id": tr.id, "kind": tr.kind, "x": _xy(tr.x), "y": _xy(tr.y), "phase": ph, "left": _t(left)}
+    if tr.x1 is not None:
+        out["x1"], out["y1"] = _xy(tr.x1), _xy(tr.y1)
+    return out
+
+
+SIGHT_LISTS = ("mobs", "mob_shots", "bullets", "clones", "summons", "traps")   # что прячется за стеной (земля, камни — видны)
 
 
 class _Spot:
@@ -88,14 +96,28 @@ def _sight(match, snap, team):
     teams = {p.id: p.team for p in match.players}
     snap["sight"] = True
 
-    def seen(x, y):
+    lv = match.__dict__.get("adventure")
+    own = lv.own if lv is not None and eyes and team == match.blue.team else ()   # своя земля — у мага приключения
+
+    def mine(x, y):                       # своя клетка приключения видна целиком (и в темноте, и за стеной)
+        return bool(own) and (int(x // ADVENTURE_CELL), int((y - TOP) // ADVENTURE_CELL)) in own
+
+    def in_view(x, y):
+        if mine(x, y):
+            return True
         spot = _Spot(x, y)
         return any(match.sees(e, spot) for e in eyes)
+
+    dark = getattr(match, "sight_dark", False)
+
+    def seen(x, y):                       # темнота: неосвещённое не видно, хоть и на линии взгляда
+        return mine(x, y) or ((not dark or match.lit(x, y, eyes)) and in_view(x, y))
 
     w, h = match.field.size()
     for p, q in zip(snap["players"], match.players):
         if q.team != team and not p.get("hidden") and not seen(q.x, q.y):
             p["hidden"] = True
+            p["ray"] = None
             p["x"], p["y"] = _xy(w / 2), _xy(match.field.top + h / 2)
     for name in SIGHT_LISTS:
         items = snap.get(name)
@@ -104,14 +126,30 @@ def _sight(match, snap, team):
                           or "x" not in b or seen(b["x"], b["y"])]
     if getattr(match, "sight_explore", False):
         snap["explore"] = True
-        _remember(match, snap, team, seen)
+        _remember(match, snap, team, in_view)      # земля мобов и пачки — как раньше: по линии взгляда
+        _remember_traps(match, snap, team)
+
+
+def _remember_traps(match, snap, team):
+    """Ловушки, которые команда уже видела, остаются в снимке (без фазы: "phase": None), пока они целы."""
+    mem = match.__dict__.setdefault("sight_memory", {}).setdefault(team, {}).setdefault("traps", {})
+    now = snap.get("traps")
+    if now is None and not mem:
+        return
+    shown = {t["id"]: t for t in now or []}
+    for tid, t in shown.items():
+        mem[tid] = dict(t, phase=None, left=None)
+    alive = {tr.id for tr in match.traps}
+    for tid in [k for k in mem if k not in alive]:
+        del mem[tid]
+    snap["traps"] = [shown.get(tid, mem[tid]) for tid in sorted(mem)]
 
 
 BLOB_LOOKS = 8                          # пятно земли мобов замечено: видна середина или одна из стольких точек края
 
 
 def _remember(match, snap, team, seen):
-    """Приключение: земля мобов и пачки патронов — какими команда видела их последний раз. Не видел — нет в
+    """Приключение: земля мобов, пачки патронов и сундуки — какими команда видела их последний раз. Не видел — нет в
     снимке; отошёл — пятно не растёт, пока снова не увидишь; пропало у тебя на глазах — забыто."""
     mem = match.__dict__.setdefault("sight_memory", {}).setdefault(team, {"blobs": {}, "packs": {}})
     ml = snap.get("mobland")
@@ -131,6 +169,11 @@ def _remember(match, snap, team, seen):
     for key in [k for k in mem["packs"] if k not in now and seen(mem["packs"][k]["x"], mem["packs"][k]["y"])]:
         del mem["packs"][key]
     snap["ammo_packs"] = [mem["packs"][k] for k in sorted(mem["packs"])]
+    chests = mem.setdefault("chests", {})     # сундук — каким видел последний раз (закрыт / открыт)
+    for c in snap.get("chests", []):
+        if seen(c["x"], c["y"]):
+            chests[c["id"]] = dict(c)
+    snap["chests"] = [chests[k] for k in sorted(chests)]
 
 
 def _mirage(match, snap, team):
@@ -246,6 +289,7 @@ def _snapshot(match):
             "cleanse_fx": _t(p.cleanse_fx), "clear_fx": _t(p.clear_fx), "evade_flash": _t(p.evade_flash),
             "gear_fx": _t(p.gear_fx), "gear_fx_kind": p.gear_fx_kind,
             "moving": bool(p.moving or p.moving_x), "mx": p.moving_x, "my": p.moving, "shot": _t(p.shot_flash),
+            "ray": [_xy(p.ray[0]), _xy(p.ray[1])] if getattr(p, "ray", None) else None,   # луч Света: конец
             "burn": m.danger(p)[1] if p.dead_at is None else None,   # чья стихия жжёт; погибший (2×2 — лежит) не горит
             "land_burn": _t(p.land_burn), "land_burn_cd": _t(p.land_burn_cd),   # «Жжение земли»: идёт / перезарядка, с
             "wings": _t(p.wings_dir) if getattr(p, "wings_dir", None) is not None
@@ -262,12 +306,16 @@ def _snapshot(match):
         "pulls": [{"id": z.id, "x": _xy(z.x), "y": _xy(z.y), "r": _xy(z.radius), "left": _t(z.life), "total": _t(z.total),
                    "owner": z.owner.id, "push": z.push} for z in m.pull_zones if z.alive],
         "bullets": [{"id": b.id, "x": _xy(b.x), "y": _xy(b.y), "owner": b.owner.id,
-                     "a": round(math.atan2(b.vy, b.vx), 2), **({"drop": 1} if getattr(b, "drop", False) else {})}
+                     "a": round(math.atan2(b.vy, b.vx), 2), **({"drop": 1} if getattr(b, "drop", False) else {}),
+                     **({"pellet": 1} if getattr(b, "pellet", False) else {}),
+                     **({"style": b.style} if getattr(b, "style", None) else {}),        # копьё, камень, серп, сгусток
+                     **({"hop": list(b.hop_from)} if getattr(b, "hop_from", None) else {})}   # камень прыгнул отсюда
                     for b in m.bullets],
         "deflects": [{"id": i, "kind": k, "x": _xy(x), "y": _xy(y), "to": to.id, "age": _t(age)}
                      for k, x, y, to, age, i in m.deflects],
         "hits": [{"id": i, "x": _xy(u.x if u is not None else x), "y": _xy(u.y if u is not None else y),
-                  "owner": o.id, "on": what, "age": _t(age)} for x, y, o, what, age, u, i in m.hits],
+                  "owner": o.id, "on": what, "age": _t(age), **({"style": st} if st else {})}
+                 for x, y, o, what, age, u, i, *rest in m.hits for st in (rest[0] if rest else None,)],
         "mobs": [{
             "id": x.id, "x": _xy(x.x), "y": _xy(x.y), "r": _xy(x.radius), "hp": x.hp,
             "max_hp": x.max_hp, "ranged": x.ranged, "tier": getattr(x, "tier", "weak"),
@@ -288,8 +336,17 @@ def _snapshot(match):
             and not x.unleashed else None,                              # сколько ещё злится, с (для радиусов агра)
             "leap": _t(x.leap) if x.leap >= 0 else None,
             "behavior": getattr(x, "behavior", "default"),
+            **({"boss": x.boss} if getattr(x, "boss", None) else {}),                # босс: ключ BOSSES
+            **({"dash": x.dash[0], "dash_dir": round(math.atan2(x.dash[3], x.dash[2]), 2) if x.dash[0] == "run"
+                else (round(math.atan2(x.target.y - x.y, x.target.x - x.x), 2) if x.target is not None else None)}
+               if getattr(x, "dash", None) else {}),                                  # рывок: замах / бег и куда
             **({"by_land": True} if x.ring == "camp" and x.slot and x.slot[0] in m.mob_blobs else {}),   # злится,
         } for x in m.mobs],                                                  # когда ступили на землю пачки
+        **({"lava": [{"id": lv.id, "x0": _xy(lv.x0), "y0": _xy(lv.y0), "x1": _xy(lv.x1), "y1": _xy(lv.y1),
+                      "w": _xy(lv.w)} for lv in m.lava]} if m.lava else {}),        # ручьи лавы (статичны)
+        **({"traps": [_trap(m, tr) for tr in m.traps]} if m.traps else {}),      # ловушки: фаза и сколько до конца
+        **({"flashes": [[_xy(x), _xy(y), _xy(r), _t(t - m.match_time)] for x, y, r, t in m.flashes]}
+           if m.sight_dark and m.flashes else {}),                                 # вспышки света (темнота)
         "mob_shots": [{"id": s.id, "x": _xy(s.x), "y": _xy(s.y), "owner": _pid(s.owner),
                        **({"look": s.look} if getattr(s, "look", None) else {})} for s in m.mob_shots],
         "sentries": [{"id": st.id, "owner": st.owner.id, "x": _xy(st.x), "y": _xy(st.y), "hp": st.hp,
@@ -303,6 +360,8 @@ def _snapshot(match):
                         **({"kind": a.kind} if getattr(a, "kind", "ammo") != "ammo" else {}),
                         **({"n": a.amount} if getattr(a, "amount", None) is not None else {})}
                        for a in m.ammo_packs],
+        "chests": [{"id": c.id, "x": _xy(c.x), "y": _xy(c.y), "opened": c.opened,
+                    **({"loot": c.loot, "n": c.n} if c.opened else {})} for c in getattr(m, "chests", ())],
         "supply": [{"kind": s.kind, "x": _xy(s.x), "y": _xy(s.y), "team": s.team,
                     "ready": s.pack is not None and s.pack.life > 0, "left": _t(max(0.0, s.timer))}
                    for s in getattr(m, "supply", ())],

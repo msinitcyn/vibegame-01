@@ -405,9 +405,9 @@ var _warm_rush := false                    # готовить на любом э
 
 
 func _process(_dt: float) -> void:
-	if _warm_rush:                            # новый пакет при подключении: готовим сразу, кусками по WARM_BUDGET
-		_warm_rush = _warm_step(WARM_BUDGET)
-		return
+	if _warm_rush and current_screen() != play_screen:   # новый пакет при подключении: готовим сразу, кусками по
+		_warm_rush = _warm_step(WARM_BUDGET)              # WARM_BUDGET; в бою — нет (листы всех магов по 0,2 с —
+		return                                            # рывки; нужное бою строится по месту)
 	if assets == null or current_screen() not in [menu_screen, connect_screen, entry_screen, lobby_screen, room_screen]:
 		return
 	_warm_frame += 1

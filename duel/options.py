@@ -65,7 +65,7 @@ def farm_spots(bot, me, group):
     """Точки выстрела по кемпу: от направления «кемп → мой дом» с поворотами FARM_SPOT_TURN, на дальности, с которой
     бот стреляет (от дома, а не от мага — иначе точки уезжали бы вместе с ним). Только открытые тайлы в поле."""
     cx, cy = camp_center(group)
-    dist = min(BOT_DIST["farm_range"], BULLET_RANGE * FARM_SPOT_SHORT)
+    dist = min(BOT_DIST["farm_range"], BULLET_RANGE * FARM_SPOT_SHORT, bot.style_reach(me))   # луч и картечь — ближе
     hx, hy = bot.home_point(me)
     base = math.atan2(hy - cy, hx - cx)
     tm = routes.tile_map(bot.match)

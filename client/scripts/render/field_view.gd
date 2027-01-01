@@ -17,6 +17,8 @@ const Earth = preload("res://scripts/render/earth.gd")
 const Poison = preload("res://scripts/render/poison.gd")
 const Sheets = preload("res://scripts/render/sheets.gd")
 const Props = preload("res://scripts/render/props.gd")
+const Dungeon = preload("res://scripts/render/dungeon.gd")
+const ShotStyles = preload("res://scripts/render/shot_styles.gd")
 const GlowLayer = preload("res://scripts/render/glow_layer.gd")
 const GroundLayer = preload("res://scripts/render/ground_layer.gd")
 const FieldBg = preload("res://scripts/render/field_bg.gd")
@@ -62,6 +64,7 @@ var state = null:
 var me = null
 var shade                          # тень за стенами (render/sight_shade.gd), когда снимок с "sight"
 var pins: Node2D                   # поверх тумана: выход, магазины, где встанет кемп погони (приключение)
+var level: Dictionary = {}         # мета приключения (room.adventure): факелы, сетка света, темнота; иначе {}
 var armed_kind = null
 var hover_kind = null                 # артефакт под мышью в полосе сверху (hud.gd)
 var shop_key := ""                    # клавиша магазина для подписи на постройке ("" — без подписи)
@@ -85,9 +88,12 @@ var melee_fx                      # свои удары оружием у гер
 var dark                          # Тьма: дыра, руки, призрак, зомби, обмен мобов (dark.gd)
 var earth                         # Земля: плита, толчки, кража скорости, терновник, часовой (earth.gd)
 var props                         # стены, лучи, зоны, воронки, пни (props.gd)
+var dungeon                       # подземелье: объёмные стены, лава, ловушки, факелы (dungeon.gd)
+var shot_styles                   # снаряды стилей: копьё, камень, серп, сгусток (shot_styles.gd)
 var ground := GroundLayer.new(self)   # неподвижное (фонтаны, магазины, камни), пока нет готовой картинки фона
 var _stamped                           # оно же, впечатанное в картинку фона (field_bg.gd)
 var glow := GlowLayer.new()       # свечение: цвета складываются с тем, что под ним
+var wall_layer: Node2D            # подземелье: все куски стен, записаны раз (Godot хранит команды), пока стены те же
 
 
 func _init() -> void:
@@ -110,6 +116,23 @@ func _ground(hero) -> String:
 
 
 # Фон поля рисует узел FieldBg (field_bg.gd) — шейдером по геометрии поля из пакета (content "fields")
+# Слой стен подземелья: узел под полем (show_behind_parent, после фона); перерисовка — только когда стены
+# изменились (сломали, новая партия). Каждый кадр отдавать сотни многоугольников из GDScript — ~6 мс кадра.
+func _update_wall_layer() -> void:
+	var pcs: Array = dungeon.all_pieces()
+	if wall_layer == null:
+		if pcs.is_empty():
+			return
+		wall_layer = Node2D.new()
+		wall_layer.show_behind_parent = true
+		wall_layer.draw.connect(func(): dungeon.draw_pieces(wall_layer, dungeon.all_pieces()))
+		add_child(wall_layer)
+		wall_layer.queue_redraw()
+	if bg != null and bg.get_index() > wall_layer.get_index():
+		move_child(wall_layer, bg.get_index())     # фон пересоздали — стены снова над ним
+	if dungeon.changed:
+		wall_layer.queue_redraw()
+
 # и тайлам земель. Узел — под всем остальным (show_behind_parent). Вернёт false, если геометрии нет.
 func _draw_background() -> bool:
 	if assets == null:
@@ -133,6 +156,16 @@ func _draw_background() -> bool:
 		if p["id"] in ["blue", "red"]:
 			heroes[p["id"]] = p.get("hero")
 	bg.set_grounds(_ground(heroes.get("blue")), _ground(heroes.get("red")))
+	if level.get("own") is Array:             # приключение: своя земля — клетки уровня (cell пикс), земля мобов поверх
+		var cs := float(level.get("cell", 1))
+		var cols := int(round((float(geom["right"]) - float(geom["left"])) / cs))
+		var rows := int(round((float(geom["bottom"]) - float(geom["top"])) / cs))
+		var owners := []
+		owners.resize(cols * rows)
+		owners.fill("neutral")
+		for c in level["own"]:
+			owners[int(c[1]) * cols + int(c[0])] = "blue"
+		bg.set_cells(cols, rows, owners)
 	bg.swap = _landswap_alpha()
 	var ml = state.get("mobland")
 	bg.set_mob_land(ml.get("blobs", []) if ml is Dictionary else [])
@@ -195,7 +228,25 @@ func _draw() -> void:
 	Perf.add("field", draw_us)
 
 
+# Герой мага, который сейчас жжёт землю («Жжение земли»), — стихия пламени на горящих мобах; нет — первый маг.
+func _land_burner_hero():
+	var first = null
+	for p in state.get("players", []):
+		if first == null:
+			first = p.get("hero")
+		if float(p.get("land_burn", 0)) > 0:
+			return p.get("hero")
+	return first
+
+
 # «Волна» на спрайтах (wave_fx.gd); в пакете нет листов — null, рисуется по-старому (water.gd).
+func _chest_at(id):
+	for c in state.get("chests", []) if state is Dictionary else []:
+		if str(c["id"]) == str(id):
+			return Vector2(c["x"], c["y"])
+	return null
+
+
 func _make_wave():
 	var w := WaveFx.new()
 	w.floes = assets.texture("sprites/wave_floes.png")
@@ -228,6 +279,7 @@ func _update_shade() -> void:
 		if not sight:
 			return
 		shade = SightShade.new()
+		shade.cfg = fx.cfg
 		add_child(shade)
 		pins = Node2D.new()
 		pins.draw.connect(_draw_pins)
@@ -237,7 +289,10 @@ func _update_shade() -> void:
 		for p in state.get("players", []):
 			if str(p["id"]) == str(me) and p.get("dead") == null:
 				pos = Vector2(p["x"], p["y"])
-	shade.update(state if sight else {}, pos, HUD_H)
+	var on_screen := Rect2()
+	if level.get("dark") != null:          # приключение: уровень больше экрана — тени и открытие только в кадре
+		on_screen = (get_global_transform_with_canvas().affine_inverse() * get_viewport_rect()).grow(40.0)
+	shade.update(state if sight else {}, pos, HUD_H, level, on_screen)
 	pins.visible = sight
 	if sight:
 		pins.queue_redraw()
@@ -285,6 +340,8 @@ func _draw_all() -> void:
 		dark = Dark.new(fx, assets)
 		earth = Earth.new(fx, assets)
 		props = Props.new(fx, assets)
+		dungeon = Dungeon.new(fx)
+		shot_styles = ShotStyles.new(fx)
 	if units == null:
 		return
 	glow.begin()
@@ -330,6 +387,11 @@ func _draw_all() -> void:
 		fx.supply(self, sp, now)
 	for a in state.get("ammo_packs", []):
 		fx.ammo_pack(self, font, a)
+	for c in state.get("chests", []):      # сундуки приключения: закрыт, открывается, открыт — пустой
+		var k := 1.0 if c.get("opened") == true else 0.0
+		if c.get("opened") == true and chest_open.has(str(c["id"])):
+			k = clampf(float(chest_open[str(c["id"])]) / float(fx.cfg("CHEST_OPEN_TIME")), 0.0, 1.0)
+		fx.chest(self, Vector2(c["x"], c["y"]), k)
 	for o in state.get("obstacles", []):
 		if o.get("hidden") or o["kind"] == "tree" or o["kind"] in GroundLayer.KINDS:
 			continue
@@ -339,6 +401,8 @@ func _draw_all() -> void:
 		if o["kind"] == "wall_block":      # каменная стенка поперёк прицела
 			_draw_wall_block(o)
 			continue
+		if Dungeon.is_wall(o) or o["kind"] == "turret":   # подземелье — объёмом, вместе с существами (ниже)
+			continue
 		var p := Vector2(o["x"], o["y"])
 		if o.get("len", 0.0) > 0.0:         # стена-отрезок: от start длиной len под углом angle
 			var an: float = o["angle"]
@@ -346,6 +410,10 @@ func _draw_all() -> void:
 			draw_line(p + d * o["start"], p + d * (o["start"] + o["len"]), Color(0.55, 0.5, 0.45), o["r"] * 2.0)
 		else:
 			draw_circle(p, o["r"], Color(0.5, 0.47, 0.42))
+	for lv in state.get("lava", []):       # ручьи лавы — на полу
+		dungeon.lava(self, lv, now)
+	for tr in state.get("traps", []):      # ловушки — на полу (турель — ещё и тумбой ниже)
+		dungeon.trap(self, tr, now)
 	for piece in state.get("ice", []):      # льдинки «Ледяной тропы» — под магами
 		water.ice_piece(self, piece["x"], piece["y"], float(piece["life"]), int(piece.get("id") or 0),
 			_owner_color(piece.get("owner")), float(fx.cfg("ICE_LIFE")), float(piece.get("r", fx.cfg("ICE_R"))))
@@ -369,6 +437,13 @@ func _draw_all() -> void:
 	for f in state.get("hands", []):       # «Костяные руки»: поле рук из земли
 		dark.hands(self, f, now)
 	_lap("f.items")
+	var seen_rect := get_global_transform_with_canvas().affine_inverse() * get_viewport_rect()   # что на экране
+	var wall_pieces: Array = dungeon.pieces(state.get("obstacles", []), seen_rect.grow(80.0))
+	_update_wall_layer()                       # объёмные стены — слоем под существами; за стеной стоящих — ещё раз после
+	for o in state.get("obstacles", []):
+		if o["kind"] == "turret" and not o.get("hidden"):
+			dungeon.turret(self, o)
+	_lap("f.walls")
 	for m in state.get("mobs", []):
 		_draw_mob(m, t, now)
 		fx.zap(self, glow.rec, m, now)    # «Статика»: моб выстрелил в мага — молния в моба
@@ -387,8 +462,11 @@ func _draw_all() -> void:
 		var ang: float = bl["a"] if bl.get("a") != null else (0.0 if str(bl.get("owner", "")).begins_with("blue") else PI)
 		if bl.get("drop"):
 			fx.drop(self, bl["x"], bl["y"], ang)
+		elif bl.get("style") != null:        # копьё, камень, серп, сгусток — свой вид
+			shot_styles.shot(self, bl, ang, now)
 		else:
-			fx.bullet(self, glow.rec, bl["x"], bl["y"], ang, by_id.get(str(bl.get("owner"))), now, int(bl.get("id") if bl.get("id") != null else 0), br)
+			var r := br * float(fx.params("bullets")["pellet_scale"]) if bl.get("pellet") else br   # дробинки картечи мельче
+			fx.bullet(self, glow.rec, bl["x"], bl["y"], ang, by_id.get(str(bl.get("owner"))), now, int(bl.get("id") if bl.get("id") != null else 0), r)
 	for ring in state.get("rings", []):
 		fx.fire_ring(self, ring, now)
 	_lap("f.shots")
@@ -426,9 +504,23 @@ func _draw_all() -> void:
 		if p.get("wings") != null and p.get("dead") == null:           # «Огненные крылья»: крылья за магом
 			fx.wings_flight(self, Vector2(p["x"], p["y"]), pr, float(p["wings"]), now)
 		_draw_player(p, players, t, now)
+	if not wall_pieces.is_empty():
+		var feet := []
+		for p in players:
+			if p.get("dead") == null:
+				feet.append([p["x"], p["y"], p.get("r", 12)])
+		for m in state.get("mobs", []):
+			feet.append([m["x"], m["y"], m["r"]])
+		dungeon.draw_pieces(self, dungeon.pieces_over(wall_pieces, feet))
+	var torches = level.get("torches", [])
+	for i in torches.size():                # факелы — на гранях стен (мета уровня)
+		dungeon.torch(self, Vector2(torches[i][0], torches[i][1]), i, now)
 	_lap("f.units")
 	for b in state.get("beams", []):       # лучи — поверх магов
 		props.beam(self, b, _owner_color(b.get("owner")), now)
+	for p in players:                      # луч Света (основная атака): от мага до конца из снимка
+		if p.get("ray") is Array and p.get("dead") == null:
+			props.hero_ray(self, p, _hero_color(p), now)
 	for c in state.get("clones", []):      # двойники — как маги, с полоской хозяина
 		_draw_clone(c, players, t, now)
 	for p in players:                      # «Воздушная петля»: поводок поверх магов, цвет — героя соперника
@@ -534,9 +626,13 @@ func _draw_all() -> void:
 	for m in state.get("mobs", []):        # замахи и удары мобов — поверх магов
 		_draw_mob_attack(m)
 	for h in state.get("hits", []):        # попадания пуль — поверх всех
+		if h.get("style") != null and shot_styles.hit(self, h):
+			continue                        # у стиля — своё попадание
 		fx.hit(self, glow.rec, h["x"], h["y"], by_id.get(str(h.get("owner"))), str(h.get("on", "")), float(h.get("age", 0)))
 	for c in coins:                        # монета за добивание: взлетает с моба и тает ([x, y, сколько, осталось])
 		_draw_coin_popup(c)
+	for c in chest_pops:                   # награда из сундука: иконка взлетает и тает
+		fx.chest_loot(self, font, Vector2(c[0], c[1]), str(c[2]), int(c[3]), float(c[4]))
 	_draw_bombs()
 	_draw_drains()
 	_draw_floaters()
@@ -549,6 +645,8 @@ func _draw_all() -> void:
 # Монеты за добивание. Партия (play_screen.gd) и ролики (scene_player.gd) отдают сюда события снимков —
 # по событию «bounty» [x, y, сколько] монета появляется и живёт COIN_POPUP_TIME (как duel/scene.py и партия).
 var coins: Array = []
+var chest_pops: Array = []              # награды из сундуков: [x, y, что, сколько, сколько секунд]
+var chest_open: Dictionary = {}          # сундук -> секунд с открытия (крышка откидывается)
 # Всплывающий урон: клиент сам видит, на сколько упали жизни мага или моба между кадрами (снимки
 # интерполируются — урон размазан по кадрам, поэтому падения копятся, пока не стихнут на DMG_QUIET), и выпускает
 # цифру над ним; уклонение («Промахи», evade_flash) — «Miss». Видимость — настройка view/damage_numbers.
@@ -787,12 +885,22 @@ func on_events(evs: Array) -> void:
 			drains.append([str(ev[1]), str(ev[2]), int(ev[3]), 0.0])
 		if ev is Array and ev.size() >= 4 and ev[0] == "flask_burst":   # склянка разбилась [x, y, радиус]
 			flask_bursts.append([float(ev[1]), float(ev[2]), float(ev[3]), 0.0])
+		if ev is Array and ev.size() >= 5 and ev[0] == "chest":         # сундук открыт [маг, награда, сколько, сундук]
+			var at = _chest_at(ev[4])
+			if at is Vector2:
+				chest_pops.append([at.x, at.y, str(ev[2]), int(ev[3]), 0.0])
+				chest_open[str(ev[4])] = 0.0
 		if ev is Array and ev.size() >= 4 and ev[0] == "bounty":
 			coins.append([float(ev[1]), float(ev[2]), int(ev[3]), float(fx.cfg("COIN_POPUP_TIME")) if fx != null else 0.9])
 
 
 func tick(dt: float) -> void:
 	_update_shade()
+	for k in chest_open:
+		chest_open[k] += dt
+	for c in chest_pops:
+		c[4] += dt
+	chest_pops = chest_pops.filter(func(c): return c[4] < float(fx.cfg("CHEST_POPUP_TIME")) if fx != null else false)
 	for b in bombs:
 		b[3] += dt
 	bombs = bombs.filter(func(b): return b[3] < BOMB_FX)
@@ -1044,11 +1152,18 @@ func _draw_mob(m: Dictionary, t: float, now: float) -> void:
 	var name := "mob_%s_%s" % [m.get("tier", "weak"), "ranged" if m.get("ranged") else "melee"]
 	if m.get("roll"):                       # лагерь колобков: маленькие — mob_roll, красный — mob_bomb
 		name = "mob_bomb" if m.get("bomb") else "mob_roll"
+	var boss = m.get("boss")
+	var bdata: Dictionary = fx.cfg("BOSSES").get(str(boss), {}) if boss != null else {}
+	if not bdata.is_empty():                # босс: лист-заглушка из BOSSES, свой тон
+		name = str(bdata["sprite"])
 	if not units.has(name):
 		name = "mob_%s_melee" % m.get("tier", "weak")
 	var zombie = m.get("zombie")
 	var pos := Vector2(m["x"], m["y"])
 	var tint := Color8(140, 235, 120) if zombie else Color.WHITE
+	if not bdata.is_empty():
+		tint = Fx.rgb(bdata["tint"], Color.WHITE)
+		_boss_marks(m, pos, now)
 	var rise := float(fx.cfg("ZOMBIE_RISE"))
 	var since := float(m.get("zombie_age", float(fx.cfg("ZOMBIE_TIME")) - float(m.get("zombie_life", 0)))) if zombie else 99.0
 	if zombie and since < rise:            # превращение: руны, туман, корчится и зеленеет
@@ -1085,6 +1200,8 @@ func _draw_mob(m: Dictionary, t: float, now: float) -> void:
 		if wet:
 			_wade(pos, float(m["r"]), now, int(m.get("id") if m.get("id") != null else 0))
 	_venom(m, units.feet(name, pos, float(m["r"])), float(m["r"]), now)
+	if m.get("burning") == true:           # горит на жгущей земле — пламенем стихии того, кто жжёт
+		fx.burn(self, pos, float(m["r"]), _land_burner_hero(), now)
 	if float(m.get("poison", 0)) > 0:      # яд красного колобка — зелёные пузырьки
 		_poison(units.feet(name, pos, float(m["r"])), float(m["r"]), now, int(m.get("id") if m.get("id") != null else 0))
 	if float(m.get("frozen", 0)) > 0:      # «Заморозка» и на мобов
@@ -1103,6 +1220,22 @@ func _draw_mob(m: Dictionary, t: float, now: float) -> void:
 		color = Fx.rgb(fx.cfg("MOB_TIER_COLORS").get(str(m.get("tier"))), Fx.rgb(fx.cfg("MOB_IDLE_COLOR")))
 	fx.hp_bar(self, pos.x, fx.hp_bar_top(pos.y, m["r"]), float(m.get("hp", 0)), float(m.get("max_hp", 1)), 0,
 		color, float(m.get("flash", 0)) > 0, font)
+
+
+# Босс: кольцо-знак под ним и мигающая стрелка замаха рывка (куда побежит).
+func _boss_marks(m: Dictionary, pos: Vector2, now: float) -> void:
+	var P: Dictionary = fx.params("boss")
+	var r := float(m["r"])
+	draw_arc(pos, r + float(P["ring_pad"]), 0, TAU, 40, Fx.rgb(P["ring_color"], Color.ORANGE), float(P["ring_width"]))
+	if m.get("dash") == "windup" and m.get("dash_dir") != null and sin(now * float(P["arrow_blink"])) > -0.2:
+		var dir := Vector2.from_angle(float(m["dash_dir"]))
+		var a := pos + dir * (r + 6)
+		var b := a + dir * float(P["arrow_len"])
+		var col := Fx.rgb(P["arrow_color"], Color.RED)
+		draw_line(a, b, Fx.INK, float(P["arrow_width"]) + 3)
+		draw_line(a, b, col, float(P["arrow_width"]))
+		var side := dir.orthogonal() * float(P["arrow_head"]) * 0.6
+		draw_colored_polygon(PackedVector2Array([b + dir * float(P["arrow_head"]), b + side, b - side]), col)
 
 
 func _player(pid):

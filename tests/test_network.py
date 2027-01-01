@@ -15,6 +15,13 @@ from duel.room import HOLD, SEND_EVERY, SILENCE
 from duel.server import JOIN_WAIT, Server, start_in_thread
 
 
+SHOT_EVENTS = ("shot", "pellets", "spear", "bounce", "push", "toxin")   # выстрел — событие по стилю героя
+
+
+def shot_event(e):
+    return isinstance(e, list) and len(e) >= 2 and e[0] in SHOT_EVENTS and e[1] == "blue"
+
+
 def press_ready(game):
     from tests.test_net_menu import press_ready as press
     press(game)
@@ -248,7 +255,7 @@ def test_command_moves_and_fires(server):
     blue = server.room.match.blue
     y0 = blue.y
     a.cmd(move=(0, 1), fire=True)
-    wait(server, lambda: any(["shot", "blue"] in s["events"] for s in a.states()), clients=(b,))
+    wait(server, lambda: any(shot_event(e) for s in a.states() for e in s["events"]), clients=(b,))
     wait(server, lambda: blue.y > y0, clients=(b,))
     snap = a.last()["snap"]
     assert any(x["owner"] == "blue" for x in snap["bullets"])
@@ -492,7 +499,7 @@ def test_snapshots_30_per_second_and_no_lost_events(server):
     ticks = [s["tick"] for s in states]
     assert all(t % SEND_EVERY == 0 for t in ticks) and ticks == sorted(ticks)
     assert 58 <= len([t for t in ticks if t0 < t <= t0 + 120]) <= 61
-    shots = sum(e == ["shot", "blue"] for s in states for e in s["events"])
+    shots = sum(shot_event(e) for s in states for e in s["events"])
     assert shots == fired
 
 

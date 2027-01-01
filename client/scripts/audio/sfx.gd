@@ -17,6 +17,7 @@ var level := 5.0                  # громкость звуков 0–10, ка
 var edits := {}
 var cfg := {}
 var players: Array = []
+var ear = null                    # Vector2 — где свой маг (звуки ловушек — только рядом), иначе null
 var _fear := {}                   # маг -> сколько длился «Страх» в прошлом кадре (наложен заново — крик)
 var looping := {}                 # ключ (кто/звук) -> {player, sound, next}
 var _stop_at := {}                # голос -> когда остановить (кусок звука: правка end, шаг из cuts), с
@@ -28,6 +29,7 @@ static func now() -> float:
 
 
 # Кусок звука кончился — голос замолкает (без таймеров: узел могут освободить в любой момент).
+
 func _process(_dt: float) -> void:
 	if _stop_at.is_empty():
 		return
@@ -116,6 +118,22 @@ func events(evs: Array) -> void:
 					play_file("shoot03.mp3", cfg["SHOOT_VOLUME"])
 			"mob_swing":
 				play_file("shoot03.mp3", cfg["SHOOT_VOLUME"])
+			"ray", "spear", "bounce", "push", "toxin", "pellets":   # выстрел по стилю атаки (STYLE_SOUNDS)
+				var ss = cfg["STYLE_SOUNDS"].get(str(ev[0]))
+				if ss is Array:
+					play_file(ss[0], ss[1])
+			"trap_warn", "trap_hit":           # ловушки подземелья — только рядом со своим магом (TRAP_SOUND_R)
+				if ear is Vector2 and ev.size() >= 4 \
+						and ear.distance_to(Vector2(float(ev[2]), float(ev[3]))) <= float(cfg["TRAP_SOUND_R"]):
+					var ts = cfg["TRAP_SOUNDS"].get("warn" if ev[0] == "trap_warn" else str(ev[1]))
+					if ts is Array:
+						play_file(ts[0], ts[1])
+			"chest":                            # сундук открыт (CHEST_SOUND)
+				var cs: Array = cfg["CHEST_SOUND"]
+				play_file(cs[0], cs[1])
+			"boss_dash":                        # рывок босса-Тарана (BOSS_DASH_SOUND)
+				var bs: Array = cfg["BOSS_DASH_SOUND"]
+				play_file(bs[0], bs[1])
 			"hit_mage":
 				var h: Array = cfg["HIT_SOUND"]
 				play_file(h[0], h[1])

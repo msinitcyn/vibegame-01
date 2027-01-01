@@ -1,0 +1,21 @@
+{
+ "heroes": {"blue": "fire", "red": "fire"},
+ "view": [140, 40, 760, 400],
+ "length": 8.0,
+ "mortal_mobs": true,
+ "setup": {
+  "blue": {"x": 220, "y": 240},
+  "red": {"x": 1100, "y": 300, "offstage": true},
+  "traps": [
+   {"kind": "spikes", "x": 420, "y": 240, "shift": 0.0},
+   {"kind": "fire_strip", "x": 600, "y": 80, "x1": 600, "y1": 400, "shift": 1.5},
+   {"kind": "turret", "x": 820, "y": 90, "shift": 0.0}
+  ],
+  "mobs": [{"x": 520, "y": 250, "kind": "weak_melee", "angry": true, "target": "blue"}]
+ },
+ "script": [
+  {"t": 0.3, "do": "walk_to", "who": "blue", "x": 300, "y": 380},
+  {"t": 3.5, "do": "walk_to", "who": "blue", "x": 700, "y": 380},
+  {"t": 6.0, "do": "fire", "who": "blue", "at": "mob"}
+ ]
+}

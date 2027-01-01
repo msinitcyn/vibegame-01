@@ -60,7 +60,7 @@ def test_settings_menu_changes_and_saves_language(game, lang_restore):
     assert game.state == "settings"
     game.on_key(pygame.KSCAN_D)                 # язык → следующий (пока он один — английский)
     assert i18n.get_lang() == "en"
-    assert i18n.t("name.blue") == "Blue" and game.menu_label(0) == "1 vs 1"
+    assert i18n.t("name.blue") == "Blue" and game.menu_label(0) == "Arena"
     assert json.loads(settings.path().read_text())["lang"] == "en"
     i18n.set_lang("ru")                         # отложенные языки не включаются
     assert i18n.get_lang() == "en"

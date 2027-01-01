@@ -25,6 +25,8 @@ from ..heroes import stat_of
 
 
 __all__ = [
+    "SHOT_STYLE_ARTIFACTS",
+    "BULLET_STYLES",
     "Bullet",
     "Beam",
     "_Point",
@@ -47,12 +49,40 @@ def staff_tip(x, y, radius, angle, mirrored=False):
     return x + dx * radius, y + dy * radius
 
 
+# Артефакты выстрела и стили атаки (openspec hero-attack-styles): что с ними у луча и картечи.
+# "each" — действует на каждую дробинку, "no" — не действует (и не ломает выстрел).
+BULLET_STYLES = ("spear", "bounce", "push", "toxin")   # стили-пули: летят как пуля, разница — в попадании (combat.py)
+_EACH = {"triple": "each", "wavy": "each", "explosive": "each", "vortex": "each", "ambush": "each",
+         "ricochet": "each", "homing": "each"}
+SHOT_STYLE_ARTIFACTS = {
+    "spear": dict(_EACH), "push": dict(_EACH), "toxin": dict(_EACH),
+    "bounce": dict(_EACH, ricochet="no", shards="no"),    # прыгающий: рикошет и «Осколки» не действуют
+    "shotgun": {"triple": "no", "wavy": "each", "explosive": "each", "vortex": "each", "ambush": "each",
+                "ricochet": "each", "homing": "each"},
+    "ray": {"triple": "no", "wavy": "no", "explosive": "no", "vortex": "no", "ambush": "no",
+            "ricochet": "no", "homing": "no"},
+}
+
+
+def pellet_offsets():
+    """Смещения дробинок картечи: SHOTGUN_PELLETS равномерно по SHOTGUN_SPREAD (без случайности)."""
+    from ..config import SHOTGUN_PELLETS, SHOTGUN_SPREAD
+    n = SHOTGUN_PELLETS
+    if n <= 1:
+        return (0.0,)
+    return tuple(-SHOTGUN_SPREAD / 2 + SHOTGUN_SPREAD * i / (n - 1) for i in range(n))
+
+
 def make_bullets(owner, x, y, angle, radius, offsets, wavy=False, reach=None):
     """Пули из края мага в точке (x, y) по направлению angle (радианы: 0 — вправо, π — влево,
     ось Y — вниз) со смещениями offsets (веер — ±45°). Волна — поперёк направления полёта.
     reach — до прицела: боковые пули веера летят по дуге окружности и сходятся в точке прицела
     (дальше — прямо); без reach — расходятся прямо."""
     bullets = []
+    style = stat_of(owner, "attack")
+    shotgun = style == "shotgun"
+    if shotgun:                           # картечь: свой веер вместо «Веера», прямо, без схождения к прицелу
+        offsets, reach = pellet_offsets(), None
     tx, ty = staff_tip(x, y, radius, angle, owner.team == "red")      # из навершия посоха или из середины (SHOT_FROM_STAFF)
     aim_x, aim_y = (x + math.cos(angle) * reach, y + math.sin(angle) * reach) if reach else (None, None)
     for off in offsets:
@@ -71,6 +101,10 @@ def make_bullets(owner, x, y, angle, radius, offsets, wavy=False, reach=None):
             b.turn_left = arc
         b.wave_nx, b.wave_ny = -sin, cos
         b.range, b.damage, b.splash = stat_of(owner, "range"), stat_of(owner, "damage"), stat_of(owner, "splash")
+        if shotgun:
+            b.splash, b.pellet = 0, True      # у дробинок сплеша нет
+        elif style in BULLET_STYLES:
+            b.style = style
         if has_flag(owner, "explosive"):
             from ..config import EXPLOSIVE_SPLASH
             b.splash = max(b.splash, EXPLOSIVE_SPLASH)

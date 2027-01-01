@@ -25,6 +25,7 @@ var items_info := {}          # content.json items: kind -> {charges, ...}
 var summons: Array = []       # призванные из снимка (play_screen кладёт перед handle): «Ледяной аватар» уже стоит?
 var armed = null              # [ячейка, артефакт] — выбран зарядный артефакт
 var _fire := false
+var _held := false             # атака нажата на поле (не в магазине/панели) и ещё не отпущена — луч держится
 var _melee := false
 var _burn := false
 var _slot = null
@@ -194,6 +195,9 @@ func handle(event: InputEvent, me: Dictionary) -> void:
 			armed = null
 		else:
 			_fire = true
+			_held = true
+	elif event.is_action_released(prefix + "fire"):
+		_held = false
 	elif event.is_action_pressed(prefix + "melee"):
 		if _armed_slot(me) != null:
 			armed = null                  # выбран каст — ближний бой (правая кнопка) отменяет выбор, удара нет
@@ -274,9 +278,21 @@ func move() -> Array:
 	return [dx, dy]
 
 
+# Атака зажата (луч Света держится, пока true); выбран каст — кнопка атаки его применяет, не стреляет.
+func _fire_held(me: Dictionary) -> bool:
+	if _armed_slot(me) != null:
+		return false
+	if pad >= 0:
+		return Input.is_joy_button_pressed(pad, JOY_BUTTON_RIGHT_SHOULDER)
+	if not (InputMap.has_action(prefix + "fire") and Input.is_action_pressed(prefix + "fire")):
+		_held = false                  # отпустили где угодно (хоть над магазином) — луча нет
+	return _held
+
+
 # me — свой маг из снимка (пусто — ещё нет); mouse — курсор в координатах поля.
 func command(me: Dictionary, mouse: Vector2, foe = null) -> Dictionary:
-	var cmd := {"type": "cmd", "move": move(), "fire": _fire, "melee": _melee, "burn": _burn}
+	var cmd := {"type": "cmd", "move": move(), "fire": _fire, "melee": _melee, "burn": _burn,
+		"hold": _fire_held(me)}
 	if _slot != null:
 		cmd["slot"] = _slot
 	if swap != null:

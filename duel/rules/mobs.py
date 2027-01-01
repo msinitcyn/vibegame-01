@@ -2,6 +2,7 @@
 
 Примесь к Match (duel/match.py): методы работают с состоянием партии self."""
 import math
+from .bosses import boss_tick
 from .. import scaling
 from .. import field
 from ..field import F
@@ -69,7 +70,7 @@ class MobsRules:
                     self.drop_money(m)
                     killer = getattr(m, "last_attacker", None)
                     if killer in self.players:          # опыт — магу, добившему моба (двойник — хозяину)
-                        self.gain_xp(killer, XP_MOB.get(m.tier, 1))
+                        self.gain_xp(killer, getattr(m, "xp", None) or XP_MOB.get(m.tier, 1))   # босс — свой опыт
                 else:
                     self.emit("mob_dead", m.x, m.y)   # зомби денег не даёт
         self.mobs = [m for m in self.mobs if m.alive]
@@ -322,6 +323,8 @@ class MobsRules:
         for p in self.players:                # яд красного колобка на магах
             self.tick_poison(p, dt)
             self.tick_venom(p, dt)            # яд «Склянки» Тьмы
+        for c in self.clones:                 # яд сгустка Тьмы — и на двойниках
+            self.tick_venom(c, dt)
         for m in self.mobs:
             if not m.alive:
                 continue                      # добит ударом между тактами — уберётся ниже
@@ -364,7 +367,14 @@ class MobsRules:
                 m.aim = math.atan2(m.target.y - m.y, m.target.x - m.x) \
                     if m.ranged and m.target is not None and not m.blind else None
                 m.nav = self.nav_point                # обход препятствий — только на время шага
-                p = m.update(dt, self.chaser_speed(m.target) if m.target else 1.0, self.walls)
+                if getattr(m, "boss", None) and boss_tick(self, m, dt):
+                    p = None                  # босс занят суперсилой (замах, рывок): шаг и удар — её
+                    m.flash = max(0.0, m.flash - dt)
+                    m.hit_ago += dt
+                else:
+                    x0, y0 = m.x, m.y
+                    p = m.update(dt, self.chaser_speed(m.target) if m.target else 1.0, self.walls)
+                    self.keep_off_lava(m, x0, y0)
                 if fooled is not None:
                     fooled.x, fooled.y = real
                     if p is fooled:
@@ -396,6 +406,7 @@ class MobsRules:
                 shot, m.shot_cd = None, 0.0
             if shot:
                 self.mob_shots.append(shot)
+                self.add_flash(m.x, m.y)      # в темноте выстрел выдаёт стрелка
         for st in self.sentries:              # лесные стражи: цель — sentry_target (невидимку не видят)
             shot = st.update(dt, self.sentry_target(st))
             if shot:

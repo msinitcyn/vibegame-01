@@ -16,8 +16,8 @@ ROOT = Path(__file__).resolve().parent.parent
 
 def test_fire_command_gives_shot_event(match):
     events = match.step(DT, {"blue": Command(fire=True)})
-    assert ("shot", "blue") in events
-    assert [b.owner for b in match.bullets] == [match.blue]
+    assert {(e, "blue") for e in ("shot", "pellets", "spear", "bounce", "push", "toxin")} & set(events)   # по стилю героя
+    assert match.bullets and all(b.owner is match.blue for b in match.bullets)
 
 
 def test_pickup_gives_event(match):

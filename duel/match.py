@@ -11,7 +11,10 @@
 сетевой версии будет отправлять их клиентам.
 
 События — кортежи с ключом первым элементом:
-    ("shot", pid)                 маг выстрелил
+    ("shot", pid)                 маг выстрелил пулей (звук выстрела)
+    ("pellets", pid)              маг выстрелил картечью (стиль shotgun)
+    ("ray", pid)                  у мага включился луч (стиль ray)
+    ("water_shot", pid)           водяной выстрел «Водяного залпа»
     ("melee", pid)                маг ударил
     ("no_ammo", pid)              пытался стрелять без патронов (не чаще раза в секунду)
     ("pickup", pid, kind)         подобрал артефакт
@@ -58,6 +61,7 @@ from .rules.combat import CombatRules
 from .rules import common
 from .rules.economy import EconomyRules
 from .rules.items import ItemsRules
+from .rules.hazards import HazardsRules
 from .rules.mobs import MobsRules
 from .rules.nav import NavMixin
 from .rules.obstacles import ObstaclesRules
@@ -73,7 +77,7 @@ STEP, NO_AMMO_EVERY, ALLY_PICK = common.STEP, common.NO_AMMO_EVERY, common.ALLY_
 
 ENEMIES = "enemies"              # hurt_player(by=ENEMIES): урон от врагов p без одного источника — заслуга им поровну
 
-class Match(CombatRules, ItemsRules, TerrainRules, MobLandRules, VisionRules, EconomyRules, MobsRules, ObstaclesRules, ForestRules, NavMixin):
+class Match(CombatRules, ItemsRules, TerrainRules, MobLandRules, VisionRules, EconomyRules, MobsRules, ObstaclesRules, ForestRules, HazardsRules, NavMixin):
     """Партия: состояние и шаг. Правила по системам — в примесях duel/rules/ (бой, артефакты, земля,
     экономика, мобы); здесь — создание партии, игроки и команды, шаг и его порядок, возрождения, итог."""
     def __init__(self, hp=None, seed=None, heroes=None, mode="1v1", lives=1, hero_pool=None,
@@ -133,6 +137,7 @@ class Match(CombatRules, ItemsRules, TerrainRules, MobLandRules, VisionRules, Ec
         self.walls = []               # стены могут стоять одновременно, у каждой свой таймер
         self.clones = []
         self.ammo_packs = []
+        self.chests = []              # сундуки приключения (duel/adventure.py)
         self.ammo_timer = {p: self.rng.uniform(*AMMO_SPAWN) for p in self.players}
         self.supply = self.supply_points()
         self.no_ammo_at = {p: -10.0 for p in self.players}
@@ -160,6 +165,13 @@ class Match(CombatRules, ItemsRules, TerrainRules, MobLandRules, VisionRules, Ec
         self.deflects = []            # «Дубовая кора» отбила: [артефакт, откуда x, y, в кого, сколько прошло] (картинка)
         self.rings = []               # «Огненный круг»
         self.sentries = []            # «Лесные стражи»
+        self.lava = []                # ручьи лавы (duel/rules/hazards.py); в арене — пусто
+        self.traps = []               # ловушки: шипы, огненная полоса, турель
+        self.lights = []              # статичные светы (x, y, r): факелы, лава — для темноты
+        self.flashes = []             # временные светы [x, y, r, до]: вспышки выстрелов (только в темноте)
+        self.light_grid = None        # сетка освещённости статичными светами (build_light_grid)
+        self.sight_dark = False       # темнота: игроку видно только освещённое (приключение)
+        self.on_obstacle_gone = None  # кому сказать, что препятствие сломано (уровень: треснувшая стена — проход)
         self.obstacles = []           # препятствия (duel/rules/obstacles.py): колонны, деревья, стенки
         self.obstacles_version = 0    # растёт, когда препятствия появились или исчезли (сетка обхода)
         self.stumps = []              # пни срубленных деревьев: отрастают (duel/rules/forest.py)
@@ -240,7 +252,7 @@ class Match(CombatRules, ItemsRules, TerrainRules, MobLandRules, VisionRules, Ec
         return (self.bullets + self.mobs + self.mob_shots + self.artifacts + self.ammo_packs
                 + self.walls + self.clones + self.beams + self.ice + self.rings + self.sentries
                 + self.water + self.acid + self.rockets + self.blasts + self.smokes + self.winds + self.lanes + self.surges + self.holes + self.flasks + self.bone_hands + self.fire_trail + self.summons + self.obstacles + self.shops
-                + self.zones + self.pull_zones)
+                + self.zones + self.pull_zones + self.lava + self.traps + self.chests)
 
     def number_new(self):
         """Выдать номера объектам, появившимся за шаг (в порядке появления в списках)."""
@@ -285,7 +297,9 @@ class Match(CombatRules, ItemsRules, TerrainRules, MobLandRules, VisionRules, Ec
                     p.aim = float(c.aim)
                 if c.reach is not None and c.aim_at is None:   # и до курсора (огненный круг встаёт там)
                     p.reach = max(0.0, float(c.reach))
-                if c.fire:
+                if stat_of(p, "attack") == "ray":     # луч держится, пока атака зажата (или нажата в этот такт)
+                    p.ray_on = bool(c.fire or c.hold)
+                elif c.fire:
                     self.fire(p)
                 if c.melee:
                     self.melee(p)
@@ -326,8 +340,8 @@ class Match(CombatRules, ItemsRules, TerrainRules, MobLandRules, VisionRules, Ec
         by — чей урон: маг, двойник, зомби или призванный (за них — хозяин); None — ничей (мобы, земля мобов);
         ENEMIES — враги p (источник не один: чужая земля, «Суд»). Каждый вызов в duel/ передаёт by явно (тест
         tests/test_damage_source.py): на нём можно строить награды и статистику за урон."""
-        if p.dead_at is not None:
-            return
+        if p.dead_at is not None or getattr(p, "offstage", False):
+            return                            # «за кадром» (второй маг приключения) — урона нет ни от чего
         if has_flag(p, "invuln"):
             return
         if n > 0:
@@ -378,11 +392,14 @@ class Match(CombatRules, ItemsRules, TerrainRules, MobLandRules, VisionRules, Ec
             self.start()
         self.pick_artifacts(dt)
         self.update_ammo(dt)
+        self.update_chests()
         for w in self.walls:
             w.life -= dt
         self.walls = [w for w in self.walls if w.life > 0]
         self.update_clones(dt)
         self.update_bullets(dt)
+        self.update_rays(dt)
+        self.update_hazards(dt)
         self.bury_mobs()
         self.flow.on_tick()               # гибель, «Из пепла», выбор, новая жизнь, итог
 

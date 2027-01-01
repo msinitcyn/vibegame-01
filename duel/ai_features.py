@@ -27,7 +27,7 @@ from .effects import mult as effect_mult
 from .entities import zone_at
 from .entities.mobs import mob_behavior
 from .field import F
-from .heroes import STATS, stat_at
+from .heroes import NUMBER_STATS, stat_at
 from .items import SHELVED_ITEMS as RETIRED_ITEMS
 from .items import ITEM_RANGE, ITEM_TARGETS, ITEMS, cast_spec, is_cast, item_level, item_price, mana_cost
 
@@ -137,7 +137,7 @@ def effects_desc(fs, prefix, u):
 
 def hero_desc(fs, prefix, hero, level):
     """Герой свойствами (на его уровне) и по имени."""
-    for name in STATS:
+    for name in NUMBER_STATS:
         fs.add(f"{prefix}.stat.{name}", clip(stat_at(hero, name, level) / HERO_STAT_SCALE.get(name, 1.0), -2.0, 2.0))
     fs.flags(f"{prefix}.is", hero, HEROES)
 

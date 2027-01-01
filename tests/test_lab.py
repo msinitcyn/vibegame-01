@@ -116,7 +116,8 @@ def test_lab_main_says_progress_and_stops():
     lines, prog = [], []
     rs = lab.main(["report", "--games", "6", "--workers", "1", "--limit", "360"], say=lines.append,
                   progress=lambda i, n, t: prog.append((i, n)))
-    assert len(rs) == 6 and any("герои" in str(x) for x in lines) and prog[-1] == (6, 6)
+    assert len(rs) == 6 and prog[-1] == (6, 6)
+    assert any("герои" in str(x) or "ни одна партия" in str(x) for x in lines)    # все вничью — таблицы героев нет
     with pytest.raises(lab.Stopped):
         lab.main(["report", "--games", "40", "--workers", "1", "--limit", "30"], say=lines.append,
                  progress=lambda *a: None, stop=lambda: True)

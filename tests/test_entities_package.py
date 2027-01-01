@@ -18,7 +18,7 @@ CLASS_NAMES = [
     "Zone", "PullZone", "FireRing",
     "IceTrail", "WaterPuddle", "AcidRain", "Wall", "Rocket", "Blast", "Smoke", "FireTrail",
     "Wind", "Surge", "WaterLane", "BlackHole", "BoneHands", "Flask",
-    "Artifact", "AmmoPack", "SupplyPoint", "Shop",
+    "Artifact", "AmmoPack", "Chest", "SupplyPoint", "Shop",
 ]
 HELPER_NAMES = ["make_bullets", "zone_at", "in_arena", "push_out_of_arena", "dist_to_segment"]
 MODULES = [common, lanes, mobs, obstacles, pickups, projectiles, summons, units, zones]

@@ -307,3 +307,20 @@ def test_bot_leaves_enemy_thorn_wall_the_short_way():
             break
         assert brain.move == (0, 1)                   # всё время одной дорогой
     assert m.thicket_of(m.red) is None and math.isclose(m.red.x, 500)
+
+
+def test_bot_takes_mana_point_and_drinks_potion():
+    """Точка маны даёт банку маны: бот с малой маной идёт к пачке, берёт банку и пьёт её."""
+    m = Match(seed=5, heroes={"blue": "frost", "red": "fire"})
+    m.start()
+    m.mobs.clear()
+    m.ammo_packs.clear()
+    pt = next(s for s in m.supply if s.kind == "mana")
+    m.supply = [pt]
+    pt.timer = 0.0
+    m.blue.mana = 0
+    m.blue.x, m.blue.y = pt.x - 60, pt.y
+    m.red.x, m.red.y = 950, 650
+    bot = SmartBot(m, "blue", "hard", 1)
+    run(m, {"blue": bot, "red": Idle()}, 4.0)
+    assert m.blue.mana > 0                    # банку взял и выпил (маны на чужой земле не прибавится)

@@ -1,0 +1,12 @@
+{
+  "_about": "Луч Света — основная атака (стиль ray): от мага до конца луча из снимка (players[].ray). Пикс, секунды.",
+  "width": 5,
+  "flicker": 1.5,
+  "flicker_speed": 45,
+  "core_color": "#fffff0",
+  "glow_color": "#fff3a0",
+  "sparks": 5,
+  "spark_r": 3,
+  "spark_spread": 9,
+  "end_r": 6
+}

@@ -36,12 +36,15 @@ from ..config import (
     STATIC_STUN_EVERY,
     STATIC_STUN_GAP,
     STOP_BULLET_FACTOR,
+    BULLET_DAMAGE,
+    SHIELD_GAP,
     TOP,
     VORTEX_SEEK_TURN,
     HOMING_TURN,
 )
 from ..items import ALLY, FOE, ITEM_RANGE, ITEM_TARGETS, LAND, MOB
 from ..entities import Bullet, WaterPuddle, make_bullets
+from ..entities.projectiles import BULLET_STYLES
 
 from .common import ALLY_PICK, NO_AMMO_EVERY
 
@@ -63,10 +66,120 @@ class CombatRules:
         if shots:
             self.stats[p.id]["shots"] += 1
             p.expose(EXPOSE_SHOT)             # невидимку выдаёт выстрел — ненадолго
-            self.emit("shot", p.id)
+            style = stat_of(p, "attack")      # у стилей — свои звуки: shot — только пуля (Огонь и прочие)
+            self.emit({"shotgun": "pellets"}.get(style, style if style in BULLET_STYLES else "shot"), p.id)
             self.bullets.extend(shots)
+            self.add_flash(p.x, p.y)
             if "vortex" in p.effects:         # «Вихрь пуль» по рангу: каждая пуля добавляет в вихрь ещё
                 self.feed_vortex(p, shots)
+
+    # ------------------------------------------------------------------ луч Света (стиль "ray")
+
+    def update_rays(self, dt):
+        """Непрерывный луч: пока маг держит атаку (p.ray_on) и есть патроны — отрезок от края мага по прицелу
+        длиной его "range" до первой держащей пули преграды или первой цели; цели — RAY_DPS в секунду (×урон
+        героя / BULLET_DAMAGE; дробная часть копится), патрон — за каждые RAY_AMMO_EVERY с. Конец луча —
+        p.ray (x, y) для снимка; луча нет — None."""
+        from ..config import RAY_AMMO_EVERY, RAY_DPS
+        for p in self.players:
+            on = getattr(p, "ray_on", False)
+            p.ray_on = False
+            if not on or p.dead_at is not None or p.offstage or p.busy or not p.can_fire or p.ammo <= 0 \
+                    or self.bullets_held(p):
+                if on and p.ammo <= 0 and p.can_fire and self.match_time - self.no_ammo_at[p] >= NO_AMMO_EVERY:
+                    self.no_ammo_at[p] = self.match_time
+                    self.emit("no_ammo", p.id)
+                p.ray = None
+                continue
+            if p.ray is None:
+                self.stats[p.id]["shots"] += 1
+                self.emit("ray", p.id)        # луч включился (свой звук)
+            p.expose(EXPOSE_SHOT)
+            p.shot_flash = SHOT_FLASH
+            p.ray_spent = getattr(p, "ray_spent", 0.0) + dt
+            while p.ray_spent >= RAY_AMMO_EVERY and p.ammo > 0:
+                p.ray_spent -= RAY_AMMO_EVERY
+                p.ammo -= 1
+            x1, y1, targets = self.ray_trace(p)
+            p.ray = (x1, y1)
+            if not targets:
+                continue
+            p.ray_dmg = getattr(p, "ray_dmg", 0.0) + RAY_DPS * dt * stat_of(p, "damage") / BULLET_DAMAGE
+            n = int(p.ray_dmg)
+            if n <= 0:
+                continue
+            p.ray_dmg -= n
+            for u in targets:                 # насквозь: каждому задетому — полный урон
+                self.ray_hurt(p, u, n)
+
+    def ray_trace(self, p):
+        """Куда дотянулся луч мага p: (x, y конца, [цели]). Луч идёт насквозь через мобов, врагов-магов, их
+        двойников, стражей и призывы — ранит всех на пути; обрывает его первая держащая пули преграда (если она
+        разрушаемая — и её ранит)."""
+        dx, dy = math.cos(p.aim), math.sin(p.aim)
+        x0, y0 = p.x + dx * (p.radius + 2), p.y + dy * (p.radius + 2)
+        length = max(0.0, stat_of(p, "range"))
+        x1, y1 = x0 + dx * length, y0 + dy * length
+        best_t, wall = 1.0, None
+        nature = Bullet.nature                                 # держит ли преграда луч — как пулю
+        lx, hx, ly, hy = min(x0, x1), max(x0, x1), min(y0, y1), max(y0, y1)
+        for o in self.obstacles:
+            if o.shape == "circle":
+                k = o.thick
+                if o.x + k < lx or o.x - k > hx or o.y + k < ly or o.y - k > hy:
+                    continue
+            elif not o.solid:
+                continue
+            if not o.holds(nature):
+                continue
+            t = o.sweep(x0, y0, x1, y1, 1.0)
+            if t is not None and t < best_t:
+                best_t, wall = t, (o if o.hp is not None else None)
+
+        def hit_t(u, r):
+            fx, fy = u.x - x0, u.y - y0
+            along = fx * dx + fy * dy
+            if along < 0 or along > length:
+                return None
+            side = fx * dy - fy * dx
+            if abs(side) >= r:
+                return None
+            return max(0.0, along - math.sqrt(r * r - side * side)) / length if length else 0.0
+
+        units = [m for m in self.mobs if m.alive and m.zombie_of is not p]
+        units += [st for st in self.sentries if st.alive and st.owner is not p]
+        units += [sm for sm in self.summons if sm.alive and not sm.flying and sm.owner.team != p.team]
+        for foe in self.enemies(p):
+            if foe.dead_at is None and not foe.offstage:
+                units.append(foe)
+            units += [c for c in self.clones_of(foe)]
+        hit = []
+        for u in units:
+            r = u.radius + (SHIELD_GAP if "shield" in getattr(u, "effects", {}) else 0)
+            t = hit_t(u, r)
+            if t is not None and t < best_t:
+                hit.append(u)
+        if wall is not None:
+            hit.append(wall)
+        return x0 + (x1 - x0) * best_t, y0 + (y1 - y0) * best_t, hit
+
+    def ray_hurt(self, p, u, n):
+        """Луч ранит цель u на n жизней (щит гасит, моб злится на мага)."""
+        from ..entities.obstacles import Obstacle
+        if isinstance(u, Obstacle):
+            self.hurt_obstacle(u, n, "bullet")
+        elif u in self.mobs:
+            u.hurt(p, n)
+            self.vamp(p, n)
+        elif u in self.players:
+            if not u.shield_absorb(n):
+                p.attack_target = u           # зомби без приказа — за магом (как от пули)
+                self.hurt_player(u, n, by=p)
+                self.vamp(p, n)
+        else:
+            if "shield" in getattr(u, "effects", {}) and u.shield_absorb(n):
+                return
+            u.hurt(n)
 
     def feed_vortex(self, p, shots):
         """Каждая выпущенная в «Вихре» пуля даёт VORTEX_FEED пуль на орбите (по рангу), но всего — не больше
@@ -98,7 +211,7 @@ class CombatRules:
         b.water_range = rng
         self.bullets.append(b)
         self.stats[p.id]["shots"] += 1
-        self.emit("shot", p.id)
+        self.emit("water_shot", p.id)         # «Водяной залп» — свой звук, не выстрел Огня
 
     def melee(self, p):
         """Ближний удар; в «Мираже» бьёт копия — удар считается с её места (маг остаётся на своём)."""
@@ -266,7 +379,8 @@ class CombatRules:
             if wall is not None and b.alive:
                 self.hit_at(b, "wall", None)  # отскочила (колонна и т. п.) — летит дальше
             if not b.alive or self.ring_stops(b.px, b.py, b.x, b.y):
-                if "shards" in b.owner.effects and not getattr(b, "split", False):
+                if "shards" in b.owner.effects and not getattr(b, "split", False) \
+                        and getattr(b, "style", None) != "bounce":      # у прыгающего «Осколки» не действуют
                     self.split_bullet(b)
                 b.alive = False                   # препятствие или огненная стена (изнутри) гасят пулю
                 if wall is not None:
@@ -303,15 +417,17 @@ class CombatRules:
                 self.vamp(b.owner, b.damage)
                 self.hit_at(b, "zombie" if m.zombie_of else "mob", m)
                 self.splash(b, m)
+                self.style_hit(b, m)
         for st in self.sentries:          # пули соперника рубят стражей
-            if b.alive and st.owner is not b.owner and st.alive and \
+            if b.alive and st.owner is not b.owner and st.alive and st not in skip and \
                     math.hypot(b.x - st.x, b.y - st.y) < st.radius + BULLET_R:
                 b.alive = False
                 st.hurt(b.damage)
                 self.hit_at(b, "sentry", st)
                 self.splash(b, st)
+                self.style_hit(b, st)
         for sm in self.summons:           # призывы тоже можно убить пулями
-            if b.alive and sm.alive and not sm.flying and sm.owner.team != b.owner.team and \
+            if b.alive and sm.alive and not sm.flying and sm.owner.team != b.owner.team and sm not in skip and \
                     math.hypot(b.x - sm.x, b.y - sm.y) < sm.radius + BULLET_R:
                 if sm.kind == "biome" and any(math.hypot(b.x - hx, b.y - hy) < 12 for hx, hy in sm.holes):
                     continue
@@ -320,6 +436,7 @@ class CombatRules:
                 if sm.kind == "biome":
                     sm.holes.append((b.x, b.y))
                 self.hit_at(b, "sentry", sm)
+                self.style_hit(b, sm)
 
     def split_bullet(self, b):
         """«Осколки»: пуля о препятствие делится на три."""
@@ -372,6 +489,8 @@ class CombatRules:
         if target.shield_blocks(b):
             b.alive = False                   # щит поглощает пулю
             self.hit_at(b, "shield")
+            if getattr(b, "style", None) == "push":
+                self.push_away(target, b.shooter)     # серп: щит гасит урон, не отброс
             return True
         if math.hypot(b.x - target.x, b.y - target.y) < target.radius + BULLET_R:
             b.alive = False
@@ -397,21 +516,108 @@ class CombatRules:
                     self.hurt_player(b.owner, b.damage * (reflect - 1.0), by=target)
                 self.hit_at(b, "mage", target)
                 self.splash(b, target)
-            return True
+                self.style_hit(b, target)
+            return not b.alive                # копьё летит дальше
         for c in self.clones:
-            if not c.alive or c.owner is not target:
+            if not c.alive or c.owner is not target or c in getattr(b, "skip", ()):
                 continue
             if c.shield_blocks(b):
                 b.alive = False
                 self.hit_at(b, "shield")
+                if getattr(b, "style", None) == "push":
+                    self.push_away(c, b.shooter)
                 return True
             if math.hypot(b.x - c.x, b.y - c.y) < c.radius + BULLET_R:
                 b.alive = False
                 c.hurt(b.damage)
                 self.hit_at(b, "mage", c)
                 self.splash(b, c)
-                return True
+                self.style_hit(b, c)
+                return not b.alive
         return False
+
+    # ------------------------------------------------------------------ стили-пули (openspec hero-attack-styles, п. 6)
+
+    def style_hit(self, b, hit):
+        """Пуля стиля b.style попала в hit (урон уже нанесён): копьё — летит дальше и hit больше не задевает;
+        камень — прыгает к следующему врагу; серп — отбрасывает; сгусток — отравляет. Обычная пуля — ничего."""
+        style = getattr(b, "style", None)
+        if style is None:
+            return
+        if style == "spear":
+            b.alive = True
+            b.skip = frozenset(getattr(b, "skip", ())) | {hit}
+        elif style == "bounce":
+            self.bounce_next(b, hit)
+        elif style == "push":
+            self.push_away(hit, b.shooter)
+        elif style == "toxin":
+            from ..config import FLASK_EVERY, TOXIN_DPS, TOXIN_TIME
+            if hit in self.players or hit in self.mobs or hit in self.clones:
+                self.poison_with(hit, b.owner, TOXIN_DPS * FLASK_EVERY, TOXIN_TIME)
+
+    def bounce_targets(self, owner):
+        """Враги хозяина, в которых может прыгнуть камень: мобы (кроме своих зомби), маги, двойники, стражи,
+        наземные призывы; живые и не невидимые."""
+        out = [m for m in self.mobs if m.alive and m.zombie_of is not owner]
+        for foe in self.enemies(owner):
+            if foe.dead_at is None and not foe.offstage and not self.hidden(foe):
+                out.append(foe)
+            out += [c for c in self.clones_of(foe) if c.alive]
+        out += [st for st in self.sentries if st.alive and st.owner is not owner]
+        out += [sm for sm in self.summons if sm.alive and not sm.flying and sm.owner.team != owner.team]
+        return out
+
+    def bounce_next(self, b, hit):
+        """Камень попал в hit: к ближайшему видимому (линия взгляда от hit) врагу в BOUNCE_R, ещё не задетому этим
+        камнем, летит новый камень; урон меньше на BOUNCE_FALLOFF; всего целей — не больше BOUNCE_COUNT."""
+        from ..config import BOUNCE_COUNT, BOUNCE_FALLOFF, BOUNCE_R
+        hops = getattr(b, "hops", 1)
+        done = frozenset(getattr(b, "skip", ())) | {hit}
+        if hops >= BOUNCE_COUNT:
+            return
+        best, best_d = None, BOUNCE_R
+        for u in self.bounce_targets(b.owner):
+            if u in done:
+                continue
+            d = math.hypot(u.x - hit.x, u.y - hit.y)
+            if d <= best_d and self.sees(hit, u):
+                best, best_d = u, d
+        if best is None:
+            return                            # рядом никого — камень падает
+        ang = math.atan2(best.y - hit.y, best.x - hit.x)
+        nb = Bullet(b.x, b.y, math.cos(ang) * BULLET_SPEED, math.sin(ang) * BULLET_SPEED, b.owner)
+        nb.shooter = b.shooter
+        nb.style, nb.hops, nb.skip = "bounce", hops + 1, done
+        nb.damage = max(1, round(b.damage * (1 - BOUNCE_FALLOFF)))
+        nb.range = best_d + getattr(best, "radius", 0) + BULLET_R
+        nb.splash = b.splash
+        nb.hop_from = (round(hit.x), round(hit.y))    # клиенту: дуга прыжка
+        self.bullets.append(nb)
+
+    def push_away(self, u, source):
+        """Серп: u отлетает от source на PUSH_DIST по прямой; упирается в препятствия (шагами не длиннее радиуса)."""
+        from ..config import PUSH_DIST
+        if source is None or not getattr(u, "alive", True) or getattr(u, "dead_at", None) is not None:
+            return
+        if getattr(u, "kind", None) is not None and u in self.sentries:
+            return                            # стражи стоят (корни)
+        dx, dy = u.x - source.x, u.y - source.y
+        d = math.hypot(dx, dy) or 1.0
+        ux, uy = dx / d, dy / d
+        r = max(4.0, getattr(u, "radius", 10.0))
+        left = PUSH_DIST
+        while left > 1e-6:
+            step = min(left, r * 0.8)
+            u.x += ux * step
+            u.y += uy * step
+            left -= step
+            if self.push_body(u) is not None:
+                break                         # упёрся в стену
+        from ..field import F
+        f = F()                               # за край поля не улетает
+        u.x = min(max(u.x, f.left + r), f.right - r)
+        u.y = min(max(u.y, f.top + r), f.bottom - r)
 
     def static_share(self, victim, dmg):
         """Сколько из урона dmg издалека «Статика» victim отдаёт молнией стрелку (STATIC_SHARE по рангу); нет её — 0."""
@@ -572,7 +778,7 @@ class CombatRules:
     def hit_at(self, b, what, unit=None, owner=None):
         """Запомнить попадание для анимации (в правилах не участвует): рисуется на цели unit
         (её место — в снимке), а если цели нет — там, где была пуля."""
-        self.hits.append([b.x, b.y, owner or b.owner, what, 0.0, unit, self.next_id()])
+        self.hits.append([b.x, b.y, owner or b.owner, what, 0.0, unit, self.next_id(), getattr(b, "style", None)])
         if what == "mage":                    # попали в мага (или двойника — звучит так же) — звук
             self.emit("hit_mage", (owner or b.owner).id)
 

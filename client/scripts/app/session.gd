@@ -20,6 +20,7 @@ extends Node
 const Connection = preload("res://scripts/net/connection.gd")
 const Settings = preload("res://scripts/settings.gd")
 const Perf = preload("res://scripts/app/perf.gd")
+const Dev = preload("res://scripts/app/dev.gd")
 
 const SILENCE := 3.0              # без сообщений столько секунд — связь оборвалась
 const PING_EVERY := 1.0
@@ -464,7 +465,10 @@ func open_scenario(name: String) -> void:
 
 func open_adventure(hero: String) -> void:
 	_enter_watch_room()
-	send({"type": "adventure_open", "hero": hero})
+	var msg := {"type": "adventure_open", "hero": hero}
+	if Dev.has("--seed"):                    # отладка: тот же уровень (--seed N)
+		msg["seed"] = int(Dev.value("--seed", "0"))
+	send(msg)
 
 
 func open_replay(name: String) -> void:

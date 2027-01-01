@@ -6,7 +6,9 @@
 # Препятствия — с толщиной: тень от дальних граней (как у сервера: стена — капсула ширины 2r).
 extends Node2D
 
-const OPAQUE := ["column", "tree", "rock", "maze_wall", "wall_block"]   # непрозрачные (config OBSTACLES "opaque")
+const OPAQUE := ["column", "tree", "rock", "maze_wall", "maze_brick", "maze_cracked", "wall_block"]   # непрозрачные (config OBSTACLES "opaque")
+const FLASHES := 8                        # вспышек света в шейдере — не больше
+const FRAME := 240.0                      # рамка тумана вокруг поля: верх стен у края уровня не торчит из тумана
 const K := 2.0                            # маска — в столько раз мельче поля
 const FAR := 6000.0                       # тень тянется за край поля
 const DIM := 0.6                          # открытое, но не видное сейчас — настолько темнее
@@ -18,10 +20,39 @@ uniform sampler2D seen_tex : filter_linear;
 uniform float dim = 0.6;
 uniform bool explore = true;
 uniform vec3 fog = vec3(0.0);
+// Темнота подземелья (снимок "dark"): на виду, но не освещено — почти чёрное. Свет: сетка сервера (факелы, лава;
+// те же клетки, что у правил), свой маг (self_r), вспышки выстрелов.
+uniform bool dark = false;
+uniform float ambient = 0.82;
+uniform float lit_min = 0.45;
+uniform float flicker = 0.0;
+uniform sampler2D light_tex : filter_linear;
+uniform vec4 light_rect = vec4(0.0, 0.0, 1.0, 1.0);   // левый верх и размер сетки света, пикс поля
+uniform vec4 field_rect = vec4(0.0, 0.0, 1.0, 1.0);   // левый верх и размер маски, пикс поля
+uniform vec3 eye = vec3(0.0, 0.0, 0.0);               // свой маг: x, y, радиус света (0 — нет)
+uniform vec4 flashes[8];                              // x, y, радиус, яркость 0..1
+uniform int flash_n = 0;
+float glow(vec2 p, vec3 l) {
+	if (l.z <= 0.0) return 0.0;
+	float d = distance(p, l.xy);
+	return d > l.z ? 0.0 : mix(lit_min, 1.0, 1.0 - d / l.z);
+}
 void fragment() {
 	float v = texture(TEXTURE, UV).r;
 	float s = explore ? texture(seen_tex, UV).r : 1.0;
-	COLOR = vec4(fog, mix(1.0, dim, clamp(s, 0.0, 1.0)) * (1.0 - v));
+	float fog_a = mix(1.0, dim, clamp(s, 0.0, 1.0));
+	float near_a = 0.0;
+	if (dark) {
+		vec2 p = field_rect.xy + UV * field_rect.zw;
+		float g = texture(light_tex, (p - light_rect.xy) / light_rect.zw).r;
+		float l = g > 0.0 ? mix(lit_min, 1.0, g) * (1.0 - flicker) : 0.0;
+		l = max(l, glow(p, eye));
+		for (int i = 0; i < flash_n; i++) {
+			l = max(l, glow(p, flashes[i].xyz) * flashes[i].w);
+		}
+		near_a = ambient * (1.0 - clamp(l, 0.0, 1.0));
+	}
+	COLOR = vec4(fog, mix(fog_a, near_a, clamp(v, 0.0, 1.0)));
 }
 """
 
@@ -40,6 +71,12 @@ var seen_copy := Sprite2D.new()
 var overlay := Sprite2D.new()
 var seen_black := ColorRect.new()         # стирает открытое (сначала и «заново»): виден _wipe кадров
 var _wipe := 2
+var _frame: Node2D
+var view := Rect2()                        # что на экране (пикс поля); пусто — всё поле
+var _light_v := -1                        # какая сетка света загружена (meta.adventure.light.v)
+var cfg: Callable                         # ключ конфига -> значение (field_view: fx.cfg); нет — числа шейдера
+var own: Array = []                       # своя земля приключения: клетки [c, r] (meta.adventure.own)
+var own_cell := 0.0                       # размер клетки уровня, пикс
 
 
 func _init() -> void:
@@ -72,10 +109,21 @@ func _init() -> void:
 	mat.set_shader_parameter("fog", Vector3(FOG.r, FOG.g, FOG.b))
 	overlay.material = mat
 	add_child(overlay)
+	var frame := Node2D.new()
+	frame.draw.connect(func():
+		var r := Rect2(0, top, size_px.x, size_px.y)
+		frame.draw_rect(Rect2(r.position.x - FRAME, r.position.y - FRAME, r.size.x + 2 * FRAME, FRAME), FOG)
+		frame.draw_rect(Rect2(r.position.x - FRAME, r.end.y, r.size.x + 2 * FRAME, FRAME), FOG)
+		frame.draw_rect(Rect2(r.position.x - FRAME, r.position.y, FRAME, r.size.y), FOG)
+		frame.draw_rect(Rect2(r.end.x, r.position.y, FRAME, r.size.y), FOG))
+	add_child(frame)
+	_frame = frame
 
 
-# Кадр: state — снимок, me_pos — где свой маг (нет — маски не трогаем), field_top — y верха поля.
-func update(state: Dictionary, me_pos, field_top: float) -> void:
+# Кадр: state — снимок, me_pos — где свой маг (нет — маски не трогаем), field_top — y верха поля; level — мета
+# приключения (сетка света, темнота) или {}.
+func update(state: Dictionary, me_pos, field_top: float, level: Dictionary = {}, view_rect := Rect2()) -> void:
+	view = view_rect
 	visible = state.get("sight") == true
 	if not visible:
 		return
@@ -97,6 +145,7 @@ func update(state: Dictionary, me_pos, field_top: float) -> void:
 		overlay.position = Vector2(0, top)
 		overlay.scale = Vector2(K, K)
 		_wipe = 2                          # другое поле — открытое заново
+		_frame.queue_redraw()
 	seen_black.size = Vector2(seen_vp.size)
 	seen_black.visible = _wipe > 0
 	seen_copy.visible = _wipe <= 0
@@ -104,19 +153,65 @@ func update(state: Dictionary, me_pos, field_top: float) -> void:
 	explore = state.get("explore") == true
 	overlay.material.set_shader_parameter("explore", explore)
 	obstacles = state.get("obstacles", [])
+	own = level.get("own", []) if level.get("own") is Array else []
+	own_cell = float(level.get("cell", 0))
 	if me_pos != null:
 		eye = me_pos
 		has_eye = true
+	_update_dark(state, level)
 	vis_draw.queue_redraw()
+
+
+# Темнота: сетка света из меты (раз на уровень и при сломе стены), свой маг, вспышки из снимка.
+func _update_dark(state: Dictionary, level: Dictionary) -> void:
+	var mat: ShaderMaterial = overlay.material
+	var on: bool = level.get("dark") == true and level.get("light") is Dictionary \
+		and (not cfg.is_valid() or cfg.call("ADVENTURE_SHADOWS") == true)
+	mat.set_shader_parameter("dark", on)
+	if not on:
+		return
+	var lg: Dictionary = level["light"]
+	if int(lg.get("v", 0)) != _light_v:
+		_light_v = int(lg.get("v", 0))
+		var cols := int(lg["cols"])
+		var rows := int(lg["rows"])
+		var img := Image.create_from_data(cols, rows, false, Image.FORMAT_L8, Marshalls.base64_to_raw(str(lg["data"])))
+		mat.set_shader_parameter("light_tex", ImageTexture.create_from_image(img))
+		var step := float(lg["step"])
+		mat.set_shader_parameter("light_rect", Vector4(float(lg["left"]), float(lg["top"]), cols * step, rows * step))
+		if cfg.is_valid():
+			mat.set_shader_parameter("ambient", float(cfg.call("ADVENTURE_AMBIENT")))
+			mat.set_shader_parameter("lit_min", float(cfg.call("DARK_LIT_MIN")))
+	mat.set_shader_parameter("field_rect", Vector4(0.0, top, size_px.x, size_px.y))
+	var self_r := float(cfg.call("SELF_LIGHT_R")) if cfg.is_valid() else 0.0
+	mat.set_shader_parameter("eye", Vector3(eye.x, eye.y, self_r if has_eye else 0.0))
+	var fl := []
+	var life := float(cfg.call("SHOT_LIGHT_TIME")) if cfg.is_valid() else 1.0
+	for f in state.get("flashes", []):
+		if fl.size() >= FLASHES:
+			break
+		fl.append(Vector4(float(f[0]), float(f[1]), float(f[2]), clampf(float(f[3]) / maxf(life, 0.01), 0.0, 1.0)))
+	while fl.size() < FLASHES:
+		fl.append(Vector4.ZERO)
+	mat.set_shader_parameter("flashes", fl)
+	mat.set_shader_parameter("flash_n", mini(state.get("flashes", []).size(), FLASHES))
+	var amp := float(cfg.call("DARK_FLICKER")) if cfg.is_valid() else 0.0
+	var t := Time.get_ticks_msec() / 1000.0
+	mat.set_shader_parameter("flicker", amp * (0.5 + 0.5 * sin(t * 7.3) * sin(t * 2.9 + 1.0)))
 
 
 func _draw_vis() -> void:
 	vis_draw.draw_rect(Rect2(0, top, size_px.x, size_px.y), Color.BLACK)   # очистка вьюпорта — серая, не чёрная
 	if not has_eye:
 		return                             # чёрная маска: ничего не видно и не открыто
-	vis_draw.draw_rect(Rect2(0, top, size_px.x, size_px.y), Color.WHITE)
+	var area := Rect2(0, top, size_px.x, size_px.y)
+	if view.has_area():                    # видно и открывается только то, что на экране: тени — от стен в кадре
+		area = area.intersection(view)     # (маг в кадре, кадр выпуклый — заслоняющее взгляд тоже в кадре)
+	vis_draw.draw_rect(area, Color.WHITE)
 	for o in obstacles:
 		if o.get("hidden") or not (str(o.get("kind")) in OPAQUE):
+			continue
+		if view.has_area() and not _near(o, area):
 			continue
 		var poly := _outline(o)
 		var c := Vector2.ZERO
@@ -128,6 +223,22 @@ func _draw_vis() -> void:
 			if wall and i % 2 == 1:
 				continue                   # торцы стены — без тени: на стыках они внутри соседней стены
 			_back_face(poly[i], poly[(i + 1) % poly.size()], c)
+	var cs := float(own_cell)
+	for c in own:                          # своя земля приключения видна и открыта целиком, и за стеной
+		vis_draw.draw_rect(Rect2(float(c[0]) * cs, top + float(c[1]) * cs, cs, cs), Color.WHITE)
+
+
+# Препятствие задевает прямоугольник area (габарит с толщиной).
+func _near(o: Dictionary, area: Rect2) -> bool:
+	var p := Vector2(o["x"], o["y"])
+	var r := float(o.get("r", 0.0)) + 2.0
+	var box := Rect2(p - Vector2(r, r), Vector2(2 * r, 2 * r))
+	if float(o.get("len", 0.0)) > 0.0:
+		var d := Vector2(cos(o["angle"]), sin(o["angle"]))
+		var a := p + d * float(o.get("start", 0.0))
+		var b := a + d * float(o["len"])
+		box = Rect2(Vector2(minf(a.x, b.x), minf(a.y, b.y)), (a - b).abs()).grow(r)
+	return box.intersects(area)
 
 
 # Контур препятствия — выпуклый многоугольник: стена — прямоугольник с торцами на r дальше концов

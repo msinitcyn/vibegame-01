@@ -42,7 +42,9 @@ STATS = {
     "melee_range": "MELEE_RANGE",       # досягаемость удара, пикс от края мага
     "melee_cd": "MELEE_COOLDOWN",       # пауза между ударами, с
     "mana": "MANA_MAX",                 # запас маны
+    "attack": "ATTACK_STYLE",           # стиль основной атаки: bullet / ray / shotgun (не число, не растёт)
 }
+NUMBER_STATS = tuple(n for n in STATS if n != "attack")
 
 
 CARD_STATS = ("hp", "mana", "speed", "shot_cd", "damage", "range", "ammo", "melee_damage", "melee_range", "splash")
@@ -84,6 +86,8 @@ def growth(hero, name):
 
 def stat_at(hero, name, level=1):
     """Характеристика героя на уровне level."""
+    if name == "attack":
+        return stat(hero, name)
     v = stat(hero, name) + growth(hero, name) * (level - 1)
     return int(v + 1e-9) if name in INT_STATS else v
 

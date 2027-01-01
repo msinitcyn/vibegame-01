@@ -198,6 +198,8 @@ func on_snap(msg: Dictionary) -> void:
 	var evs: Array = msg.get("events", [])
 	if is_inside_tree():                      # снимки идут и во время выбора героев — звук только на экране партии
 		var t1 := Time.get_ticks_usec()
+		var mine := me()
+		sfx.ear = Vector2(float(mine["x"]), float(mine["y"])) if mine.has("x") else null
 		sfx.events(evs)
 		var t2 := Time.get_ticks_usec()
 		field.on_events(evs)                  # монеты за добивание
@@ -248,6 +250,7 @@ func _process(dt: float) -> void:
 	Perf.add("fx", Time.get_ticks_usec() - t1)
 	field.state = view_state
 	field.me = seat()
+	field.level = room.get("adventure") if room.get("adventure") is Dictionary else {}
 	var my_ctl = controls.get(str(seat()))
 	field.armed_kind = my_ctl.armed[1] if my_ctl != null and my_ctl.armed != null else null
 	field.hover_kind = hud.hover_kind

@@ -32,7 +32,12 @@ class ObstaclesRules:
             o.update(dt)
         alive = [o for o in self.obstacles if o.alive]
         if len(alive) != len(self.obstacles):
+            gone = [o for o in self.obstacles if not o.alive]
             self.obstacles = alive
+            hook = getattr(self, "on_obstacle_gone", None)
+            if hook is not None:
+                for o in gone:
+                    hook(o)
             self.obstacles_version += 1
 
     def holding(self, nature):
@@ -79,14 +84,15 @@ class ObstaclesRules:
         hit = None
         nature = nature_of(body)
         holding = self.holding(nature)
-        rows = self._holding[1].get(("rows", nature))     # (препятствие, круг?, x, y, толщина, габарит) — раз за такт
-        if rows is None:
-            rows = self._holding[1][("rows", nature)] = [(o, o.shape == "circle", o.x, o.y, o.thick) + _box(o)
-                                                         for o in holding]
+        grid = self._holding[1].get(("grid", nature))     # (препятствие, круг?, x, y, толщина, габарит) по корзинам
+        if grid is None:
+            grid = self._holding[1][("grid", nature)] = _bucket(
+                [(n, o, o.shape == "circle", o.x, o.y, o.thick) + _box(o) for n, o in enumerate(holding)])
         r = body.radius                       # свойство (эффекты размера) — считается раз
+        rows = _near_rows(grid, body.x, body.y, r + PUSH_BUCKET_PAD)
         for _ in range(PUSH_PASSES):
             moved = False
-            for o, circle, ox, oy, thick, x0, y0, x1, y1 in rows:
+            for _n, o, circle, ox, oy, thick, x0, y0, x1, y1 in rows:
                 x, y = body.x, body.y
                 if x + r <= x0 or x - r >= x1 or y + r <= y0 or y - r >= y1:
                     continue                      # дальнее препятствие (за габаритом) — без точной проверки
@@ -204,6 +210,35 @@ class ObstaclesRules:
     def free_spot(self, x, y, r, nature=PHYSICAL):
         """Свободно ли место для круга (спавн мобов, места призывов)."""
         return self.blocked_at(x, y, r, nature) is None
+
+
+PUSH_BUCKET = 128                     # корзины препятствий для push_body, пикс (много стен — смотрим только соседние)
+PUSH_BUCKET_PAD = 24                  # запас к радиусу тела: за проходы толчка оно сдвигается не дальше
+
+
+def _bucket(rows):
+    """Строки препятствий (номер, …, x0, y0, x1, y1) по корзинам PUSH_BUCKET: {(i, j): [строки]}."""
+    grid = {}
+    for row in rows:
+        x0, y0, x1, y1 = row[-4:]
+        for i in range(int(x0 // PUSH_BUCKET), int(x1 // PUSH_BUCKET) + 1):
+            for j in range(int(y0 // PUSH_BUCKET), int(y1 // PUSH_BUCKET) + 1):
+                grid.setdefault((i, j), []).append(row)
+    return grid
+
+
+def _near_rows(grid, x, y, r):
+    """Строки препятствий из корзин, которые задевает квадрат (x ± r, y ± r), без повторов, в порядке списка."""
+    i0, i1 = int((x - r) // PUSH_BUCKET), int((x + r) // PUSH_BUCKET)
+    j0, j1 = int((y - r) // PUSH_BUCKET), int((y + r) // PUSH_BUCKET)
+    if i0 == i1 and j0 == j1:
+        return grid.get((i0, j0), ())
+    out = {}
+    for i in range(i0, i1 + 1):
+        for j in range(j0, j1 + 1):
+            for row in grid.get((i, j), ()):
+                out[row[0]] = row
+    return [out[n] for n in sorted(out)]       # порядок — как в списке препятствий (толчок от порядка зависит)
 
 
 def _box(o):

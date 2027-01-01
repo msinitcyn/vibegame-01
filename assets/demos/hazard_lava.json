@@ -1,0 +1,19 @@
+{
+ "heroes": {"blue": "fire", "red": "fire"},
+ "view": [140, 40, 760, 400],
+ "length": 7.0,
+ "mortal_mobs": true,
+ "setup": {
+  "blue": {"x": 240, "y": 240},
+  "red": {"x": 1100, "y": 300, "offstage": true},
+  "lava": [{"x0": 480, "y0": 60, "x1": 480, "y1": 330}],
+  "mobs": [{"x": 330, "y": 330, "kind": "weak_melee", "angry": true, "target": "blue"}]
+ },
+ "script": [
+  {"t": 0.2, "do": "walk_to", "who": "blue", "x": 700, "y": 240},
+  {"t": 2.8, "do": "aim", "who": "blue", "at": "mob"},
+  {"t": 3.0, "do": "fire", "who": "blue", "at": "mob"},
+  {"t": 4.0, "do": "fire", "who": "blue", "at": "mob"},
+  {"t": 5.0, "do": "fire", "who": "blue", "at": "mob"}
+ ]
+}

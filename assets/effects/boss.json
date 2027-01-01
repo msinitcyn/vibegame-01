@@ -1,0 +1,11 @@
+{
+  "_about": "Босс (заглушка вида): кольцо-знак под ним, стрелка замаха рывка. Пикс, секунды.",
+  "ring_pad": 10,
+  "ring_width": 3,
+  "ring_color": "#ffb45a",
+  "arrow_len": 70,
+  "arrow_width": 6,
+  "arrow_head": 16,
+  "arrow_color": "#ff5a3c",
+  "arrow_blink": 12
+}

@@ -14,7 +14,7 @@ from types import SimpleNamespace
 import random
 from collections import deque
 
-from .config import CELL_COLS
+from .config import CELL_COLS, POTION_STACK
 from .config.bots import (  # noqa: F401 — LEVELS, STYLES, STRATEGIES… берут отсюда и другие модули
     AMBUSH_FOE_AMMO, AMMO_PLENTY, BOT_CAST, BOT_DIST, BOT_HP, BOT_MANA_RESERVE, BOT_MOVE, BOT_ODDS,
     BOT_CAST_PREFER, BOT_SCORE, BOT_SHOP, BURN_RETURN, CAMP_MARGIN, CAST_DANGER, CELL_DOOR, DEFAULT_STYLE, ESCAPE_REACH, FARM_AMMO,
@@ -38,8 +38,8 @@ from .config import (LAND_BURN_TIME, MOB_HIT_COOLDOWN, MOB_SPEED, MOB_AGGRO_R, M
     WALL_RANGE,
     ZOMBIE_RADIUS,
 )
-from . import config, field
-from .config import BOT_ROUTE_AHEAD, BOT_ROUTE_KEEP, CAST_RANK_MAX, FREEZE_RANGE, POTIONS
+from . import config, field, scaling
+from .config import BOT_STYLE_REACH, BOT_ROUTE_AHEAD, BOT_ROUTE_KEEP, CAST_RANK_MAX, FREEZE_RANGE, POTIONS
 from .items import ITEM_RANGE
 from .rules.items import RANGED_FOE
 from .entities import in_arena, zone_at
@@ -289,7 +289,8 @@ class SmartBot:
         mana_need = 1.0 - me.mana / max(1, me.max_mana)
         flasks = [a for a in self.supply_spots(me, "mana") if self.safe_spot(me, a.x, a.y)
                   and math.hypot(a.x - me.x, a.y - me.y) < BOT_DIST["supply"]]
-        if flasks and mana_need > BOT_SCORE["mana_below"]:                # мана с точки снабжения — когда её заметно не хватает
+        stack_full = me.inventory.potions.get("mana_potion", 0) >= POTION_STACK   # точка маны даёт банку — некуда
+        if flasks and mana_need > BOT_SCORE["mana_below"] and not stack_full:   # банка маны с точки — когда маны мало
             a = min(flasks, key=lambda a: math.hypot(a.x - me.x, a.y - me.y))
             d = math.hypot(a.x - me.x, a.y - me.y)
             options.append((BOT_SCORE["mana"] + BOT_SCORE["mana_need"] * mana_need - d / BOT_SCORE["mana_fade"], "ammo", (a.x, a.y)))
@@ -376,7 +377,7 @@ class SmartBot:
             if goal == "defend" and me.ammo > 0 and not data.ranged and d < BOT_DIST["defend_back"]:
                 self.move = self.step_toward(me, (2 * me.x - data.x, 2 * me.y - data.y))   # не подпускать: отходит
             else:
-                want = BOT_DIST["defend_melee"] if (goal == "defend" and me.ammo == 0) else BOT_DIST["farm_range"]   # без патронов — вплотную, мечом
+                want = BOT_DIST["defend_melee"] if (goal == "defend" and me.ammo == 0) else min(BOT_DIST["farm_range"], self.style_reach(me))   # без патронов — вплотную, мечом
                 self.move = self.step_toward(me, (data.x, data.y)) if d > want + BOT_DIST["farm_slack"] \
                     else self.strafe_move(me, data.x, data.y)
         else:
@@ -385,9 +386,10 @@ class SmartBot:
             if spot is not None and self.rng.random() < BOT_MOVE["ambush"]:   # соперник без патронов идёт к пачке — бьём туда
                 self.target = ("spot", spot)
             d = math.hypot(foe[0] - me.x, foe[1] - me.y)
-            if d > st["range"] + BOT_DIST["duel_far"]:
+            keep = min(st["range"], self.style_reach(me))      # луч и картечь — держится ближе
+            if d > keep + BOT_DIST["duel_far"]:
                 self.move = self.step_toward(me, foe)
-            elif d < st["range"] - BOT_DIST["duel_near"]:
+            elif d < keep - BOT_DIST["duel_near"]:
                 self.move = self.step_toward(me, (2 * me.x - foe[0], 2 * me.y - foe[1]))
             else:
                 self.move = self.strafe_move(me, foe[0], foe[1])
@@ -398,7 +400,13 @@ class SmartBot:
         """Во что стрелять, если основное дело — не бой: злой моб рядом, иначе соперник."""
         angry = [x for x in self.match.mobs if x.alive and x.zombie_of is None and x.target is me]
         if angry:
-            self.target = ("mob", min(angry, key=lambda x: math.hypot(x.x - me.x, x.y - me.y)))
+            near = lambda x: math.hypot(x.x - me.x, x.y - me.y)      # noqa: E731
+            if stat_of(me, "attack") == "bounce":         # камень Земли: в того, у кого больше соседей для прыжков
+                from .config import BOUNCE_R
+                crowd = lambda x: sum(1 for y in angry if y is not x and math.hypot(y.x - x.x, y.y - x.y) <= BOUNCE_R)  # noqa: E731
+                self.target = ("mob", max(angry, key=lambda x: (crowd(x), -near(x))))
+            else:
+                self.target = ("mob", min(angry, key=near))
         elif foe is not None:
             self.target = ("foe",)
         else:
@@ -978,12 +986,20 @@ class SmartBot:
             return True
         return self.foe_gap <= 0
 
+    @staticmethod
+    def style_reach(me):
+        """Луч и картечь бьют недалеко: дальше этого бот не стреляет и не держится (пуля и стили-пули — копьё,
+        камень, серп, сгусток — без предела)."""
+        if stat_of(me, "attack") not in ("ray", "shotgun"):
+            return math.inf
+        return stat_of(me, "range") * BOT_STYLE_REACH
+
     def fire_dist(self, me):
         """Дальше этого не стреляет: патронов мало — подпускает ближе (издалека пуля — мимо: от неё уходят);
         по замороженному — с любой дистанции боя (он не увернётся)."""
         if "freeze" in self.foe().effects and self.target and self.target[0] == "foe":
-            return FIRE_DIST
-        return min(FIRE_DIST, FIRE_DIST_LOW + FIRE_PER_AMMO * me.ammo)
+            return min(FIRE_DIST, self.style_reach(me) / BOT_STYLE_REACH)
+        return min(FIRE_DIST, FIRE_DIST_LOW + FIRE_PER_AMMO * me.ammo, self.style_reach(me) / BOT_STYLE_REACH)
 
     def melee_ready(self, me):
         """Вблизи — меч: соперник или злой моб у самого мага."""
@@ -1031,7 +1047,8 @@ class SmartBot:
             kind = slot.kind
             if kind is None or me.inventory.cooldown(kind) > 0:
                 continue
-            if is_cast(kind):                 # мана: хватает ли; вне своей земли — держать запас
+            jump = kind == "avatar" and self.match.avatar_of(me) is not None   # прыжок в аватар — без маны
+            if is_cast(kind) and not jump:    # мана: хватает ли; вне своей земли — держать запас
                 left = me.mana - mana_cost(kind, me.inventory.rank(kind))
                 if left < 0 or (not own_land and left < BOT_MANA_RESERVE and fd > BOT_CAST["*"]["mana_near"]):
                     continue
@@ -1105,6 +1122,24 @@ class SmartBot:
             elif kind == "anchor":                # «Воздушная петля» — точка на соперника
                 ok = foe is not None and fd < TETHER_RANGE
                 reach = fd
+            elif kind == "poison_flask":          # «Склянка с ядом» — в соперника
+                ok = foe is not None and fd < ITEM_RANGE[kind] + cfg["extra"]
+                reach = fd
+            elif kind == "bone_cage":             # «Костяные руки» — кладбище на сопернике: руки держат его
+                ok = foe is not None and fd < min(ITEM_RANGE[kind], cfg["near"])
+                reach = fd
+            elif kind == "avatar":                # «Ледяной аватар»: поставить позади себя, побит — прыгнуть в него
+                if jump:
+                    av = self.match.avatar_of(me)
+                    ok = foe is not None and fd < cfg["near"] and me.hp <= me.max_hp * cfg["hp"] \
+                        and math.hypot(av.x - foe[0], av.y - foe[1]) > fd
+                else:
+                    ok = fight and foe is not None and fd < cfg["near"]
+                    if ok:
+                        away = math.atan2(me.y - foe[1], me.x - foe[0])
+                        far = scaling.of("AVATAR_RANGE", me) * cfg["share"]
+                        self.cast_at[i] = self.match.safe_spot(me.x + math.cos(away) * far,
+                                                               me.y + math.sin(away) * far, me.radius)
             elif kind == "napalm":                # Напалм — когда в арене есть мобы
                 ok = any(x.alive for x in self.match.mobs) and me.level >= cfg["level"]
             elif kind in ARTIFACTS and ARTIFACTS[kind].bot == "farm":

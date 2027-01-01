@@ -1,7 +1,7 @@
 """Земля мобов (примесь Match): вокруг каждого кемпа — пятно земли мобов; кемп перебит — пятно медленно сходит.
 
 Пятно (MobBlob) — круг с неровным краем вокруг середины клетки, где встал кемп. Пока кемп жив, пятно растёт
-(MOB_BLOB_GROW в секунду, до MOB_BLOB_MAX); перебили — сжимается (MOB_BLOB_SHRINK) и пропадает. Соседние пятна
+(MOB_BLOB_GROW в секунду, до MOB_BLOB_MAX); перебили — сжимается за MOB_BLOB_FADE_TIME и пропадает. Соседние пятна
 сливаются, как капли: земля мобов там, где сумма вкладов пятен не меньше порога (blob_value). Вклад пятна — только
 вблизи него (до BLOB_REACH радиусов), поэтому далёкие пятна друг на друга не действуют.
 Клиент рисует пятна по той же формуле (client/scripts/render/mob_land.gd) — менять обе вместе.
@@ -28,7 +28,7 @@ from ..config import (
     MOB_BLOB_GROW,
     MOB_BLOB_MAX,
     MOB_BLOB_R,
-    MOB_BLOB_SHRINK,
+    MOB_BLOB_FADE_TIME,
     MOB_CAMPS_MAX,
     MOB_CELL_WEIGHT,
     MOB_PACE,
@@ -59,6 +59,7 @@ class MobBlob:
         self.alive = True              # кемп ещё жив — пятно растёт; перебит — сходит
         self.grow = None               # своя скорость роста и предел (None — MOB_BLOB_GROW, MOB_BLOB_MAX)
         self.max = None
+        self.fade_from = None          # радиус, с которого пятно начало сходить (кемп перебит)
         self.phase = cell * 1.7        # узор края — свой у каждой клетки
 
     def value(self, x, y):
@@ -173,8 +174,11 @@ class MobLandRules:
             b.alive = n in held
             if b.alive:
                 b.r = min(b.max or MOB_BLOB_MAX, b.r + (b.grow or MOB_BLOB_GROW) * dt)
+                b.fade_from = None
             else:
-                b.r -= MOB_BLOB_SHRINK * dt
+                if b.fade_from is None:
+                    b.fade_from = b.r             # радиус в момент гибели кемпа: сходит за MOB_BLOB_FADE_TIME
+                b.r -= b.fade_from / MOB_BLOB_FADE_TIME * dt
                 if b.r <= 0:
                     del self.mob_blobs[n]
 

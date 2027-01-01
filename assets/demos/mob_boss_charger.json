@@ -1,0 +1,87 @@
+{
+ "heroes": {
+  "blue": "fire",
+  "red": "fire"
+ },
+ "view": [
+  140,
+  40,
+  760,
+  400
+ ],
+ "length": 8.0,
+ "mortal_players": true,
+ "mortal_mobs": true,
+ "setup": {
+  "blue": {
+   "x": 260,
+   "y": 240
+  },
+  "red": {
+   "x": 1100,
+   "y": 300,
+   "offstage": true
+  },
+  "mobs": [
+   {
+    "x": 560,
+    "y": 240,
+    "kind": "boss_charger",
+    "angry": true,
+    "target": "blue"
+   },
+   {
+    "x": 760,
+    "y": 120,
+    "kind": "weak_melee",
+    "angry": true
+   },
+   {
+    "x": 800,
+    "y": 360,
+    "kind": "weak_melee",
+    "angry": true
+   }
+  ]
+ },
+ "script": [
+  {
+   "t": 0,
+   "do": "aim",
+   "who": "blue",
+   "at": "mob"
+  },
+  {
+   "t": 0.3,
+   "do": "fire",
+   "who": "blue",
+   "at": "mob"
+  },
+  {
+   "t": 0.6,
+   "do": "walk_to",
+   "who": "blue",
+   "x": 260,
+   "y": 90
+  },
+  {
+   "t": 2.6,
+   "do": "fire",
+   "who": "blue",
+   "at": "mob"
+  },
+  {
+   "t": 3.2,
+   "do": "walk_to",
+   "who": "blue",
+   "x": 260,
+   "y": 380
+  },
+  {
+   "t": 5.5,
+   "do": "fire",
+   "who": "blue",
+   "at": "mob"
+  }
+ ]
+}

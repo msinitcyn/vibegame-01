@@ -34,19 +34,20 @@ def test_same_seed_same_level():
 def test_level_setup():
     m = make_level(3, "frost")
     assert m.blue.hero == "frost" and m.blue.ammo == config.ADVENTURE_AMMO
-    assert not m.supply and all(o.kind == "maze_wall" for o in m.obstacles)
+    assert not m.supply and all(o.kind in ("maze_wall", "maze_brick", "maze_cracked", "maze_grate", "turret")
+                                for o in m.obstacles)
     assert sorted(s.kind for s in m.shops) == ["arena", "blue"]             # свой и нейтральный, в тупиках
     for c, r in m.adventure.shops:
         assert sum(1 for e in m.adventure.passages if (c, r) in e) == 1
-    assert len(m.ammo_packs) == config.ADVENTURE_PACKS
-    assert len({mob.slot[0] for mob in m.mobs}) == config.ADVENTURE_CAMPS
+    assert len(m.chests) == config.ADVENTURE_CHESTS and not m.ammo_packs
+    assert len({mob.slot[0] for mob in m.mobs if mob.slot}) == config.ADVENTURE_DIFFICULTIES[config.ADVENTURE_DIFFICULTY]["camps"]
     assert all(key >= CAMP_KEY for key in m.mob_blobs)
     w, h = m.field.size()
     assert (w, h) == tuple(n * config.ADVENTURE_CELL for n in config.ADVENTURE_CELLS)
     json.dumps(snapshot(m), allow_nan=False)            # клиент (Godot) не разбирает Infinity/NaN
 
 
-def test_no_waves_and_ammo_only_from_packs():
+def test_no_waves_and_ammo_only_from_chests(monkeypatch):
     m = make_level(4, "fire")
     for _ in range(int(60 / STEP)):                     # минута: волн нет, патронов не прибавилось
         m.step(STEP, {"blue": Command()})
@@ -55,10 +56,11 @@ def test_no_waves_and_ammo_only_from_packs():
     shots = len(m.bullets)
     m.step(STEP, {"blue": Command(fire=True)})
     assert len(m.bullets) == shots                      # патронов нет — выстрела нет
-    pack = m.ammo_packs[0]
-    m.blue.x, m.blue.y = pack.x, pack.y
+    monkeypatch.setattr(config, "CHEST_WEIGHTS", {"ammo": 1})
+    chest = m.chests[0]
+    m.blue.x, m.blue.y = chest.x, chest.y
     m.step(STEP, {"blue": Command()})
-    assert m.blue.ammo == config.AMMO_PACK
+    assert m.blue.ammo == config.CHEST_AMMO
 
 
 def test_walls_hold_the_mage():
@@ -122,8 +124,19 @@ def test_adventure_room_on_server():
         assert next(m for m in got if m["type"] == "level_over")["won"] is True
         conn.send({"type": "adventure_again"})
         wait(srv, lambda: pump() and room.result is None and room.match.match_time < 1)
+        conn.send({"type": "pause", "pause": True})                  # Esc: уровень стоит
+        wait(srv, lambda: pump() and room.paused)
+        t = room.match.match_time
+        for _ in range(20):
+            srv.tick() if hasattr(srv, "tick") else None
+        assert room.match.match_time == t
+        conn.send({"type": "pause", "pause": False})
+        wait(srv, lambda: pump() and room.match.match_time > t)
         conn.send({"type": "leave"})
         wait(srv, lambda: pump() and not srv.solo_rooms)
+        conn.send({"type": "adventure_open", "hero": "light", "seed": 4})   # снова зайти — новый уровень
+        wait(srv, lambda: pump() and srv.solo_rooms and client.room.get("adventure", {}).get("seed") == 4,
+             timeout=10)
     finally:
         srv.close()
 
@@ -160,8 +173,8 @@ def test_pack_aggro_by_stepping_on_its_land():
     _camp(m, CAMP_KEY + 1, 4, 2, "weak")
     for b in m.mob_blobs.values():
         b.r = 110                                           # две соседние пачки — земли сливаются
-    a = [u for u in m.mobs if u.slot[0] == CAMP_KEY]
-    b = [u for u in m.mobs if u.slot[0] == CAMP_KEY + 1]
+    a = [u for u in m.mobs if u.slot and u.slot[0] == CAMP_KEY]
+    b = [u for u in m.mobs if u.slot and u.slot[0] == CAMP_KEY + 1]
     ax, ay = center(3, 2)
     m.obstacles = []                                        # стены не мешают видеть
     m.blue.x, m.blue.y = ax - 200, ay                       # рядом, на виду, но не на земле
@@ -262,9 +275,9 @@ def test_pack_hunts_mage_on_its_land_behind_wall():
     m = make_level(11, "fire")
     spot = None
     for key, b in sorted(m.mob_blobs.items()):
-        b.r = 150
+        b.r = b.max = 200                     # земля пачки — за стену (и не сжимается до своего потолка)
         for a in range(0, 360, 10):
-            for d in range(60, 200, 10):
+            for d in range(60, 170, 10):       # не у края: земля — метабол, край мягкий
                 x, y = b.x + d * math.cos(math.radians(a)), b.y + d * math.sin(math.radians(a))
                 p = type("P", (), {"x": x, "y": y})()
                 if key in m.mob_packs_at(x, y) and not m.sees(type("C", (), {"x": b.x, "y": b.y})(), p) \
@@ -276,10 +289,19 @@ def test_pack_hunts_mage_on_its_land_behind_wall():
         if spot:
             break
     key, x, y = spot
-    pack = [u for u in m.mobs if u.slot[0] == key]
+    pack = [u for u in m.mobs if u.slot and u.slot[0] == key]
     start = min(math.hypot(u.x - x, u.y - y) for u in pack)
     for _ in range(int(4 / STEP)):
         m.blue.x, m.blue.y, m.blue.hp = x, y, m.blue.max_hp
         m.step(STEP, {"blue": Command()})
     assert all(u.target is m.blue for u in pack)
     assert min(math.hypot(u.x - x, u.y - y) for u in pack) < start - 40     # пришли
+
+
+def test_always_two_shops():
+    """Магазинов всегда ADVENTURE_SHOPS — и когда тупиков меньше (openspec adventure)."""
+    from duel.config import ADVENTURE_SHOPS
+    for seed in range(40):
+        m = make_level(seed, "fire")
+        assert len(m.shops) == ADVENTURE_SHOPS, seed
+        assert len({(s.x, s.y) for s in m.shops}) == ADVENTURE_SHOPS

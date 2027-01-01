@@ -59,3 +59,19 @@ def test_camps_skip_centre_and_stop_at_cap():
         m.mob_next = [(c, m.next_wave) for c in cells]
         m.spawn_cell_wave()
     assert len(m.held_cells()) <= MOB_CAMPS_MAX + 1   # пара клеток может перешагнуть предел на одну
+
+
+def test_blob_fades_in_fixed_time_whatever_size(match):
+    """Земля сходит: пятна 100 и 200 пикс у перебитых кемпов пропадают за одно время MOB_BLOB_FADE_TIME."""
+    from duel.config import MOB_BLOB_FADE_TIME
+    cells = list(MOB_CELL_WEIGHT)[:2]
+    for cell, r in zip(cells, (100.0, 200.0)):
+        match.grow_mob_blob(cell)
+        match.mob_blobs[cell].r = r
+    match.mobs = []
+    for _ in range(int((MOB_BLOB_FADE_TIME - 0.5) / DT)):
+        match.update_mob_land(DT)
+    assert all(c in match.mob_blobs for c in cells)              # ещё не сошли
+    for _ in range(int(1.0 / DT)):
+        match.update_mob_land(DT)
+    assert not any(c in match.mob_blobs for c in cells)          # сошли оба — одновременно

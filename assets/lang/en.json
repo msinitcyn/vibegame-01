@@ -14,7 +14,7 @@
  "pick.chosen": "✓ chosen",
  "pick.bot_side": "played by the bot",
  "pick.ready_done": "Ready ✓",
- "menu.two": "1 vs 1",
+ "menu.two": "Arena",
  "menu.admin": "Admin",
  "admin.title": "Server bots",
  "admin.subtitle": "Trained networks uploaded to this server",

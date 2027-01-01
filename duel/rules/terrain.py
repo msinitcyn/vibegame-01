@@ -5,6 +5,7 @@ import math
 from ..field import F
 from ..roads import on_road
 from ..config import (
+    ADVENTURE_CELL, OWN_LAND_CALM_MULT, OWN_LAND_SPEED,
     CALM_DELAY, CALM_REGEN, FOUNTAIN_POS, FOUNTAIN_R, FOUNTAIN_REGEN,
     MANA_REGEN, FOUNTAIN_MANA_REGEN, INCOME, HEAL_FX, DEFLECT_FX, ICE_STEP, ARENA_DPS, ARENA_SLOW, FOE_LAND_SLOW, FOE_LAND_DPS, TOP, LAND_IMMUNE_LEVEL,
                       WATER_DPS, ACID_TICK, LAND_BURN_TIME, LAND_BURN_COOLDOWN, LAND_DAMAGE,
@@ -54,11 +55,20 @@ class TerrainRules:
         if zone == self.foe_zone_of(p):
             return 1.0 if (firm or "icewalk" in p.effects or self.on_trail(p, p)) else self.land_slow(p)
         ice = "icewalk" in p.effects or self.on_trail(p, p)         # тропа — земля Холода: и в арене как дома
+        if self.__dict__.get("adventure") is not None and p.team in self.land_owners(zone):
+            return OWN_LAND_SPEED             # приключение: по своей земле — быстрее
         return ARENA_SLOW if zone == "arena" and not (firm or ice) else 1.0
 
     def zone_of(self, x, y):
-        """Зона в точке с учётом земли мобов ("mobs" — ничья: ману не копит, «Жжение» хозяина её не касается)."""
-        return "mobs" if self.on_mob_land(x, y) else zone_at(x, y)
+        """Зона в точке с учётом земли мобов ("mobs" — ничья: ману не копит, «Жжение» хозяина её не касается).
+        Приключение: своя клетка мага (level.own) — земля его команды (земля мобов — поверх)."""
+        if self.on_mob_land(x, y):
+            return "mobs"
+        lv = self.__dict__.get("adventure")
+        if lv is not None and lv.own and \
+                (int(x // ADVENTURE_CELL), int((y - TOP) // ADVENTURE_CELL)) in lv.own:
+            return self.blue.team
+        return zone_at(x, y)
 
     def land_owner(self, zone):
         """Чья команда хозяйка земли zone ("blue"/"red"; арена и нейтральная — ничья). «Смена земель» меняет хозяев."""
@@ -137,12 +147,14 @@ class TerrainRules:
             else:
                 p.calm_t = getattr(p, "calm_t", 0.0) + dt
             rate = 0.0
+            own = p.team in self.land_owners(self.zone_of(p.x, p.y))
             if self.in_fountain(p):
                 rate = FOUNTAIN_REGEN
-            if p.calm_t >= CALM_DELAY:
-                rate = max(rate, CALM_REGEN)
-            if burn > 0 and p.team in self.land_owners(self.zone_of(p.x, p.y)) and self.land_burning(p.team):
+            if burn > 0 and own and self.land_burning(p.team):
                 rate = max(rate, burn)
+            loud = rate                           # фонтан и горящая земля — со вспышкой
+            if p.calm_t >= CALM_DELAY:            # вне боя; на своей земле — быстрее (тихо, без вспышки)
+                rate = max(rate, CALM_REGEN * (OWN_LAND_CALM_MULT if own else 1.0))
             if "heal_potion" in p.effects:        # банка — поверх всего остального
                 rate += POTION_HEAL / POTION_TIME
             if rate <= 0 or p.hp >= p.max_hp:
@@ -152,7 +164,7 @@ class TerrainRules:
                 while p.land_regen_t >= 1 / rate and p.hp < p.max_hp:
                     p.land_regen_t -= 1 / rate
                     p.hp = min(p.max_hp, p.hp + 1)
-                    if rate > CALM_REGEN and p.heal_fx <= 0:
+                    if loud > CALM_REGEN and p.heal_fx <= 0:
                         p.heal_fx = HEAL_FX   # фонтан и земля — со вспышкой; тихое восстановление — без
             p.hp_seen = p.hp
 

@@ -80,6 +80,31 @@ func wall(ci: CanvasItem, w: Dictionary, color: Color, time: float) -> void:
 
 
 # Сам луч: тёмный контур, мерцающее свечение цвета героя, белая сердцевина, искры вдоль и звезда на голове.
+# Луч Света — основная атака: от края мага к концу p["ray"]; мерцает, в конце — искры.
+func hero_ray(ci: CanvasItem, p: Dictionary, color: Color, time: float) -> void:
+	var P: Dictionary = fx.params("hero_ray")
+	var c := Vector2(p["x"], p["y"])
+	var end := Vector2(p["ray"][0], p["ray"][1])
+	var d := end - c
+	if d.length() < 1:
+		return
+	var dir := d.normalized()
+	var start := c + dir * (float(p["r"]) + 2)
+	var w := float(P["width"]) + float(P["flicker"]) * sin(time * float(P["flicker_speed"]))
+	ci.draw_line(start, end, Fx.INK, w + 4)
+	ci.draw_line(start, end, Fx.rgb(P["glow_color"], color).lerp(color, 0.4), w)
+	ci.draw_line(start, end, Fx.rgb(P["core_color"], Color.WHITE), maxf(1.0, w / 3.0))
+	ci.draw_circle(end, float(P["end_r"]) + 1, Fx.INK)
+	ci.draw_circle(end, float(P["end_r"]), Fx.rgb(P["core_color"], Color.WHITE))
+	var n := int(P["sparks"])
+	var spread := float(P["spark_spread"])
+	for i in n:                                      # искры в точке попадания
+		var a := time * 9.0 + i * TAU / n
+		var k := fmod(time * 3.0 + i * 0.37, 1.0)
+		ci.draw_circle(end + Vector2(cos(a), sin(a)) * spread * k, float(P["spark_r"]) * (1.0 - k) + 0.5,
+			Fx.rgb(P["glow_color"], color))
+
+
 func beam(ci: CanvasItem, b: Dictionary, color: Color, time: float) -> void:
 	var P: Dictionary = fx.params("beam")
 	var raw: Array = b.get("pts", [])

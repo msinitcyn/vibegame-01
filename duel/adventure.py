@@ -18,12 +18,14 @@ from collections import deque
 from dataclasses import dataclass, field as dc_field
 
 from . import config, field
-from .config import (ADVENTURE_AMMO, ADVENTURE_CAMPS, ADVENTURE_CELL, ADVENTURE_CELLS, ADVENTURE_CHASE_EVERY,
+from .config import (ADVENTURE_AMMO, ADVENTURE_DIFFICULTIES, ADVENTURE_DIFFICULTY, ADVENTURE_CELL, ADVENTURE_CELLS, ADVENTURE_CHASE_EVERY,
                      ADVENTURE_CHASE_GROW, ADVENTURE_CHASE_POWER, ADVENTURE_CHASE_START, ADVENTURE_CHASE_TIER,
                      ADVENTURE_CHASE_WARN, ADVENTURE_CHASE_LAND, ADVENTURE_CHASE_LAND_GROW, ADVENTURE_CHASE_LAND_MAX,
-                     ADVENTURE_BIG_LAND, ADVENTURE_BIG_LAND_R, ADVENTURE_NARROW, ADVENTURE_NARROW_GAP, ADVENTURE_EXIT_R, ADVENTURE_LOOPS, ADVENTURE_PACKS,
-                     ADVENTURE_SAFE, ADVENTURE_TIERS, MOB_BLOB_R, MOB_TIERS)
-from .entities import AmmoPack, Shop
+                     ADVENTURE_BIG_LAND, ADVENTURE_BIG_LAND_R, ADVENTURE_EXIT_R, ADVENTURE_LOOPS, ADVENTURE_CHESTS,
+                     ADVENTURE_SAFE, ADVENTURE_SHOPS, ADVENTURE_OWN_LAND, ADVENTURE_OWN_PATCH, ADVENTURE_DARK, ADVENTURE_BOSS, ADVENTURE_BOSS_FAR, ADVENTURE_TIERS, MOB_BLOB_R, MOB_TIERS)
+from . import dungeon
+from .entities import Chest, Mob, Shop
+from .rules.bosses import make_boss
 from .match import Match
 
 STEPS = ((1, 0), (-1, 0), (0, 1), (0, -1))
@@ -40,7 +42,7 @@ class Level:
     finish: tuple = (0, 0)
     exit: tuple = (0.0, 0.0)                  # середина клетки выхода, пикс
     camps: list = dc_field(default_factory=list)      # клетки кемпов
-    packs: list = dc_field(default_factory=list)      # клетки пачек
+    chests: list = dc_field(default_factory=list)     # клетки сундуков
     narrow: list = dc_field(default_factory=list)     # суженные проходы
     hops: dict = dc_field(default_factory=dict)       # (клетка, цель) -> следующая клетка пути (hop_table)
     dist: dict = dc_field(default_factory=dict)       # клетка -> шагов от входа по проходам
@@ -48,6 +50,17 @@ class Level:
     chase_at: float = ADVENTURE_CHASE_START   # когда следующий кемп погони (секунды партии)
     chase_next: tuple = None                  # клетка следующего кемпа погони (выбрана за ADVENTURE_CHASE_WARN)
     shops: list = dc_field(default_factory=list)      # клетки магазинов (тупики)
+    halls: list = dc_field(default_factory=list)      # залы 2×2: левая верхняя клетка (duel/dungeon.py)
+    hall_of: dict = dc_field(default_factory=dict)    # клетка -> номер зала
+    walls: list = dc_field(default_factory=list)      # (стена, проход-сторона или None) — для факелов
+    cracked: dict = dc_field(default_factory=dict)    # треснувшая стена -> сторона (сломали — проход)
+    corridors: list = dc_field(default_factory=list)  # клетки-коридоры со стенами вдоль
+    lava_edges: list = dc_field(default_factory=list) # проходы с ручьём лавы (мобы обходят)
+    traps: list = dc_field(default_factory=list)      # клетки ловушек
+    torches: list = dc_field(default_factory=list)    # факелы (x, y)
+    own: set = dc_field(default_factory=set)          # клетки своей земли мага (openspec adventure-own-land)
+    light_v: int = 0                          # номер сетки света (сломали стену — новая сетка; клиенту — заново)
+    bosses: list = dc_field(default_factory=list)     # клетки боссов
 
 
 def level_field(cols=None, rows=None, cell=ADVENTURE_CELL):
@@ -142,45 +155,18 @@ def steps_from(passages, start):
     return dist
 
 
-def build_walls(m, level, cell=ADVENTURE_CELL):
-    """Стены между соседними клетками без прохода (края поля держит само поле)."""
-    top = config.TOP
-    for c in range(level.cols):
-        for r in range(level.rows):
-            if c + 1 < level.cols and edge((c, r), (c + 1, r)) not in level.passages:
-                m.add_obstacle("maze_wall", (c + 1) * cell, top + r * cell, math.pi / 2, cell)
-            if r + 1 < level.rows and edge((c, r), (c, r + 1)) not in level.passages:
-                m.add_obstacle("maze_wall", c * cell, top + (r + 1) * cell, 0.0, cell)
-
-
-def narrow_passages(m, level, cell=ADVENTURE_CELL):
-    """Часть проходов (ADVENTURE_NARROW) сужена выступами стен с обоих краёв: посередине щель ADVENTURE_NARROW_GAP."""
-    top = config.TOP
-    stub = (cell - ADVENTURE_NARROW_GAP) / 2
-    edges = sorted(level.passages)
-    level.narrow = m.rng.sample(edges, round(len(edges) * ADVENTURE_NARROW))
-    for (c, r), (c2, r2) in level.narrow:
-        if c2 != c:                           # проход вправо: стена на x = (c + 1) * cell, вертикальная
-            x, y = (c + 1) * cell, top + r * cell
-            m.add_obstacle("maze_wall", x, y, math.pi / 2, stub)
-            m.add_obstacle("maze_wall", x, y + cell - stub, math.pi / 2, stub)
-        else:                                 # проход вниз: горизонтальная на y = top + (r + 1) * cell
-            x, y = c * cell, top + (r + 1) * cell
-            m.add_obstacle("maze_wall", x, y, 0.0, stub)
-            m.add_obstacle("maze_wall", x + cell - stub, y, 0.0, stub)
-
-
-def make_level(seed=None, hero=None):
-    """Партия-уровень: лабиринт, кемпы, пачки патронов; маг у входа с ADVENTURE_AMMO патронами."""
+def make_level(seed=None, hero=None, difficulty=ADVENTURE_DIFFICULTY):
+    """Партия-уровень: лабиринт, кемпы, пачки патронов; маг у входа с ADVENTURE_AMMO патронами. difficulty — ключ
+    ADVENTURE_DIFFICULTIES (сколько кемпов, боссов)."""
     cols, rows = ADVENTURE_CELLS
     m = Match(seed=seed, heroes={"blue": hero} if hero else None, field_=level_field(cols, rows))
     with field.use(m.field):
-        _fill(m, cols, rows)
+        _fill(m, cols, rows, ADVENTURE_DIFFICULTIES[difficulty])
     m.number_new()
     return m
 
 
-def _fill(m, cols, rows):
+def _fill(m, cols, rows, hard):
     rng = m.rng
     m.obstacles, m.stumps, m.shops, m.supply = [], [], [], []
     m.mobs, m.artifacts, m.ammo_packs = [], [], []
@@ -191,19 +177,23 @@ def _fill(m, cols, rows):
     m.started = True                          # старт партии (заряды героя) не нужен: патроны — уровня
     level = Level(cols, rows, maze(rng, cols, rows, ADVENTURE_LOOPS), start=(0, 0), finish=(cols - 1, rows - 1))
     level.exit = center(*level.finish)
-    build_walls(m, level)
-    narrow_passages(m, level)
     hideout = (cols - 1, 0)                   # здесь стоит «за кадром» второй маг: кемпов и пачек нет
+    dungeon.pick_halls(rng, level, keep=(hideout,))
     dist = steps_from(level.passages, level.start)
+    dungeon.build_walls(m, level, dist)
+    dungeon.narrow_passages(m, level)
     free = [(c, r) for r in range(rows) for c in range(cols)
             if (c, r) not in (level.start, level.finish, hideout)]
     ends = [x for x in free if sum(1 for e in level.passages if x in e) == 1]   # тупики — для магазинов
-    level.shops = rng.sample(ends, min(2, len(ends)))
+    level.shops = rng.sample(ends, min(ADVENTURE_SHOPS, len(ends)))
+    if len(level.shops) < ADVENTURE_SHOPS:    # тупиков мало — остальные магазины в любых свободных клетках
+        others = [x for x in free if x not in level.shops]
+        level.shops += rng.sample(others, min(ADVENTURE_SHOPS - len(level.shops), len(others)))
     free = [x for x in free if x not in level.shops]
     spots = [x for x in free if dist.get(x, 0) >= ADVENTURE_SAFE]
-    level.camps = rng.sample(spots, min(ADVENTURE_CAMPS, len(spots)))
+    level.camps = rng.sample(spots, min(hard["camps"], len(spots)))
     rest = [x for x in free if x not in level.camps]
-    level.packs = rng.sample(rest, min(ADVENTURE_PACKS, len(rest)))
+    level.chests = rng.sample(rest, min(ADVENTURE_CHESTS, len(rest)))
     tiers = sorted(ADVENTURE_TIERS)
     level.dist = dist
     level.hops = hop_table(level)
@@ -214,16 +204,80 @@ def _fill(m, cols, rows):
         _camp(m, CAMP_KEY + i, c, r, tier)
         if i in big:                          # большая земля: мимо не пройти, не разозлив
             m.mob_blobs[CAMP_KEY + i].r = ADVENTURE_BIG_LAND_R
-    for c, r in level.packs:
-        m.ammo_packs.append(AmmoPack(*center(c, r), life=1e9))
+    m.chests = [Chest(*center(c, r)) for c, r in level.chests]
+    level.bosses = boss_cells(rng, level, taken=set(level.camps) | set(level.shops) | {hideout}, count=hard["bosses"])
+    for c, r in level.bosses:
+        m.mobs.append(make_boss(Mob, ADVENTURE_BOSS, *center(c, r)))
     for kind, (c, r) in zip(rng.sample(["blue", "arena"], 2), level.shops):   # свой и нейтральный — где какой, не
         m.shops.append(Shop(kind, *center(c, r)))                          # знаешь, пока не дойдёшь
+    dungeon.place_lava(m, level, path)
+    level.hops = hop_table(level)             # мобы — в обход лавы
+    taken = set(level.camps) | set(level.shops) | set(level.chests) | set(level.bosses) | {hideout}
+    on_path = {c for e in path(level.passages, level.start, level.finish) for c in e}
+    trap_cells = [x for x in sorted(level.dist) if x not in taken and x not in on_path
+                  and level.dist[x] >= ADVENTURE_SAFE and x != level.finish]
+    dungeon.place_traps(m, level, trap_cells)
+    dungeon.add_corridors(m, level, taken | set(level.traps))
+    level.own = own_land(rng, level, keep_out=hideout)
+    m.adventure = level                       # до сетки света: своя земля в ней освещена
+    dungeon.place_torches(m, level)
+    m.lights = dungeon.static_lights(m, level)
+    m.sight_dark = ADVENTURE_DARK
+    if m.sight_dark:
+        m.build_light_grid()
+    m.on_obstacle_gone = lambda o: _wall_gone(m, level, o)
     me, ghost = m.blue, m.red
     me.x, me.y = center(*level.start)
     me.ammo = ADVENTURE_AMMO
     ghost.offstage = True
     ghost.x, ghost.y = center(*hideout)
     m.adventure = level
+
+
+def own_land(rng, level, keep_out=None):
+    """Своя земля: клетка входа и ещё доля ADVENTURE_OWN_LAND клеток пятнами — от случайных затравок растут по
+    проходам до ~ADVENTURE_OWN_PATCH клеток; выход и keep_out (клетка второго мага «за кадром») — нейтральные. Выбор — rng (то же зерно — та же земля)."""
+    cells = [(c, r) for r in range(level.rows) for c in range(level.cols)]
+    want = 1 + round((len(cells) - 1) * ADVENTURE_OWN_LAND)
+    nb = {}
+    for a, b in sorted(level.passages):
+        nb.setdefault(a, []).append(b)
+        nb.setdefault(b, []).append(a)
+    own, seed = set(), level.start
+    while len(own) < want:
+        patch, edge = {seed}, [seed]
+        while edge and len(patch) < ADVENTURE_OWN_PATCH and len(own) + len(patch) < want:
+            x = edge.pop(rng.randrange(len(edge)))
+            for n in nb.get(x, []):
+                if n not in own and n not in patch and n not in (level.finish, keep_out) \
+                        and len(patch) < ADVENTURE_OWN_PATCH:
+                    patch.add(n)
+                    edge.append(n)
+        own |= patch
+        free = [x for x in cells if x not in own and x not in (level.finish, keep_out)]
+        if not free:
+            break
+        seed = rng.choice(free)
+    return own
+
+
+def _wall_gone(m, level, o):
+    """Препятствие сломано: треснувшая стена — новый проход в графе (и для мобов)."""
+    if dungeon.open_wall(level, o):
+        level.hops = hop_table(level)
+        level.light_v += 1                    # свет факелов теперь проходит и сквозь пролом
+        m.build_light_grid()
+
+
+def boss_cells(rng, level, taken=(), count=1):
+    """Клетки боссов: не ближе ADVENTURE_BOSS_FAR пути до выхода (шагов от входа), не на кратчайшем пути вход→выход,
+    не вход, не выход, не занятые (кемпы, магазины); выбор — rng. Таких нет — без условия «в стороне»."""
+    far = ADVENTURE_BOSS_FAR * level.dist.get(level.finish, 0)
+    on_path = {c for e in path(level.passages, level.start, level.finish) for c in e}
+    base = [x for x in sorted(level.dist) if level.dist[x] >= far and x not in taken
+            and x not in (level.start, level.finish)]
+    spots = [x for x in base if x not in on_path] or base
+    return rng.sample(spots, min(count, len(spots)))
 
 
 def _camp(m, key, c, r, tier, power=1.0):
@@ -260,9 +314,11 @@ def adventure_tick(m):
 
 
 def hop_table(level):
-    """Следующая клетка пути по проходам: {(откуда, куда): соседняя клетка} (обход в ширину от каждой клетки)."""
+    """Следующая клетка пути по проходам: {(откуда, куда): соседняя клетка} (обход в ширину от каждой клетки). Проходы
+    с лавой — не для мобов: их в таблице нет (в обход)."""
     nb = {}
-    for a, b in level.passages:
+    lava = set(level.lava_edges)
+    for a, b in level.passages - lava:
         nb.setdefault(a, []).append(b)
         nb.setdefault(b, []).append(a)
     hops = {}

@@ -494,11 +494,68 @@ func ammo_pack(ci: CanvasItem, font: Font, a: Dictionary) -> void:
 	var r := float(cfg("ARTIFACT_R"))
 	var c := Vector2(a["x"], a["y"])
 	var mana: bool = a.get("kind") == "mana"
-	icon(ci, "mana" if mana else "charges", c, r * 1.3)
-	_label(ci, font, str(int(a.get("n", cfg("AMMO_PACK")))), c + Vector2(0, r * 1.3 - 4),
-		Color8(130, 190, 255) if mana else rgb(cfg("AMMO_COLOR")))
+	icon(ci, "mana_potion" if mana else "charges", c, r * 1.3)   # точка маны даёт банку маны
+	var n := int(a.get("n", cfg("AMMO_PACK")))
+	if not mana or n > 1:
+		_label(ci, font, str(n), c + Vector2(0, r * 1.3 - 4), Color8(130, 190, 255) if mana else rgb(cfg("AMMO_COLOR")))
 	if life < 900:
 		timer(ci, font, life, c + Vector2(r + 3, r - 8))
+
+
+# Сундук приключения: k — насколько открыт (0 закрыт, 1 открыт — крышка откинута, внутри пусто).
+func chest(ci: CanvasItem, c: Vector2, k: float) -> void:
+	var w := float(cfg("ARTIFACT_R")) * 2.4
+	var h := w * 0.62
+	var wood := Color8(120, 74, 38)
+	var dark := Color8(70, 40, 20)
+	var band := Color8(200, 170, 80)
+	var box := Rect2(c.x - w / 2, c.y - h * 0.3, w, h * 0.8)
+	ci.draw_rect(Rect2(box.position + Vector2(2, 3), box.size), Color(0, 0, 0, 0.35))   # тень
+	if k > 0.0:                                          # открыт: тёмное нутро, крышка откинута назад
+		ci.draw_rect(Rect2(box.position.x + 3, box.position.y - h * 0.18, w - 6, h * 0.22), Color8(25, 16, 10))
+		var lid_h := h * 0.42 * (1.0 - 0.6 * k)
+		ci.draw_rect(Rect2(box.position.x, box.position.y - h * 0.18 - lid_h, w, lid_h), dark.lerp(wood, 0.3))
+		ci.draw_rect(Rect2(box.position.x, box.position.y - h * 0.18 - lid_h, w, 2), band)
+	ci.draw_rect(box, wood)
+	ci.draw_rect(Rect2(box.position.x, box.position.y, w, 3), band)
+	ci.draw_rect(Rect2(box.position.x + w * 0.2, box.position.y, 3, box.size.y), band)
+	ci.draw_rect(Rect2(box.end.x - w * 0.2 - 3, box.position.y, 3, box.size.y), band)
+	if k <= 0.0:                                         # закрыт: крышка сверху, замок
+		ci.draw_rect(Rect2(box.position.x, box.position.y - h * 0.32, w, h * 0.34), wood.lightened(0.08))
+		ci.draw_rect(Rect2(box.position.x, box.position.y - h * 0.32, w, 3), band)
+		ci.draw_rect(Rect2(c.x - 4, box.position.y - 5, 8, 9), band)
+		ci.draw_rect(Rect2(c.x - 1, box.position.y - 2, 2, 4), dark)
+	ci.draw_rect(box, dark, false, 2.0)
+
+
+# Награда из сундука взлетает и тает: банка — иконкой, патроны/деньги — иконкой с числом, опыт — «+N XP».
+func chest_loot(ci: CanvasItem, font: Font, c: Vector2, kind: String, n: int, age: float) -> void:
+	var life := float(cfg("CHEST_POPUP_TIME"))
+	var a := clampf((life - age) / 0.5, 0.0, 1.0)
+	var at := c - Vector2(0, 24 + age / life * 34)
+	var r := float(cfg("ARTIFACT_R")) * 1.2
+	ci.draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+	var mod := Color(1, 1, 1, a)
+	match kind:
+		"mana_potion", "heal_potion":
+			_icon_a(ci, kind, at, r, mod)
+		"ammo":
+			_icon_a(ci, "charges", at, r, mod)
+			_label(ci, font, "+%d" % n, at + Vector2(0, r + 6), with_a(rgb(cfg("AMMO_COLOR")), 255 * a))
+		"money":
+			coin(ci, at, r * 0.6)
+			_label(ci, font, "+%d" % n, at + Vector2(0, r + 6), with_a(rgb(cfg("MONEY_COLOR")), 255 * a))
+		_:
+			_label(ci, font, "+%d XP" % n, at, with_a(Color8(170, 230, 255), 255 * a))
+
+
+func _icon_a(ci: CanvasItem, kind: String, c: Vector2, r: float, mod: Color) -> void:
+	var path: String = assets.content.get("items", {}).get(kind, {}).get("icon", "icons/%s.png" % kind)
+	var tex = assets.texture(path)
+	if tex == null:
+		tex = assets.texture("icons/%s.png" % kind)
+	if tex != null:
+		ci.draw_texture_rect(tex, Rect2(c - Vector2(r, r), Vector2(2 * r, 2 * r)), false, mod)
 
 
 # Точка снабжения: кольцо; за SUPPLY_WARN с до пачки — пульсирует. Точка у фонтана — только перед пачкой.

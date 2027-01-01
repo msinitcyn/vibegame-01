@@ -316,3 +316,11 @@ def test_buy_is_recorded_and_replayed():
     while not r.done:
         r.step()
     assert r.match.blue.money == m.blue.money and r.match.blue.items == m.blue.items
+
+
+def test_start_money_buys_at_most_one_gear():
+    """Снаряжение дорогое: со стартовыми деньгами — не больше одной вещи (openspec neutral-gear-price)."""
+    from duel import config
+    cheapest = sorted(config.GEAR_PRICES)[:2]
+    assert config.START_MONEY < sum(cheapest)
+    assert all(new >= 2 * old for new, old in zip(config.GEAR_PRICES, (20, 30, 45, 65, 90)))

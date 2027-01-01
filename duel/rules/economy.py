@@ -68,7 +68,7 @@ class EconomyRules:
         dx = _cfg.SUPPLY_X * f.height / BASE_H
         pts = []
         for kind, x, y in (("ammo", cx - dx, top), ("mana", cx + dx, top)):
-            amount = _cfg.SUPPLY_AMMO if kind == "ammo" else _cfg.SUPPLY_MANA
+            amount = _cfg.SUPPLY_AMMO if kind == "ammo" else _cfg.SUPPLY_MANA_POTIONS
             for px, py in ((x, y), (2 * cx - x, 2 * cy - y)):
                 pts.append(SupplyPoint(kind, px, py, amount, _cfg.SUPPLY_EVERY, _cfg.SUPPLY_FIRST))
         for team, (x, y) in self.fountains().items():
@@ -96,15 +96,52 @@ class EconomyRules:
                         or getattr(a, "team", None) not in (None, p.team) or p.dead_at is not None:
                     continue
                 n = AMMO_PACK if a.amount is None else a.amount
-                if a.kind == "mana":          # полная мана — пачка всё равно подбирается (сопернику не достанется)
-                    p.mana = min(p.max_mana, p.mana + n)
-                    self.emit("mana_pack", p.id, n)
+                if a.kind == "mana":          # банки маны в ячейку; стек полон — пачка всё равно пропадает
+                    got = 0
+                    for _ in range(n):
+                        if self.can_carry(p, "mana_potion"):
+                            self.receive_item(p, "mana_potion")
+                            got += 1
+                    self.emit("mana_pack", p.id, got)
                     a.life = 0
                     continue
                 p.ammo += n
                 a.life = 0
                 self.emit("ammo", p.id, n)
         self.ammo_packs = [a for a in self.ammo_packs if a.life > 0]
+
+    def update_chests(self):
+        """Сундуки: маг коснулся закрытого — открылся и дал одну награду по CHEST_WEIGHTS (банка при полном стеке —
+        не выпадает); открытый стоит пустым."""
+        for c in self.chests:
+            if c.opened:
+                continue
+            for p in self.players:
+                if p.dead_at is not None or getattr(p, "offstage", False) \
+                        or math.hypot(c.x - p.x, c.y - p.y) >= p.radius + ARTIFACT_R:
+                    continue
+                self.open_chest(p, c)
+                break
+
+    def open_chest(self, p, c):
+        from ..config import CHEST_AMMO, CHEST_MONEY, CHEST_WEIGHTS, CHEST_XP
+        pool = [(k, w) for k, w in sorted(CHEST_WEIGHTS.items()) if k not in POTIONS or self.can_carry(p, k)]
+        kind = self.rng.choices([k for k, _ in pool], weights=[w for _, w in pool])[0]
+        n = 1
+        if kind in POTIONS:
+            self.receive_item(p, kind)
+        elif kind == "ammo":
+            n = CHEST_AMMO
+            p.ammo += n
+        elif kind == "money":
+            n = CHEST_MONEY
+            p.money += n
+            self.emit("money", p.id, n)
+        elif kind == "xp":
+            n = CHEST_XP
+            self.gain_xp(p, n)
+        c.opened, c.loot, c.n = True, kind, n
+        self.emit("chest", p.id, kind, n, c.id)
 
     def can_carry(self, p, kind):
         """Хватит ли места: мгновенные и снаряжение — всегда; прочие — не больше CARRY_MAX при себе

@@ -1021,10 +1021,11 @@ class ItemsRules:
         self.flasks = [f for f in self.flasks if f.t < _config.FLASK_FLY]
 
     @staticmethod
-    def poison_with(u, owner, tick):
-        """Яд склянки: FLASK_TIME, тик раз в FLASK_EVERY; повтор обновляет время, урон тика — больший из двух."""
+    def poison_with(u, owner, tick, time=None):
+        """Яд склянки: time (FLASK_TIME), тик раз в FLASK_EVERY; повтор обновляет время (не короче оставшегося),
+        урон тика — больший из двух (яды не складываются)."""
         fresh = getattr(u, "venom", 0.0) <= 0
-        u.venom = _config.FLASK_TIME
+        u.venom = max(getattr(u, "venom", 0.0), _config.FLASK_TIME if time is None else time)
         u.venom_by = owner
         u.venom_tick = tick if fresh else max(tick, getattr(u, "venom_tick", 0.0))
         if fresh:
@@ -1044,6 +1045,9 @@ class ItemsRules:
         n = u.venom_tick
         if u in self.players:
             self.hurt_player(u, n, by=u.venom_by)
+        elif u in self.clones:
+            if u.alive:
+                u.hurt(n)
         elif u.alive:
             u.hurt(u.venom_by, n)
 

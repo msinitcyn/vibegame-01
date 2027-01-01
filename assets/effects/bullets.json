@@ -93,5 +93,6 @@
     "body": "#58d8ff",
     "edge": "#2478a8",
     "trail": 5
-  }
+  },
+  "pellet_scale": 0.6
 }

@@ -224,8 +224,30 @@ HERO_GROWTH = {h: {} for h in (
     "dark", "shadow", "necro", "witch", "earth", "nature", "crystal", "beastmaster",
 )}
 HERO_GROWTH["phoenix"] = {"hp": 5 * HP_UNIT, "damage": 0.4 * HP_UNIT * BULLET_SHARE}
+# Стиль основной атаки (ЛКМ; openspec hero-attack-styles): "bullet" — одиночная пуля, "ray" — непрерывный луч,
+# "shotgun" — картечь. Герою без своего "attack" в HERO_STATS — ATTACK_STYLE.
+ATTACK_STYLE = "bullet"
+RAY_RANGE = 270                  # луч Света: дальность, пикс (его "range")
+RAY_DPS = 10.0                   # урон луча в секунду (при уроне героя BULLET_DAMAGE; растёт вместе с уроном)
+RAY_AMMO_EVERY = 0.7             # патрон — за каждые столько секунд луча
+SHOTGUN_PELLETS = 6              # картечь Воды: дробинок за выстрел (один патрон)
+SHOTGUN_SPREAD = 0.52            # ширина веера, рад (~30°), дробинки — равномерно, без случайности
+SHOTGUN_RANGE = 200              # путь дробинки, пикс (её "range")
+SHOTGUN_DAMAGE = 2               # урон дробинки (её "damage")
+SHOTGUN_SHOT_CD = 0.7            # пауза между выстрелами картечью, с (стиль без героя — ставят тесты)
+BOUNCE_COUNT = 3                 # камень Земли: целей за выстрел (первая и прыжки)
+BOUNCE_R = 220                   # прыжок — к ближайшему видимому врагу не дальше, пикс
+BOUNCE_FALLOFF = 0.25            # урон каждого прыжка меньше прошлого на эту долю
+OWN_LAND_CALM_MULT = 3.0         # восстановление вне боя на своей земле — во столько раз быстрее (арена и приключение)
+OWN_LAND_SPEED = 1.15            # приключение: на своей земле маг бегает быстрее во столько раз
+SCENE_RAY_HOLD = 0.4             # сцены и ролики: «fire» у луча Света — держать атаку столько секунд
+PUSH_DIST = 70                   # серп Воздуха отбрасывает цель от мага на столько, пикс
 HERO_STATS = {h: {} for h in HERO_GROWTH}
 HERO_STATS.update({
+    "light": {"attack": "ray", "range": RAY_RANGE},
+    "frost": {"attack": "spear"},
+    "earth": {"attack": "bounce"},
+    "dark": {"attack": "toxin"},          # урон попадания — TOXIN_HIT (ниже, после BULLET_DAMAGE)
     "phoenix": {"hp": 24 * HP_UNIT},
     "bomber": {"splash": 40, "shot_cd": 0.45},
     "sun": {"range": 540},
@@ -239,7 +261,7 @@ HERO_STATS.update({
     "shadow": {"hp": 24 * HP_UNIT, "speed": 145, "melee_damage": 6 * HP_UNIT},
     "necro": {"ammo": 24},
     "witch": {"range": 405},
-    "wind": {"speed": 150},
+    "wind": {"attack": "push", "speed": 150},
     "storm": {"range": 585, "shot_cd": 0.4},
     "tornado": {"hp": 32 * HP_UNIT},
     "mist": {"hp": 28 * HP_UNIT, "speed": 135},
@@ -464,7 +486,7 @@ AMMO_LIFETIME = 10.0             # сколько пачка лежит на п�
 # к синему, мана — к красному; на нижней наоборот (поворот на 180°). Взяли — через SUPPLY_EVERY с снова; за
 # SUPPLY_WARN с до появления точка загорается (видно обоим). Дома — маленькая пачка у фонтана (только хозяину).
 SUPPLY_AMMO = 40                 # патронов на нейтральной точке
-SUPPLY_MANA = 60                 # маны на нейтральной точке
+SUPPLY_MANA_POTIONS = 1          # банок маны с нейтральной точки маны (в ячейку банок)
 SUPPLY_EVERY = 15.0              # через сколько секунд после подбора точка снова даёт пачку
 SUPPLY_FIRST = 8.0               # первая пачка — через столько секунд после старта
 SUPPLY_WARN = 3.0                # за столько секунд до появления точка подсвечивается
@@ -499,6 +521,44 @@ MOB_TIERS = {                    # жизни ×1,5 к прежним (6/12/18):
     "medium": {"hp": 18 * HP_UNIT, "damage": 2 * HP_UNIT, "money_mult": 1.0, "ring": "outer"},
     "strong": {"hp": 27 * HP_UNIT, "damage": 3 * HP_UNIT, "money_mult": 2.0, "ring": "outer"},
 }
+# Лава и ловушки (openspec dungeon-look-and-hazards; duel/rules/hazards.py) — общие правила, пока только в приключении.
+LAVA_DPS = 70                    # урон лавы в секунду (щит гасит); маг с полными жизнями не переживёт LAVA_KILL_TIME
+LAVA_KILL_TIME = 2.0             # …столько секунд (проверка тестом: жизни любого героя / LAVA_DPS меньше)
+LAVA_W = 56                      # ширина ручья лавы, пикс
+TRAP_IDLE = 2.5                  # ловушка: покой, с
+TRAP_WARN = 1.0                  # …предупреждение (видно и слышно), с
+TRAP_HIT = 0.6                   # …удар (шипы торчат, полоса горит), с
+SPIKES_R = 38                    # шипы: радиус
+SPIKES_DAMAGE = 4 * HP_UNIT      # …урон стоящим на них в начале удара
+FIRE_STRIP_W = 34                # огненная полоса: ширина
+FIRE_STRIP_DPS = 24              # …урон в секунду, пока горит
+TURRET_EVERY = 1.6               # турель на стене: выстрел раз в столько секунд (последние TRAP_WARN — предупреждение)
+TURRET_HP = 15 * HP_UNIT         # …прочность (ломается пулями и ударами)
+TURRET_R = 16                    # …радиус
+TURRET_RANGE = 480               # …стреляет в видимого мага не дальше
+TURRET_DAMAGE = 2 * HP_UNIT      # …урон снаряда
+# Темнота (приключение): что видно игроку — только освещённое (duel/snapshot.py _sight).
+SELF_LIGHT_R = 230               # свой свет мага
+TORCH_LIGHT_R = 250              # факел
+LAVA_LIGHT_R = 150               # лава (от любой точки ручья)
+SHOT_LIGHT_R = 140               # вспышка выстрела (и мага, и моба, и турели)…
+SHOT_LIGHT_TIME = 0.6            # …горит столько, с
+LIGHT_GRID = 40                  # шаг сетки освещённости статичными светами, пикс (считается раз на уровень)
+
+# Боссы (openspec adventure-big-level-boss): моб тира "boss" с полем boss = ключ таблицы. speed — множитель
+# скорости моба, sprite — лист вида (заглушка), tint — тон, powers — суперсилы (duel/rules/bosses.py BOSS_POWERS).
+BOSSES = {
+    "charger": {"hp": 120 * HP_UNIT, "radius": 30, "speed": 0.9, "damage": 4 * HP_UNIT, "reward": 60, "xp": 12,
+                "sprite": "mob_strong_melee", "tint": "#d27864", "powers": ("dash",)},
+}
+BOSS_RALLY_R = 420               # злой босс зовёт мобов без цели в таком радиусе (сквозь стены) на свою цель
+CHARGER_DASH_R = 340             # Таран: начинает рывок, если цель ближе,
+CHARGER_DASH_CD = 4.0            # …не чаще, с
+CHARGER_DASH_WINDUP = 0.8        # замах: стоит столько, потом запоминает, где маг, и бежит туда
+CHARGER_DASH_SPEED = 560         # скорость рывка, пикс/с
+CHARGER_DASH_TIME = 0.75         # бежит не дольше, с (упёрся в препятствие — раньше)
+CHARGER_DASH_DAMAGE = 7 * HP_UNIT   # урон касанием — раз за рывок (щит гасит)
+CHARGER_KNOCK = 90               # отброс сбитого мага, пикс
 MOB_RING_SLOTS = {"outer": 10, "middle": 0, "inner": 0}    # 1×1; в 2×2 умножается на 1.5
 # Пока мобы — только на внешнем кольце (все тиры делят его 10 мест); среднее и внутреннее пустые.
 MOB_TOTAL_SLOTS = sum(MOB_RING_SLOTS.values())
@@ -602,6 +662,7 @@ GUARDIAN_POST = 0.6              # посты — на диагоналях ар
 PHYSICAL = 1
 ETHEREAL = 2
 MISSILE = 4                      # пули и снаряды (ещё и PHYSICAL): «Стена деревьев» держит только их — тела проходят
+BODY = 8                         # тела (маги, двойники, мобы, призывы; ещё и PHYSICAL): решётка держит только их
 WALL_PACK_LEN = 56               # «Стенки»: длина стенки, пикс (встаёт поперёк прицела) — чуть шире мага
 WALL_PACK_W = 18                 # …толщина
 # Виды препятствий. shape: circle (r) / capsule (w — толщина, длина — у самого препятствия);
@@ -627,6 +688,18 @@ OBSTACLES = {
     "maze_wall": {"shape": "capsule", "w": "ADVENTURE_WALL_W", "blocks": PHYSICAL, "opaque": True, "hidden": False,
                   "bullet": "absorb", "weaken": 1.0, "material": "stone", "hp": None, "time": None,
                   "grow": None, "fade": 0.0},
+    "maze_brick": {"shape": "capsule", "w": "ADVENTURE_WALL_W", "blocks": PHYSICAL, "opaque": True, "hidden": False,
+                   "bullet": "absorb", "weaken": 1.0, "material": "stone", "hp": None, "time": None,
+                   "grow": None, "fade": 0.0},
+    "maze_cracked": {"shape": "capsule", "w": "ADVENTURE_WALL_W", "blocks": PHYSICAL, "opaque": True, "hidden": False,
+                     "bullet": "absorb", "weaken": 1.0, "material": "stone", "hp": "ADVENTURE_CRACKED_HP",
+                     "time": None, "grow": None, "fade": 0.0},
+    "maze_grate": {"shape": "capsule", "w": "ADVENTURE_GRATE_W", "blocks": BODY, "opaque": False, "hidden": False,
+                   "bullet": "absorb", "weaken": 1.0, "material": "stone", "hp": None, "time": None,
+                   "grow": None, "fade": 0.0},
+    "turret": {"shape": "circle", "r": "TURRET_R", "blocks": PHYSICAL, "opaque": False, "hidden": False,
+               "bullet": "absorb", "weaken": 1.0, "material": "stone", "hp": "TURRET_HP", "time": None,
+               "grow": None, "fade": 0.0},
     "wall_block": {"shape": "capsule", "w": "WALL_PACK_W", "blocks": PHYSICAL, "opaque": True, "hidden": False,
                    "bullet": "absorb", "weaken": 1.0, "material": "stone", "hp": "WALL_PACK_HP",
                    "time": "WALL_PACK_TIME", "grow": None, "fade": 0.0},
@@ -674,7 +747,7 @@ GEAR_STACK = 5
 GEAR_SPEED = 11                  # ботинки: +11 пикс/с за стак (126 -> 137: уже быстрее мобов; 5 — 181)
 GEAR_HP = 6 * HP_UNIT            # броня: +столько к запасу жизней за стак (и сразу столько же жизней)
 GEAR_FIRE = 0.15                 # автомат: +15 % скорострельности за стак от исходной (5 стаков — +75 %)
-GEAR_PRICES = (20, 30, 45, 65, 90)   # снаряжение: цена 1-го, 2-го … стака (каждый дороже); пусто — ITEM_PRICES
+GEAR_PRICES = (40, 60, 90, 130, 180)   # снаряжение: цена 1-го, 2-го … стака (каждый дороже); пусто — ITEM_PRICES
 GEAR_LEVELS = (1, 5, 10, 15, 20)  # снаряжение (центральный магазин): с какого уровня героя продаётся 1-й, 2-й … стак
 GEAR_SWORD_DAMAGE = 1 * HP_UNIT     # меч: +столько к урону удара за стак (начиная с GEAR_SWORD_FROM)
 GEAR_SWORD_FROM = 1              # меч: начиная с этого стака каждый — ещё +GEAR_SWORD_DAMAGE к урону удара (1 — с первого)
@@ -843,6 +916,10 @@ FLASK_HIT = 3.0                  # урон удара облака (≈3 % жи
 FLASK_TICK = 2.25                # урон тика яда (8 тиков ≈ 20 %)
 FLASK_EVERY = 1.0                # тик яда раз в столько секунд
 FLASK_TIME = 8.0                 # яд действует столько секунд
+TOXIN_TIME = 3                  # сгусток Тьмы: яд столько секунд (тик — раз в FLASK_EVERY, как у «Склянки»)
+TOXIN_HIT = round(0.5 * BULLET_DAMAGE)                          # урон попадания сгустка (меньше пули)
+TOXIN_DPS = (1.6 * BULLET_DAMAGE - TOXIN_HIT) / TOXIN_TIME      # яд: вместе с попаданием ≈ 1.6 пули Огня
+HERO_STATS["dark"]["damage"] = TOXIN_HIT
 FLASK_FX = 0.6                   # вспышка пламени на тике, с (клиент)
 HOLE_RANGE = 450                # «Чёрная дыра»: в точке у курсора не дальше этого
 HOLE_R = 170                    # …радиус притяжения

@@ -63,3 +63,31 @@ def test_bot_readies_every_new_artifact():
         b.items[0] = kind
         b.hp = b.max_hp // 4 if kind == "ash" else b.max_hp    # «Из пепла» — когда почти убили
         assert bot.ready_items(b, (r.x, r.y)), kind
+
+
+def test_bot_uses_flask_graveyard_and_avatar():
+    """Бот на правилах: склянку и кладбище — в соперника; аватар — позади себя, побит — прыжок в аватар."""
+    import math
+    from duel.brain import SmartBot
+    m = new_match(); b, r = m.blue, m.red
+    r.x, r.y = b.x + 200, b.y
+    bot = SmartBot(m, "blue", seed=5)
+    bot.remember()
+    for kind in ("poison_flask", "bone_cage"):
+        b.items[0] = kind
+        ready = bot.ready_items(b, (r.x, r.y))
+        assert ready and ready[0][1] == 200, kind               # курсор — на сопернике
+    b.items[0] = "avatar"
+    ready = bot.ready_items(b, (r.x, r.y))
+    assert ready and bot.cast_at[0][0] < b.x                     # ставит позади: прочь от соперника
+    slot, reach = bot.use_slot(b, (r.x, r.y), *ready[0])
+    m.apply_item(b, "avatar")
+    av = m.avatar_of(b)
+    assert av is not None and av.x < b.x
+    bot.item_cd = 0                                              # пауза бота после каста — не мешает проверке
+    b.hp = b.max_hp                                              # цел — не прыгает
+    assert not bot.ready_items(b, (r.x, r.y))
+    b.hp = b.max_hp // 4                                         # побит — прыжок без маны
+    b.mana = 0
+    assert bot.ready_items(b, (r.x, r.y))
+    assert math.hypot(av.x - r.x, av.y - r.y) > 200
