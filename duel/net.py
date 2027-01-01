@@ -27,7 +27,7 @@
      "paused": bool, "seats": {"blue": {"who": "human"|"bot"|"away"|null, "name", "ready", "hero", "away_left"}},
      "spectators": N, "snap": {...}, "events": [[...], ...],
      "countdown": сек (перед партией или после снятия паузы), "hold": "blue"|"red"|null (кто поставил паузу),
-     "menus": {"blue": bool}, "pauses": {"blue": осталось}, "can_hold": {"blue": bool},
+     "menus": {"blue": bool}, "can_hold": {"blue": bool},
      "bot_level": "normal", "bots": ["easy", "normal", "hard", "ai:имя"], "test_mode": bool}
     {"type": "bye"}                                      сервер закрывается
 В комнате, клиент -> сервер:

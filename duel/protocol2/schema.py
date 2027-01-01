@@ -107,7 +107,6 @@ MESSAGES = (
         O("countdown", "num", "отсчёт до начала или после паузы, с"),
         O("hold", "any", "кто держит паузу"),
         O("menus", "dict", "место → открыто меню"),
-        O("pauses", "dict", "место → сколько пауз осталось"),
         O("can_hold", "dict", "место → может поставить паузу"),
         O("stats", "dict", "место → статистика связи"),
         O("seats", "any", "места: кто сидит, готов, герой"),
@@ -195,6 +194,8 @@ _lob("watch", S2C, "Вошли зрителем.", F("room", "int"))
 _lob("full", S2C, "Мест или комнат нет.", O("why", "str?"))
 _lob("noroom", S2C, "Такой комнаты нет.")
 _lob("room_closed", S2C, "Комната закрыта.", O("why", "str?"))
+_lob("seat_held", S2C, "Ответ на seat_check: место ждёт игрока в этой комнате.", F("room", "int"))
+_lob("seat_gone", S2C, "Ответ на seat_check: места нет; why — почему партию закрыли без игрока.", O("why", "str?"))
 _lob("bots", S2C, "Сети ИИ на сервере (админ).", F("list", "list"), F("levels", "list"))
 _lob("bot_error", S2C, "Ошибка загрузки или удаления сети.", F("error", "str"), O("name", "str"))
 _lob("bot_uploaded", S2C, "Сеть загружена.", F("name", "str"))
@@ -239,6 +240,8 @@ _lob("login", C2S, "Вход.", F("name", "str"), F("password", "str"))
 _lob("logout", C2S, "Выход.", O("token", "str"))
 _lob("resume", C2S, "В лобби — вход по ключу (token); в комнате — снять паузу.", O("token", "str"))
 _lob("create", C2S, "Создать комнату.", O("name", "str"), O("seats", "list", "места этому соединению (хотсит)"))
+_lob("seat_check", C2S, "Новый запуск: ждёт ли место с этим ключом (ответ seat_held / seat_gone).", F("token", "str"))
+_lob("seat_abandon", C2S, "Отказаться от места с этим ключом: партия закрывается.", F("token", "str"))
 _lob("leave", C2S, "Уйти (из комнаты — в лобби; из лобби — закрыть).", O("journal", "any"))
 _lob("buy", C2S, "Купить в магазине, на котором стоит маг.", F("kind", "str"), O("seat", "str"))
 _lob("ready", C2S, "Готов / не готов.", F("ready", "bool"))

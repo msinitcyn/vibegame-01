@@ -222,7 +222,6 @@ class NetClient:
         hold = msg.get("hold")
         self.ctx.net_session.net_hold = hold if isinstance(hold, str) and hold in self.ctx.net_session.net_seats else None
         self.ctx.net_session.net_menus = msg.get("menus") if isinstance(msg.get("menus"), dict) else {}
-        self.ctx.net_session.net_pauses = msg.get("pauses") if isinstance(msg.get("pauses"), dict) else {}
         self.ctx.net_session.net_can_hold = msg.get("can_hold") if isinstance(msg.get("can_hold"), dict) else {}
         self.playback.push(msg["tick"], msg["snap"], msg["events"], msg.get("waiting", False),
                            msg.get("game", 0))
@@ -401,7 +400,7 @@ class NetClient:
         self.ctx.net_session.net_pick, self._pick_ctl, self.pick_focus = None, None, None
         self._pool_sent = False
         self.ctx.net_session.net_bot_level, self.ctx.net_session.net_bot_levels = "normal", ["easy", "normal", "hard"]
-        self.ctx.net_session.net_hold, self.ctx.net_session.net_menus, self.ctx.net_session.net_pauses, self.ctx.net_session.net_can_hold = None, {}, {}, {}
+        self.ctx.net_session.net_hold, self.ctx.net_session.net_menus, self.ctx.net_session.net_can_hold = None, {}, {}
         self.ctx.net_session.menu_sent = False
         self.ctx.chat.reset()
         self.stats_reset()

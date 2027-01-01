@@ -117,6 +117,14 @@ func text_or(key: String, fallback: String) -> String:
 
 # ------------------------------------------------------------------ герои (content.json: config, heroes)
 
+# Значение конфига пакета; нет ключа — ошибка в журнале.
+func cfg(key: String):
+	var c := _config()
+	if not c.has(key):
+		push_error("нет в конфиге: " + key)
+	return c.get(key)
+
+
 func _config() -> Dictionary:
 	var c = content.get("config", {})
 	return c if c is Dictionary else {}

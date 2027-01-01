@@ -56,11 +56,11 @@ def test_protocol_message_sets():
 def test_state_has_all_wire_fields():
     msg = protocol.state(
         room=3, tick=10, game=1, phase="play", waiting=False, paused=False, countdown=0,
-        hold=None, menus={"blue": False}, pauses={"blue": 2}, can_hold={"blue": True},
+        hold=None, menus={"blue": False}, can_hold={"blue": True},
         stats={}, seats={}, spectators=0, mode="1v1", captains={"blue": None}, bot_level="normal",
         bots=["easy"], test_mode=False, snap={}, events=[])
     assert list(msg) == ["type", "room", "tick", "game", "phase", "waiting", "paused",
-                         "countdown", "hold", "menus", "pauses", "can_hold", "stats", "seats",
+                         "countdown", "hold", "menus", "can_hold", "stats", "seats",
                          "spectators", "mode", "captains", "bot_level", "bots", "test_mode",
                          "snap", "events", "pick", "open", "queue"]
 

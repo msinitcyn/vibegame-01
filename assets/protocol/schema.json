@@ -152,10 +152,6 @@
      "type": "object",
      "description": "место → открыто меню"
     },
-    "pauses": {
-     "type": "object",
-     "description": "место → сколько пауз осталось"
-    },
     "can_hold": {
      "type": "object",
      "description": "место → может поставить паузу"
@@ -789,6 +785,40 @@
     "type"
    ]
   },
+  "s2c_seat_held": {
+   "description": "Ответ на seat_check: место ждёт игрока в этой комнате.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "seat_held"
+    },
+    "room": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "type",
+    "room"
+   ]
+  },
+  "s2c_seat_gone": {
+   "description": "Ответ на seat_check: места нет; why — почему партию закрыли без игрока.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "seat_gone"
+    },
+    "why": {
+     "type": [
+      "string",
+      "null"
+     ]
+    }
+   },
+   "required": [
+    "type"
+   ]
+  },
   "s2c_bots": {
    "description": "Сети ИИ на сервере (админ).",
    "type": "object",
@@ -1392,6 +1422,38 @@
     "type"
    ]
   },
+  "c2s_seat_check": {
+   "description": "Новый запуск: ждёт ли место с этим ключом (ответ seat_held / seat_gone).",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "seat_check"
+    },
+    "token": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type",
+    "token"
+   ]
+  },
+  "c2s_seat_abandon": {
+   "description": "Отказаться от места с этим ключом: партия закрывается.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "seat_abandon"
+    },
+    "token": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type",
+    "token"
+   ]
+  },
   "c2s_leave": {
    "description": "Уйти (из комнаты — в лобби; из лобби — закрыть).",
    "type": "object",
@@ -1774,6 +1836,12 @@
     "$ref": "#/$defs/s2c_room_closed"
    },
    {
+    "$ref": "#/$defs/s2c_seat_held"
+   },
+   {
+    "$ref": "#/$defs/s2c_seat_gone"
+   },
+   {
     "$ref": "#/$defs/s2c_bots"
    },
    {
@@ -1902,6 +1970,12 @@
    },
    {
     "$ref": "#/$defs/c2s_create"
+   },
+   {
+    "$ref": "#/$defs/c2s_seat_check"
+   },
+   {
+    "$ref": "#/$defs/c2s_seat_abandon"
    },
    {
     "$ref": "#/$defs/c2s_leave"

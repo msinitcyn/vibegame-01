@@ -36,7 +36,7 @@ from ..net import FEATURES, PORT, PROTO
 from .room import Room, Seat, clean_name
 from ..status import Health, serve as serve_status
 from ..ws import WS_PORT
-from ..config.net import CONTENT_PORT, SLOW_LAG
+from ..config.net import CONTENT_PORT, SEAT_HOLD, SLOW_LAG
 from ..match import STEP
 from ..replay import load as replay_load, read_index as replay_index
 from . import protocol
@@ -166,6 +166,7 @@ class Server(LobbyMixin, TransportMixin):
         self.proto = proto            # версия протокола в приветствии (тесты проверяют несовпадение)
         self.next_member = 1          # номера участников лобби
         self.challenges = {}          # номер вызвавшего -> {"to": номер вызванного, "until": момент}
+        self.gone_seats = {}          # ключ места отошедшего -> (почему закрыли партию, до какого момента помнить)
         self.seeking = []             # соединения тех, кто ищет соперника (по порядку)
         self.tick_no = 0
         self.running = True
@@ -627,6 +628,7 @@ class Server(LobbyMixin, TransportMixin):
                 if a:
                     a.send(protocol.declined(self.member_name(b), "timeout"))
         self.seeking = [c for c in self.seeking if not c.closed and c in self.lobby]
+        self.gone_seats = {t: v for t, v in self.gone_seats.items() if now < v[1]}
         for room in list(self.rooms.values()):
             try:
                 for conn in room.read(now):          # вышли из комнаты — снова в лобби
@@ -635,6 +637,9 @@ class Server(LobbyMixin, TransportMixin):
                     for conn in room.all_conns():
                         conn.send(protocol.room_closed(room.closing))
                         self.back_to_lobby(conn)
+                    for s in room.seats.values():    # отошедшие узнают, когда вернутся (seat_check)
+                        if s.token and s.conn is None and s.away_until is not None:
+                            self.gone_seats[s.token] = (room.closing, now + SEAT_HOLD)
                     room.seats = room.fresh_seats()
                     room.spectators = []
                 if not room.empty:

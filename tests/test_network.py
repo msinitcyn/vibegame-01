@@ -12,7 +12,6 @@ from duel import i18n
 from duel.config import ITEM_PRICES
 from duel.net import PROTO, Conn, connect, parse_address
 from duel.room import HOLD, SEND_EVERY, SILENCE
-from duel.server.room import HOLD_ALONE, HOLD_PAUSED
 from duel.server import JOIN_WAIT, Server, start_in_thread
 
 
@@ -378,8 +377,8 @@ def test_hold_expires_back_to_lobby():
         srv.close()
 
 
-def test_vs_bot_seat_held_long():
-    """Игра с ботом: браузер в фоне не шлёт пингов — место держится долго (ждать некому)."""
+def test_seat_held_same_with_bot():
+    """С ботом место держится столько же, сколько с человеком: игры ничем не отличаются."""
     clock = Clock()
     srv = make_server(bot=True, clock=clock)
     try:
@@ -390,21 +389,51 @@ def test_vs_bot_seat_held_long():
         for _ in range(20):
             srv.step()
         s = srv.room.seats["blue"]
-        assert s.away_until is not None and abs(s.away_until - clock.now - HOLD_ALONE) < 1
+        assert s.away_until is not None and abs(s.away_until - clock.now - HOLD) < 1
     finally:
         srv.close()
 
 
-def test_paused_seat_held_longer():
-    clock = Clock()
-    srv = make_server(clock=clock)
+def test_new_start_finds_held_seat_and_abandons_it():
+    """Новый запуск: по ключу сервер находит ждущее место; «Нет» — партия с ботом закрыта."""
+    from tests.test_lobby_server import Member
+    srv = make_server()
+    try:
+        papa = Member(srv, "Папа")
+        papa.send({"type": "bot_game"})
+        token = papa.got("seat")["token"]
+        papa.send({"type": "ready", "ready": True})
+        wait(srv, lambda: srv.room.phase == "play", clients=())
+        papa.conn.close()
+        wait(srv, lambda: srv.room.seats["blue"].away_until is not None, clients=())
+        again = Member(srv, "Папа")
+        again.send({"type": "seat_check", "token": token})
+        assert again.got("seat_held")["room"] == srv.room.id
+        again.send({"type": "seat_abandon", "token": token})
+        wait(srv, lambda: not srv.rooms, clients=())
+        again.send({"type": "seat_check", "token": token})
+        assert again.got("seat_gone").get("why") is None
+    finally:
+        srv.close()
+
+
+def test_away_opponent_told_the_game_was_closed():
+    """Оба отошли, один отказался — второй, вернувшись, узнаёт, что соперник вышел."""
+    from tests.test_lobby_server import Member
+    srv = make_server()
     try:
         a, b = Client(srv), Client(srv)
         playing(srv, a, b)
-        srv.room.hold = "blue"                             # пауза
+        srv.room.duel = True
+        ta, tb = a.seat["token"], b.seat["token"]
+        a.conn.close()
         b.conn.close()
-        wait(srv, lambda: srv.room.seats["red"].away_until is not None, clients=(a,))
-        assert abs(srv.room.seats["red"].away_until - clock.now - HOLD_PAUSED) < 1
+        wait(srv, lambda: all(s.away_until is not None for s in srv.room.seats.values()), clients=())
+        m = Member(srv, "Аня")
+        m.send({"type": "seat_abandon", "token": ta})
+        wait(srv, lambda: tb in srv.gone_seats, clients=())
+        m.send({"type": "seat_check", "token": tb})
+        assert m.got("seat_gone")["why"] == "left"
     finally:
         srv.close()
 

@@ -39,6 +39,15 @@ echo "== пакеты: Caddy, файрвол, автообновления бе�
 apt-get install -y -q caddy ufw unattended-upgrades python3
 dpkg-reconfigure -f noninteractive unattended-upgrades || true
 
+echo "== память: swap 1 ГБ и без fwupd (на маленькой машине без swap нехватка памяти вешала её целиком)"
+if ! swapon --show | grep -q .; then
+  [[ -f /swapfile ]] || { fallocate -l 1G /swapfile && chmod 600 /swapfile && mkswap /swapfile; }
+  swapon /swapfile
+fi
+grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+systemctl disable --now fwupd.service fwupd-refresh.timer 2>/dev/null || true
+systemctl mask fwupd.service 2>/dev/null || true
+
 echo "== пользователь и папка данных"
 id spellgunners >/dev/null 2>&1 || useradd --system --home /var/lib/spellgunners --shell /usr/sbin/nologin spellgunners
 install -d -o spellgunners -g spellgunners -m 750 /var/lib/spellgunners

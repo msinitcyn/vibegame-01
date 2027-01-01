@@ -191,6 +191,7 @@ func _make_link(is_home: bool) -> Session:
 	s.left_room.connect(func(n): if s == session: _on_left_room(n))
 	s.closed.connect(func(n): if s == session: _on_session_closed(n))
 	s.message.connect(func(m): if s == session: _on_message(m))
+	s.held_game.connect(func(rid): if s == session: _ask_continue(rid))
 	return s
 
 
@@ -810,7 +811,13 @@ func _on_in_lobby(s: Session) -> void:
 
 
 func _on_in_room() -> void:
+	# возврат после обрыва: пауза игрока остаётся (и ставится снова — нажатая во время обрыва до сервера не дошла)
+	var keep_pause: bool = session.rejoined and play_screen.paused_by_menu
+	session.rejoined = false
 	play_screen.reset()
+	if keep_pause:
+		play_screen.paused_by_menu = true
+		play_screen.send({"type": "pause", "pause": true})
 	lobby_screen.entered_room()
 	nav.show_flow(room_screen)
 
@@ -829,6 +836,7 @@ func _on_room_changed(room: Dictionary) -> void:
 
 # Вышли из комнаты: домой — лобби сервера или меню (своя партия: сервер и комната остаются).
 func _on_left_room(notice: String) -> void:
+	_close_continue()
 	play_screen.reset()
 	nav.go_home(notice)
 
@@ -852,11 +860,39 @@ func _remember_lobby(msg: Dictionary) -> void:
 
 func _on_session_closed(note: String) -> void:
 	_lobby_seen = []
+	_close_continue()
 	if play_screen != null:
 		play_screen.reset()
+	var relink: bool = OS.get_name() == "Web" and session == remote and session.lost
 	if session == remote and home != null:    # с внешнего сервера ушли — экраны снова со своим
 		_use_link(home)
 	nav.go_home(note)
+	if relink:                                # браузер: меню нет — связь оборвалась, подключаемся снова
+		open_online()
+
+
+# На сервере ждёт незаконченная партия (место держится после обрыва): продолжить или выйти из неё.
+var _continue_box: Control
+
+
+func _ask_continue(_room_id: int) -> void:
+	if _continue_box != null:
+		return
+	var s := session
+	_continue_box = UI.panel(UI.vbox([
+		UI.label(assets.text("net.held_game"), 20),
+		UI.hbox([
+			UI.button(assets.text("net.held_continue"), func(): _close_continue(); s.continue_game(), 20),
+			UI.button(assets.text("net.held_leave"), func(): _close_continue(); s.abandon_game(), 20)], 16)], 14))
+	_layer.add_child(_continue_box)
+	_continue_box.reset_size()
+	_continue_box.position = (STAGE - _continue_box.size) / 2
+
+
+func _close_continue() -> void:
+	if _continue_box != null:
+		_continue_box.queue_free()
+		_continue_box = null
 
 
 func _on_message(msg: Dictionary) -> void:

@@ -45,8 +45,7 @@ class RunnerMixin:
         self.recent = deque(maxlen=RECENT_TICKS)
         self.recorder = None
         self.match = Match(mode=self.mode, lives=config.LIVES if self.mode == "1v1" else 1)
-        self.hold, self.resume, self.pause_cool = None, 0.0, 0.0
-        self.pauses = {pid: config.PAUSE_LIMIT for pid in self.pids}
+        self.hold, self.resume = None, 0.0
         self.pending = {pid: Command() for pid in self.pids}
         for b in self.bots.values():      # тестовый режим бота (/bot stop) — только на одну партию
             testcmd.set_bot_mode(b, "play")
@@ -94,13 +93,10 @@ class RunnerMixin:
         if self.hold is None and self.resume > 0 and not paused:     # отсчёт после паузы
             self.resume = max(0.0, self.resume - STEP)
             if self.resume <= 0:
-                self.pause_cool = config.PAUSE_COOLDOWN
                 self.log("пауза кончилась — играем")
         held = self.hold is not None or self.resume > 0
         if held:                              # стоим: нажатия за паузу не копим
             self.pending = {pid: Command(move=(0, 0)) for pid in self.pids}
-        elif self.phase == "play" and not paused:
-            self.pause_cool = max(0.0, self.pause_cool - STEP)
         if self.phase == "countdown" and not paused and not held:
             self.countdown -= STEP
             if self.countdown <= 1e-9:
@@ -120,7 +116,7 @@ class RunnerMixin:
                 waiting=self.phase == "lobby", paused=paused,
                 countdown=round(self.countdown if self.phase == "countdown" else self.resume, 2),
                 hold=self.hold, menus={pid: s.in_menu for pid, s in self.seats.items() if s.conn},
-                pauses=dict(self.pauses), can_hold={pid: self.can_hold(pid) for pid in self.pids},
+                can_hold={pid: self.can_hold(pid) for pid in self.pids},
                 stats={pid: s.stats for pid, s in self.seats.items() if s.conn and s.stats},
                 seats=self.seats_info(), spectators=len(self.spectators), mode=self.mode,
                 captains=dict(self.captain), bot_level=self.bot_level, bots=self.bot_levels(),

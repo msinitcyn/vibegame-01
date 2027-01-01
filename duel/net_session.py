@@ -21,7 +21,6 @@ class NetSession:
         self.net_paused = False       # кто-то потерял связь — партия на паузе
         self.net_hold = None          # кто поставил общую паузу
         self.net_menus = {}           # кто из игроков в меню
-        self.net_pauses = {}          # сколько общих пауз осталось у каждого
         self.net_can_hold = {}        # можно ли сейчас поставить паузу
         self.net_countdown = 0.0      # отсчёт с сервера
         self.net_room = None          # номер/имя комнаты

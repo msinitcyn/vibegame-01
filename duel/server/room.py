@@ -36,9 +36,7 @@ def team_of(pid):
     return "blue" if pid.startswith("blue") else "red"
 SEND_EVERY = 2                    # снимок раз в 2 такта — 30 в секунду
 NET_REPORTS_KEEP = 200            # отчётов о разрывах (logs/net-reports/) — последние столько
-HOLD = 30.0                       # секунд держим место потерявшему связь
-HOLD_ALONE = 600.0                # …если других людей в партии нет (игра с ботом): ждать некому, партия стоит
-HOLD_PAUSED = 120.0               # …если партия на паузе (браузер в фоне не шлёт пингов — игрок отошёл)
+HOLD = config.SEAT_HOLD           # секунд держим место потерявшему связь (партия стоит)
 SILENCE = 3.0                     # столько секунд без сообщений — связь потеряна
 MAX_SPECTATORS = 8                # зрителей в комнате больше не пускаем
 NAME_MAX = 16
@@ -126,8 +124,6 @@ class Room(RunnerMixin):
         self.countdown = 0.0          # фаза countdown: секунд до начала партии
         self.hold = None              # кто поставил общую паузу (цвет) — партия стоит
         self.resume = 0.0             # паузу сняли: секунд отсчёта до продолжения
-        self.pause_cool = 0.0         # после отсчёта: секунд, пока новую паузу ставить нельзя
-        self.pauses = {pid: config.PAUSE_LIMIT for pid in self.pids}
         self.duel = False             # партия из лобби (вызов, подбор, бот): ушёл один — закрыть для всех
         self.closing = None           # причина закрыть партию: "left" / "lost" (сервер вернёт всех в лобби)
         self.recent = deque(maxlen=RECENT_TICKS)    # команды последних тактов — для файла ошибки комнаты
@@ -448,16 +444,13 @@ class Room(RunnerMixin):
         if self.phase == "lobby":
             self.free_seat(pid, "отключился")
         else:
-            hold = self.hold_time(pid)
-            s.away_until = self.clock() + hold
-            self.log(f"{pid} потерял связь — держим место {hold:.0f} с")
+            s.away_until = self.clock() + HOLD
+            self.log(f"{pid} потерял связь — держим место {HOLD:.0f} с")
 
-    def hold_time(self, pid):
-        """Сколько держать место потерявшему связь: с ботами — долго (ждать некому), на паузе — дольше обычного."""
-        bots = self.bot_seats()
-        if not any(q != pid and q not in bots and not self.seats[q].free for q in self.seats):
-            return HOLD_ALONE
-        return HOLD_PAUSED if self.hold is not None else HOLD
+    def held_seat(self, token):
+        """Место с ключом token, которое ждёт отошедшего игрока (связи нет), или None."""
+        return next((p for p, s in self.seats.items() if token and s.token == token and s.conn is None
+                     and s.away_until is not None), None)
 
     # ------------------------------------------------------------------ вход
 
@@ -696,20 +689,15 @@ class Room(RunnerMixin):
         return len({id(c) for c in self.conns.values()}) <= 1 and not self.spectators
 
     def can_hold(self, pid):
-        """Можно ли игроку pid поставить общую паузу: идёт бой или отсчёт перед ним, паузы нет, остались паузы,
-        не сразу после."""
-        if not (self.phase in ("play", "countdown") and not self.match.winner and self.hold is None):
-            return False
-        return self.alone() or (self.resume <= 0 and self.pause_cool <= 0 and self.pauses.get(pid, 0) > 0)
+        """Можно ли поставить общую паузу: идёт бой или отсчёт перед ним и паузы нет. Сколько угодно и когда угодно."""
+        return self.phase in ("play", "countdown") and not self.match.winner and self.hold is None
 
     def set_hold(self, pid):
         if self.can_hold(pid):
             self.hold = pid
             self.resume = 0.0
-            if not self.alone():
-                self.pauses[pid] -= 1
             self.events.append(["hold", pid])
-            self.log(f"{pid} поставил паузу (осталось {self.pauses.get(pid)})")
+            self.log(f"{pid} поставил паузу")
 
     def release_hold(self, pid):
         """Снять паузу может любой игрок; по сети игра продолжится после отсчёта, в своей партии — сразу."""

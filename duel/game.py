@@ -104,7 +104,7 @@ _OWNER_FIELDS = {
                   recorder rec_match""".split(),
     "app": """settings audio screen fullscreen updater clock font measure_font small tiny tiny_text
               big""".split(),
-    "net_session": """net me net_seats net_waiting net_phase net_paused net_hold net_menus net_pauses
+    "net_session": """net me net_seats net_waiting net_phase net_paused net_hold net_menus
                       net_can_hold net_countdown net_room net_spectators net_test_mode net_bot_level
                       net_bot_levels net_addr net_token net_end reconnect_until menu_sent lobby_conn
                       lobby_addr lobby_server lobby_players lobby_games lobby_you lobby_index

@@ -1129,11 +1129,10 @@ class PlayUI:
                   "quit": tr(quit_label)}
         dim = set()
         if net:
-            left = self.net_session.net_pauses.get(self.net_session.me, 0)
             if self.net_session.net_hold:
                 labels["hold"] = tr("pause.unhold")
             else:
-                labels["hold"] = tr("pause.hold", n=left) if left else tr("pause.hold_none")
+                labels["hold"] = tr("pause.hold")
                 if not self.net_session.net_can_hold.get(self.net_session.me):
                     dim.add("hold")
         for i, row in enumerate(self.pause_rows()):

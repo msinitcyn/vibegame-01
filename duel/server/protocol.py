@@ -6,7 +6,7 @@
 
 Сообщения сервера клиенту:
     hello, rooms, lobby, lobby_chat_log, lobby_chat, challenged, challenge_over, declined,
-    seat, watch, full, noroom, state, room_closed, bots, bot_error, bot_uploaded, bot_deleted,
+    seat, watch, full, noroom, seat_held, seat_gone, state, room_closed, bots, bot_error, bot_uploaded, bot_deleted,
     auth, recent, recent_part, pong, chat, bye.
 Сообщения клиента серверу:
     rooms, compress, crash, lobby, recent, recent_get, admin_bots, bot_upload, bot_delete,
@@ -17,7 +17,7 @@
 """
 SERVER_TO_CLIENT = frozenset({
     "hello", "rooms", "lobby", "lobby_chat_log", "lobby_chat", "challenged", "challenge_over",
-    "declined", "seat", "seats", "watch", "full", "noroom", "state", "room_closed", "bots", "bot_error",
+    "declined", "seat", "seats", "watch", "full", "noroom", "seat_held", "seat_gone", "state", "room_closed", "bots", "bot_error",
     "bot_uploaded", "bot_deleted", "auth", "recent", "recent_part", "pong", "chat", "console", "bye", "z",
     "replay_error", "scenario_error", "hint", "goal_done",
 })
@@ -27,7 +27,7 @@ CLIENT_TO_SERVER = frozenset({
     "bot_game", "wait", "register", "login", "resume", "logout", "create", "join", "leave",
     "cmd", "buy", "ready", "name", "hero", "draft", "seat_bot", "switch", "pick", "bot", "bot_level",
     "net_report", "ping", "chat", "console", "test_mode", "test", "menu", "pause", "resume",
-    "replay_open", "replay_ctl", "scenario_open", "play", "room_setup",
+    "replay_open", "replay_ctl", "scenario_open", "play", "room_setup", "seat_check", "seat_abandon",
 })
 
 
@@ -106,17 +106,27 @@ def hello2(server, version, features, content=None, content_url=None, content_po
                    content=content, content_url=content_url, content_port=content_port)
 
 
-def state(room, tick, game, phase, waiting, paused, countdown, hold, menus, pauses, can_hold,
+def state(room, tick, game, phase, waiting, paused, countdown, hold, menus, can_hold,
           stats, seats, spectators, mode, captains, bot_level, bots, test_mode, snap, events, pick=None, open=False,
           queue=None):
     """Снимок комнаты. Поля — как в duel/net.py; None-поля не выкидываются: клиент ждёт их явно.
     pick — выбор героев (PickSession.to_dict) в лобби комнаты, иначе None."""
     return {"type": "state", "room": room, "tick": tick, "game": game, "phase": phase,
             "waiting": waiting, "paused": paused, "countdown": countdown, "hold": hold,
-            "menus": menus, "pauses": pauses, "can_hold": can_hold, "stats": stats,
+            "menus": menus, "can_hold": can_hold, "stats": stats,
             "seats": seats, "spectators": spectators, "mode": mode, "captains": captains,
             "bot_level": bot_level, "bots": bots, "test_mode": test_mode, "snap": snap,
             "events": events, "pick": pick, "open": open, "queue": queue}
+
+
+def seat_held(room):
+    """Место игрока ждёт его в этой комнате (ответ на seat_check)."""
+    return message("seat_held", room=room)
+
+
+def seat_gone(why):
+    """Места нет: why — почему закрыли партию, пока игрока не было ("left", "lost"), None — просто нет."""
+    return message("seat_gone", why=why)
 
 
 def room_closed(why):

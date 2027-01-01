@@ -377,6 +377,10 @@ func _update_crosshair() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_EXIT_TREE:
 		Crosshair.show(false)
+	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT:   # вкладка в фоне / окно без фокуса — «Автопауза» (настройки)
+		if bool(Settings.get_value("game", "auto_pause", false)) and phase() in ["play", "countdown"] \
+				and seat() != null and not paused_by_menu:
+			_toggle_menu_pause()
 
 
 func _can_act() -> bool:

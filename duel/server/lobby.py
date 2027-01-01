@@ -399,10 +399,39 @@ class LobbyMixin:
                     self.leave_lobby(conn)
                     return self.to_room(conn, msgs, i)
                 where = "lobby"       # мест нет — остаётся в лобби, может войти зрителем
+            elif kind == "seat_check":        # новый запуск: есть ли незаконченная партия на этом ключе
+                where = where or "lobby"
+                self.seat_check(conn, msg.get("token"))
+            elif kind == "seat_abandon":      # «Продолжить?» — «Нет»: место освободить, партию — закрыть
+                where = where or "lobby"
+                self.seat_abandon(msg.get("token"))
             elif kind == "leave":
                 conn.close()
                 return None
         return where
+
+    def held_room(self, token):
+        """(комната, место), где место с ключом token ждёт отошедшего игрока, или (None, None)."""
+        if not isinstance(token, str) or not token:
+            return None, None
+        for room in self.rooms.values():
+            pid = room.held_seat(token)
+            if pid is not None:
+                return room, pid
+        return None, None
+
+    def seat_check(self, conn, token):
+        room, _ = self.held_room(token)
+        if room is not None:
+            conn.send(protocol.seat_held(room.id))
+            return
+        why = self.gone_seats.pop(token, (None,))[0] if isinstance(token, str) else None
+        conn.send(protocol.seat_gone(why))
+
+    def seat_abandon(self, token):
+        room, pid = self.held_room(token)
+        if room is not None:
+            room.free_seat(pid, "вышел")
 
     # ------------------------------------------------------------------ имена и аккаунты
 

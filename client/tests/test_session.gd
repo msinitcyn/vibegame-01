@@ -26,6 +26,12 @@ class FakeConn:
 		was_open = true
 
 
+class FakeTexts:                   # пакет: тексты — ключи, конфиг — срок удержания места
+	const HOLD := 30.0
+	func text(key: String) -> String: return key
+	func cfg(key: String): return HOLD if key == "SEAT_HOLD" else null
+
+
 class Rig:
 	var t := 100.0
 	var conns: Array = []
@@ -37,6 +43,7 @@ func _rig() -> Rig:
 	var rig := Rig.new()
 	var s := Session.new()
 	s.clock = func(): return rig.t
+	s.local = true                  # места не запоминать в настройках (их проверяет test_held_game)
 	s.make_conn = func():
 		var c := FakeConn.new()
 		rig.conns.append(c)
@@ -64,6 +71,7 @@ func test_never_connected() -> void:
 func test_reconnect_to_seat() -> void:
 	var rig := _rig()
 	var s = rig.session
+	s.texts = FakeTexts.new()
 	s.open("ws://game/")
 	rig.conns[0].up()
 	s.has_pack = true
@@ -95,6 +103,7 @@ func test_reconnect_to_seat() -> void:
 func test_reconnect_gives_up() -> void:
 	var rig := _rig()
 	var s = rig.session
+	s.texts = FakeTexts.new()
 	s.open("ws://game/")
 	rig.conns[0].up()
 	rig.conns[0].inbox = [{"type": "seat", "you": "red", "room": 1, "token": "k"}]
@@ -104,7 +113,7 @@ func test_reconnect_gives_up() -> void:
 		_step(rig, 1.0)
 		if not rig.closed_notes.is_empty():
 			break
-	eq(rig.closed_notes.size(), 1, "через RECONNECT_FOR с — сдались")
+	eq(rig.closed_notes.size(), 1, "через SEAT_HOLD с — сдались")
 	s.free()
 
 
@@ -183,4 +192,30 @@ func test_old_server_asks_to_update() -> void:
 	s._on_hello({"type": "hello", "proto": 2, "proto2": preload("res://scripts/net/connection.gd").PROTO2,
 		"content": "v1", "features": ["room_setup"]})
 	check(s.server_features.has("room_setup"), "новый сервер: своя комната есть")
+	s.free()
+
+
+# Новый запуск: место из настроек — серверу seat_check; «ждёт» — спросить; «Нет» — seat_abandon и забыть.
+func test_held_game() -> void:
+	var rig := _rig()
+	var s = rig.session
+	s.local = false
+	s.server_id = "test-held"
+	s.open("ws://game/")
+	rig.conns[0].up()
+	rig.conns[0].inbox = [{"type": "seat", "you": "blue", "room": 3, "token": "old-key"}]
+	_step(rig)
+	eq(s._remembered_token(), "old-key", "место запомнено")
+	var asked := []
+	s.held_game.connect(func(rid): asked.append(rid))
+	s.enter_lobby()
+	check(rig.conns[0].sent.any(func(m): return m.get("type") == "seat_check" and m.get("token") == "old-key"),
+		"при входе — проверка места: %s" % str(rig.conns[0].sent))
+	rig.conns[0].inbox = [{"type": "seat_held", "room": 3}]
+	_step(rig)
+	eq(asked, [3], "сервер держит место — спросили")
+	s.abandon_game()
+	check(rig.conns[0].sent.any(func(m): return m.get("type") == "seat_abandon" and m.get("token") == "old-key"),
+		"«Нет» — отказ от места")
+	eq(s._remembered_token(), "", "место забыто")
 	s.free()

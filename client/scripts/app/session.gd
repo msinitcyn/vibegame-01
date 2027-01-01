@@ -21,7 +21,6 @@ const Connection = preload("res://scripts/net/connection.gd")
 const Settings = preload("res://scripts/settings.gd")
 const Perf = preload("res://scripts/app/perf.gd")
 
-const RECONNECT_FOR := 30.0       # сколько пытаться вернуться в комнату после обрыва, с
 const SILENCE := 3.0              # без сообщений столько секунд — связь оборвалась
 const PING_EVERY := 1.0
 const LOCAL_WAIT := 20.0          # свой сервер партии поднимается — столько ждём подключения
@@ -35,6 +34,7 @@ signal room_changed(room: Dictionary)             # новое состояни�
 signal left_room(notice: String)                  # больше не в комнате, снова в лобби
 signal closed(note: String)                       # сессия кончилась (сами ушли, обрыв, сервер выгнал)
 signal message(msg: Dictionary)                   # остальное: лобби, снимки, подсказки, повторы…
+signal held_game(room_id: int)                    # новый вход: на сервере ждёт незаконченная партия — спросить
 
 var pending_login := {}            # имя и пароль, с которыми только что входили (entry_screen.gd)
 var conn = null
@@ -49,6 +49,8 @@ var has_pack := false             # пакет этого сервера на м
 var seat = null                   # своё место (null — зритель или не в комнате)
 var room_id = null
 var seat_token := ""              # ключ места: вернуться на него после обрыва
+var rejoined := false             # вход в комнату — возврат на своё место после обрыва (main.gd сохраняет паузу)
+var lost := false                 # сессия кончилась обрывом после входа (браузер подключается снова)
 var room := {}                    # последний room_state
 var seat_names := {}              # место -> имя («bot» — бот)
 var entered := false              # в комнате
@@ -133,7 +135,8 @@ func is_open() -> bool:
 	return conn != null
 
 
-func close(note := "") -> void:
+func close(note := "", was_lost := false) -> void:
+	lost = was_lost
 	if conn != null:
 		conn.close()
 	conn = null
@@ -208,15 +211,16 @@ func _on_lost() -> void:
 				_text("net.err.refused", "no game is hosted at this address")))
 			return
 		if not entered or seat_token == "":          # не на месте в партии — возвращаться некуда
-			close(_text("net.lost", "Connection lost"))
+			close(_text("net.lost", "Connection lost"), joined)
 			return
 		_lost_at = t
 		_retry_at = t + 1.0
 		conn.close()
-	if t - _lost_at > RECONNECT_FOR:
-		close(_text("net.lost", "Connection lost"))
+	var hold := _seat_hold()
+	if t - _lost_at > hold:                          # сервер место больше не держит
+		close(_text("net.lost", "Connection lost"), true)
 		return
-	status.emit(_text("net.reconnecting", "Reconnecting… {s} s").replace("{s}", str(int(RECONNECT_FOR - (t - _lost_at)))))
+	status.emit(_text("net.reconnecting", "Reconnecting… {s} s").replace("{s}", str(int(hold - (t - _lost_at)))))
 	if t >= _retry_at:                               # раз в секунду — новая попытка (зависшая тоже заменяется)
 		_retry_at = t + 1.0
 		_dial()
@@ -224,6 +228,42 @@ func _on_lost() -> void:
 
 # Тексты пакета (приложение подставляет assets, когда пакет есть).
 var texts = null
+
+
+# Сколько сервер держит место после обрыва (SEAT_HOLD из пакета): столько же пытаемся вернуться.
+func _seat_hold() -> float:
+	return float(texts.cfg("SEAT_HOLD")) if texts != null else 0.0
+
+
+# Место в партии на внешнем сервере — в настройках (в браузере — хранилище сайта): после перезапуска сервер
+# по ключу найдёт партию и спросит, продолжать ли. Своя партия (свой сервер) — нет: сервер перезапускается с игрой.
+func _remember_seat() -> void:
+	if not local and seat_token != "":
+		Settings.set_value("seats", server_id, {"room": room_id, "token": seat_token})
+
+
+func _remembered_token() -> String:
+	var r = Settings.get_value("seats", server_id, {})
+	return str(r.get("token", "")) if r is Dictionary else ""
+
+
+func _forget_seat() -> void:
+	if not local and _remembered_token() != "":
+		Settings.set_value("seats", server_id, {})
+
+
+# «Продолжить партию?» — «Да»: на своё место по ключу; «Нет»: место освободить, партия закрывается.
+func continue_game() -> void:
+	var r = Settings.get_value("seats", server_id, {})
+	if r is Dictionary and str(r.get("token", "")) != "":
+		send({"type": "join", "room": r.get("room"), "role": "player", "token": str(r["token"]), "name": player_name()})
+
+
+func abandon_game() -> void:
+	var token := _remembered_token()
+	if token != "":
+		send({"type": "seat_abandon", "token": token})
+	_forget_seat()
 
 
 func _text(key: String, fallback: String) -> String:
@@ -258,6 +298,7 @@ func _on_message(msg: Dictionary) -> void:
 			seat = msg.get("you")
 			room_id = msg.get("room", room_id)
 			seat_token = str(msg.get("token", seat_token))
+			_remember_seat()
 			if not my_seats.has(seat):         # сервер без seats: одно место
 				my_seats = [seat]
 			if not entered:
@@ -271,6 +312,7 @@ func _on_message(msg: Dictionary) -> void:
 				var tokens = msg.get("tokens")
 				if tokens is Dictionary:
 					seat_token = str(tokens.get(seat, seat_token))
+				_remember_seat()
 				if not entered and not away:
 					_enter_room()
 		"watch":
@@ -282,6 +324,12 @@ func _on_message(msg: Dictionary) -> void:
 			_on_room_state(msg)
 		"room_closed":
 			_back_to_lobby(_text("lobby.closed." + str(msg.get("why")), "The game is over"))
+		"seat_held":
+			held_game.emit(int(msg.get("room", 0)))
+		"seat_gone":                                   # партии больше нет; закрыли без нас — сказать почему
+			_forget_seat()
+			if msg.get("why") != null:
+				left_room.emit(_text("lobby.closed." + str(msg.get("why")), "The game is over"))
 		"noroom":
 			if entered:                                    # место не вернуть — в лобби
 				_back_to_lobby(_text("net.err.noroom", "The game is gone"))
@@ -332,6 +380,7 @@ func pack_ready() -> void:
 		if acc.get("token"):
 			send({"type": "resume", "token": acc["token"]})
 		send({"type": "join", "room": room_id, "role": "player", "token": seat_token, "name": player_name()})
+		rejoined = true
 		_lost_at = -1.0
 		return
 	if acc.get("token"):
@@ -365,6 +414,8 @@ func enter_lobby() -> void:
 	send({"type": "lobby", "name": name})
 	joined = true
 	in_lobby.emit()
+	if not local and _remembered_token() != "":   # новый вход: ждёт ли на сервере незаконченная партия
+		send({"type": "seat_check", "token": _remembered_token()})
 	if local_mode != "":                      # своя партия: сразу своя комната
 		open_own_room(local_mode)
 	local_mode = ""
@@ -429,6 +480,7 @@ func _enter_room() -> void:
 
 
 func _back_to_lobby(notice: String) -> void:
+	_forget_seat()                             # из комнаты ушли (сами, закрыли, места нет) — возвращаться некуда
 	if local:                                  # своя партия: комнаты нет — в меню; сервер работает дальше
 		_forget_room()
 		away = true
