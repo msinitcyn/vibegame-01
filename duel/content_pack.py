@@ -124,9 +124,9 @@ def fields_data():
     client/scripts/render/field_bg.gd). Координаты — поля (y от верха окна, поле — с top)."""
     from . import field
     from .config import CELL_COLS, CELL_ROWS
+    from .adventure import level_field
     out = {}
-    for mode in ("1v1", "2v2"):
-        f = field.for_mode(mode)
+    for mode, f in [(m, field.for_mode(m)) for m in ("1v1", "2v2")] + [("adventure", level_field())]:
         out[mode] = {
             "left": f.left, "right": f.right, "top": f.top, "bottom": f.bottom,
             "arena": list(f.arena),

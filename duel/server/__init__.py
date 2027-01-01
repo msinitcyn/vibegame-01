@@ -756,6 +756,18 @@ class Server(LobbyMixin, TransportMixin):
         self.log(f"{conn.addr[0]}: сценарий {room.name} (комната {room.id})")
         return True
 
+    def open_adventure(self, conn, msg):
+        """adventure_open: уровень приключения одному игроку. True — соединение ушло в него."""
+        from .adventure_room import AdventureRoom
+        from .solo import MAX_SOLO_ROOMS
+        if len(self.solo_rooms) >= MAX_SOLO_ROOMS:
+            conn.send(protocol.scenario_error("full"))
+            return False
+        room = AdventureRoom(self.next_replay, conn, msg.get("hero"), msg.get("seed"), self.log)
+        self.enter_solo(conn, room)
+        self.log(f"{conn.addr[0]}: приключение, {room.hero or 'герой по умолчанию'}, зерно {room.seed} (комната {room.id})")
+        return True
+
     def enter_solo(self, conn, room):
         self.solo_rooms[room.id] = room
         self.next_replay += 1

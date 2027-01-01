@@ -57,6 +57,8 @@ class MobBlob:
         self.cell, self.x, self.y = cell, x, y
         self.r = 0.0
         self.alive = True              # кемп ещё жив — пятно растёт; перебит — сходит
+        self.grow = None               # своя скорость роста и предел (None — MOB_BLOB_GROW, MOB_BLOB_MAX)
+        self.max = None
         self.phase = cell * 1.7        # узор края — свой у каждой клетки
 
     def value(self, x, y):
@@ -88,6 +90,23 @@ class MobLandRules:
             if total >= BLOB_EDGE:
                 return True
         return False
+
+    def mob_packs_at(self, x, y):
+        """Чья земля мобов в точке: метки пятен-пачек. Пятна сливаются — на стыке несколько: каждое, в чьём
+        одиночном крае точка, и самое сильное здесь. Не на земле мобов — пусто."""
+        cache = self.__dict__.get("_packs_at")
+        if cache is None or cache[0] != self.match_time:   # мобы спрашивают про тех же магов — раз за такт
+            cache = self._packs_at = (self.match_time, {})
+        out = cache[1].get((x, y))
+        if out is None:
+            if not self.on_mob_land(x, y):
+                out = frozenset()
+            else:
+                vals = {n: b.value(x, y) for n, b in self.mob_blobs.items()}
+                top = max(vals, key=vals.get)
+                out = frozenset({n for n, v in vals.items() if v >= BLOB_EDGE} | {top})
+            cache[1][(x, y)] = out
+        return out
 
     def mob_land_everywhere(self):
         """Свободной земли не осталось (проверка по сетке точек)."""
@@ -153,17 +172,18 @@ class MobLandRules:
         for n, b in list(self.mob_blobs.items()):
             b.alive = n in held
             if b.alive:
-                b.r = min(MOB_BLOB_MAX, b.r + MOB_BLOB_GROW * dt)
+                b.r = min(b.max or MOB_BLOB_MAX, b.r + (b.grow or MOB_BLOB_GROW) * dt)
             else:
                 b.r -= MOB_BLOB_SHRINK * dt
                 if b.r <= 0:
                     del self.mob_blobs[n]
 
-    def grow_mob_blob(self, cell):
-        """Кемп встал на клетку: пятно вокруг него (старое, ещё не сошедшее, — оживает)."""
+    def grow_mob_blob(self, cell, at=None):
+        """Кемп встал на клетку: пятно вокруг него (старое, ещё не сошедшее, — оживает). at — своя точка пятна
+        (кемп приключения: cell — его метка, а не клетка поля)."""
         b = self.mob_blobs.get(cell)
         if b is None:
-            b = self.mob_blobs[cell] = MobBlob(cell, *F().cell_point(cell))
+            b = self.mob_blobs[cell] = MobBlob(cell, *(at or F().cell_point(cell)))
         b.alive = True
         b.r = max(b.r, MOB_BLOB_R)
 

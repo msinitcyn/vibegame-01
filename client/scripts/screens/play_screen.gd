@@ -28,6 +28,13 @@ const KEYS_HINT_FOR := 10.0               # подсказка клавиш в �
 # Полоса и поле внутри view: ширина — ширина поля в масштабе поля 1×1 (сервер шлёт размер поля в снимке:
 # 1×1 — 1200×640, 2×2 — в полтора раза больше и рисуется в полтора раза мельче), высота — полоса + 640.
 var content := Vector2(1200, HUD_H + FIELD_H)
+const MAP_FIT := 0.86                     # карта уровня (M) — с полями: кнопки по краям не закрывают её
+const CAM_W := 1200.0                     # приключение: ширина участка поля под камерой (как поле 1×1)
+var cam_clip: Control                     # приключение: поле больше экрана — видно участок вокруг мага, края обрезаны
+var level_box: Control                    # приключение: итог уровня — «ещё раз» / «в меню»
+var level_title: Label
+var map_open := false                     # приключение: M — весь уровень на экране (открытое — по маске тумана)
+var map_hint: Label
 
 var app
 var room := {}                            # room_state
@@ -119,6 +126,11 @@ func _build_widgets() -> void:
 	hint_panel = _put(UI.panel(hint_label), Vector2(200, 120))
 	hint_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	scenario_back = _put(UI.button(t.text("replays.leave"), func(): app.leave_room(), 18), Vector2(20, 660))
+	map_hint = _put(UI.label("M — map", 16, UI.DIM), Vector2(900, 50))
+	level_title = UI.label("", 34, UI.ACCENT)
+	level_box = _put(UI.panel(UI.vbox([level_title,
+		UI.button(t.text("adventure.again"), func(): send({"type": "adventure_again"}), 20),
+		UI.button(t.text("adventure.menu"), func(): app.leave_room(), 20)], 10)), Vector2(400, 300))
 	remote_pause = _put(UI.label("Paused", 22, UI.ACCENT), Vector2(430, 120))
 	death_box = _put(UI.hbox([], 8), Vector2(300, 560))
 	keys_hint = _put(UI.label("WASD — move · Space — shoot · F — melee · Q — burn · E — shop · Esc — pause", 14, UI.DIM),
@@ -133,7 +145,7 @@ func _build_widgets() -> void:
 	shop.setup(app.assets, func(kind): send({"type": "buy", "kind": kind}))
 	shop.bounds = Rect2(0, hud.bar_h(), content.x, FIELD_H)
 	view.add_child(shop)
-	for w in [over_box, replay_box, hint_panel, scenario_back, remote_pause, death_box, keys_hint, pause_box, shop]:
+	for w in [over_box, replay_box, hint_panel, scenario_back, level_box, map_hint, remote_pause, death_box, keys_hint, pause_box, shop]:
 		w.visible = false
 
 
@@ -241,7 +253,10 @@ func _process(dt: float) -> void:
 	field.hover_kind = hud.hover_kind
 	field.aim_pos = field.get_local_mouse_position()
 	_update_crosshair()
-	if view_state != null:
+	if view_state != null and room.get("adventure") is Dictionary:
+		_follow(view_state.get("field", [CAM_W, FIELD_H]))
+	elif view_state != null:
+		_unfollow()
 		var fs: Array = view_state.get("field", [1200, 640])
 		var k: float = float(fs[1]) / FIELD_H                  # 2×2: поле крупнее — рисуем мельче
 		content.x = float(fs[0]) / k
@@ -273,6 +288,42 @@ func _process(dt: float) -> void:
 	Perf.add("ui", Time.get_ticks_usec() - t1)
 
 
+# Приключение: поле в масштабе 1×1, участок CAM_W × FIELD_H вокруг мага; у края поля камера упирается.
+func _follow(fs: Array) -> void:
+	if cam_clip == null:
+		cam_clip = Control.new()
+		cam_clip.clip_contents = true
+		cam_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		view.add_child(cam_clip)
+		view.move_child(cam_clip, field.get_index())
+	if field.get_parent() != cam_clip:
+		field.reparent(cam_clip, false)
+	content.x = CAM_W
+	content.y = hud.bar_h() + FIELD_H
+	cam_clip.position = Vector2(0, hud.bar_h())
+	cam_clip.size = Vector2(CAM_W, FIELD_H)
+	field.margin = 0.0
+	if map_open:                              # карта: уровень целиком, по центру
+		var s := minf(CAM_W / float(fs[0]), FIELD_H / float(fs[1])) * MAP_FIT
+		field.scale = Vector2(s, s)
+		field.position = Vector2((CAM_W - float(fs[0]) * s) / 2.0, (FIELD_H - float(fs[1]) * s) / 2.0 - WORLD_TOP * s)
+		return
+	field.scale = Vector2.ONE
+	var p := me()
+	var px: float = float(p.get("x", CAM_W / 2.0))
+	var py: float = float(p.get("y", WORLD_TOP + FIELD_H / 2.0)) - WORLD_TOP
+	var cx := clampf(px - CAM_W / 2.0, 0.0, maxf(0.0, float(fs[0]) - CAM_W))
+	var cy := clampf(py - FIELD_H / 2.0, 0.0, maxf(0.0, float(fs[1]) - FIELD_H))
+	field.position = Vector2(-cx, -WORLD_TOP - cy)
+
+
+# Из приключения — обычная партия: поле снова прямо в view (под полосой, как было).
+func _unfollow() -> void:
+	if cam_clip != null and field.get_parent() == cam_clip:
+		field.reparent(view, false)
+		view.move_child(field, cam_clip.get_index())
+
+
 # Что поверх поля — по фазе комнаты.
 func _sync_widgets() -> void:
 	var ph := phase()
@@ -283,7 +334,16 @@ func _sync_widgets() -> void:
 		var bw := over_box.get_combined_minimum_size().x
 		over_box.position = Vector2(500.0 - bw / 2.0, view.position.y + 440.0 * view.scale.y)
 	replay_box.visible = ph == "replay"
-	scenario_back.visible = ph == "scenario"
+	var adv = room.get("adventure")
+	var result = adv.get("result") if adv is Dictionary else null
+	scenario_back.visible = ph == "scenario" and result == null
+	map_hint.visible = adv is Dictionary and result == null
+	map_hint.text = "M — back" if map_open else "M — map"
+	level_box.visible = result != null
+	if result != null:
+		level_title.text = app.assets.text("adventure.won" if result == "won" else "adventure.lost")
+		var lw := level_box.get_combined_minimum_size().x
+		level_box.position = Vector2(500.0 - lw / 2.0, 300.0)
 	keys_hint.visible = ph == "play" and play_time < KEYS_HINT_FOR
 	remote_pause.visible = playing and room.get("paused") == true and not paused_by_menu
 	hint_panel.visible = hint_left > 0
@@ -292,14 +352,14 @@ func _sync_widgets() -> void:
 		var held: bool = room.get("hold") != null or ph not in ["play", "countdown"]
 		pause_title.text = "Pause" if held else "Game is running"
 	_sync_death_pick()
-	if ph in ["play", "countdown"]:
+	if ph in ["play", "countdown"] or room.get("adventure") is Dictionary:     # приключение: магазины уровня
 		var c = controls.get(str(seat()))
 		if c != null and c.shop_toggle:
 			c.shop_toggle = false
 			shop_open = not shop_open and bool(me().get("in_shop"))
 		if not me().get("in_shop"):
 			shop_open = false
-		shop.refresh(view_state, me(), ph, shop_open)    # закрыт или маг отошёл — панели нет
+		shop.refresh(view_state, me(), "play" if room.get("adventure") is Dictionary else ph, shop_open)    # закрыт или маг отошёл — панели нет
 		field.shop_key = _shop_key()
 		field.shop_open = shop_open
 		hud.selling = false                      # продают в панели магазина (раздел «Sell»), не из ячеек
@@ -442,6 +502,11 @@ func _cancel_armed() -> bool:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_M \
+			and room.get("adventure") is Dictionary:
+		map_open = not map_open
+		get_viewport().set_input_as_handled()
+		return
 	if (not _sel.is_empty() or _box_from != null) and event is InputEventKey and event.pressed \
 			and event.keycode == KEY_ESCAPE:
 		_sel = []                                # сброс выбора призванных — раньше паузы

@@ -5,7 +5,7 @@ extends "res://tests/test_case.gd"
 const Nav = preload("res://scripts/app/nav.gd")
 
 const SCREEN_ACTIONS := {"lobby": ["seek", "play", "chat"]}   # действия самих экранов (lobby_screen._actions)
-const APP_ACTIONS := ["local_1v1", "local_2v2", "local_replays", "online", "help", "settings", "feedback",
+const APP_ACTIONS := ["local_1v1", "local_2v2", "local_replays", "local_adventure", "online", "help", "settings", "feedback",
 	"replays", "tutorial", "disconnect"]                       # main.gd actions()
 
 

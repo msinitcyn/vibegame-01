@@ -8,13 +8,11 @@ from duel import sprites
 from duel.entities import Obstacle
 
 
-def brute_crosses(o, x0, y0, x1, y1):
-    """Прежняя проверка (без отсечения): перебор точек отрезка."""
-    if not o.solid or o.gap(x0, y0) < 0:
-        return o.solid
+def brute_gap(o, x0, y0, x1, y1):
+    """Частый перебор точек отрезка (шаг 0,1 пикс): ближе всего к поверхности — насколько (внутри — меньше 0)."""
     dist = math.hypot(x1 - x0, y1 - y0)
-    n = int(math.ceil(dist / max(1.0, o.thick))) if dist > 1e-9 else 0
-    return any(o.gap(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n) < 0 for i in range(1, n + 1))
+    n = max(1, int(math.ceil(dist / 0.1)))
+    return min(o.gap(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n) for i in range(n + 1))
 
 
 def test_line_of_sight_matches_point_sampling():
@@ -26,7 +24,9 @@ def test_line_of_sight_matches_point_sampling():
         for _ in range(400):
             x0, y0, x1, y1 = (rng.uniform(150, 450) for _ in range(4))
             fast = o.crosses(x0, y0, x1, y1)
-            assert fast == brute_crosses(o, x0, y0, x1, y1), (o.kind, x0, y0, x1, y1)   # решение то же
+            g = brute_gap(o, x0, y0, x1, y1)
+            if abs(g) > 0.2:                                   # впритирку к краю — перебору не верим
+                assert fast == (g < 0), (o.kind, x0, y0, x1, y1)   # решение то же, что у частого перебора
             checked += fast
     assert checked > 50                                        # есть и пересечения, и промахи
 

@@ -37,7 +37,7 @@ from ..config import (
     MOB_RANGED_HP,
     MOB_HOME_NEAR,
     MOB_WAVE_PLAN,
-    MOB_NOTICE,
+    MOB_LOSE_TIME,
     CAMP_SLOTS,
     SHIELD_GAP,
     TOP,
@@ -359,7 +359,7 @@ class MobsRules:
                 m.blind = m.target is not None and (not self.sees(m, m.target) or self.smoke_between(m, m.target))
                 if m.target is None:
                     m.seen_at = None
-                elif not m.blind:
+                elif not m.blind or self.on_pack_land(m, m.target):   # на земле пачки — чует, где он, и за стеной
                     m.seen_at = (m.target.x, m.target.y)
                 m.aim = math.atan2(m.target.y - m.y, m.target.x - m.x) \
                     if m.ranged and m.target is not None and not m.blind else None
@@ -549,7 +549,18 @@ class MobsRules:
         b = mob_behavior(m.behavior)
         sight = b["sight_ranged"] if m.ranged else b["sight"]
         return (getattr(p, "dead_at", None) is None and "mobpeace" not in p.effects and not self.mob_hidden(p)
+                and not getattr(p, "offstage", False)
                 and math.hypot(p.x - m.x, p.y - m.y) <= sight + p.radius and self.sees(m, p))
+
+    def on_pack_land(self, m, t):
+        """t — маг на земле пачки моба m (у пачки есть земля)."""
+        return (t in self.players and m.ring == "camp" and bool(m.slot) and m.slot[0] in self.mob_blobs
+                and self.mob_can_aggro(t) and m.slot[0] in self.mob_packs_at(t.x, t.y))
+
+    def mob_can_aggro(self, p):
+        """Маг может разозлить пачку, ступив на её землю: жив, не невидимка, без «Мира с мобами», не за кадром."""
+        return (p.dead_at is None and "mobpeace" not in p.effects and not self.mob_hidden(p)
+                and not getattr(p, "offstage", False))
 
     def mob_locates(self, m, u, notice=True):
         """Моб знает, где u: видит его (mob_sees) или u выдал себя выстрелом, ударом, кастом не дольше MOB_NOTICE
@@ -574,7 +585,7 @@ class MobsRules:
     def mob_track(self, m, dt):
         """Злость по обзору. Урон от нового обидчика (Mob.hurt → aggro_check) злит, только если моб его находит
         (mob_locates); не находит — остаётся при прежней цели или стоит (бежать некуда). Цель пропала из виду и
-        не выдаёт себя дольше MOB_NOTICE — бросает её (ткнул и ушёл в невидимость — моб возвращается).
+        не выдаёт себя дольше MOB_LOSE_TIME — бросает её (ткнул и ушёл в невидимость — моб возвращается).
         Перенаправленный Тьмой («Перевод стрелок») и моб без своего места — по-старому: теряют цель, только когда
         её не видно вовсе."""
         chk, m.aggro_check = m.aggro_check, None
@@ -594,6 +605,9 @@ class MobsRules:
         if m.target is None:
             m.lost_t = 0.0
             return
+        if self.on_pack_land(m, m.target):    # стоит на земле пачки — чует, хоть и за стеной
+            m.lost_t = 0.0
+            return
         if m.unleashed:
             if self.mob_hidden(m.target):
                 m.target = None
@@ -602,7 +616,7 @@ class MobsRules:
             m.lost_t = 0.0
             return
         m.lost_t += dt                        # не видно глазами; выдал себя недавно — ещё помнит, где он
-        if m.lost_t > MOB_NOTICE and getattr(m.target, "noticed", 0.0) <= 0:
+        if m.lost_t > MOB_LOSE_TIME and getattr(m.target, "noticed", 0.0) <= 0:
             self.mob_calm(m)
             m.lost_t = 0.0
 
@@ -631,7 +645,8 @@ class MobsRules:
                 return
             t = m.target
             fight = mob_fight_range(m.ranged, m.radius, getattr(t, "radius", 0), b)
-            if math.hypot(t.x - m.x, t.y - m.y) <= fight and self.sees(m, t):   # за стенкой — терпение тает
+            if self.on_pack_land(m, t) or (math.hypot(t.x - m.x, t.y - m.y) <= fight and self.sees(m, t)):
+                # на земле пачки или в радиусе боя на виду — терпение полное; иначе (за стенкой) — тает
                 m.aggro_t = max(m.aggro_t, b["patience"] if b["patience"] is not None else math.inf)
                 return
             m.aggro_t -= dt
@@ -641,7 +656,10 @@ class MobsRules:
         m.unleashed = False
         if m.returning:                           # идёт домой — смотрит под ноги
             return
-        near = [p for p in self.players if self.mob_sees(m, p)]
+        if m.ring == "camp" and m.slot and m.slot[0] in self.mob_blobs:     # у пачки своя земля: злит тот, кто на неё
+            near = [p for p in self.players if self.mob_can_aggro(p) and m.slot[0] in self.mob_packs_at(p.x, p.y)]
+        else:                                     # моб без земли — по обзору
+            near = [p for p in self.players if self.mob_sees(m, p)]
         near += [z for z in self.mobs if z is not m and z.alive and z.zombie_of is not None
                  and getattr(z, "zombie_total", ZOMBIE_TIME) - z.zombie_life >= ZOMBIE_RISE and self.mob_locates(m, z, notice=False)]
         if near:
@@ -750,11 +768,17 @@ class MobsRules:
         roll — лагерь колобков: на местах ближних — маленькие колобки, на месте стрелка — красный «крипер»."""
         cx, cy = F().cell_point(cell)
         sign = 1 if cx < F().arena[0] else -1
+        return self.spawn_camp(cell, cx, cy, tier, data, roll, sign, lambda q: F().cell_at(*q) == cell)
+
+    def spawn_camp(self, key, cx, cy, tier, data, roll=False, sign=1, inside=None):
+        """Пачка мобов на местах CAMP_SLOTS от точки (cx, cy); key — метка кемпа (клетка поля или кемп
+        приключения: по ней пятно земли мобов знает, жив ли кемп); inside — где местам можно стоять."""
         for j, (ox, oy) in enumerate(CAMP_SLOTS):
             x, y = cx + sign * ox, cy + sign * oy
             near = [(x, y)] + [(x + sign * d * math.cos(a), y + sign * d * math.sin(a))
                                for d in (14, 28, 42) for a in (i * math.pi / 4 for i in range(8))]
-            x, y = next((q for q in near if F().cell_at(*q) == cell and self.free_spot(*q, MOB_RADIUS + 4)), (x, y))
+            x, y = next((q for q in near if (inside is None or inside(q)) and self.free_spot(*q, MOB_RADIUS + 4)),
+                        (x, y))
             last = j == len(CAMP_SLOTS) - 1
             money = max(1, round(MONEY_DROP * data["money_mult"]))
             if roll:
@@ -769,7 +793,7 @@ class MobsRules:
             else:
                 hp = max(1, round(data["hp"] * MOB_RANGED_HP)) if last else data["hp"]
                 m = Mob(x, y, hp=hp, ranged=last, tier=tier, money=money, damage=data["damage"])
-            m.ring, m.slot = "camp", (cell, j)
+            m.ring, m.slot = "camp", (key, j)
             m.home = (x, y)
             self.mobs.append(m)
         return len(CAMP_SLOTS)

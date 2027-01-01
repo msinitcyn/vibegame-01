@@ -462,6 +462,11 @@ func open_scenario(name: String) -> void:
 	send({"type": "scenario_open", "name": name})
 
 
+func open_adventure(hero: String) -> void:
+	_enter_watch_room()
+	send({"type": "adventure_open", "hero": hero})
+
+
 func open_replay(name: String) -> void:
 	_enter_watch_room()
 	send({"type": "replay_open", "name": name})

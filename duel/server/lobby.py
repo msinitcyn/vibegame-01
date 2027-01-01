@@ -273,6 +273,10 @@ class LobbyMixin:
                 if self.open_replay(conn, msg):
                     return self.to_room(conn, msgs, i)
                 where = where or "lobby"
+            elif kind == "adventure_open":        # приключение: уровень одного игрока (duel/adventure.py)
+                if self.open_adventure(conn, msg):
+                    return self.to_room(conn, msgs, i)
+                where = where or "lobby"
             elif kind == "scenario_open":         # протокол v2: обучение комнатой-сценарием
                 if self.open_scenario(conn, msg):
                     return self.to_room(conn, msgs, i)

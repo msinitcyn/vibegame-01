@@ -38,6 +38,7 @@ const MenuScreen = preload("res://scripts/screens/menu_screen.gd")
 const SettingsScreen = preload("res://scripts/screens/settings_screen.gd")
 const HelpScreen = preload("res://scripts/screens/help_screen.gd")
 const RecentScreen = preload("res://scripts/screens/recent_screen.gd")
+const AdventureScreen = preload("res://scripts/screens/adventure_screen.gd")
 const Console = preload("res://scripts/ui/console.gd")
 const NetStats = preload("res://scripts/ui/net_stats.gd")
 
@@ -78,6 +79,7 @@ var lobby_screen
 var room_screen
 var play_screen
 var recent_screen
+var adventure_screen               # «Adventure»: выбор героя для уровня-лабиринта (только компьютер)
 var net_stats                     # панель замеров (/net): кадры и связь (ui/net_stats.gd)
 var console                       # консоль (~) — в партии и на выборе героев (ui/console.gd); создаётся при первом ~
 
@@ -139,6 +141,7 @@ func _ready() -> void:
 	settings_screen = _keep(SettingsScreen.new())
 	help_screen = _keep(HelpScreen.new())
 	recent_screen = _keep(RecentScreen.new())   # не пересоздаётся с пакетом: свой сервер шлёт пакет, пока он открыт
+	adventure_screen = _keep(AdventureScreen.new())
 	apply_settings()
 	if OS.has_feature("web"):                # пакет — сразу, с сайта; потом щелчок и ролик
 		_boot_site(_site() + "/content/")
@@ -488,6 +491,7 @@ func actions() -> Dictionary:
 		"local_1v1": func(): play_local("1v1"),
 		"local_2v2": func(): play_local("2v2"),
 		"local_replays": func(): open_local_replays(),
+		"local_adventure": func(): open_adventure_pick(),
 		"online": func(): open_online(),
 		"help": func(): open_help(),
 		"settings": func(): open_settings(),
@@ -744,6 +748,40 @@ func open_replay_room(name: String) -> void:
 		show_play()
 
 
+# «Adventure»: выбор героя, потом уровень на своём сервере (duel/server/adventure_room.py).
+func open_adventure_pick() -> void:
+	adventure_screen.build()
+	nav.open_over(adventure_screen)
+
+
+func start_adventure(hero: String) -> void:
+	_drop_remote()
+	if home == null:
+		return
+	if not home.has_pack:                     # свой сервер ещё поднимается (или не запущен) — дождаться лобби
+		if not _start_home():
+			adventure_screen.show_note("Cannot start a local server (no spellgunners-server next to the game)")
+			return
+		adventure_screen.show_note("Starting the local server…")
+		var ok := [false]
+		var mark := func(): ok[0] = true
+		home.in_lobby.connect(mark, CONNECT_ONE_SHOT)
+		var until := Time.get_ticks_msec() + 20000
+		while not ok[0] and Time.get_ticks_msec() < until and home.conn != null \
+				and current_screen() == adventure_screen:
+			await get_tree().process_frame
+		if home.in_lobby.is_connected(mark):
+			home.in_lobby.disconnect(mark)
+		if current_screen() != adventure_screen:
+			return
+		if not ok[0]:
+			adventure_screen.show_note("The local server did not start — see logs/local/server.log")
+			return
+	session.drop_room()                       # своя комната ждала в меню — выйти: уровень — отдельная комната
+	session.open_adventure(hero)
+	show_play()
+
+
 func open_scenario(name: String) -> void:
 	session.open_scenario(name)
 	show_play()
@@ -778,7 +816,7 @@ func _on_pack_ready() -> void:
 	room_screen = _keep(RoomScreen.new())
 	play_screen = _keep(PlayScreen.new())
 	recent_screen.refresh()                   # тексты нового пакета
-	for sc in [menu_screen, connecting_screen, connect_screen, settings_screen, help_screen, recent_screen]:
+	for sc in [menu_screen, connecting_screen, connect_screen, settings_screen, help_screen, recent_screen, adventure_screen]:
 		sc.theme = theme
 	apply_settings()
 	if _booting:

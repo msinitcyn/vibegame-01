@@ -517,6 +517,55 @@
     "goal"
    ]
   },
+  "c2s_adventure_open": {
+   "description": "Открыть уровень приключения (свой сервер, настольная версия).",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "adventure_open"
+    },
+    "hero": {
+     "type": "string",
+     "description": "герой мага"
+    },
+    "seed": {
+     "type": "integer",
+     "description": "зерно уровня; нет — случайное"
+    }
+   },
+   "required": [
+    "type"
+   ]
+  },
+  "c2s_adventure_again": {
+   "description": "Уровень приключения заново (то же зерно).",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "adventure_again"
+    }
+   },
+   "required": [
+    "type"
+   ]
+  },
+  "s2c_level_over": {
+   "description": "Уровень приключения кончился.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "level_over"
+    },
+    "won": {
+     "type": "boolean",
+     "description": "дошёл до выхода (иначе погиб)"
+    }
+   },
+   "required": [
+    "type",
+    "won"
+   ]
+  },
   "s2c_rooms": {
    "description": "Список комнат.",
    "type": "object",
@@ -1797,6 +1846,9 @@
     "$ref": "#/$defs/s2c_goal_done"
    },
    {
+    "$ref": "#/$defs/s2c_level_over"
+   },
+   {
     "$ref": "#/$defs/s2c_rooms"
    },
    {
@@ -1895,6 +1947,12 @@
    },
    {
     "$ref": "#/$defs/c2s_scenario_open"
+   },
+   {
+    "$ref": "#/$defs/c2s_adventure_open"
+   },
+   {
+    "$ref": "#/$defs/c2s_adventure_again"
    },
    {
     "$ref": "#/$defs/c2s_compress"
