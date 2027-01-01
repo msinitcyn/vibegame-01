@@ -527,7 +527,7 @@ MOB_SWING_TIME = 0.25            # сколько видна дуга удара
 # (по дороге никого не замечает), стоя на месте восстанавливает MOB_HOME_REGEN жизней/с.
 MOB_AGGRO_R = 60                 # лагерь злится, только когда зашёл на его землю
 MOB_AGGRO_R_RANGED = 75
-MOB_AGGRO_TIME = 4.0             # терпение погони, с
+MOB_AGGRO_TIME = 12.0            # терпение погони, с
 MOB_FIGHT_PAD = 8                # радиус боя мили — дальность удара + столько, пикс (маг быстрее моба на ~11 пикс/с)
 MOB_FIGHT_PAD_RANGED = 0         # радиус боя стрелка — дальность выстрела + столько: дальше он не попадёт
 MOB_CHASE_SLACK = 60             # агр от урона — время бега до обидчика + столько пикс
@@ -624,6 +624,9 @@ OBSTACLES = {
     "rock": {"shape": "circle", "r": "ROCK_R", "blocks": PHYSICAL, "opaque": True, "hidden": False,
              "bullet": "bounce", "weaken": 1.0, "material": "stone", "hp": None, "time": None,
              "grow": None, "fade": 0.0},
+    "maze_wall": {"shape": "capsule", "w": "ADVENTURE_WALL_W", "blocks": PHYSICAL, "opaque": True, "hidden": False,
+                  "bullet": "absorb", "weaken": 1.0, "material": "stone", "hp": None, "time": None,
+                  "grow": None, "fade": 0.0},
     "wall_block": {"shape": "capsule", "w": "WALL_PACK_W", "blocks": PHYSICAL, "opaque": True, "hidden": False,
                    "bullet": "absorb", "weaken": 1.0, "material": "stone", "hp": "WALL_PACK_HP",
                    "time": "WALL_PACK_TIME", "grow": None, "fade": 0.0},
@@ -692,6 +695,8 @@ EXPOSE_SHOT = 0.35               # невидимка выстрелил или 
 MOB_NOTICE = 1.0                # выстрел, удар, каст — мобы знают, где маг, столько секунд (где бы он ни был);
                                  # урон злит моба, только если обидчик виден или выдал себя не дольше этого назад,
                                  # и моб гонится, пока не потеряет его дольше этого (rules/mobs.py: mob_locates)
+MOB_LOSE_TIME = 6.0              # цель не видна и не выдаёт себя столько секунд — моб её бросает (стоит на земле
+                                 # его пачки — не бросает никогда: земля «чует»)
 EXPOSE_CAST = 0.7                # невидимка применил артефакт — видно на время каста
 REVEAL_TIME = 0.5                # сколько невидимка проявляется после конца невидимости (только картинка)
 HEAL_FX = 1.2                    # сколько видна анимация лечения (только картинка)

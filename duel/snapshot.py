@@ -65,7 +65,72 @@ def snapshot(match, team=None):
             _smoke(match, snap, team)
         if team is not None:
             _mirage(match, snap, team)
+        if team is not None and getattr(match, "sight_walls", config.SIGHT_WALLS):
+            _sight(match, snap, team)
         return snap
+
+
+SIGHT_LISTS = ("mobs", "mob_shots", "bullets", "clones", "summons")   # что прячется за стеной (земля, камни — видны)
+
+
+class _Spot:
+    __slots__ = ("x", "y")
+
+    def __init__(self, x, y):
+        self.x, self.y = x, y
+
+
+def _sight(match, snap, team):
+    """Стены заслоняют: враг, моб, чужая пуля видны, только если хоть один живой из команды team видит их
+    прямой без непрозрачных препятствий (match.sees). Невидимое сервер не шлёт — подправленный клиент не
+    покажет; враг-маг остаётся в списке (полоса сверху), но без места: "hidden", координаты — середина поля."""
+    eyes = [q for q in match.players if q.team == team and q.dead_at is None and not getattr(q, "offstage", False)]
+    teams = {p.id: p.team for p in match.players}
+    snap["sight"] = True
+
+    def seen(x, y):
+        spot = _Spot(x, y)
+        return any(match.sees(e, spot) for e in eyes)
+
+    w, h = match.field.size()
+    for p, q in zip(snap["players"], match.players):
+        if q.team != team and not p.get("hidden") and not seen(q.x, q.y):
+            p["hidden"] = True
+            p["x"], p["y"] = _xy(w / 2), _xy(match.field.top + h / 2)
+    for name in SIGHT_LISTS:
+        items = snap.get(name)
+        if items:
+            snap[name] = [b for b in items if teams.get(b.get("owner") or b.get("zombie")) == team
+                          or "x" not in b or seen(b["x"], b["y"])]
+    if getattr(match, "sight_explore", False):
+        snap["explore"] = True
+        _remember(match, snap, team, seen)
+
+
+BLOB_LOOKS = 8                          # пятно земли мобов замечено: видна середина или одна из стольких точек края
+
+
+def _remember(match, snap, team, seen):
+    """Приключение: земля мобов и пачки патронов — какими команда видела их последний раз. Не видел — нет в
+    снимке; отошёл — пятно не растёт, пока снова не увидишь; пропало у тебя на глазах — забыто."""
+    mem = match.__dict__.setdefault("sight_memory", {}).setdefault(team, {"blobs": {}, "packs": {}})
+    ml = snap.get("mobland")
+    if ml is not None:
+        now = {b[3]: b for b in ml["blobs"]}
+        for key, (x, y, r, _) in now.items():
+            if seen(x, y) or any(seen(x + 0.9 * r * math.cos(a), y + 0.9 * r * math.sin(a))
+                                 for a in (2 * math.pi * i / BLOB_LOOKS for i in range(BLOB_LOOKS))):
+                mem["blobs"][key] = list(now[key])
+        for key in [k for k in mem["blobs"] if k not in now and seen(*mem["blobs"][k][:2])]:
+            del mem["blobs"][key]
+        ml["blobs"] = [mem["blobs"][k] for k in sorted(mem["blobs"])]
+    now = {a["id"]: a for a in snap.get("ammo_packs", [])}
+    for key, a in now.items():
+        if seen(a["x"], a["y"]):
+            mem["packs"][key] = dict(a)
+    for key in [k for k in mem["packs"] if k not in now and seen(mem["packs"][k]["x"], mem["packs"][k]["y"])]:
+        del mem["packs"][key]
+    snap["ammo_packs"] = [mem["packs"][k] for k in sorted(mem["packs"])]
 
 
 def _mirage(match, snap, team):
@@ -122,7 +187,7 @@ def _snapshot(match):
     return {
         "time": _t(m.match_time),
         "wave": m.mob_wave,
-        "next_wave": _t(m.next_wave),
+        "next_wave": _t(m.next_wave) if math.isfinite(m.next_wave) else None,     # приключение: волн нет
         "mobland": m.mob_land_data(),
         "winner": _pid(m.winner),
         "mode": m.mode, "team_lives": dict(m.team_lives) if m.team_lives else None,
@@ -223,7 +288,8 @@ def _snapshot(match):
             and not x.unleashed else None,                              # сколько ещё злится, с (для радиусов агра)
             "leap": _t(x.leap) if x.leap >= 0 else None,
             "behavior": getattr(x, "behavior", "default"),
-        } for x in m.mobs],
+            **({"by_land": True} if x.ring == "camp" and x.slot and x.slot[0] in m.mob_blobs else {}),   # злится,
+        } for x in m.mobs],                                                  # когда ступили на землю пачки
         "mob_shots": [{"id": s.id, "x": _xy(s.x), "y": _xy(s.y), "owner": _pid(s.owner),
                        **({"look": s.look} if getattr(s, "look", None) else {})} for s in m.mob_shots],
         "sentries": [{"id": st.id, "owner": st.owner.id, "x": _xy(st.x), "y": _xy(st.y), "hp": st.hp,

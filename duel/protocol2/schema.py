@@ -168,6 +168,14 @@ MESSAGES = (
     Message("goal_done", S2C, "Задание сценария выполнено.", (
         F("goal", "str"),
     )),
+    Message("adventure_open", C2S, "Открыть уровень приключения (свой сервер, настольная версия).", (
+        O("hero", "str", "герой мага"),
+        O("seed", "int", "зерно уровня; нет — случайное"),
+    )),
+    Message("adventure_again", C2S, "Уровень приключения заново (то же зерно)."),
+    Message("level_over", S2C, "Уровень приключения кончился.", (
+        F("won", "bool", "дошёл до выхода (иначе погиб)"),
+    )),
 )
 
 # Лобби и комната — как в v1 (`duel/server/protocol.py`, разбор — `duel/server/lobby.py`, `room.py`)

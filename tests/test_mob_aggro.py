@@ -1,7 +1,7 @@
 """Агр мобов волны: своё место до смерти; обзор и радиус боя; терпение погони; урон издалека — агр дольше."""
 import math
 
-from duel.config import (MOB_NOTICE, BULLET_DAMAGE, MOB_AGGRO_R, MOB_AGGRO_R_RANGED, MOB_AGGRO_TIME, MOB_CHASE_SLACK,
+from duel.config import (BULLET_DAMAGE, MOB_AGGRO_R, MOB_AGGRO_R_RANGED, MOB_AGGRO_TIME, MOB_CHASE_SLACK,
                          MOB_HOME_REGEN, MOB_SPEED, WIDTH)
 from duel.entities.mobs import mob_behavior, mob_fight_range
 from duel.entities import Bullet
@@ -81,15 +81,23 @@ def test_peace_and_hidden_mage_do_not_aggro(match):
     assert m.target is None
 
 
-def test_seen_then_gone_mob_calms_down_after_aggro_time(match):
-    """Цель пропала из виду и не выдаёт себя — моб ещё MOB_NOTICE идёт следом, потом бросает и идёт домой."""
+def _short_lose(monkeypatch):
+    """Короткая память (1 с): за настоящую моб успевает догнать и снова увидеть мага — поле маленькое."""
+    import duel.rules.mobs as rules_mobs
+    monkeypatch.setattr(rules_mobs, "MOB_LOSE_TIME", 1.0)
+    return 1.0
+
+
+def test_seen_then_gone_mob_calms_down_after_aggro_time(match, monkeypatch):
+    MOB_LOSE_TIME = _short_lose(monkeypatch)
+    """Цель пропала из виду и не выдаёт себя — моб ещё MOB_LOSE_TIME идёт следом, потом бросает и идёт домой."""
     m = calm(match)
     b = match.blue
     park(b, m.x - 60, m.y)
     step(match)
     assert m.target is b
     park(b, *beyond(m, 600))                                        # пропал из виду, урона нет
-    step(match, MOB_NOTICE - 0.3)
+    step(match, MOB_LOSE_TIME - 0.3)
     assert m.target is b                                            # ещё помнит — идёт следом
     step(match, 0.6)
     assert m.target is None                                         # потерял — идёт домой
@@ -119,9 +127,12 @@ def test_mob_in_fight_range_never_gives_up(match):
     assert m.target is b
 
 
-def test_mage_outside_fight_range_escapes_after_patience(match):
+def test_mage_outside_fight_range_escapes_after_patience(match, monkeypatch):
     """Маг ушёл из радиуса боя (но моб его видит и бежит следом) — без урона моб остывает и идёт домой,
-    а по дороге домой мага не замечает."""
+    а по дороге домой мага не замечает. Терпение — короткое: за настоящее маг упрётся в край поля."""
+    import duel.entities.mobs as mobs_mod
+    monkeypatch.setattr(mobs_mod, "MOB_AGGRO_TIME", 4.0)
+    MOB_AGGRO_TIME = 4.0
     m = calm(match)
     b = match.blue
     b.hp = b.max_hp = 999
@@ -134,8 +145,12 @@ def test_mage_outside_fight_range_escapes_after_patience(match):
     assert m.target is None
 
 
-def test_hit_from_afar_gives_longer_aggro(match):
-    """Урон издалека — агр не меньше времени бега до обидчика; вблизи — обычное терпение."""
+def test_hit_from_afar_gives_longer_aggro(match, monkeypatch):
+    """Урон издалека — агр не меньше времени бега до обидчика; вблизи — обычное терпение (короткое: дальше поля
+    не отойти, а настоящее терпение дольше бега через всё поле)."""
+    import duel.entities.mobs as mobs_mod
+    monkeypatch.setattr(mobs_mod, "MOB_AGGRO_TIME", 4.0)
+    MOB_AGGRO_TIME = 4.0
     m = calm(match)
     b = match.blue
     park(b, *beyond(m, 900))
@@ -210,8 +225,9 @@ def test_unseen_damage_does_not_pull_the_mob(match):
     assert m.target is None and math.hypot(m.x - x0, m.y - y0) < 5
 
 
-def test_hit_and_vanish_mob_returns(match):
-    """Ткнул и ушёл из виду: моб гонится, пока помнит (MOB_NOTICE), потом возвращается."""
+def test_hit_and_vanish_mob_returns(match, monkeypatch):
+    MOB_LOSE_TIME = _short_lose(monkeypatch)
+    """Ткнул и ушёл из виду: моб гонится, пока помнит (MOB_LOSE_TIME), потом возвращается."""
     m = calm(match)
     b = match.blue
     park(b, m.x - 60, m.y)
@@ -220,7 +236,7 @@ def test_hit_and_vanish_mob_returns(match):
     step(match, 0.1)
     assert m.target is b
     park(b, *beyond(m, 600))
-    step(match, MOB_NOTICE + 0.5)
+    step(match, MOB_LOSE_TIME + 0.5)
     assert m.target is None
 
 

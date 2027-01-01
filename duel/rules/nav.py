@@ -187,6 +187,9 @@ class NavMixin:
     def nav_point(self, m, gx, gy):
         """Куда шагать мобу m, чтобы дойти до (gx, gy): прямо свободно — сама цель; иначе — самая дальняя видимая
         из ближайших точек пути. Пути нет — цель (идёт прямо и упирается)."""
+        maze = getattr(self, "maze_nav", None)
+        if maze is not None:                          # приключение: путь по клеткам лабиринта (duel/adventure.py)
+            return maze(m, gx, gy)
         grid = self.nav_grid()
         if self.body_free(m, gx, gy):
             m.nav_path = None

@@ -19,7 +19,7 @@ SERVER_TO_CLIENT = frozenset({
     "hello", "rooms", "lobby", "lobby_chat_log", "lobby_chat", "challenged", "challenge_over",
     "declined", "seat", "seats", "watch", "full", "noroom", "state", "room_closed", "bots", "bot_error",
     "bot_uploaded", "bot_deleted", "auth", "recent", "recent_part", "pong", "chat", "console", "bye", "z",
-    "replay_error", "scenario_error", "hint", "goal_done",
+    "replay_error", "scenario_error", "hint", "goal_done", "level_over",
 })
 CLIENT_TO_SERVER = frozenset({
     "hello", "rooms", "compress", "crash", "lobby", "recent", "recent_get", "admin_bots", "bot_upload",
@@ -28,6 +28,7 @@ CLIENT_TO_SERVER = frozenset({
     "cmd", "buy", "ready", "name", "hero", "draft", "seat_bot", "switch", "pick", "bot", "bot_level",
     "net_report", "ping", "chat", "console", "test_mode", "test", "menu", "pause", "resume",
     "replay_open", "replay_ctl", "scenario_open", "play", "room_setup",
+    "adventure_open", "adventure_again",
 })
 
 

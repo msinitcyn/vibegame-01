@@ -51,6 +51,10 @@ func _open_first() -> void:
 		app.open_movie("intro")
 	elif Dev.has("--replay"):
 		app.open_demo(Dev.value("--replay"))
+	elif Dev.has("--adventure"):              # «Adventure»: сразу уровень за героя (--adventure fire)
+		app.nav.go_home()
+		app.open_adventure_pick()
+		app.start_adventure(Dev.value("--adventure", "fire"))
 	elif Dev.has("--local-replays"):          # «Повторы» из меню: свой сервер, его список и партии проверок ИИ
 		app.open_local_replays()
 	elif Dev.has("--online"):                 # экран «Играть онлайн» (игры в сети)
@@ -94,6 +98,8 @@ func _on_lobby() -> void:
 # «готов» за себя (--bot, --mode без --no-ready).
 func _on_room(room: Dictionary) -> void:
 	var s = app.session
+	if Dev.has("--map") and room.get("adventure") is Dictionary and app.play_screen != null:
+		app.play_screen.map_open = true       # приключение: сразу карта уровня (M)
 	if room.get("phase") != "lobby" or s.seat == null:
 		return
 	if not _picked:

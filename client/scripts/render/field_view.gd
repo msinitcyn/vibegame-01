@@ -2,6 +2,7 @@
 # остальные виды снимка пока простыми фигурами: свой цвет, неизвестные — серые точки.
 extends Node2D
 
+const SightShade = preload("res://scripts/render/sight_shade.gd")
 const Perf = preload("res://scripts/app/perf.gd")
 const Units = preload("res://scripts/render/units.gd")
 const Fx = preload("res://scripts/render/fx.gd")
@@ -59,6 +60,8 @@ var state = null:
 		_track_damage(v)
 		state = v
 var me = null
+var shade                          # тень за стенами (render/sight_shade.gd), когда снимок с "sight"
+var pins: Node2D                   # поверх тумана: выход, магазины, где встанет кемп погони (приключение)
 var armed_kind = null
 var hover_kind = null                 # артефакт под мышью в полосе сверху (hud.gd)
 var shop_key := ""                    # клавиша магазина для подписи на постройке ("" — без подписи)
@@ -111,7 +114,7 @@ func _ground(hero) -> String:
 func _draw_background() -> bool:
 	if assets == null:
 		return false
-	var mode: String = str(state.get("mode", "1v1"))
+	var mode: String = str(state.get("geom", state.get("mode", "1v1")))    # приключение — своя геометрия
 	var geom = assets.content.get("fields", {}).get(mode)
 	if not geom is Dictionary:
 		return false
@@ -217,6 +220,52 @@ func _wet(pos: Vector2) -> bool:
 func _wade(pos: Vector2, r: float, now: float, seed: int) -> void:
 	if wave != null:
 		wave.wade(self, Vector2(pos.x, units.waterline(pos, r)), r * 1.6, now, seed)
+
+
+func _update_shade() -> void:
+	var sight: bool = state is Dictionary and state.get("sight") == true
+	if shade == null:
+		if not sight:
+			return
+		shade = SightShade.new()
+		add_child(shade)
+		pins = Node2D.new()
+		pins.draw.connect(_draw_pins)
+		add_child(pins)                    # после тумана — поверх него
+	var pos = null
+	if sight:
+		for p in state.get("players", []):
+			if str(p["id"]) == str(me) and p.get("dead") == null:
+				pos = Vector2(p["x"], p["y"])
+	shade.update(state if sight else {}, pos, HUD_H)
+	pins.visible = sight
+	if sight:
+		pins.queue_redraw()
+
+
+# Видно всегда, и в темноте: выход, магазины (стоят на чёрном, пока не открыл), мигающая клетка погони.
+func _draw_pins() -> void:
+	var t: float = Time.get_ticks_msec() / 1000.0
+	for s in state.get("shops", []):
+		if not shade.sees(Vector2(s["x"], s["y"])):   # на виду — его рисует слой земли, под магом
+			_draw_shop(pins, s)
+	var ex = state.get("exit")
+	if ex is Array and ex.size() >= 3:
+		var ec := Vector2(ex[0], ex[1])
+		var pulse := 0.5 + 0.5 * sin(t * 3.0)
+		pins.draw_circle(ec, float(ex[2]), Color(0.3, 1.0, 0.45, 0.18 + 0.12 * pulse))
+		pins.draw_arc(ec, float(ex[2]), 0, TAU, 48, Color(0.45, 1.0, 0.55), 3.0)
+		pins.draw_string(font, ec + Vector2(-20, 6), "EXIT", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.85, 1.0, 0.88))
+	var cn = state.get("chase_next")
+	if cn is Array and cn.size() >= 4:
+		var cc := Vector2(cn[0], cn[1])
+		var left := float(cn[3])
+		var blink := 0.5 + 0.5 * sin(t * (6.0 + 10.0 / maxf(1.0, left)))   # чем ближе — тем чаще
+		pins.draw_circle(cc, float(cn[2]) * 0.8, Color(0.9, 0.1, 0.1, 0.15 + 0.25 * blink))
+		pins.draw_arc(cc, float(cn[2]) * 0.8, 0, TAU, 48, Color(1.0, 0.25, 0.2, 0.5 + 0.5 * blink), 4.0)
+		var txt := "%d" % ceili(left)
+		pins.draw_string_outline(font, cc + Vector2(-10, 10), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, 4, Fx.INK)
+		pins.draw_string(font, cc + Vector2(-10, 10), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color(1.0, 0.75, 0.7))
 
 
 func _draw_all() -> void:
@@ -743,6 +792,7 @@ func on_events(evs: Array) -> void:
 
 
 func tick(dt: float) -> void:
+	_update_shade()
 	for b in bombs:
 		b[3] += dt
 	bombs = bombs.filter(func(b): return b[3] < BOMB_FX)
@@ -832,7 +882,8 @@ func _draw_ranges() -> void:
 			draw_circle(at, 5.0, aim_color)
 	if bool(Settings.get_value("view", "aggro_range", false)):
 		for m in state.get("mobs", []):
-			_ring(Vector2(m["x"], m["y"]), float(m.get("sight", 180)), Color8(255, 210, 90), true)
+			if not m.get("by_land"):           # пачка с землёй злится по земле, не по радиусу — круга нет
+				_ring(Vector2(m["x"], m["y"]), float(m.get("sight", 180)), Color8(255, 210, 90), true)
 
 
 # Цель целевого каста у точки at — как на сервере (find_target): ближайший к точке враг или моб (по флагам

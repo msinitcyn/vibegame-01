@@ -165,10 +165,15 @@ class Obstacle:
         return None
 
     def crosses(self, x0, y0, x1, y1):
-        """Пересекает ли отрезок (линия взгляда) препятствие."""
-        if not self.solid or self.path_gap(x0, y0, x1, y1, 1.0) >= 1.0:   # заведомо мимо — без перебора точек
+        """Пересекает ли отрезок (линия взгляда) препятствие: подходит к сердцевине ближе толщины (точно, формулой —
+        взгляды считаются сотнями за такт)."""
+        if not self.solid:
             return False
-        return self.sweep(x0, y0, x1, y1, 0.0) is not None             # рядом — прежняя проверка (то же решение)
+        if self.shape == "circle":
+            return _point_seg_dist(self.x, self.y, x0, y0, x1, y1) < self.thick
+        c, s = math.cos(self.angle), math.sin(self.angle)
+        return _seg_seg_dist(x0, y0, x1, y1, self.x + c * self.start, self.y + s * self.start,
+                             self.x + c * self.length, self.y + s * self.length) < self.thick
 
 
 def _point_seg_dist(px, py, ax, ay, bx, by):
